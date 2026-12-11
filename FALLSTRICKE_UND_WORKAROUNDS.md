@@ -2195,7 +2195,7 @@ dem ein Absturz eine Spur hinterlassen konnte:
 - Start und Ende standen nicht im Log; ein Absturz sah aus wie ein
   normales Schließen, und wann genau er kam, war nicht zu sagen.
 
-Der Absturz selbst ist ungeklärt. Die neuen Item-Felder (§4.61) waren
+Der Absturz selbst ist ungeklärt; der nächste, mit Spur, siehe #102. Die neuen Item-Felder (§4.61) waren
 nicht beteiligt: Keines der elf Items trug Merkmale, Stufe oder
 `doubleCorrupted`, und der Cache war um 21:31:44 noch sauber geschrieben.
 
@@ -2209,3 +2209,49 @@ harten Absturz in einem eigenen Prozess (`faulthandler._sigsegv`).
 
 **Lehre:** Ein Programm ohne Konsole braucht eigene Absturz-Spuren — von
 Anfang an, nicht erst nach dem ersten unerklärten Absturz.
+
+## 102. Der Absturz ohne Spur: ein Klick in die Filter-Vorschläge
+
+**Symptom.** Peter, 2026-12-11, eine Viertelstunde nach #101: "und
+wieder". Diesmal mit Spur: `crash.log` meldete "access violation", der
+Python-Stack des Hauptthreads stand aber nur in `app.exec()`. Der Absturz
+lag also in Qt selbst, ohne Python-Code im Moment des Fehlers.
+
+**Weg zur Ursache.** Windows hatte einen Absturz-Dump abgelegt
+(`%LOCALAPPDATA%\CrashDumps\PoE-VIEW2.exe.<pid>.dmp`, Ereignis 1000:
+`Qt6Widgets.dll`, Offset `0x76006`, Lesen an Adresse −1). Ohne Debugger
+und ohne Qt-Symbole: Mit dem Paket `minidump` den Stapel des
+Ausnahme-Threads lesen und jeden Wert, der in ein Modul zeigt und hinter
+einem `call`-Befehl steht, auf den nächsten Export der gleichen DLL aus
+dem venv abbilden (gleiche Version, gleicher Zeitstempel). Die Kette von
+unten nach oben:
+`QListView::mouseReleaseEvent` → `QCompleter` → `QWidget::setVisible`
+→ `closePopup` → Fokuswechsel per `SendMessage` → ein Python-Eventfilter
+→ ein Signal → zurück in `closePopup`'s Helfer → Absturz.
+
+**Ursache.** `FilterHeader.eventFilter` meldet beim FocusIn eines
+Filterfelds `field_focused`, und der Slot holt die Vorschläge der Spalte.
+`set_suggestions` legte dafür jedes Mal einen **neuen** `QCompleter` an
+und setzte ihn ans Feld. Ein Klick auf einen Vorschlag schließt die
+Vorschlagsliste, Qt gibt dem Feld dabei den Fokus zurück, und genau
+dieser FocusIn löste den alten Completer samt seiner Liste ab, während
+Qt sie noch schloss. Danach griff Qt auf die abgelöste Liste zu.
+Nachgestellt in 3 von 3 Läufen, nativ wie offscreen (dort als
+Heap-Fehler `0xc0000374`).
+
+Ob der erste Absturz (#101, 21:31) dieselbe Ursache hatte, ist nicht
+belegt: Für ihn gibt es keinen Dump.
+
+**Lösung.** Ein Completer je Feld, einmal angelegt; danach tauscht
+`set_suggestions` nur dessen Liste (`QStringListModel.setStringList`),
+und nur, wenn sie sich geändert hat. Auch leere Werte entfernen den
+Completer nicht mehr, denn `setCompleter(None)` löste ihn genauso ab.
+Test in `tests/test_column_filter.py`: der Klick als eigener Prozess
+(ein Absturz risse sonst die Suite mit), dazu die Regel "derselbe
+Completer". Gegenprobe: alter Code, Liste nie aktualisiert, leere Werte
+entfernen den Completer — alle drei gefangen.
+
+**Lehre:** In einem Slot, der aus einem Qt-Ereignis heraus läuft (Fokus,
+Schließen, Klick), kein Qt-Objekt ersetzen, das an genau diesem Ereignis
+beteiligt sein kann — den Inhalt ändern, nicht das Objekt. Und ein
+Absturz-Dump lässt sich auch ohne Debugger lesen.

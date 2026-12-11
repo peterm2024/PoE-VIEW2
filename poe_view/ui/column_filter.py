@@ -231,14 +231,26 @@ class FilterHeader(QHeaderView):
         if edit is None:
             return
         edit.set_suggestions(values)
-        if not values:
-            # Kein leerer Completer, der bei jedem Tastendruck nichts findet.
-            edit.setCompleter(None)
+        # Ein Completer je Feld, einmal angelegt — danach wird nur seine
+        # Liste getauscht, NIE der Completer selbst. Grund (FALLSTRICKE
+        # #102): Ein Klick in die Vorschlagsliste schließt sie, Qt gibt dem
+        # Feld dabei den Fokus zurück, und genau dieser FocusIn ruft hierher
+        # (``field_focused``). Ein neuer Completer an dieser Stelle löste
+        # den alten samt seiner Liste ab, während Qt sie noch schloss —
+        # Absturz ohne Python-Spur (access violation in Qt6Widgets).
+        completer = edit.completer()
+        if completer is None:
+            if not values:
+                # Kein leerer Completer, der bei jedem Tastendruck nichts findet.
+                return
+            completer = QCompleter(values, edit)
+            completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+            completer.setFilterMode(Qt.MatchFlag.MatchContains)
+            edit.setCompleter(completer)
             return
-        completer = QCompleter(values, edit)
-        completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
-        completer.setFilterMode(Qt.MatchFlag.MatchContains)
-        edit.setCompleter(completer)
+        liste = completer.model()
+        if liste.stringList() != values:
+            liste.setStringList(values)
 
     # --- Maße und Zeichnen ----------------------------------------------- #
 

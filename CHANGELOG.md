@@ -22,6 +22,13 @@ nach [SemVer](https://semver.org/lang/de/).
   und Start und Ende stehen im Log — vorher verschwand die .exe bei einem
   Absturz spurlos.
 
+### Behoben
+
+- **Absturz beim Klick auf einen Filter-Vorschlag:** Ein Klick in die
+  Vorschlagsliste eines Filterfelds im Spaltenkopf (Item-Liste,
+  Zonen-Tabelle) konnte das Programm ohne Meldung beenden — seit v0.21.0.
+  Gefunden über die neuen Absturz-Spuren und den Windows-Absturz-Dump.
+
 ## [0.27.0] - 2026-11-15
 
 ### Neu
