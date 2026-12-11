@@ -17,6 +17,10 @@ nach [SemVer](https://semver.org/lang/de/).
 - **Tipp in README und Hilfe:** Nach dem Identifizieren in der Stadt eine
   neue Instanz betreten — der Zonenwechsel veröffentlicht die Items, und
   PoE-VIEW2 zeigt sie sofort (Peters Beobachtung).
+- **Absturz-Spuren:** Ungefangene Fehler stehen jetzt mit Traceback im Log,
+  ein harter Absturz hinterlässt den Programmstand in `logs/crash.log`,
+  und Start und Ende stehen im Log — vorher verschwand die .exe bei einem
+  Absturz spurlos.
 
 ## [0.27.0] - 2026-11-15
 

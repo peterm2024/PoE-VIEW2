@@ -2175,3 +2175,37 @@ lässt die Ereignisschleife einmal laufen.
 
 **Lehre:** Bei Tests mit Tastendrücken ist "aktiv" globaler Zustand —
 wer Fenster baut, räumt sie wirklich ab, nicht nur `close()`.
+
+## 101. Ein Absturz ohne jede Spur
+
+**Symptom.** Peter, 2026-12-11: "ich glaube es ist gerade sang und
+klanglos gecrashed". Das Fenster der .exe war weg. Das Log endete mitten
+im Ablauf (21:31:44, direkt nach dem Abruf von elf frisch identifizierten
+Items), ohne Fehlerzeile. Windows hatte für PoE-VIEW2 nichts vermerkt;
+acht Minuten vorher stand dort nur ein Grafiktreiber-Reset
+(LiveKernelEvent 141), nach dem das Programm noch weiterlief.
+
+**Ursache — der Diagnose, nicht des Absturzes.** Es gab keinen Weg, auf
+dem ein Absturz eine Spur hinterlassen konnte:
+
+- Die .exe hat keine Konsole, `sys.stderr` ist dort `None`. Ein
+  ungefangener Python-Fehler (auch aus einem Qt-Slot, PySide meldet sie
+  über `sys.excepthook`) ging ins Leere.
+- Ein harter Absturz in Qt beendet den Prozess, bevor Python loggen kann.
+- Start und Ende standen nicht im Log; ein Absturz sah aus wie ein
+  normales Schließen, und wann genau er kam, war nicht zu sagen.
+
+Der Absturz selbst ist ungeklärt. Die neuen Item-Felder (§4.61) waren
+nicht beteiligt: Keines der elf Items trug Merkmale, Stufe oder
+`doubleCorrupted`, und der Cache war um 21:31:44 noch sauber geschrieben.
+
+**Lösung.** `main._install_crash_logging`: `sys.excepthook` und
+`threading.excepthook` schreiben ungefangene Fehler mit Traceback ins Log
+(CRITICAL), `faulthandler` schreibt bei einem harten Absturz den
+Python-Stack aller Threads nach `logs/crash.log` (mit einer Start-Zeile je
+Sitzung samt Version). Dazu "gestartet" und "beendet" im Log: Fehlt die
+Ende-Zeile, ist das Programm abgestürzt. Getestet mit einem echten
+harten Absturz in einem eigenen Prozess (`faulthandler._sigsegv`).
+
+**Lehre:** Ein Programm ohne Konsole braucht eigene Absturz-Spuren — von
+Anfang an, nicht erst nach dem ersten unerklärten Absturz.
