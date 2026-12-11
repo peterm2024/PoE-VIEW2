@@ -52,6 +52,7 @@ from poe_view.ui.column_filter import (PLACEHOLDER, FilterHeader,
                                        expression_matches)
 from poe_view.services.experience import experience_multiplier
 from poe_view.services.league_log import UNKNOWN
+from poe_view.ui.taskbar import show_in_taskbar
 from poe_view.ui.theme import DASH_BAD, DASH_OK, DASH_WARN, blend
 from poe_view.services.zone_catalog import (CATEGORIES, NO_LEVEL, REST,
                                             TIER_CATEGORIES, ZoneRecord,
@@ -676,6 +677,7 @@ class ZoneTableDialog(QDialog):
         self.setWindowFlags(self.windowFlags()
                             | Qt.WindowType.WindowMaximizeButtonHint
                             | Qt.WindowType.WindowMinimizeButtonHint)
+        show_in_taskbar(self)   # minimiert sonst unerreichbar (§taskbar)
         self._account_name = account_name
         self._reload = reload
 

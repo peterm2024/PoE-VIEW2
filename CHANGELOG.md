@@ -31,6 +31,10 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Behoben
 
+- **Minimierte Fenster wiederfinden:** Passive tree, Zones und Mod
+  Collection haben jetzt einen eigenen Knopf in der Taskleiste und
+  erscheinen in Alt+Tab. Minimiert waren sie vorher nicht mehr zu
+  erreichen (Peters Meldung).
 - **Filterfelder auf den Spaltennamen:** Nach einem Abruf lagen die
   Filterfelder der Item-Liste manchmal über den Spaltennamen statt
   darunter, bis sich eine Spaltenbreite änderte.

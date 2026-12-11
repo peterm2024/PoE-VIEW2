@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 from poe_view.services import leveling, passive_tree, pob_import, tree_history
 from poe_view.services.passive_tree import Tree, TreeLinkError
 from poe_view.ui import leveling_view, tree_report
+from poe_view.ui.taskbar import show_in_taskbar
 from poe_view.ui.tree_graph import TreeGraph
 
 CURRENT, HISTORY, CONFIG = "current", "history", "config"
@@ -100,6 +101,9 @@ class PassiveTreeDialog(QDialog):
         # auch den Maximieren-Knopf für das Fenster").
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
         self.setWindowFlag(Qt.WindowType.WindowMinimizeButtonHint, True)
+        # Minimiert sonst unerreichbar: kein Taskleisten-Knopf, kein Alt+Tab
+        # (Peter, 2026-12-12; §taskbar).
+        show_in_taskbar(self)
         self._name = name
         self._class = class_name
         self._characters = characters

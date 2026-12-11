@@ -61,6 +61,7 @@ from poe_view.services.mod_collection import (BASE_STAT_KIND, LEGACY_LEAGUE, MAP
                                               ModRecord, RaritySpan, base_rarity,
                                               is_corrupted_bucket, league_bucket)
 from poe_view.ui import mod_bar
+from poe_view.ui.taskbar import show_in_taskbar
 from poe_view.ui.theme import DASH_WARN, ROW_CHANGED_COLOR
 
 # Anzeigenamen der Mod-Arten. Eigene Tabelle statt einer aus
@@ -1372,6 +1373,7 @@ class ModAlbumDialog(QDialog):
         self.setWindowFlags(self.windowFlags()
                             | Qt.WindowType.WindowMaximizeButtonHint
                             | Qt.WindowType.WindowMinimizeButtonHint)
+        show_in_taskbar(self)   # minimiert sonst unerreichbar (§taskbar)
 
         # ``None``, solange das Mod-Wissen (§4.53) nicht geladen ist —
         # beim ersten Start ohne Netz der Normalfall. Alles Weitere faellt

@@ -2293,3 +2293,36 @@ und ohne das Nachholen fällt der Test jeweils.
 Methode aufruft, kann gerade selbst mitten in der Arbeit sein. Ihr Wert
 ist dann ein Zwischenstand. Und ein Fehler, der sich mit Testdaten nicht
 zeigt, lässt sich nativ mit einer Kopie der echten Daten nachstellen.
+
+## 104. Ein minimiertes Fenster war nicht mehr zu erreichen
+
+**Symptom.** Peter, 2026-12-12: "Wenn ich mein 'Passive tree' Fenster
+minimiere, kann ich es nicht mehr widerherstellen, da es in der
+Taskleiste nicht auftaucht und auch nicht mit ALT+Tab erreichbar ist."
+
+**Ursache.** Baum, Zonen-Tabelle und Mod-Album sind `QDialog`s mit dem
+Hauptfenster als Eltern, damit sie über ihm stehen und mit ihm
+schließen. Unter Windows sind das "owned windows", und die bekommen
+weder einen Taskleisten-Knopf noch einen Platz in Alt+Tab. Den
+Minimieren-Knopf hatten wir ihnen selbst gegeben (`WindowMinimizeButton
+Hint`). Minimiert schrumpft ein owned window zu einer kleinen Titelleiste
+unten links auf dem Desktop, meist unter anderen Fenstern verborgen.
+
+**Lösung.** `ui/taskbar.show_in_taskbar` setzt bei jedem `Show` den
+erweiterten Stil `WS_EX_APPWINDOW`. Damit bekommt das Fenster einen
+eigenen Knopf und Alt+Tab, und es bleibt trotzdem dem Hauptfenster
+zugeordnet. Bei jedem Zeigen, weil die Taskleiste den Stil beim Zeigen
+liest und Qt das native Fenster bei `setWindowFlag` neu baut. Native
+Probe: Stil gesetzt nach dem Zeigen, nach Minimieren/Wiederherstellen und
+nach einem `setWindowFlag` samt neuem Zeigen; Eigentümer bleibt das
+Hauptfenster. Ohne Helfer fehlt der Stil. Offscreen ist der Helfer ein
+No-op; `tests/test_taskbar.py` prüft, dass alle drei Fenster ihn tragen
+und dass er bei jedem Zeigen greift (5 Sabotagen gefangen).
+
+Verworfen: ein Fenster ohne Eltern (Taskleiste von selbst, aber es läge
+dann hinter dem Hauptfenster und schlösse nicht mit ihm) und den
+Minimieren-Knopf wieder wegnehmen.
+
+**Lehre:** Wer einem Dialog einen Minimieren-Knopf gibt, muss ihm unter
+Windows auch einen Weg zurück geben.
+
