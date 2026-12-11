@@ -77,13 +77,28 @@ Details zur Handhabung im Projekt: ARCHITEKTUR.md §7.1.
 Liga-Namen enthalten Leerzeichen (`SSF Ruthless`), Pfadsegmente müssen
 daher URL-encodiert werden (`urllib.parse.quote`).
 
-**`/character/<name>` ohne `ruthless` seit Covens (gemessen 2026-11-15).**
-Bis Allflame trug die Antwort ein Feld `ruthless` (Log vom 2026-10-09).
-Am ersten Covens-Abruf fehlte es, bei einem Standard-Charakter. Der Code
-fällt dann auf den Liga-Namen zurück (`passive_tree.is_ruthless`, Muster
-"Ruthless"/"R" als Wort), was für alle heutigen Liga-Namen reicht. Ob das
-Feld nur bei Nicht-Ruthless-Charakteren fehlt oder ganz entfallen ist, ist
-noch offen.
+**`ruthless` in `/character/<name>` steht nur da, wenn es wahr ist.**
+GGGs Referenz: "PoE1 only; always true if present". Am 2026-11-15 fehlte
+es bei einem Standard-Charakter, am 2026-12-10 war es bei einem
+Ruthless-Charakter da — kein Wegfall mit Covens, wie hier zuerst stand.
+Fehlt es, fällt der Code auf den Liga-Namen zurück
+(`passive_tree.is_ruthless`, Muster "Ruthless"/"R" als Wort); ein
+fehlendes Feld heißt also "nicht Ruthless" und wird richtig gelesen.
+
+**GGGs Entwickler-Changelog** (https://www.pathofexile.com/developer/docs/changelog,
+anders als das Forum per curl abrufbar) — gelesen 2026-12-11:
+
+- 3.29.0: `explicitMods`/`implicitMods` sind Listen von `ItemMod`
+  (`description` + `flags`: fractured, crafted, mutated, vestigial,
+  rareonly); `craftedMods`, `fracturedMods`, `mutatedMods` entfallen.
+  Abgefangen seit d9d9490 (2026-07-25, `Item._normalize_mods`): reduziert
+  auf den Text — die Flags gehen dabei verloren. Der Daten-Cache speichert
+  `model_dump`, also schon bereinigt; das Rohformat zeigt nur eine frische
+  API-Antwort.
+- 3.30.0: `unidentifiedTier` (gestufte Drops) und `doubleCorrupted` jetzt
+  auch in PoE1, `Character.wickerman`, `PassiveNode.variantEffects`/
+  `connections` (im `skilltree-export` 3.30.0 preview noch nirgends;
+  `isMultipleChoice` gab es schon in 3.29.1).
 
 **Knoten, die kein Baum kennt.** Ein lange nicht gespielter
 Standard-Charakter (Level 80) trug am 2026-11-15 den Knoten 19140, der

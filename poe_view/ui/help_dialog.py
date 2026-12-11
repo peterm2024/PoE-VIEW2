@@ -246,6 +246,10 @@ switch it on under <i>Settings &gt; Zone Refresh</i>. The toolbar then
 shows the zone last detected. A burst of events in quick succession is
 capped at four refreshes, so it never eats into the request budget your
 own clicks need.</p>
+<p><b>Tip:</b> back in town with a full inventory, select your character,
+identify the loot, then enter a new instance of the town (Ctrl-click the
+waypoint and pick a new instance). That zone change publishes the
+identified items, and PoE-VIEW2 shows them right away.</p>
 <p>On the same tab you can switch on a <b>/kills reminder</b>: entering a
 new combat zone plays a short gong and shows a small window asking you to
 type <code>/kills</code> in chat. It closes once the game has answered;

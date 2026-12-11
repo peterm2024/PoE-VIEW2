@@ -6,6 +6,18 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Neu
+
+- **Item-Detail:** Gecraftete, fractured und andere besonders markierte
+  Mods tragen wieder ihr Merkmal hinter der Zeile, eingefärbt wie im
+  Spiel — GGG liefert die Merkmale seit 3.29.0 anders, das Programm
+  hatte sie seitdem verloren (wirkt bei einem Fach nach dem nächsten
+  Laden). Unidentifizierte Items zeigen ihre Stufe („Tier 3“), doppelt
+  korrumpierte „Double corrupted“ (beides neu in Covens of Umbra).
+- **Tipp in README und Hilfe:** Nach dem Identifizieren in der Stadt eine
+  neue Instanz betreten — der Zonenwechsel veröffentlicht die Items, und
+  PoE-VIEW2 zeigt sie sofort (Peters Beobachtung).
+
 ## [0.27.0] - 2026-11-15
 
 ### Neu

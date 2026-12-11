@@ -372,3 +372,62 @@ def test_base_stat_lines_get_the_bar_column_and_the_rest_a_blank_one() -> None:
     assert eigenschaften[0].mark == "[baseStats|Body Armour: Armour 668]"
     assert eigenschaften[1].mark == "[baseStats|]"
     assert _item_blocks(item)[1][0].mark == ""      # ohne Marken-Funktion nichts
+
+
+# --- Merkmale aus GGGs ItemMod (3.29.0) und gestufte Drops (3.30.0) ------- #
+
+def _mit_merkmalen() -> Item:
+    return Item.model_validate({
+        "typeLine": "Demo Regalia", "frameType": 2, "identified": True, "corrupted": True,
+        "doubleCorrupted": True,
+        "implicitMods": [{"description": "+1 to Level of all Spell Skill Gems",
+                          "flags": {"vestigial": True}}],
+        "explicitMods": [{"description": "+92 to maximum Energy Shield",
+                          "flags": {"fractured": True}},
+                         {"description": "+41% to Fire Resistance"},
+                         {"description": "+25% to Cold Resistance", "flags": {"crafted": True}}]})
+
+
+def test_mod_flags_are_kept_in_order_and_survive_the_cache() -> None:
+    """Seit 3.29.0 sagt GGG in ``ItemMod.flags``, welcher Mod gecraftet
+    oder fractured ist — ``_normalize_mods`` warf das weg. Der Cache
+    speichert ``model_dump``; danach stehen die Mods als Text da, die
+    Merkmale daneben."""
+    item = _mit_merkmalen()
+    assert item.explicit_mods == ["+92 to maximum Energy Shield", "+41% to Fire Resistance",
+                                  "+25% to Cold Resistance"]
+    assert item.mod_flags("explicitMods") == [["fractured"], [], ["crafted"]]
+    assert item.mod_flags("implicitMods") == [["vestigial"]]
+    wieder = Item.model_validate(item.model_dump(mode="json"))
+    assert wieder.mod_flags("explicitMods") == [["fractured"], [], ["crafted"]]
+    assert wieder.explicit_mods == item.explicit_mods
+    ohne = Item.model_validate({"typeLine": "X", "explicitMods": ["+1 to Strength",
+                                                                  {"description": "Y"}]})
+    assert ohne.mod_flags("explicitMods") == [] and "explicitModsFlags" not in ohne.model_extra
+
+
+def test_the_detail_marks_crafted_and_fractured_mods() -> None:
+    bloecke = _item_blocks(_mit_merkmalen())
+    zeilen = {z.text: z.tail for b in bloecke for z in b}
+    assert "(fractured)" in zeilen["+92 to maximum Energy Shield"]
+    assert zeilen["+41% to Fire Resistance"] == ""
+    assert "(crafted)" in zeilen["+25% to Cold Resistance"]
+    assert "#b4b4ff" in zeilen["+25% to Cold Resistance"]           # dunkle Palette
+    assert "(vestigial)" in zeilen["+1 to Level of all Spell Skill Gems"]
+    hell = {z.text: z.tail for b in _item_blocks(_mit_merkmalen(), dark=False) for z in b}
+    assert "#3f3fbf" in hell["+25% to Cold Resistance"]
+
+
+def test_the_name_shows_tier_and_double_corruption(qapp) -> None:
+    """Covens of Umbra (3.30.0): gestufte Drops (``unidentifiedTier``) und
+    ``doubleCorrupted`` gibt es jetzt auch in PoE1."""
+    d = ItemDetail()
+    d.show_item(_mit_merkmalen(), None)
+    assert d._name.text().endswith("[Double corrupted]")
+    d.show_item(Item.model_validate({"typeLine": "Ruby Ring", "frameType": 2,
+                                     "identified": False, "unidentifiedTier": 3}), None)
+    assert d._name.text().endswith("[Tier 3, Unidentified]")
+    d.show_item(Item.model_validate({"typeLine": "Ruby Ring", "frameType": 2, "corrupted": True,
+                                     "unidentifiedTier": True}), None)
+    assert d._name.text().endswith("[Corrupted]")                   # kein "Tier True"
+    d.close()

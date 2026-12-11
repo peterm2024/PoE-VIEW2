@@ -9510,6 +9510,43 @@ Sabotagen; drei hielten zuerst — eine doppelte Sperre im Klick-Hinweis
 (entfernt), dazu Tests für "Set order" auf altem Stand und Vergleiche
 über Fassungen ergänzt.
 
+### 4.61 Mod-Merkmale, Stufe und doppelte Corruption im Item-Detail
+
+Anlass: GGGs Entwickler-Changelog (gelesen 2026-12-11, docs/api-notes/
+ggg-api.md). Peter: "mach bitte die o.a. kleinen Verbesserungen".
+
+**Mod-Merkmale.** Seit 3.29.0 sind `explicitMods`/`implicitMods` Listen
+von `ItemMod` (`description` + `flags`: fractured, crafted, mutated,
+vestigial, rareonly); `craftedMods`/`fracturedMods` gibt es nicht mehr.
+`_normalize_mods` (d9d9490, 2026-07-25) machte daraus Text und warf die
+Merkmale weg — ein gecrafteter Mod stand seither unmarkiert da. Jetzt
+legt `Item._keep_mod_flags` (Modell-Validator VOR der Feld-Prüfung) die
+Merkmale je Mod in `explicitModsFlags`/`implicitModsFlags` ab, eine Liste
+je Mod in derselben Reihenfolge, gelesen über `Item.mod_flags(feld)`.
+Als Zusatzfeld (`extra="allow"`) überstehen sie den Daten-Cache, der
+`model_dump` speichert. **Folge:** Items, die vor dieser Fassung in den
+Cache kamen, haben ihre Merkmale schon verloren — sie erscheinen erst
+nach dem nächsten Laden des Fachs.
+
+Das Detail-Panel schreibt sie hinter die Zeile: " (crafted)" usw., im
+Farbton des Spiels (crafted bläulich, fractured golden, übrige neutral),
+je eine Fassung für dunkle und helle Paletten (`theme.MOD_FLAG_COLORS`).
+Kontrast gerechnet: dunkel gegen den nativ gemalten Grund #2d2d2d 7,2 /
+6,2 / 6,4; hell gegen #f0f0f0 6,9 / 5,6 / 5,6. Nur im Panel — Mods-Spalte,
+Suche und Textexport bleiben beim reinen Text.
+
+**Stufe und doppelte Corruption.** Seit 3.30.0 (Covens) gibt es
+`unidentifiedTier` (gestufte Drops) und `doubleCorrupted` auch in PoE1.
+Der Name im Panel bekommt "[Tier 3, Unidentified]" bzw. "[Double
+corrupted]" statt "[Corrupted]". `unidentified_tier` nimmt nur echte
+Zahlen (ein `true` wäre sonst "Tier True"). An echten Daten noch nicht
+gesehen: Peters Covens-Charakter war am 2026-12-11 Level 5, kein Item
+im Cache trug eines der beiden Felder.
+
+Getestet: Merkmale in Reihenfolge, nach dem Cache-Umweg, ohne Merkmale
+kein Zusatzfeld; Marken im Panel samt heller Palette; Etiketten am Namen.
+Nativ angesehen (Demo-Item). Gegenprobe 8 Sabotagen, alle gefangen.
+
 ---
 
 ## 8. Entwicklungsstand

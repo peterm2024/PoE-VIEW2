@@ -31,7 +31,7 @@ from poe_view.api.models import (Item, item_category, mod_blocks,
                                  req_attribute, req_level)
 from poe_view.services.mod_collection import BASE_STAT_KIND, base_stat_line
 from poe_view.ui import mod_bar
-from poe_view.ui.theme import RARITY_COLORS
+from poe_view.ui.theme import MOD_FLAG_COLORS, MOD_FLAG_OTHER, RARITY_COLORS
 
 
 def _no_mark(kind: str, line: str) -> str:
@@ -187,12 +187,16 @@ class ItemDetail(QFrame):
                   tail: Callable[[str, str], str] = _no_mark) -> None:
         colour = RARITY_COLORS.get(item.frameType, "#e8e6e3")
         tags = [tag for tag, present in
-                (("Unidentified", not item.identified), ("Corrupted", item.corrupted))
+                ((f"Tier {item.unidentified_tier}", item.unidentified_tier is not None),
+                 ("Unidentified", not item.identified),
+                 ("Double corrupted" if item.double_corrupted else "Corrupted",
+                  item.corrupted or item.double_corrupted))
                 if present]
         suffix = f"  [{', '.join(tags)}]" if tags else ""
         self._name.setText(item.display_name + suffix)
         self._name.setStyleSheet(f"font-weight:600; font-size:13px; color:{colour};")
-        self._props.setText(_blocks_to_html(_item_blocks(item, mark, tail)))
+        dunkel = self.palette().color(self.backgroundRole()).lightnessF() < 0.5
+        self._props.setText(_blocks_to_html(_item_blocks(item, mark, tail, dark=dunkel)))
 
         if pixmap:
             self._icon.setPixmap(pixmap.scaled(
@@ -204,7 +208,8 @@ class ItemDetail(QFrame):
 
 def _item_blocks(item: Item,
                  mark: Callable[[str, str], str] = _no_mark,
-                 tail: Callable[[str, str], str] = _no_mark) -> list[list[Line]]:
+                 tail: Callable[[str, str], str] = _no_mark,
+                 dark: bool = True) -> list[list[Line]]:
     """Die Textblöcke eines Items in der Reihenfolge des Spiels. Reine
     Datenaufbereitung ohne Qt — dadurch ohne Fenster testbar.
 
@@ -252,13 +257,25 @@ def _item_blocks(item: Item,
     # den expliziten: ``models.mod_blocks`` — dieselbe Aufteilung wie im
     # Item-Textexport (§4.38) und in der Mods-Spalte der Item-Tabelle,
     # damit Anzeige, Tabelle und Zwischenablage nicht auseinanderlaufen.
+    # Merkmale je Mod (crafted, fractured, … — GGGs ``ItemMod.flags``):
+    # hinter der Zeile, in der Reihenfolge von ``explicit_mods`` bzw.
+    # ``implicit_mods``. Die Zusatzlisten (utilityMods …) tragen keine.
+    merkmale = {feld: iter(item.mod_flags(feld)) for feld in ("explicitMods", "implicitMods")}
     return [
         [Line(zeile) for zeile in kind],
         properties,
         [Line(" · ".join(requirements))] if requirements else [],
-        *[[Line(zeile, mark(feld, zeile), tail(feld, zeile))
+        *[[Line(zeile, mark(feld, zeile), tail(feld, zeile)
+                + _flag_html(next(merkmale[feld], []) if feld in merkmale else [], dark))
            for feld, zeile in block] for block in mod_blocks(item)],
     ]
+
+
+def _flag_html(flags: Sequence[str], dark: bool = True) -> str:
+    """" (crafted)" hinter einer Mod-Zeile, eingefärbt wie im Spiel."""
+    farben, sonst = MOD_FLAG_COLORS[dark], MOD_FLAG_OTHER[dark]
+    return "".join(
+        f' <span style="color:{farben.get(f, sonst)}">({escape(f)})</span>' for f in flags)
 
 
 def _blocks_to_html(blocks: Sequence[Sequence[Line | str]]) -> str:

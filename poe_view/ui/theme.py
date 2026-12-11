@@ -33,6 +33,16 @@ RARITY_COLORS = {
 
 # Ampel des Rate-Limit-Dashboards. Steht hier oben, weil STACK_COLORS
 # weiter unten dasselbe Grün wiederverwendet.
+# Merkmale einer Mod-Zeile im Item-Detail (seit 3.29.0 aus GGGs
+# ``ItemMod.flags``): Farbtöne wie im Spiel — crafted bläulich, fractured
+# golden; die übrigen neutral. Je eine Fassung für dunkle und helle
+# Paletten, Kontrast gerechnet (ARCHITEKTUR §4.61): dunkel gegen den
+# nativ gemalten Grund #2d2d2d 7,2 / 6,2 / 6,4, hell gegen #f0f0f0
+# 6,9 / 5,6 / 5,6.
+MOD_FLAG_COLORS = {True: {"crafted": "#b4b4ff", "fractured": "#c9a96e"},
+                   False: {"crafted": "#3f3fbf", "fractured": "#7a5a1f"}}
+MOD_FLAG_OTHER = {True: "#b0b0b0", False: "#5f5f5f"}
+
 DASH_OK = "#6fae5c"
 DASH_WARN = "#d3a94e"
 DASH_BAD = "#c05b4d"

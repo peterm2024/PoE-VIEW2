@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # GGGs Färbungs-Markup in Mod- und Flavour-Texten: ``<tag>{Text}``, wobei
 # das Tag die Farbe im Spiel-Tooltip bestimmt (``<currencyitem>`` gold,
@@ -247,6 +247,49 @@ class Item(BaseModel):
         for s in self.sockets:
             groups.setdefault(s.group, []).append(s.sColour)
         return " ".join("-".join(colours) for _, colours in sorted(groups.items()))
+
+    @model_validator(mode="before")
+    @classmethod
+    def _keep_mod_flags(cls, data: object) -> object:
+        """Seit 3.29.0 liefert GGG Mods als ``{"description", "flags"}`` —
+        ``flags`` sagt fractured, crafted, mutated, vestigial, rareonly
+        (GGGs Entwickler-Changelog; ``craftedMods``/``fracturedMods`` sind
+        dafür entfallen). ``_normalize_mods`` macht daraus Text; die
+        Merkmale wandern vorher in ``explicitModsFlags`` bzw.
+        ``implicitModsFlags`` (eine Liste je Mod, gleiche Reihenfolge). Als
+        Zusatzfeld überstehen sie den Daten-Cache, der ``model_dump``
+        speichert — beim Wiedereinlesen stehen die Mods schon als Text da,
+        die Merkmale daneben."""
+        if not isinstance(data, dict):
+            return data
+        neu = None
+        for feld in ("explicitMods", "implicitMods"):
+            werte = data.get(feld)
+            if not isinstance(werte, list) or not any(
+                    isinstance(w, dict) and w.get("flags") for w in werte):
+                continue
+            neu = neu if neu is not None else dict(data)
+            neu[f"{feld}Flags"] = [
+                sorted(k for k, v in (w.get("flags") or {}).items() if v)
+                if isinstance(w, dict) else [] for w in werte]
+        return neu if neu is not None else data
+
+    def mod_flags(self, field: str) -> list[list[str]]:
+        """Die Merkmale je Mod von ``field`` ("explicitMods",
+        "implicitMods") — leer, wenn GGG keine geliefert hat."""
+        werte = (self.model_extra or {}).get(f"{field}Flags")
+        return werte if isinstance(werte, list) else []
+
+    @property
+    def unidentified_tier(self) -> int | None:
+        """Die Stufe eines unidentifizierten Items (gestufte Drops, seit
+        Covens of Umbra 3.30.0 auch in PoE1)."""
+        wert = (self.model_extra or {}).get("unidentifiedTier")
+        return wert if isinstance(wert, int) and not isinstance(wert, bool) else None
+
+    @property
+    def double_corrupted(self) -> bool:
+        return (self.model_extra or {}).get("doubleCorrupted") is True
 
     @field_validator("explicitMods", "implicitMods", mode="before")
     @classmethod
