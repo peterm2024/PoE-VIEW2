@@ -9547,6 +9547,41 @@ Getestet: Merkmale in Reihenfolge, nach dem Cache-Umweg, ohne Merkmale
 kein Zusatzfeld; Marken im Panel samt heller Palette; Etiketten am Namen.
 Nativ angesehen (Demo-Item). Gegenprobe 8 Sabotagen, alle gefangen.
 
+### 4.62 Die Leiste „Spaltenfilter aktiv“ über der Item-Liste
+
+Peter, 2026-12-11: Die Spaltenfilter bleiben seit v0.21.0 über einen
+Neustart erhalten (sein Wunsch vom 2026-10-02, „was angepinnt“). Nach dem
+Start fehlen dann Items, und der einzige Hinweis ist der Text im schmalen
+Feld unter dem Spaltennamen. Er wollte die Filter zurücksetzen oder
+nachfragen lassen, „weil sonst nicht alle Items angezeigt werden bzw.
+unbewusst ausgeblendet worden sein könnten“.
+
+**Entscheidung (Peters Wahl aus drei Möglichkeiten):** Filter behalten,
+aber eine Leiste über der Liste zeigen, solange einer greift. Verworfen:
+ein Nachfrage-Fenster bei jedem Start (ein Klick mehr, jedes Mal) und
+das Zurücksetzen beim Start (nähme das Merken wieder weg).
+
+- **Text:** „Column filters from your last session are active: Tab “Mai”
+  — 2 of 17 items shown“, daneben **Clear filters** (dieselbe Funktion wie
+  „Clear All Column Filters“ im Kopfmenü). Ohne Filter ist die Leiste weg.
+- **„from your last session“** nur, solange niemand einen Filter anfasst.
+  `_filters_from_last_session` wird beim Laden gesetzt und von
+  `_column_filters_changed` gelöscht. Ausnahme: `_restore_view` setzt die
+  angepinnten Tab-/Position-Filter nach dem Anwählen der Ansicht wieder
+  ein (sie gehören zur Ansicht und werden beim Wechsel weggeräumt). Das
+  ist keine neue Wahl, der Merker bleibt deshalb über diesen Schritt
+  erhalten. Gefunden erst in der nativen Probe mit Peters Einstellungen.
+- **Aktualisiert in `_update_summaries`:** Der läuft an `modelReset` und
+  genau einmal nach jeder Filteränderung (FALLSTRICKE #39). Die Zahlen
+  stimmen damit auch nach jedem Abruf.
+- **Farben:** bernsteinfarben wie ein Hinweis, je Palette (`theme.
+  FILTER_BAR_COLORS`). Text/Grund 8,5 (dunkel) bzw. 7,2 (hell); die
+  Leiste gegen den nativ gemessenen Fenstergrund #1e1e1e ΔE 20,2, hell
+  gegen #f0f0f0 13,8. Nativ angesehen, der gemalte Grund ist #4d3d12.
+
+Tests in `tests/test_filter_bar.py`; Gegenprobe 8 Sabotagen, alle
+gefangen.
+
 ---
 
 ## 8. Entwicklungsstand

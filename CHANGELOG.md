@@ -22,8 +22,18 @@ nach [SemVer](https://semver.org/lang/de/).
   und Start und Ende stehen im Log — vorher verschwand die .exe bei einem
   Absturz spurlos.
 
+- **Hinweisleiste für Spaltenfilter:** Solange in der Item-Liste ein
+  Spaltenfilter greift, steht darüber eine Leiste mit den Filtern, der
+  Zahl der sichtbaren Items und einem Knopf „Clear filters“. Nach einem
+  Neustart sagt sie dazu, dass die Filter aus der letzten Sitzung stammen —
+  vorher konnten gemerkte Filter Items ausblenden, ohne dass es auffiel
+  (Peters Wunsch).
+
 ### Behoben
 
+- **Filterfelder auf den Spaltennamen:** Nach einem Abruf lagen die
+  Filterfelder der Item-Liste manchmal über den Spaltennamen statt
+  darunter, bis sich eine Spaltenbreite änderte.
 - **Absturz beim Klick auf einen Filter-Vorschlag:** Ein Klick in die
   Vorschlagsliste eines Filterfelds im Spaltenkopf (Item-Liste,
   Zonen-Tabelle) konnte das Programm ohne Meldung beenden — seit v0.21.0.

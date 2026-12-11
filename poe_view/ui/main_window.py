@@ -22,8 +22,8 @@ from PySide6.QtCore import QByteArray, QSettings, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (QAction, QDesktopServices, QGuiApplication,
                            QKeySequence, QMouseEvent, QPixmap, QShortcut)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QCompleter,
-                               QDialog, QFileDialog, QHBoxLayout, QLabel,
-                               QLineEdit,
+                               QDialog, QFileDialog, QFrame, QHBoxLayout,
+                               QLabel, QLineEdit, QPushButton,
                                QMainWindow, QMenu, QMessageBox, QProgressBar,
                                QProgressDialog, QSizePolicy, QSplitter,
                                QTableView, QToolBar, QToolButton, QVBoxLayout,
@@ -93,8 +93,9 @@ from poe_view.ui.settings_dialog import SettingsDialog
 from poe_view.ui.rate_limit_dashboard import RateLimitDashboard
 from poe_view.ui.raw_data_viewer import RawDataViewer
 from poe_view.ui.stash_tree import StashTree
-from poe_view.ui.theme import (LED_OFFLINE, LED_ONLINE, LED_UNKNOWN,
-                               OTHER_TYPE, RARITY_COLORS, TYPE_FILTER_COLOR)
+from poe_view.ui.theme import (FILTER_BAR_COLORS, LED_OFFLINE, LED_ONLINE,
+                               LED_UNKNOWN, OTHER_TYPE, RARITY_COLORS,
+                               TYPE_FILTER_COLOR)
 
 log = logging.getLogger(__name__)
 
@@ -1642,6 +1643,7 @@ class MainWindow(QMainWindow):
                           + 2 * self.history_table.frameWidth())
         table_splitter.setSizes([1000, one_row_height])
         self._table_splitter = table_splitter
+        right_layout.addWidget(self._build_filter_bar())
         right_layout.addWidget(table_splitter, stretch=1)
         # Detail links, Leveling rechts (Peter, 2026-08-12): Seit das
         # Detail-Panel seine Blöcke durch Linien trennt (§4.39), zogen
@@ -2058,6 +2060,7 @@ class MainWindow(QMainWindow):
         rowsInserted/rowsRemoved/layoutChanged."""
         self._update_stack_sum()
         self._update_value_sum()
+        self._update_filter_bar()
 
     # Statt einer leeren Wertspalte kommentarlos dazustehen (Spielertest
     # 2026-08-03: die leere Spalte sah nach einem Defekt aus). Kurz genug
@@ -2292,9 +2295,14 @@ class MainWindow(QMainWindow):
             ansicht = lambda: self._on_stash_selected(stash.id, stash.display_name)  # noqa: E731
         gepinnt = {col: self.proxy.column_filter(col)
                    for col in (TAB_COL, POSITION_COL) if self.proxy.column_filter(col)}
+        # Das Wiedereinsetzen ist keine neue Wahl: Die Leiste sagt weiter
+        # "from your last session" (§_build_filter_bar).
+        aus_letzter_sitzung = self._filters_from_last_session
         ansicht()
         for col, expr in gepinnt.items():
             self._apply_column_filter(col, expr)
+        self._filters_from_last_session = aus_letzter_sitzung
+        self._update_filter_bar()
 
     def _restore_zone_table_state(self, dialog) -> None:
         stored = self._settings().value(self._ZONE_TABLE_STATE_KEY)
@@ -2508,9 +2516,13 @@ class MainWindow(QMainWindow):
         self._field_filter_debounce.setSingleShot(True)
         self._field_filter_debounce.setInterval(self.SEARCH_DEBOUNCE_MS)
         self._field_filter_debounce.timeout.connect(self._apply_pending_field_filters)
-        for col, expr in self._load_column_filters().items():
+        gemerkt = self._load_column_filters()
+        for col, expr in gemerkt.items():
             self.proxy.set_column_filter(col, expr)
             kopf.set_filter_text_silently(col, expr)
+        # Solange niemand einen Filter anfasst, stammen die aktiven aus der
+        # letzten Sitzung — das sagt die Leiste dann auch so (§4.62).
+        self._filters_from_last_session = bool(gemerkt)
 
     def _load_column_filters(self) -> dict[int, str]:
         """Über den Spalten-NAMEN gespeichert, nicht die Nummer: Kommt eine
@@ -2583,6 +2595,7 @@ class MainWindow(QMainWindow):
         self._column_filters_changed()
 
     def _column_filters_changed(self) -> None:
+        self._filters_from_last_session = False
         self._save_column_filters()
         shown, total = self.proxy.rowCount(), self.table_model.rowCount()
         active = ", ".join(f"{COLUMNS[c]} {self.proxy.column_filter(c)}"
@@ -2601,6 +2614,51 @@ class MainWindow(QMainWindow):
         self._status_msg.setText(
             f"All column filters cleared — {self.table_model.rowCount()} items")
         self._update_summaries()
+
+    def _build_filter_bar(self) -> QFrame:
+        """Leiste über der Item-Liste, solange ein Spaltenfilter greift
+        (Peter, 2026-12-11: "sonst nicht alle Items angezeigt werden bzw.
+        unbewusst ausgeblendet worden sein könnten"). Die Filter bleiben
+        über einen Neustart erhalten (2026-10-02, "was angepinnt"); das
+        Feld im Spaltenkopf allein ist zu leicht zu übersehen. Bewusst kein
+        Nachfrage-Fenster beim Start (Peters Wahl): Die Leiste stört nicht
+        und verschwindet mit dem letzten Filter (ARCHITEKTUR §4.62)."""
+        bar = QFrame()
+        bar.setObjectName("columnFilterBar")
+        layout = QHBoxLayout(bar)
+        layout.setContentsMargins(8, 3, 4, 3)
+        self._filter_bar_label = QLabel()
+        self._filter_bar_label.setTextFormat(Qt.TextFormat.PlainText)
+        self._filter_bar_label.setWordWrap(True)
+        layout.addWidget(self._filter_bar_label, stretch=1)
+        knopf = QPushButton("Clear filters")
+        knopf.setToolTip("Remove all column filters — show every item again")
+        knopf.clicked.connect(self._clear_column_filters)
+        layout.addWidget(knopf)
+        bar.hide()
+        self._filter_bar = bar
+        return bar
+
+    def _update_filter_bar(self) -> None:
+        """Text und Sichtbarkeit der Leiste — mit den Summen aufgerufen,
+        also nach jedem Neuaufbau und jeder Filteränderung."""
+        spalten = sorted(self.proxy.filtered_columns())
+        if not spalten:
+            self._filter_bar.hide()
+            return
+        filter_text = ", ".join(f"{COLUMNS[c]} \u201c{self.proxy.column_filter(c)}\u201d"
+                                for c in spalten)
+        herkunft = ("Column filters from your last session are active"
+                    if self._filters_from_last_session else "Column filters active")
+        shown, total = self.proxy.rowCount(), self.table_model.rowCount()
+        self._filter_bar_label.setText(
+            f"{herkunft}: {filter_text} \u2014 {shown} of {total} items shown")
+        dunkel = self.palette().color(self.backgroundRole()).lightnessF() < 0.5
+        grund, schrift = FILTER_BAR_COLORS[dunkel]
+        self._filter_bar.setStyleSheet(
+            f"QFrame#columnFilterBar {{ background: {grund}; border-radius: 3px; }}"
+            f"QFrame#columnFilterBar QLabel {{ color: {schrift}; }}")
+        self._filter_bar.show()
 
     def _connect_worker(self) -> None:
         w = self.worker

@@ -152,7 +152,9 @@ the tree you are in.
 - **Column filters** in a row of fields right below the column names,
   supporting comparison expressions such as `>=20` for quality or `<45`
   for item level, with autocomplete over the values actually present in
-  that column. Filters, including pinned ones, are kept between sessions.
+  that column. Filters, including pinned ones, are kept between sessions;
+  while any is active, a bar above the list says so, with how many items
+  are hidden and a button to clear them all.
 - **Picks up where you left off**: window position and size (including
   maximised), the dividers between the panels, the selected character
   or stash tab, the sort order, and in the zone table the group,

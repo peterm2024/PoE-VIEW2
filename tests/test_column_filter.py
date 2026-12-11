@@ -105,3 +105,45 @@ def test_no_completer_before_there_are_values(qapp) -> None:
     kopf.set_column_count(1)
     kopf.set_suggestions(0, [])
     assert kopf.filter_edit(0).completer() is None
+
+
+
+
+def test_the_fields_stay_below_the_names_when_qt_asks_mid_calculation(qapp) -> None:
+    """Peters Screenshot vom 2026-12-11: Nach einem Abruf lagen die
+    Filterfelder auf den Spaltennamen (FALLSTRICKE #103). Qt ruft
+    ``updateGeometries`` dabei aus der eigenen Höhenberechnung heraus, in
+    der ``QHeaderView::sizeHint`` vorübergehend 0 liefert. Nachgestellt im
+    echten Fenster nur mit echten Daten (die Summenzeile muss sich
+    verschieben); hier wird genau dieser Zwischenstand vorgegeben."""
+    from PySide6.QtGui import QStandardItemModel
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QTableView
+
+    view = QTableView()
+    kopf = FilterHeader(view)
+    view.setHorizontalHeader(kopf)
+    view.setModel(QStandardItemModel(2, 3))
+    kopf.set_column_count(3)
+    view.resize(400, 200)
+    view.show()
+    try:
+        QTest.qWait(50)
+        richtig = kopf.label_height()
+        assert richtig > 0 and kopf.filter_edit(1).y() == richtig
+
+        echt = kopf.label_height
+        kopf.label_height = lambda: 0          # der Zwischenstand mitten in sizeHint
+        kopf.updateGeometries()
+        # ... und in diesem Moment ändert sich eine Breite: Die Felder
+        # müssen danach trotzdem an der neuen Stelle sitzen.
+        kopf.resizeSection(0, kopf.sectionSize(0) + 40)
+        kopf.label_height = echt
+        QTest.qWait(50)
+
+        assert [kopf.filter_edit(c).y() for c in range(3)] == [richtig] * 3
+        assert [kopf.filter_edit(c).x() for c in range(3)] == [
+            kopf.sectionViewportPosition(c) + 1 for c in range(3)]
+    finally:
+        view.close()
+        view.deleteLater()

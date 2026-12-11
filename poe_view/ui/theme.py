@@ -43,6 +43,13 @@ MOD_FLAG_COLORS = {True: {"crafted": "#b4b4ff", "fractured": "#c9a96e"},
                    False: {"crafted": "#3f3fbf", "fractured": "#7a5a1f"}}
 MOD_FLAG_OTHER = {True: "#b0b0b0", False: "#5f5f5f"}
 
+# Leiste "Spaltenfilter aktiv" über der Item-Liste (Grund, Text), je für
+# dunkle und helle Palette (ARCHITEKTUR §4.62): bernsteinfarben wie ein
+# Hinweis, nicht rot wie ein Fehler. Text/Grund 8,5 bzw. 7,2; gegen den
+# nativ gemessenen Fenstergrund #1e1e1e ΔE 20,2 (hell gegen #f0f0f0
+# 13,8) — fällt auf.
+FILTER_BAR_COLORS = {True: ("#4d3d12", "#f5e6b8"), False: ("#fff3cd", "#664d03")}
+
 DASH_OK = "#6fae5c"
 DASH_WARN = "#d3a94e"
 DASH_BAD = "#c05b4d"

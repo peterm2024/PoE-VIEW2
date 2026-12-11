@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import re
 
-from PySide6.QtCore import QEvent, QRect, Qt, Signal
+from PySide6.QtCore import QEvent, QRect, Qt, QTimer, Signal
 from PySide6.QtWidgets import QCompleter, QHeaderView, QLineEdit, QWidget
 
 _NUM_RE = re.compile(r"-?\d+(?:[.,]\d+)?")
@@ -169,6 +169,7 @@ class FilterHeader(QHeaderView):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(Qt.Orientation.Horizontal, parent)
         self._edits: list[InlineCompleteLineEdit] = []
+        self._place_pending = False
         self.setSectionsClickable(True)
         self.setHighlightSections(False)
         self.sectionResized.connect(self._place_edits)
@@ -276,6 +277,18 @@ class FilterHeader(QHeaderView):
 
     def _place_edits(self, *_args) -> None:
         oben, hoehe = self.label_height(), self._edit_height()
+        if oben <= 0 and self.count():
+            # Mitten in Qts eigener Höhenberechnung aufgerufen (FALLSTRICKE
+            # #103): Nach einem Neuaufbau der Tabelle setzt
+            # ``QHeaderView::sizeHint`` seinen Zwischenstand auf 0 und ruft
+            # währenddessen ``updateGeometries`` — hierher. Mit 0 landeten
+            # die Felder auf den Spaltennamen und blieben dort bis zur
+            # nächsten Breitenänderung. Also gleich danach noch einmal,
+            # wenn die Höhe wieder stimmt.
+            if not self._place_pending:
+                self._place_pending = True
+                QTimer.singleShot(0, self, self._place_deferred)
+            return
         for col, edit in enumerate(self._edits):
             if col >= self.count() or self.isSectionHidden(col):
                 edit.hide()
@@ -283,6 +296,10 @@ class FilterHeader(QHeaderView):
             edit.setGeometry(self.sectionViewportPosition(col) + 1, oben,
                              max(self.sectionSize(col) - 2, 0), hoehe)
             edit.show()
+
+    def _place_deferred(self) -> None:
+        self._place_pending = False
+        self._place_edits()
 
     # --- Klicks in der Feldzeile gehören nicht dem Kopf ------------------ #
 

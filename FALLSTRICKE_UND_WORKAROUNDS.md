@@ -2255,3 +2255,41 @@ entfernen den Completer — alle drei gefangen.
 Schließen, Klick), kein Qt-Objekt ersetzen, das an genau diesem Ereignis
 beteiligt sein kann — den Inhalt ändern, nicht das Objekt. Und ein
 Absturz-Dump lässt sich auch ohne Debugger lesen.
+
+## 103. Die Filterfelder lagen auf den Spaltennamen
+
+**Symptom.** Peter, 2026-12-11, mit Screenshot: „Einzig die Anzeige war
+kurz komisch.“ Die Filterfelder der Item-Liste saßen in der Zeile der
+Spaltennamen, die Namen schienen durch die Felder hindurch. Bemerkt kurz
+nach dem Start, nachdem er nach MainInventory gefiltert hatte.
+
+**Nachgestellt.** Native Probe mit einer Kopie seiner Einstellungen und
+seines Caches: Nach `table_model.set_items(...)` (das macht jeder Abruf)
+stand das Feld bei y=0 statt y=24. Das Bild glich dem Screenshot. Mit
+leeren Einstellungen genauso, an den Einstellungen lag es also nicht.
+
+**Ursache.** `FilterHeader.updateGeometries` platziert die Felder unter
+`label_height()` = `QHeaderView::sizeHint().height()`. Nach einem
+Neuaufbau setzt Qt in `sizeHint` seinen Zwischenstand auf 0 und ruft
+während dieser Berechnung `updateGeometries` auf. Gemessen per Spion:
+`_place_edits` mit `label_h 0`, aufgerufen von `updateGeometries`, das
+aus unserem `sizeHint` heraus kam. Die Felder landeten bei y=0 und
+blieben dort bis zur nächsten Breitenänderung.
+
+Mit einem schlichten Modell, mit Sortier-Proxy und am Hauptfenster mit
+Testdaten trat es nicht auf. Es braucht offenbar zusätzlich eine
+Neuberechnung des Layouts danach (die Summenzeile verschiebt sich mit
+echten Daten).
+
+**Lösung.** `_place_edits` erkennt den Zwischenstand (Höhe 0 bei
+vorhandenen Spalten), lässt die Felder stehen und platziert sie per
+`QTimer.singleShot(0, self, …)` gleich danach neu, einmal je Durchgang.
+Test: Der Zwischenstand wird vorgegeben (`label_height` → 0), und in
+diesem Moment ändert sich eine Spaltenbreite. Danach müssen die Felder
+unter den Namen UND an den neuen Spalten sitzen. Gegenprobe: ohne Wache
+und ohne das Nachholen fällt der Test jeweils.
+
+**Lehre:** Eine Qt-Methode, die man in einer überschriebenen virtuellen
+Methode aufruft, kann gerade selbst mitten in der Arbeit sein. Ihr Wert
+ist dann ein Zwischenstand. Und ein Fehler, der sich mit Testdaten nicht
+zeigt, lässt sich nativ mit einer Kopie der echten Daten nachstellen.
