@@ -174,6 +174,15 @@ GEM_COLOR_DONE_OTHER = "#ffffff"
 # spielen keine Rolle".
 GEM_XP_LINE = "#ffff00"
 
+# Die Änderung in Klammern im Gem-Block "nächste Stufe" (§4.63): "Mana
+# cost 13 (+1)". Peter, 2026-12-12: "dezent farblich hervorheben
+# gegenüber dem Namen". Ein gedämpftes Blau, je Tooltip-Grund (dunkel,
+# hell): gegen den nativ gemalten Tooltip-Grund #3c3c3c 6,0:1, das helle
+# gegen #f0f0f0 5,9:1. Bewusst nicht Grün/Rot: Mehr Manakosten sind
+# schlechter, mehr Schaden besser — eine Wertung behauptete mehr, als
+# der Block weiß.
+GEM_STEP_DELTA = {True: "#9cc3e6", False: "#2e5f8a"}
+
 
 def dimmed_text(palette: QPalette) -> QColor:
     """Textfarbe zu 50% Richtung Hintergrund gemischt — "wahrscheinlich

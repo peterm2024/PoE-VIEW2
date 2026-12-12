@@ -40,8 +40,9 @@ nach [SemVer](https://semver.org/lang/de/).
 - **Was die nächste Gem-Stufe bringt:** Im Gem-Tooltip steht unter der
   Tabelle für das Gem unter der Maus, was sich mit der nächsten Stufe
   ändert — Schaden, Manakosten, Cooldown, die übrigen Werte und die
-  Anforderung („Frostblink 2 → 3: Mana cost 12 → 13, Deals 12–17 →
-  16–24 Cold Damage, Requires level 9, Int 27“). Steht ein Gem bereit,
+  Anforderung („Frostblink 2 → 3: Mana cost 13 (+1), Deals 16–24
+  (+4–7) Cold Damage, Requires level 9, Int 27“) — die Änderung in
+  Klammern hinter dem neuen Wert, dezent blau. Steht ein Gem bereit,
   aber das Charakter-Level reicht nicht, sagt es das. Daten von RePoE,
   einmal pro Woche geladen (Peters Wunsch).
 

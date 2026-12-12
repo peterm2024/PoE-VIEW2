@@ -87,10 +87,10 @@ from PySide6.QtWidgets import (QApplication, QLabel, QSizePolicy, QStyle,
                                QWidget)
 
 from poe_view.api.models import Item
-from poe_view.services.gem_knowledge import GemKnowledge
+from poe_view.services.gem_knowledge import DELTA_END, DELTA_START, GemKnowledge
 from poe_view.ui.theme import (DASH_WARN, GEM_COLOR_DONE_OTHER,
                                GEM_COLOR_OTHER, GEM_COLORS, GEM_COLORS_DONE,
-                               GEM_XP_LINE, blend, dimmed_text)
+                               GEM_STEP_DELTA, GEM_XP_LINE, blend, dimmed_text)
 
 # Maße eines Balkens. Peters Vorgabe waren 3-5 px Breite; 5 plus 2 Lücke
 # trägt auch den vollsten Charakter in Peters Bestand (33 Gems → 231 px)
@@ -468,9 +468,13 @@ class GemProgressBar(QWidget):
         if (gem.ready and noetig and self._character_level
                 and self._character_level < noetig):
             teile.append(f"<b>Needs character level {noetig} to level up</b>")
+        tip = QToolTip.palette()
+        farbe = GEM_STEP_DELTA[tip.color(QPalette.ColorRole.ToolTipBase).lightnessF() < 0.5]
         for zeile in zeilen:
-            teile.append("<br>&nbsp;&nbsp;".join(
-                escape(stueck) for stueck in textwrap.wrap(zeile, _STEP_WRAP)))
+            html = "<br>&nbsp;&nbsp;".join(
+                escape(stueck) for stueck in textwrap.wrap(zeile, _STEP_WRAP))
+            teile.append(html.replace(DELTA_START, f'<span style="color:{farbe}">')
+                         .replace(DELTA_END, "</span>"))
         return '<p style="margin-top:6px">' + "<br>".join(teile) + "</p>"
 
     def gain_of(self, gem: GemProgress) -> tuple[float, float] | None:

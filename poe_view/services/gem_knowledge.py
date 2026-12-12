@@ -169,12 +169,25 @@ class GemKnowledge:
 
 # --- Unterschied zweier Stufen als Text ---------------------------------- #
 
+# Die Änderung steht in Klammern hinter dem neuen Wert — "Mana cost 13
+# (+1)" — und ist zwischen diese beiden Zeichen gefasst, damit die
+# Anzeige sie dezent einfärben kann (Peter, 2026-12-12: "die
+# Wertänderung in Klammern dahinter setzen und dezent farblich
+# hervorheben gegenüber dem Namen"). Zeichen aus dem privaten Bereich von
+# Unicode: kommen in keinem Spieltext vor und übersteht ``html.escape``.
+DELTA_START, DELTA_END = "\ue000", "\ue001"
+
+
+def plain(text: str) -> str:
+    """Die Zeile ohne die Markierung der Änderung."""
+    return text.replace(DELTA_START, "").replace(DELTA_END, "")
+
+
 _ZAHL = r"\d+(?:\.\d+)?"
-# "12 to 17" als ein Wert — sonst würde aus zwei Spannen
-# "12 → 16 to 17 → 24" statt "12–17 → 16–24".
+# "12 to 17" als ein Wert — sonst würde aus zwei Spannen zwei Änderungen
+# statt "16–24 (+4–7)".
 _SPANNE = re.compile(rf"({_ZAHL}) to ({_ZAHL})")
-# Vorzeichen und Prozent gehören zum Wert: "81% → 82%", "+0.1 → +0.2"
-# statt "81 → 82%" und "+0.1 → 0.2".
+# Vorzeichen und Prozent gehören zum Wert: "82% (+1%)", "+0.2 (+0.1)".
 _ZAHLEN = re.compile(rf"[+-]?{_ZAHL}(?:–{_ZAHL})?%?")
 # Endet eine Zeile auf eines dieser Wörter, setzt die nächste denselben
 # Satz fort: RePoE bricht manche Werte so um, wie das Spiel sie zeigt
@@ -187,14 +200,48 @@ _KOSTEN = {"Mana": "Mana cost", "Life": "Life cost", "ES": "Energy Shield cost",
 _ATTRIBUTE = (("str", "Str"), ("dex", "Dex"), ("int", "Int"))
 
 
-def _pfeil(alt, neu, einheit: str = "") -> str:
-    return f"{alt}{einheit} → {neu}{einheit}"
+def _stellen(zahl: str) -> int:
+    return len(zahl.split(".")[1]) if "." in zahl else 0
+
+
+def delta(alt: str, neu: str, einheit: str = "") -> str:
+    """" (+1)" bzw. " (+4–7)" für zwei Werte gleicher Form, markiert
+    (§DELTA_START) — leer, wenn sich nichts geändert hat oder die Form
+    nicht passt. Nachkommastellen wie beim genaueren der beiden Werte."""
+    prozent = neu.endswith("%")
+    a_teile = alt.rstrip("%").split("–")
+    b_teile = neu.rstrip("%").split("–")
+    if len(a_teile) != len(b_teile):
+        return ""
+    stellen = max(_stellen(z.lstrip("+-")) for z in a_teile + b_teile)
+    try:
+        diffs = [float(b) - float(a) for a, b in zip(a_teile, b_teile)]
+    except ValueError:
+        return ""
+    if not any(round(d, stellen) for d in diffs):
+        return ""
+    texte = [f"{d:+.{stellen}f}" for d in diffs]
+    if len(texte) == 2:
+        # "+4–7" statt "+4–+7", wenn beide Enden steigen. Sonst je Ende
+        # eigens: "+1 / +0" — "+1–0" las sich wie eine Spanne von eins bis
+        # null, "-1–1" wie eine von minus eins bis eins.
+        gleich = all(round(d, stellen) > 0 for d in diffs)
+        text = f"{texte[0]}–{texte[1][1:]}" if gleich else " / ".join(texte)
+    else:
+        text = texte[0]
+    text += ("%" if prozent else "") + einheit
+    return f" {DELTA_START}({text}){DELTA_END}"
+
+
+def _wert(alt, neu, einheit: str = "") -> str:
+    """Neuer Wert, dahinter die Änderung: "13 (+1)", "90% (+10%)"."""
+    return f"{neu}{einheit}{delta(f'{alt}{einheit}', f'{neu}{einheit}')}"
 
 
 def merge_line(alt: str, neu: str) -> str:
     """Zwei Fassungen derselben Zeile: Unterscheiden sie sich nur in
-    Zahlen, die Zeile einmal mit "alt → neu" an jeder geänderten Zahl;
-    sonst die neue Zeile."""
+    Zahlen, die neue Zeile mit der Änderung hinter jeder geänderten Zahl
+    ("Deals 16–24 (+4–7) Cold Damage"); sonst die neue Zeile."""
     a, b = _SPANNE.sub(r"\1–\2", alt), _SPANNE.sub(r"\1–\2", neu)
     if _ZAHLEN.split(a) != _ZAHLEN.split(b):
         return neu
@@ -202,7 +249,7 @@ def merge_line(alt: str, neu: str) -> str:
     zahlen = zip(_ZAHLEN.findall(a), _ZAHLEN.findall(b))
     ergebnis = teile[0]
     for (za, zb), rest in zip(zahlen, teile[1:]):
-        ergebnis += (zb if za == zb else _pfeil(za, zb)) + rest
+        ergebnis += zb + ("" if za == zb else delta(za, zb)) + rest
     return ergebnis
 
 
@@ -243,27 +290,27 @@ def step_lines(jetzt: dict, danach: dict) -> list[str]:
     for art in sorted(set(alt_kosten) | set(neu_kosten)):
         a, b = alt_kosten.get(art), neu_kosten.get(art)
         if a != b and a is not None and b is not None:
-            zeilen.append(f"{_KOSTEN.get(art, art)} {_pfeil(a, b)}")
+            zeilen.append(f"{_KOSTEN.get(art, art)} {_wert(a, b)}")
     alt_res, neu_res = jetzt.get("reservations") or {}, danach.get("reservations") or {}
     for art, einheit in (("mana_flat", ""), ("mana_percent", "%")):
         a, b = alt_res.get(art), neu_res.get(art)
         if a != b and a is not None and b is not None:
-            zeilen.append(f"Reserves {_pfeil(a, b, einheit)} Mana")
+            zeilen.append(f"Reserves {_wert(a, b, einheit)} Mana")
     a, b = jetzt.get("cost_multiplier"), danach.get("cost_multiplier")
     if a != b and a is not None and b is not None:
-        zeilen.append(f"Cost & Reservation Multiplier {_pfeil(a, b, '%')}")
+        zeilen.append(f"Cost & Reservation Multiplier {_wert(a, b, '%')}")
     a, b = jetzt.get("cooldown"), danach.get("cooldown")
     if a != b and a is not None and b is not None:
-        zeilen.append(f"Cooldown {a / 1000:.2f} → {b / 1000:.2f} s")
+        zeilen.append(f"Cooldown {b / 1000:.2f} s{delta(f'{a / 1000:.2f}', f'{b / 1000:.2f}', ' s')}")
     a, b = jetzt.get("stored_uses"), danach.get("stored_uses")
     if a != b and a is not None and b is not None:
-        zeilen.append(f"Uses {_pfeil(a, b)}")
+        zeilen.append(f"Uses {_wert(a, b)}")
     a, b = jetzt.get("damage_effectiveness"), danach.get("damage_effectiveness")
     if a != b and a is not None and b is not None:
-        zeilen.append(f"Effectiveness of Added Damage {_pfeil(a, b, '%')}")
+        zeilen.append(f"Effectiveness of Added Damage {_wert(a, b, '%')}")
     a, b = jetzt.get("damage_multiplier"), danach.get("damage_multiplier")
     if a != b and a is not None and b is not None:
-        zeilen.append(f"Attack Damage {a / 100:.1f}% → {b / 100:.1f}% of base")
+        zeilen.append(f"Attack Damage {_wert(f'{a / 100:.1f}', f'{b / 100:.1f}', '%')} of base")
     zeilen += _text_lines(jetzt, danach)
     anforderung = []
     if danach.get("required_level"):

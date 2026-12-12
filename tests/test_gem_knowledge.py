@@ -33,6 +33,11 @@ _FROSTBLINK = _eintrag("Frostblink", {
 })
 
 
+def _klar(zeilen: list[str] | None) -> list[str] | None:
+    """Die Zeilen ohne die Markierung der Änderung (§gk.DELTA_START)."""
+    return None if zeilen is None else [gk.plain(z) for z in zeilen]
+
+
 def _wissen(*eintraege: dict) -> gk.GemKnowledge:
     return gk.GemKnowledge(gk.slim({str(i): e for i, e in enumerate(eintraege)}))
 
@@ -67,14 +72,36 @@ def test_with_duplicate_names_the_entry_with_more_levels_wins() -> None:
 # --- Unterschied zweier Stufen -------------------------------------------- #
 
 def test_frostblink_two_to_three_reads_like_the_game() -> None:
-    assert _wissen(_FROSTBLINK).next_step("Frostblink", 2) == [
-        "Mana cost 12 → 13",
-        "Cooldown 3.00 → 2.95 s",
-        "Effectiveness of Added Damage 80% → 90%",
-        "Deals 12–17 → 16–24 Cold Damage",
-        "2% → 4% increased maximum travel distance",
+    """Peter, 2026-12-12: "die Wertänderung in Klammern dahinter setzen"."""
+    assert _klar(_wissen(_FROSTBLINK).next_step("Frostblink", 2)) == [
+        "Mana cost 13 (+1)",
+        "Cooldown 2.95 s (-0.05 s)",
+        "Effectiveness of Added Damage 90% (+10%)",
+        "Deals 16–24 (+4–7) Cold Damage",
+        "4% (+2%) increased maximum travel distance",
         "Requires level 9, Int 27",
     ]
+
+
+def test_the_change_is_marked_for_colouring() -> None:
+    """Peter: "dezent farblich hervorheben" — die Anzeige färbt, was
+    zwischen den Markierungen steht, und nur das."""
+    zeile = _wissen(_FROSTBLINK).next_step("Frostblink", 2)[0]
+    assert zeile == f"Mana cost 13 {gk.DELTA_START}(+1){gk.DELTA_END}"
+
+
+def test_ranges_say_which_end_moves() -> None:
+    """"+4–7", wenn beide Enden steigen; sonst je Ende — "+1–0" las sich
+    wie eine Spanne von eins bis null, "-1–1" wie eine von minus eins bis eins."""
+    assert gk.plain(gk.delta("12–17", "16–24")) == " (+4–7)"
+    assert gk.plain(gk.delta("5–7", "6–7")) == " (+1 / +0)"
+    assert gk.plain(gk.delta("17–25", "16–24")) == " (-1 / -1)"
+    assert gk.delta("5–7", "5–7") == ""
+
+
+def test_decimals_follow_the_values() -> None:
+    assert gk.plain(gk.delta("2.50", "2.60")) == " (+0.10)"
+    assert gk.plain(gk.delta("12.1", "16.3")) == " (+4.2)"
 
 
 def test_unchanged_values_are_left_out() -> None:
@@ -84,10 +111,10 @@ def test_unchanged_values_are_left_out() -> None:
 
 
 def test_sign_and_percent_belong_to_the_value() -> None:
-    assert gk.merge_line("+0.1 metres to radius", "+0.2 metres to radius") \
-        == "+0.1 → +0.2 metres to radius"
-    assert gk.merge_line("81% increased Cooldown", "82% increased Cooldown") \
-        == "81% → 82% increased Cooldown"
+    assert gk.plain(gk.merge_line("+0.1 metres to radius", "+0.2 metres to radius")) \
+        == "+0.2 (+0.1) metres to radius"
+    assert gk.plain(gk.merge_line("81% increased Cooldown", "82% increased Cooldown")) \
+        == "82% (+1%) increased Cooldown"
 
 
 def test_a_line_with_other_words_shows_the_new_line() -> None:
@@ -101,8 +128,8 @@ def test_a_sentence_wrapped_by_repoe_stays_whole() -> None:
     def text(n: int) -> dict:
         return {"stat_text": {"k": f"Ruthless Blows deal {n}% more Damage with\n"
                                    "Ailments caused by Melee Hits"}}
-    assert gk.step_lines(text(76), text(77)) == [
-        "Ruthless Blows deal 76% → 77% more Damage with Ailments caused by Melee Hits"]
+    assert _klar(gk.step_lines(text(76), text(77))) == [
+        "Ruthless Blows deal 77% (+1%) more Damage with Ailments caused by Melee Hits"]
 
 
 def test_two_stats_under_one_key_stay_separate() -> None:
@@ -110,7 +137,7 @@ def test_two_stats_under_one_key_stay_separate() -> None:
     def text(n: int) -> dict:
         return {"stat_text": {"k": "70% of Damage from Hits is taken from the Buff\n"
                                    f"Buff can take {n} Damage"}}
-    assert gk.step_lines(text(66), text(86)) == ["Buff can take 66 → 86 Damage"]
+    assert _klar(gk.step_lines(text(66), text(86))) == ["Buff can take 86 (+20) Damage"]
 
 
 def test_a_new_value_is_marked_new() -> None:
@@ -123,12 +150,12 @@ def test_reservation_multiplier_uses_and_attack_damage() -> None:
              "damage_multiplier": 5620, "costs": {"ManaPerMinute": 100}}
     danach = {"reservations": {"mana_flat": 51}, "cost_multiplier": 218, "stored_uses": 2,
               "damage_multiplier": 6340, "costs": {"ManaPerMinute": 110}}
-    assert gk.step_lines(jetzt, danach) == [
-        "Mana per minute 100 → 110",
-        "Reserves 40 → 51 Mana",
-        "Cost & Reservation Multiplier 219% → 218%",
-        "Uses 1 → 2",
-        "Attack Damage 56.2% → 63.4% of base",
+    assert _klar(gk.step_lines(jetzt, danach)) == [
+        "Mana per minute 110 (+10)",
+        "Reserves 51 (+11) Mana",
+        "Cost & Reservation Multiplier 218% (-1%)",
+        "Uses 2 (+1)",
+        "Attack Damage 63.4% (+7.2%) of base",
     ]
 
 
@@ -153,7 +180,7 @@ def test_fetch_stores_the_slim_data_and_load_reads_it(monkeypatch) -> None:
     assert gk._cache_dir().parent == config.APP_DATA_DIR        # umgebogen, nicht echt
     wissen = gk.load()
     assert wissen is not None and len(wissen) == 1
-    assert wissen.next_step("Frostblink", 2)[0] == "Mana cost 12 → 13"
+    assert gk.plain(wissen.next_step("Frostblink", 2)[0]) == "Mana cost 13 (+1)"
 
 
 def test_a_failed_download_keeps_the_old_data(monkeypatch) -> None:

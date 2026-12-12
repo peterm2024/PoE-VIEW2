@@ -9610,15 +9610,24 @@ Bei doppeltem Namen gewinnt der Eintrag mit mehr Stufen.
 
 **Text:** Nur geänderte Angaben, in der Reihenfolge des Spiel-Tooltips
 (Kosten, Reservierung, Multiplikator, Cooldown, Uses, Effektivität,
-Angriffsschaden, Werte, Anforderung). Eine Wertzeile wird einmal
-geschrieben, mit „alt → neu“ an jeder geänderten Zahl. „12 to 17“ zählt
-als ein Wert („12–17 → 16–24“), Vorzeichen und Prozent gehören zum Wert
-(„81% → 82%“, „+0.1 → +0.2“). Unterscheidet sich der Wortlaut (metre/
-metres), steht die neue Zeile. RePoE bricht manche Werte wie das Spiel um
+Angriffsschaden, Werte, Anforderung). Jede Zeile zeigt den NEUEN Wert,
+dahinter die Änderung in Klammern („Mana cost 13 (+1)“) — Peter,
+2026-12-12: „die Wertänderung in Klammern dahinter setzen und dezent
+farblich hervorheben gegenüber dem Namen“; die erste Fassung hatte
+„12 → 13“. „12 to 17“ zählt als ein Wert („16–24 (+4–7)“); steigen nicht
+beide Enden, steht die Änderung je Ende („(+1 / +0)“ statt „+1–0“, das
+sich wie eine Spanne las). Vorzeichen und Prozent gehören zum Wert
+(„82% (+1%)“, „+0.2 (+0.1)“), Nachkommastellen wie beim genaueren Wert.
+Die Klammer ist im Text mit zwei Zeichen aus Unicodes privatem Bereich
+markiert (`DELTA_START`/`DELTA_END`); die Anzeige macht daraus ein
+gedämpftes Blau (`theme.GEM_STEP_DELTA`: 6,0:1 gegen den gemalten
+Tooltip-Grund #3c3c3c, hell 5,9:1 gegen #f0f0f0) — bewusst kein Grün/Rot,
+mehr Manakosten sind schlechter, mehr Schaden besser. Unterscheidet sich
+der Wortlaut (metre/metres), steht die neue Zeile ohne Klammer. RePoE bricht manche Werte wie das Spiel um
 („…more Damage with“ / „Ailments caused by Melee Hits“); endet eine
 Zeile auf ein Bindewort, wird sie mit der nächsten verbunden, sonst fiel
 die unveränderte zweite Hälfte weg. Über alle 870 Gems und Stufen
-1–19: 44 077 Zeilen, 71 ohne Pfeil (Wortlaut geändert).
+1–19: 44 077 Zeilen, 71 ohne Klammer (Wortlaut geändert).
 
 **Anzeige:** umgebrochen nach 52 Zeichen (die längste Zeile hat 156), damit die
 Tabelle ihre Breite behält: nativ mit Peters 13 Gems 374–381 px statt

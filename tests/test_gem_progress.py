@@ -648,7 +648,7 @@ def test_the_hovered_gem_shows_what_its_next_level_brings(qapp) -> None:
 
     block = html[html.index("</table>"):]
     assert "<b>Frostblink&nbsp;2&nbsp;→&nbsp;3</b>" in block
-    assert "Mana cost 12 → 13" in block
+    assert "Mana cost 13 <span" in block and "(+1)</span>" in block
     assert "Requires level 9" in block
     assert block.index("Frostblink") < block.index("Yellow line")   # vor der Legende
 
@@ -660,11 +660,11 @@ def test_no_block_without_hover_data_or_next_level(qapp) -> None:
     # fertiges Gem bekommt trotzdem keinen Block.
     strip.set_knowledge(GemKnowledge({**_gem_wissen()._gems, "Empower": {
         "3": {"required_level": 72}, "4": {"required_level": 80}}}))
-    assert "→&nbsp;" not in strip.table_html(None)           # keine Maus
-    assert "→&nbsp;" not in strip.table_html(0)              # Fire Trap: keine Daten
+    assert "&nbsp;→&nbsp;" not in strip.table_html(None)     # keine Maus
+    assert "&nbsp;→&nbsp;" not in strip.table_html(0)        # Fire Trap: keine Daten
     assert strip.step_html(strip._gems[2]) == ""             # fertig
     strip.set_knowledge(None)
-    assert "→&nbsp;" not in strip.table_html(1)              # Daten noch nicht geladen
+    assert "&nbsp;→&nbsp;" not in strip.table_html(1)        # Daten noch nicht geladen
 
 
 def test_long_lines_wrap_so_the_table_keeps_its_width(qapp) -> None:
@@ -717,3 +717,35 @@ def test_the_main_window_hands_the_gem_data_and_level_to_the_strip(qapp) -> None
     finally:
         win.worker.stop()
         win.worker.wait(5000)
+
+
+def test_the_change_is_coloured_and_readable(qapp) -> None:
+    """Peter, 2026-12-12: "die Wertänderung in Klammern dahinter setzen
+    und dezent farblich hervorheben gegenüber dem Namen". Die Farbe passt
+    zum Tooltip-Grund und hat mindestens 4,5:1 dagegen (nativ gegen den
+    gemalten Grund #3c3c3c: 6,0:1)."""
+    from PySide6.QtGui import QColor, QPalette
+    from PySide6.QtWidgets import QToolTip
+
+    from poe_view.ui.theme import GEM_STEP_DELTA
+
+    def luminanz(farbe: QColor) -> float:
+        def kanal(c: float) -> float:
+            return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+        return (0.2126 * kanal(farbe.redF()) + 0.7152 * kanal(farbe.greenF())
+                + 0.0722 * kanal(farbe.blueF()))
+
+    strip = _frostblink_strip(0.5)
+    block = strip.step_html(strip._gems[1])
+    grund = QToolTip.palette().color(QPalette.ColorRole.ToolTipBase)
+    farbe = GEM_STEP_DELTA[grund.lightnessF() < 0.5]
+    assert f'Mana cost 13 <span style="color:{farbe}">(+1)</span>' in block
+    assert "\ue000" not in block and "\ue001" not in block      # keine Markierung übrig
+    def kontrast(a: QColor, b: QColor) -> float:
+        hell, dunkel = sorted((luminanz(a), luminanz(b)), reverse=True)
+        return (hell + 0.05) / (dunkel + 0.05)
+
+    assert kontrast(QColor(farbe), grund) >= 4.5
+    # Beide Fassungen gegen den nativ gemessenen Grund ihrer Palette.
+    assert kontrast(QColor(GEM_STEP_DELTA[True]), QColor("#3c3c3c")) >= 4.5
+    assert kontrast(QColor(GEM_STEP_DELTA[False]), QColor("#f0f0f0")) >= 4.5
