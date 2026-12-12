@@ -9582,6 +9582,59 @@ das Zurücksetzen beim Start (nähme das Merken wieder weg).
 Tests in `tests/test_filter_bar.py`; Gegenprobe 8 Sabotagen, alle
 gefangen.
 
+### 4.63 Was die nächste Gem-Stufe bringt (`services/gem_knowledge.py`)
+
+Peter, 2026-12-12: „Hast du eine Idee, ob und wie wir Infos zu den
+einzelnen Gems unterbringen können ohne dass wir unsere Oberfläche
+überladen? z.B. was ein Level-Up des Gems bringt (mehr Schaden,
+Cooldown-Reduction, mehr Manakosten,...)“
+
+**Wo:** in der Gem-Tabelle unter dem Streifen (§`gem_progress`), nur für
+das Gem unter der Maus — die Zeile, die ohnehin hervorgehoben ist. Nichts
+Neues, das ständig sichtbar wäre.
+
+**Quelle:** GGGs API kennt nur die aktuelle Stufe. RePoEs
+`gems.min.json` (dieselbe Quelle wie das Mod-Wissen, §4.53) führt je Gem
+und Stufe Kosten, Cooldown, Effektivität, Reservierung, Anforderungen und
+die Werte als fertigen Spieltext (`stat_text`). Rund 14 MB; gespeichert
+wird abgespeckt (nur gebrauchte Felder, Stufen 1–21) als
+`gem-knowledge/gems.json`, rund 4 MB. Geladen im `FetchModKnowledgeJob`,
+eine Woche frisch.
+
+**Zuordnung:** `typeLine` des Gems = RePoEs `display_name`, auch für
+Vaal- und transfigurierte Gems („Arc of Surging“). Weggelassen: Einträge
+ohne Gem-Item, unveröffentlichte und die „Royale“-Fassungen. Zwei Namen
+gibt es nur als Royale („Sweep“, „Increased Duration Support“); ohne den
+Filter hätte ein altes Standard-Gem dieses Namens deren Werte bekommen.
+Bei doppeltem Namen gewinnt der Eintrag mit mehr Stufen.
+
+**Text:** Nur geänderte Angaben, in der Reihenfolge des Spiel-Tooltips
+(Kosten, Reservierung, Multiplikator, Cooldown, Uses, Effektivität,
+Angriffsschaden, Werte, Anforderung). Eine Wertzeile wird einmal
+geschrieben, mit „alt → neu“ an jeder geänderten Zahl. „12 to 17“ zählt
+als ein Wert („12–17 → 16–24“), Vorzeichen und Prozent gehören zum Wert
+(„81% → 82%“, „+0.1 → +0.2“). Unterscheidet sich der Wortlaut (metre/
+metres), steht die neue Zeile. RePoE bricht manche Werte wie das Spiel um
+(„…more Damage with“ / „Ailments caused by Melee Hits“); endet eine
+Zeile auf ein Bindewort, wird sie mit der nächsten verbunden, sonst fiel
+die unveränderte zweite Hälfte weg. Über alle 870 Gems und Stufen
+1–19: 44 077 Zeilen, 71 ohne Pfeil (Wortlaut geändert).
+
+**Anzeige:** umgebrochen nach 52 Zeichen (die längste Zeile hat 156), damit die
+Tabelle ihre Breite behält: nativ mit Peters 13 Gems 374–381 px statt
+373 px. „Needs character level N to level up“, wenn das Gem bereit ist,
+das Charakter-Level (`_level_of`: live aus der Client.txt oder vom
+Abruf) aber unter der Anforderung der nächsten Stufe liegt — das Spiel
+lässt den Klick dann nicht zu. Attribute kennt PoE-VIEW2 nicht (die API
+liefert keine Charakterwerte), deshalb nur das Level.
+
+**Grenzen:** Ruthless hat eigene Gem-Werte, die RePoE nicht führt; Qualität
+ändert sich nicht mit der Stufe und bleibt außen vor.
+
+Tests: `tests/test_gem_knowledge.py`, `tests/test_gem_progress.py`,
+`tests/test_api_worker.py`; Gegenprobe 16 Sabotagen, alle gefangen (zwei
+erst nach geschärften Tests: Royale-Filter, fertige Gems).
+
 ---
 
 ## 8. Entwicklungsstand

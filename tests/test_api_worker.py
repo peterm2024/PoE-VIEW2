@@ -907,3 +907,27 @@ def test_character_items_dispatch_emits_the_passive_tree(qapp, monkeypatch) -> N
     assert baeume == [("WitchOfPeter", {"hashes": [5]}, None)]
     assert worker.client.last_trees == {}
     worker.client.close()
+
+
+def test_the_knowledge_job_also_brings_the_gem_data(qapp, monkeypatch) -> None:
+    """RePoEs Gem-Daten (§4.63) im selben Job: erst auffrischen (über den
+    RePoE-Client), dann den geladenen Stand melden."""
+    worker = ApiWorker()
+    monkeypatch.setattr("poe_view.services.api_worker.mod_knowledge.ensure_fresh",
+                        lambda http: True)
+    monkeypatch.setattr("poe_view.services.api_worker.mod_knowledge.get",
+                        lambda rebuild=False: None)
+    aufrufe = []
+    monkeypatch.setattr("poe_view.services.api_worker.gem_knowledge.ensure_fresh",
+                        lambda http: aufrufe.append(http) or True)
+    sentinel = object()
+    monkeypatch.setattr("poe_view.services.api_worker.gem_knowledge.load", lambda: sentinel)
+    received = []
+    worker.gem_knowledge_loaded.connect(received.append)
+
+    worker._dispatch(FetchModKnowledgeJob())
+
+    assert aufrufe == [worker._repoe_http]
+    assert received == [sentinel]
+    worker.client.close()
+    worker._repoe_http.close()

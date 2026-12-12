@@ -353,7 +353,11 @@ started PoE-VIEW2 — it grows over the evening. When a gem levels up, the
 block starts again from the bottom. Hover a bar and a table of all
 your gems opens — name, level, a level bar, progress and the session's
 gain — with the gem under the mouse highlighted; move along the bars
-and the highlight follows.</p>
+and the highlight follows. Below the table you see <b>what that gem's
+next level brings</b>: damage, mana cost, cooldown and every other value
+that changes, plus the character level and attributes the next level
+requires. If the gem is ready but your character is still too low for
+that level, it says so — the game will not let you level it up yet.</p>
 <p>A <b>solid bar in a vivid colour</b> — red, green, blue or white —
 means the gem is finished: level 20, or 21 if it is corrupted, or
 whatever its own maximum is. Nothing left to do there.</p>

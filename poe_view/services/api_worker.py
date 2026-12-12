@@ -24,8 +24,8 @@ from poe_view.api import ninja, oauth
 from poe_view.api.client import ApiError, AuthError, PoeApiClient
 from poe_view.api.models import StashTab
 from poe_view.api.rate_limiter import RateLimitManager
-from poe_view.services import (icon_cache, mod_knowledge, passive_tree, poe2_probe,
-                               season_log, token_store, update_check)
+from poe_view.services import (gem_knowledge, icon_cache, mod_knowledge, passive_tree,
+                               poe2_probe, season_log, token_store, update_check)
 
 log = logging.getLogger(__name__)
 
@@ -294,6 +294,7 @@ class ApiWorker(QThread):
     prices_loaded = Signal(str, object)        # league, PriceIndex
     poe2_probe_loaded = Signal(object)         # poe2_probe.Probe
     mod_knowledge_loaded = Signal(object)      # mod_knowledge.Knowledge | None
+    gem_knowledge_loaded = Signal(object)      # gem_knowledge.GemKnowledge | None
     passive_tree_updated = Signal(bool)        # neuer Baum geladen? (§4.60.15)
     # Nur bei einem NEUEREN Release — "keins" und "Frage gescheitert"
     # bleiben stumm, die Statusleiste hat dafür nichts zu sagen.
@@ -537,6 +538,10 @@ class ApiWorker(QThread):
                 # GGG-Daten ohne Lizenz zum Mitliefern, ebenfalls eine Woche.
                 passive_tree.ensure_fresh(self._repoe_http)
                 self.mod_knowledge_loaded.emit(mod_knowledge.get(rebuild=True))
+                # Und RePoEs Gem-Daten (§4.63): was die nächste Gem-Stufe
+                # bringt. Dieselbe Quelle, dieselbe Woche.
+                gem_knowledge.ensure_fresh(self._repoe_http)
+                self.gem_knowledge_loaded.emit(gem_knowledge.load())
             case FetchPassiveTreeJob():
                 vorher = passive_tree.current_id()
                 ok = passive_tree.fetch(self._repoe_http)

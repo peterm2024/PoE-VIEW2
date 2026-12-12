@@ -77,6 +77,7 @@ from __future__ import annotations
 
 from typing import NamedTuple, Sequence
 
+import textwrap
 from html import escape
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRectF, QSize, Qt
@@ -86,6 +87,7 @@ from PySide6.QtWidgets import (QApplication, QLabel, QSizePolicy, QStyle,
                                QWidget)
 
 from poe_view.api.models import Item
+from poe_view.services.gem_knowledge import GemKnowledge
 from poe_view.ui.theme import (DASH_WARN, GEM_COLOR_DONE_OTHER,
                                GEM_COLOR_OTHER, GEM_COLORS, GEM_COLORS_DONE,
                                GEM_XP_LINE, blend, dimmed_text)
@@ -136,13 +138,22 @@ _TIP_EMPTY_COLOR = "#666666"
 # spränge die Höhe der Tabelle. Untereinander statt in einer Zeile: In
 # einer Zeile machte sie die Tabelle nativ 539 statt 373 px breit
 # (13 Gems, gemessen 2026-12-12).
+# "Yellow" vor jeder Angabe: Ohne das las Peter "Shaded" und "Cap" nicht
+# als die gelben Teile (2026-12-12, "sonst ist das missverständlich").
 _LEGEND = ("Yellow line: progress to the next level",
-           "Shaded: gained since PoE-VIEW2 started",
-           "Cap: ready to level up")
+           "Yellow shading: gained since PoE-VIEW2 started",
+           "Yellow cap: ready to level up")
 # Wie weit die Zeile zum Tooltip-Grund hin gedämpft ist (§_legend_html).
 # Nativ gegen den gemalten Grund #3c3c3c: 0,25 ergibt #aeaeae, 5,0:1;
 # 0,35 ergab #9f9f9f mit 4,2:1 — zu blass für Text.
 _LEGEND_DIM = 0.25
+
+# Der Block "was die nächste Stufe bringt" unter der Tabelle (§4.63), nur
+# für das Gem unter der Maus. Umgebrochen nach so vielen Zeichen: RePoEs
+# längste Zeilen haben 156 Zeichen, die Tabelle ist nativ rund 370 px
+# breit (13 Gems, 2026-12-12) — breiter soll sie durch den Block nicht
+# werden.
+_STEP_WRAP = 52
 
 # Abstand der Tabelle zum Streifen (§_GemTable.place).
 _TABLE_GAP = 8
@@ -391,6 +402,12 @@ class GemProgressBar(QWidget):
         # ist kontoweit eindeutig.
         self._baseline: dict[str, tuple[int, float]] = {}
         self._hovered: int | None = None   # Zeile, die die Tabelle gerade hervorhebt
+        # Was die nächste Stufe bringt (§4.63) — None, bis RePoEs Gem-Daten
+        # geladen sind; der Block fehlt dann einfach.
+        self._knowledge: GemKnowledge | None = None
+        # Fürs "Needs character level": Ein Gem steigt nicht, solange der
+        # Charakter unter der Anforderung der nächsten Stufe liegt.
+        self._character_level: int | None = None
         self._table: _GemTable | None = None   # erst beim ersten Zeigen gebaut
         self.setMouseTracking(True)
         self.setFixedHeight(BAR_HEIGHT)
@@ -430,6 +447,31 @@ class GemProgressBar(QWidget):
 
     def clear(self) -> None:
         self.set_gems([])
+
+    def set_knowledge(self, knowledge: GemKnowledge | None) -> None:
+        self._knowledge = knowledge
+
+    def set_character_level(self, level: int | None) -> None:
+        self._character_level = level or None
+
+    def step_html(self, gem: GemProgress) -> str:
+        """Was die nächste Stufe dieses Gems ändert (§4.63) — leer ohne
+        Daten, bei fertigen Gems und ohne nächste Stufe."""
+        if self._knowledge is None or gem.maxed or not gem.level_number:
+            return ""
+        stufe = gem.level_number
+        zeilen = self._knowledge.next_step(gem.name, stufe)
+        if zeilen is None:
+            return ""
+        teile = [f"<b>{escape(gem.name)}&nbsp;{stufe}&nbsp;→&nbsp;{stufe + 1}</b>"]
+        noetig = self._knowledge.required_level(gem.name, stufe + 1)
+        if (gem.ready and noetig and self._character_level
+                and self._character_level < noetig):
+            teile.append(f"<b>Needs character level {noetig} to level up</b>")
+        for zeile in zeilen:
+            teile.append("<br>&nbsp;&nbsp;".join(
+                escape(stueck) for stueck in textwrap.wrap(zeile, _STEP_WRAP)))
+        return '<p style="margin-top:6px">' + "<br>".join(teile) + "</p>"
 
     def gain_of(self, gem: GemProgress) -> tuple[float, float] | None:
         """Gewinn-Rechteck dieses Gems seit Sitzungsbeginn (§gain_span)."""
@@ -478,8 +520,10 @@ class GemProgressBar(QWidget):
                 attr = ""
             zeilen.append("<tr>" + "".join(f"<td{attr}>{z}&nbsp;&nbsp;</td>" for z in zellen)
                           + "</tr>")
+        block = (self.step_html(self._gems[hovered])
+                 if hovered is not None and 0 <= hovered < len(self._gems) else "")
         return ('<table cellspacing="0" cellpadding="1">' + "".join(zeilen) + "</table>"
-                + _legend_html())
+                + block + _legend_html())
 
     def _show_table(self, hovered: int | None) -> None:
         """Die Tabelle zeigen bzw. ihren Text austauschen. Platziert wird

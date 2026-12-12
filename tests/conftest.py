@@ -54,6 +54,8 @@ def _isolated_local_state(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     # Dasselbe für die Baumdaten von GGG (§passive_tree), die im selben Job
     # mitkommen — rund 13 MB, die kein Test laden soll.
     monkeypatch.setattr("poe_view.services.passive_tree.fetch", lambda http=None: False)
+    # Und RePoEs Gem-Daten (§4.63), im selben Job — rund 14 MB.
+    monkeypatch.setattr("poe_view.services.gem_knowledge.fetch", lambda http=None: False)
     # Kein Abruf bei pobb.in/pastebin (§pob_import): Wer einen Build aus
     # dem Netz braucht, reicht einen eigenen Client mit MockTransport herein.
     def _kein_netz(request):

@@ -596,8 +596,8 @@ def test_the_table_explains_the_three_yellows(qapp) -> None:
 
     legende = html[html.index("</table>"):]
     assert "Yellow line: progress to the next level<br>" in legende
-    assert "Shaded: gained since PoE-VIEW2 started<br>" in legende
-    assert "Cap: ready to level up</p>" in legende
+    assert "Yellow shading: gained since PoE-VIEW2 started<br>" in legende
+    assert "Yellow cap: ready to level up</p>" in legende
 
 
 def test_the_explanation_stays_readable_on_the_tooltip_ground(qapp) -> None:
@@ -618,3 +618,102 @@ def test_the_explanation_stays_readable_on_the_tooltip_ground(qapp) -> None:
     grund = QToolTip.palette().color(QPalette.ColorRole.ToolTipBase)
     hell, dunkel = sorted((luminanz(farbe), luminanz(grund)), reverse=True)
     assert (hell + 0.05) / (dunkel + 0.05) >= 4.5
+
+
+# --- Was die nächste Stufe bringt (§4.63) ---------------------------------- #
+
+def _gem_wissen():
+    from poe_view.services.gem_knowledge import GemKnowledge
+    return GemKnowledge({"Frostblink": {
+        "2": {"costs": {"Mana": 12}, "required_level": 6},
+        "3": {"costs": {"Mana": 13}, "required_level": 9,
+              "stat_text": {"k": "81% increased Cooldown Recovery Rate for each Rare or "
+                                 "Unique Enemy in Area"}}}})
+
+
+def _frostblink_strip(progress: float, *weitere: dict) -> GemProgressBar:
+    strip = _strip_mit(_gem("Fire Trap", "10", "I", 0.5),
+                       _gem("Frostblink", "2", "I", progress), *weitere)
+    strip.set_knowledge(_gem_wissen())
+    return strip
+
+
+def test_the_hovered_gem_shows_what_its_next_level_brings(qapp) -> None:
+    """Peter, 2026-12-12: "was ein Level-Up des Gems bringt (mehr Schaden,
+    Cooldown-Reduction, mehr Manakosten,...)" — ohne die Oberfläche zu
+    überladen: nur für das Gem unter der Maus, unter der Tabelle."""
+    strip = _frostblink_strip(0.5)
+
+    html = strip.table_html(1)
+
+    block = html[html.index("</table>"):]
+    assert "<b>Frostblink&nbsp;2&nbsp;→&nbsp;3</b>" in block
+    assert "Mana cost 12 → 13" in block
+    assert "Requires level 9" in block
+    assert block.index("Frostblink") < block.index("Yellow line")   # vor der Legende
+
+
+def test_no_block_without_hover_data_or_next_level(qapp) -> None:
+    from poe_view.services.gem_knowledge import GemKnowledge
+    strip = _frostblink_strip(0.5, _gem("Empower", "3 (Max)", "I"))
+    # Empower hat Daten auch für Stufe 4 (nur per Corruption) — ein
+    # fertiges Gem bekommt trotzdem keinen Block.
+    strip.set_knowledge(GemKnowledge({**_gem_wissen()._gems, "Empower": {
+        "3": {"required_level": 72}, "4": {"required_level": 80}}}))
+    assert "→&nbsp;" not in strip.table_html(None)           # keine Maus
+    assert "→&nbsp;" not in strip.table_html(0)              # Fire Trap: keine Daten
+    assert strip.step_html(strip._gems[2]) == ""             # fertig
+    strip.set_knowledge(None)
+    assert "→&nbsp;" not in strip.table_html(1)              # Daten noch nicht geladen
+
+
+def test_long_lines_wrap_so_the_table_keeps_its_width(qapp) -> None:
+    """Die längsten RePoE-Zeilen haben 156 Zeichen; die Tabelle ist nativ
+    rund 370 px breit und soll es bleiben (§_STEP_WRAP)."""
+    from poe_view.ui.gem_progress import _STEP_WRAP
+    block = _frostblink_strip(0.5).step_html(_frostblink_strip(0.5)._gems[1])
+    zeilen = block.removeprefix('<p style="margin-top:6px">').removesuffix("</p>").split("<br>")
+    assert all(len(z.replace("&nbsp;", " ")) <= _STEP_WRAP + 2 for z in zeilen
+               if not z.startswith("<b>"))
+    assert any(z.startswith("&nbsp;&nbsp;") for z in zeilen)   # eingerückte Fortsetzung
+
+
+def test_a_ready_gem_says_when_the_character_is_too_low(qapp) -> None:
+    """Steht ein Gem auf "ready to level up", steigt es im Spiel trotzdem
+    nicht, solange das Charakter-Level unter der Anforderung liegt."""
+    strip = _frostblink_strip(1.0)
+    gem = strip._gems[1]
+    assert gem.ready
+
+    strip.set_character_level(8)
+    assert "Needs character level 9 to level up" in strip.step_html(gem)
+    strip.set_character_level(9)
+    assert "Needs character level" not in strip.step_html(gem)
+    strip.set_character_level(None)
+    assert "Needs character level" not in strip.step_html(gem)
+
+
+def test_not_ready_means_no_level_warning(qapp) -> None:
+    strip = _frostblink_strip(0.5)
+    strip.set_character_level(1)
+    assert "Needs character level" not in strip.step_html(strip._gems[1])
+
+
+def test_the_main_window_hands_the_gem_data_and_level_to_the_strip(qapp) -> None:
+    """Verdrahtung: geladene Gem-Daten und das Charakter-Level (auch ohne
+    Erfahrungs-Beobachtung, §_level_of) kommen beim Streifen an."""
+    from poe_view.api.models import Character
+    from poe_view.ui.main_window import MainWindow
+    win = MainWindow()
+    try:
+        wissen = _gem_wissen()
+        win._on_gem_knowledge_loaded(wissen)
+        assert win.leveling._gems._knowledge is wissen
+
+        win._all_characters = [Character.model_validate(
+            {"name": "WitchOfPeter", "class": "Witch", "level": 23, "league": "Standard"})]
+        win._show_leveling("WitchOfPeter", [])
+        assert win.leveling._gems._character_level == 23
+    finally:
+        win.worker.stop()
+        win.worker.wait(5000)

@@ -97,6 +97,14 @@ class LevelingPanel(QFrame):
         self._graph.hide()
         self._gems.clear()
 
+    def set_gem_character_level(self, level: int | None) -> None:
+        """Das Charakter-Level für "Needs character level" (§4.63)."""
+        self._gems.set_character_level(level)
+
+    def set_gem_knowledge(self, knowledge) -> None:
+        """RePoEs Gem-Daten für den Block "nächste Stufe" (§4.63)."""
+        self._gems.set_knowledge(knowledge)
+
     def set_favourites(self, rows: Sequence[FavouriteRow]) -> None:
         """Beobachtete Stapelgrößen (§4.45). Eigener Weg herein, weil sie
         von der Liga abhängen und nicht vom gewählten Charakter."""

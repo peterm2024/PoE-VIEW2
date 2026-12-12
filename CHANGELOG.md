@@ -30,13 +30,20 @@ nach [SemVer](https://semver.org/lang/de/).
   (Peters Wunsch).
 - **Gem-Tooltip erklärt die Gelbtöne:** Unter der Gem-Tabelle stehen drei
   gedämpfte Zeilen: gelbe Linie = Fortschritt zur nächsten Stufe,
-  schattiert = Gewinn seit dem Programmstart, Kappe = bereit zum
-  Aufstufen. Anlass: der „Gelbstich“ nach einem langen Abend (Peter).
+  gelb schattiert = Gewinn seit dem Programmstart, gelbe Kappe = bereit
+  zum Aufstufen. Anlass: der „Gelbstich“ nach einem langen Abend (Peter).
 - **/kills-Erinnerung mit „Skip“:** Das Fenster sagt, wann es von selbst
   verschwindet (nach 30 s, beim späten Start nach 3 s), und hat einen
   Knopf **Skip** — für einen kurzen Besuch oder eine aus Versehen
   betretene Map (Peters Wunsch). Der Klick nimmt dem Spiel den Fokus
   nicht.
+- **Was die nächste Gem-Stufe bringt:** Im Gem-Tooltip steht unter der
+  Tabelle für das Gem unter der Maus, was sich mit der nächsten Stufe
+  ändert — Schaden, Manakosten, Cooldown, die übrigen Werte und die
+  Anforderung („Frostblink 2 → 3: Mana cost 12 → 13, Deals 12–17 →
+  16–24 Cold Damage, Requires level 9, Int 27“). Steht ein Gem bereit,
+  aber das Charakter-Level reicht nicht, sagt es das. Daten von RePoE,
+  einmal pro Woche geladen (Peters Wunsch).
 
 ### Behoben
 

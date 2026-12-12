@@ -397,7 +397,11 @@ the tree you are in.
   towards the next level, and the translucent yellow block below it is
   what the gem gained since the program started — after a level-up it
   starts again from the bottom. Hovering a bar opens a table of all
-  gems with the one under the mouse highlighted. A solid bar in a vivid colour marks a finished
+  gems with the one under the mouse highlighted, and below it **what
+  that gem's next level brings**: damage, mana cost, cooldown, the
+  values that change, and the level and attributes it will require. If
+  a gem is ready to level up but your character is too low for the next
+  level, it says so. A solid bar in a vivid colour marks a finished
   gem (level 20, or 21 corrupted). A yellow cap means the opposite: the
   bar is full but the gem is below its maximum — gems never level up on
   their own, so that is character power waiting to be claimed.
@@ -495,8 +499,9 @@ PoE-VIEW2 contacts these hosts, and no others:
   the Value column stays empty in those leagues.
 - **`repoe-fork.github.io`** — the public RePoE export of the game's
   mod tables (`mods`, `stat_translations`, `base_items`, about 30 MB),
-  for the real tier ladders in the mod collection. Downloaded at start
-  and cached for seven days. The data itself belongs to Grinding Gear
+  for the real tier ladders in the mod collection, and the gem data
+  (`gems.min.json`, about 14 MB) for what a gem's next level brings.
+  Downloaded at start and cached for seven days. The data itself belongs to Grinding Gear
   Games; it is fetched at runtime and never shipped with PoE-VIEW2.
 - **`api.github.com`** — one request at startup, to see whether a newer
   PoE-VIEW2 release exists (the .exe only; kept for six hours, can be

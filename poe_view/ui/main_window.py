@@ -2684,6 +2684,7 @@ class MainWindow(QMainWindow):
         w.offline_changed.connect(self._on_offline_changed)
         w.prices_loaded.connect(self._on_prices_loaded)
         w.mod_knowledge_loaded.connect(self._on_mod_knowledge_loaded)
+        w.gem_knowledge_loaded.connect(self._on_gem_knowledge_loaded)
         w.passive_tree_updated.connect(self._on_passive_tree_updated)
         w.update_available.connect(self._on_update_available)
 
@@ -3107,6 +3108,15 @@ class MainWindow(QMainWindow):
         dialog = getattr(self, "_mod_album_dialog", None)
         if knowledge is not None and dialog is not None and dialog.isVisible():
             dialog.update_knowledge(knowledge)
+
+    def _on_gem_knowledge_loaded(self, knowledge) -> None:
+        """RePoEs Gem-Daten (§4.63) — ``None`` ohne Cache und ohne Netz;
+        dann fehlt im Gem-Tooltip nur der Block "nächste Stufe"."""
+        if knowledge is None:
+            log.info("Gem-Wissen: kein Stand verfügbar")
+        else:
+            log.info("Gem-Wissen geladen: %d Gems", len(knowledge))
+        self.leveling.set_gem_knowledge(knowledge)
 
     def _on_characters(self, characters: list[Character]) -> None:
         """/character liefert ligenübergreifend; gefiltert wird lokal übers Dropdown.
@@ -5618,6 +5628,10 @@ class MainWindow(QMainWindow):
             recent_deaths=len(tode) if self._zone_watcher is not None else None,
             death_marks=[now_mono - (now_wall - zeit.timestamp()) for zeit in tode],
             next_level=self._next_level_text(watch, now_mono))
+        # Fürs "Needs character level" im Gem-Block (§4.63): das Level
+        # auch ohne Erfahrungs-Beobachtung — live aus der Client.txt oder
+        # vom letzten Abruf (§_level_of).
+        self.leveling.set_gem_character_level(self._level_of(name))
 
     def _pace_zone(self) -> tuple[str, str, int] | None:
         """Die Zone, nach der sich die Hochrechnung richtet: die, in der
