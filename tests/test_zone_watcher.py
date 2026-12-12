@@ -392,7 +392,8 @@ def test_rest_areas_are_recognised_by_their_area_id() -> None:
     bringen keine Erfahrung."""
     for kennung in ("HideoutSlum", "HideoutTemplarLab", "1_1_town", "2_8_town",
                     "2_11_endgame_town", "HeistHub", "DeepwaterHub", "MavenHub",
-                    "Menagerie_Hub", "Labyrinth_Airlock", "KalguuranSettlersLeague"):
+                    "Menagerie_Hub", "Labyrinth_Airlock", "KalguuranSettlersLeague",
+                    "ChayulaLeague"):
         assert is_rest_area(kennung), kennung
 
 

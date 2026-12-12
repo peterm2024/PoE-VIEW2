@@ -14,7 +14,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from poe_view import __version__, config
-from poe_view.ui.main_window import MainWindow
+from poe_view.ui.startup_splash import StartupSplash
 
 log = logging.getLogger("poe_view.main")
 
@@ -91,8 +91,14 @@ def main() -> int:
     # ohnehin fest eingebettet (siehe PoE-VIEW2.spec), aber ein zweiter
     # Weg schadet nicht — und für die Entwicklung ist es der einzige.
     app.setWindowIcon(QIcon(str(config.APP_ICON)))
-    window = MainWindow()
+    # Startfenster (§4.64) — vor dem Import des Hauptfensters, der allein
+    # gut eine halbe Sekunde kostet: So steht es so früh wie möglich.
+    splash = StartupSplash()
+    splash.show_centered()
+    from poe_view.ui.main_window import MainWindow
+    window = MainWindow(progress=splash.step, progress_fraction=splash.fraction)
     window.show()
+    splash.finish()
     code = app.exec()
     log.info("PoE-VIEW2 beendet (Code %s)", code)
     return code

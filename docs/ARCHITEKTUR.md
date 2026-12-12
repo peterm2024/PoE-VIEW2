@@ -3658,7 +3658,10 @@ außerhalb des Fensters wird gar nichts mehr gezählt.
 Client.txt schreibt vor jedem Zonenwechsel `Generating level 70 area
 "MapWorldsCage"`, und daran hängt `zone_watcher.is_rest_area` —
 `Hideout*`, `*_town`, `*Hub`, `Labyrinth_Airlock`,
-`KalguuranSettlersLeague`. Ausgezählt an Peters Client.txt: 514 von 514
+`KalguuranSettlersLeague`, `ChayulaLeague` (Monastery of the Keepers,
+nachgetragen 2026-12-12 nach Peters Hinweis, dort keine /kills-Erinnerung;
+der gespeicherte Zonen-Katalog bestimmt die Gruppe seither beim Laden neu,
+damit eine nachgetragene Ruhezone auch für schon gesehene Zonen gilt). Ausgezählt an Peters Client.txt: 514 von 514
 Eintritten seit dem 01.09. hatten eine frische Kennung. Der angezeigte
 Name taugt dafür nicht — er ist lokalisiert und bei Hideouts frei
 gewählt.
@@ -9648,6 +9651,74 @@ liefert keine Charakterwerte), deshalb nur das Level.
 Tests: `tests/test_gem_knowledge.py`, `tests/test_gem_progress.py`,
 `tests/test_api_worker.py`; Gegenprobe 16 Sabotagen, alle gefangen (zwei
 erst nach geschärften Tests: Royale-Filter, fertige Gems).
+
+### 4.64 Das Startfenster (`ui/startup_splash.py`)
+
+Peter, 2026-12-12: „Mir ist aufgefallen, dass der Start des Programms
+relativ lange dauert. Hier könnten wir ein kleines Startfenster öffnen,
+welches anzeigt, was gerade im Hintergrund geschieht.“
+
+**Gemessen vorher** (sein Start der .exe am 2026-12-12, Log plus
+Prozess-Startzeiten): 0,7 s bis die .exe entpackt ist, 1,2 s bis Python
+läuft, gut 6 s bis das Hauptfenster steht, rund 9 s bis zu den ersten
+frischen Daten. Den Löwenanteil kostet `_restore_cached_data`: 80 MB
+Daten-Cache, davon etwa 3,3 s für die pydantic-Prüfung der rund 61.000
+Items und 1 s für das JSON. Dazu rund 1,4 s für das Einlesen der
+Client.txt (`_apply_zone_watcher_config`).
+
+**Was es ist:** ein kleines rahmenloses Fenster (Programmname mit
+Version, der laufende Schritt, „Step x of 5“ gedämpft) auf dem
+Bildschirm unter dem Mauszeiger. Es steht etwa 0,1 s nach dem
+`QApplication`, weil `main.py` das Hauptfenster erst danach importiert
+(der Import allein kostet gut eine halbe Sekunde). Die erste knappe
+Sekunde, in der sich die .exe entpackt, deckt es nicht ab. Es schließt
+sich, sobald `window.show()` gelaufen ist.
+
+**Es macht den Start nicht schneller.** Den Start wirklich zu verkürzen
+(etwa die Items aus dem eigenen Cache ohne erneute Prüfung zu laden) ist
+ein eigenes Thema, weil es den Lade-Code mit dem Überschreibschutz
+berührt (§`_persist_cache`).
+
+- **Schritte:** `MainWindow.__init__(progress=…)` meldet vor jedem
+  langsamen Schritt dessen Text; die Liste steht in
+  `startup_splash.STEPS`. Ohne `progress` (alle Tests) ist es ein No-op.
+- **`repaint()` statt `processEvents()`:** Die Schritte laufen alle im
+  GUI-Thread innerhalb von `__init__`. `processEvents()` würde auch die
+  dort schon gestellten Timer abarbeiten (`_seed_mod_collection_slice`)
+  — gegen eine halb gebaute Oberfläche. `repaint()` malt nur das
+  Startfenster neu; nativ geprüft, dass der neue Text tatsächlich im
+  Fenster steht (FALLSTRICKE #105). Während eines Schritts steht die
+  Anzeige still, eine Animation gibt es deshalb nicht.
+- **Farben** aus der Anwendungspalette; die gedämpfte Zeile ist Text zu
+  einem Viertel Richtung Grund: dunkel #c7c7c7 auf #1e1e1e 9,9:1, hell
+  #3c3c3c auf #f0f0f0 9,7:1.
+- **Balken mit zehn Abschnitten je Schritt** (Peter: „Das schaut dann
+  schneller aus“). Er beginnt bei jedem Schritt von vorn und füllt sich
+  nach echtem Fortschritt: `data_cache.load(on_progress=…)` meldet nach
+  dem JSON ein Viertel (`_JSON_SHARE`, gemessen 1,0 von 4,3 s) und dann
+  je 500 geprüfte Items; `_apply_zone_watcher_config` meldet nach jedem
+  seiner drei Lesedurchgänge durch die Client.txt ein Drittel. Die
+  kurzen Schritte melden nichts; bei ihnen steht der Balken gleich voll
+  (Peter: „das sieht schneller aus“). Welche Schritte Anteile melden,
+  steht in `startup_splash.STEPS_WITH_PROGRESS`. `MainWindow._start_fraction` ist nur
+  während `__init__` verdrahtet, danach still — die Zonen-Methode läuft
+  auch nach dem Settings-Dialog. Neu gemalt wird nur der Balken und nur,
+  wenn ein Abschnitt dazukommt. Native Probe mit Peters Daten: Balken
+  beim Cache-Laden 2/10 nach 0,6 s, dann gleichmäßig bis 10/10 nach
+  4,7 s. Farben: voll = `Highlight` der Palette (#0078d4), leer = Grund
+  15 % Richtung Text (#404040 dunkel, #cccccc hell); voll gegen Grund
+  3,7:1 bzw. 4,0:1 (WCAG-Grenze für Bedienelemente 3:1), leer gegen Grund
+  ΔE 10,9 bzw. 8,1, voll gegen leer ΔE 31,5 bzw. 36,1.
+- **Log:** `finish()` schreibt die Dauer jedes Schritts („Start:
+  Hauptfenster nach 6.9 s (Loading saved data 4.0 s, …)“). Eine
+  Rückmeldung „der Start dauert lange“ lässt sich damit am echten Log
+  prüfen.
+
+Tests in `tests/test_startup_splash.py` (Reihenfolge der Schritte, Laden
+angekündigt vor dem Cache, kein Abarbeiten von Timern, Log, Kontrast,
+Verdrahtung in `main.main`, Balken, Fortschritt beim Cache-Laden und in
+der Zonen-Beobachtung); Gegenprobe 15 + 13 Sabotagen, alle gefangen
+(„Balken nicht im Fenster“ erst nach geschärftem Test).
 
 ---
 

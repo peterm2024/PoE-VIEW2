@@ -40,9 +40,24 @@ def stay(area_id: str, name: str = "Zone", level: int = 68,
     ("2_8_town", zk.REST),
     ("HeistHub", zk.REST),
     ("KalguuranSettlersLeague", zk.REST),
+    ("ChayulaLeague", zk.REST),
 ])
 def test_categories_match_the_area_ids_seen_in_the_real_log(area_id, gruppe) -> None:
     assert zk.categorise(area_id) == gruppe
+
+
+def test_a_new_rest_area_applies_to_zones_already_in_the_catalog(tmp_path) -> None:
+    """Das Monastery (``ChayulaLeague``) stand bis 2026-12-12 als
+    ``Special`` im gespeicherten Katalog. Als Ruhezone nachgetragen, muss
+    es beim nächsten Laden dort stehen — ohne den Katalog zu verwerfen."""
+    pfad = tmp_path / "katalog.json"
+    pfad.write_text('{"version": %d, "zones": [{"area_id": "ChayulaLeague", '
+                    '"name": "Monastery of the Keepers", "category": "Special", '
+                    '"leagues": {"X": {"levels": {"1": {"visits": 3}}}}}]}' % zk.VERSION,
+                    encoding="utf-8")
+    eintrag = zk.load(pfad)["ChayulaLeague"]
+    assert eintrag.category == zk.REST
+    assert eintrag.stats("X").visits == 3
 
 
 def test_the_labyrinth_wins_over_the_story_pattern() -> None:

@@ -27,6 +27,7 @@ import logging
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable
 
 from poe_view import config
 from poe_view.services import atomic_json
@@ -193,16 +194,43 @@ def save(data: CachedData, path: Path | None = None) -> None:
     Snapshot(data, path if path is not None else _CACHE_FILE).write()
 
 
-def load(path: Path | None = None) -> CachedData | None:
+# Startfenster (§4.64): Anteil des JSON-Lesens an der Ladezeit, gemessen
+# 1,0 von 4,3 s, und wie oft beim Prüfen der Items gemeldet wird.
+_JSON_SHARE = 0.25
+_PROGRESS_EVERY = 500
+
+
+def load(path: Path | None = None,
+         on_progress: Callable[[float], None] | None = None) -> CachedData | None:
     """None bei fehlender/kaputter Datei (z. B. allererster Start) — kein Fehler.
 
-    ``path`` fehlt → ``_CACHE_FILE`` (siehe Modul-Docstring, Konto-Trennung)."""
+    ``path`` fehlt → ``_CACHE_FILE`` (siehe Modul-Docstring, Konto-Trennung).
+
+    ``on_progress`` bekommt den Anteil 0..1 für das Startfenster
+    (§4.64). Gemessen an Peters 80-MB-Cache: das JSON gut ein Viertel
+    der Zeit (ein einziger Aufruf, davor gibt es nichts zu melden),
+    die Prüfung der rund 61.000 Items den Rest — dort wird je
+    ``_PROGRESS_EVERY`` Items gemeldet."""
+    melden = on_progress or (lambda anteil: None)
     path = path if path is not None else _CACHE_FILE
     atomic_json.remove_stale_temp(path)
     if not path.is_file():
         return None
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
+        melden(_JSON_SHARE)
+        gesamt = (sum(len(items) for stashes in payload["items_by_league"].values()
+                      for items in stashes.values())
+                  + sum(len(items) for items in payload.get("character_items", {}).values()))
+        gezaehlt = 0
+
+        def item(roh) -> Item:
+            nonlocal gezaehlt
+            gezaehlt += 1
+            if gezaehlt % _PROGRESS_EVERY == 0:
+                melden(_JSON_SHARE + (1 - _JSON_SHARE) * gezaehlt / gesamt)
+            return Item.model_validate(roh)
+
         data = CachedData()
         data.account_name = payload.get("account_name", "")
         data.characters = [Character.model_validate(c) for c in payload["characters"]]
@@ -211,7 +239,7 @@ def load(path: Path | None = None) -> CachedData | None:
             for league, tree in payload["stash_trees"].items()
         }
         data.items_by_league = {
-            league: {sid: [Item.model_validate(i) for i in items]
+            league: {sid: [item(i) for i in items]
                      for sid, items in stashes.items()}
             for league, stashes in payload["items_by_league"].items()
         }
@@ -219,11 +247,12 @@ def load(path: Path | None = None) -> CachedData | None:
         # .get() mit Default: Cache-Dateien von vor diesem Feature kennen
         # diese Schlüssel noch nicht — sollen aber weiter ladbar bleiben.
         data.character_items = {
-            name: [Item.model_validate(i) for i in items]
+            name: [item(i) for i in items]
             for name, items in payload.get("character_items", {}).items()
         }
         data.character_items_loaded = payload.get("character_items_loaded", {})
         _backfill_last_loaded(data, path)
+        melden(1.0)
         return data
     except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError):
         log.exception("Daten-Cache: Lesen fehlgeschlagen — ignoriere Cache-Datei")

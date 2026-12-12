@@ -6,6 +6,23 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Neu
+
+- **Startfenster:** Während des Starts zeigt ein kleines Fenster, was
+  gerade geladen wird („Loading saved data…“, „Building window…“,
+  „Step 2 of 5“), mit einem Balken aus zehn Abschnitten: Beim Laden der
+  Daten und beim Start der Zonen-Beobachtung füllt er sich nach echtem
+  Fortschritt, bei den kurzen Schritten steht er gleich voll. Der Start dauert mit großem Cache gut sechs Sekunden,
+  vorher war in dieser Zeit nichts zu sehen (Peters Wunsch). Die Dauer
+  jedes Schritts steht im Log.
+
+### Behoben
+
+- **Keine /kills-Erinnerung mehr im Monastery of the Keepers:** Das
+  Monastery zählt jetzt als Ruhezone wie Hideout und Stadt — keine
+  Erinnerung, keine Zeit im Nenner der XP-Rate, in der Zonen-Tabelle
+  unter „Rest“ (Peters Hinweis).
+
 ## [0.28.0] - 2026-12-12
 
 ### Neu

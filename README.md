@@ -461,6 +461,10 @@ the tree you are in.
   glance: green while the API answers, red during an outage, grey before
   anything has been requested. It returns to green on its own as soon as
   a request succeeds.
+- **Startup window**: while PoE-VIEW2 loads your saved data, a small
+  window shows which step it is on ("Loading saved data…", "Building
+  window…") with a ten-segment bar that fills as each step progresses. With a large cache the start takes a few seconds; the
+  window tells you the double-click arrived.
 - **The league you were in comes back**: PoE-VIEW2 starts in the league
   you last selected, not in whichever one holds the most items.
 - **Separate cache per account**: every GGG account keeps its own local

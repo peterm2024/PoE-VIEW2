@@ -16,7 +16,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator
 
 from PySide6.QtCore import QByteArray, QSettings, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (QAction, QDesktopServices, QGuiApplication,
@@ -573,8 +573,19 @@ class MainWindow(QMainWindow):
     # ARCHITEKTUR.md §4.8 und FALLSTRICKE #72.
     STEPPING_REFRESH_MODES = ("single", "stash", "auto")
 
-    def __init__(self) -> None:
+    def __init__(self, progress: Callable[[str], None] | None = None,
+                 progress_fraction: Callable[[float], None] | None = None) -> None:
+        """``progress`` bekommt vor jedem langsamen Startschritt dessen
+        Text, ``progress_fraction`` innerhalb eines Schritts den Anteil
+        0..1 — beides für das Startfenster (§4.64,
+        ``startup_splash.STEPS``)."""
         super().__init__()
+        schritt = progress or (lambda text: None)
+        # Nur während des Starts verdrahtet (am Ende von __init__ wieder
+        # still): ``_apply_zone_watcher_config`` läuft auch nach dem
+        # Settings-Dialog, und dann gibt es kein Startfenster mehr.
+        self._start_fraction: Callable[[float], None] = (
+            progress_fraction or (lambda anteil: None))
         self.setWindowTitle(f"PoE-VIEW2 v{__version__}")
         self.resize(1200, 700)
         # Liga/Typ-Filter/Suche sitzen seit 2026-08-01 in einer eigenen
@@ -819,8 +830,11 @@ class MainWindow(QMainWindow):
         # kostet gemessen 1,3 Sekunden, und die stünde das Fenster still.
         self._mod_seed_queue: list[Item] = []
         self._mod_saved_at = 0.0
+        schritt("Loading saved data…")
         self._restore_cached_data()
+        schritt("Backing up saved data…")
         self._backup_cached_data()
+        schritt("Loading mod collection…")
         self._restore_mod_collection()
 
         self.worker = ApiWorker()
@@ -850,6 +864,7 @@ class MainWindow(QMainWindow):
         # Vor `_build_ui()`: Schon der Aufbau kann Charaktere und Fächer
         # aus dem Cache einsetzen, und dabei soll die Auswahl greifen.
         self._pending_view = self._load_pending_view()
+        schritt("Building window…")
         self._build_ui()
         # Fenster wie beim letzten Beenden — Lage, Größe, maximiert (Peter,
         # 2026-10-02). Nach `_build_ui()`, damit die Voreinstellung aus
@@ -863,6 +878,7 @@ class MainWindow(QMainWindow):
         self._claim_account(self._account_name)
         self._connect_worker()
         self.worker.start()
+        schritt("Starting zone tracking…")
         self._apply_zone_watcher_config(*self._load_zone_watcher_config())
 
         # Sekündliches Ticken der Countdown-Anzeige — und zugleich der
@@ -885,6 +901,7 @@ class MainWindow(QMainWindow):
         self._countdown_timer.start()
         self._update_auto_refresh_countdown()
         self._update_clock()
+        self._start_fraction = lambda anteil: None
 
     # ------------------------------------------------------------------ #
 
@@ -926,7 +943,8 @@ class MainWindow(QMainWindow):
         kontospezifische Datei; die alte bleibt unverändert liegen.
         """
         hint = str(self._settings().value(self._ACCOUNT_SETTING_KEY, ""))
-        cached = data_cache.load(data_cache.path_for(hint)) if hint else None
+        cached = (data_cache.load(data_cache.path_for(hint), on_progress=self._start_fraction)
+                  if hint else None)
         if cached is None:
             legacy = data_cache.load()
             if legacy is not None and (not hint or legacy.account_name == hint):
@@ -6101,11 +6119,16 @@ class MainWindow(QMainWindow):
         self._zone_watcher.death_seen.connect(self._on_death_seen)
         self._zone_watcher.kills_reported.connect(self._on_kills_reported)
         self._zone_watcher.level_up.connect(self._on_level_up)
+        # Dreimal wird hier die Client.txt gelesen — im Startfenster (§4.64)
+        # je ein Drittel des Balkens.
         self._seed_running_stay(resolved)
+        self._start_fraction(1 / 3)
         self._remind_kills_at_start(resolved)
+        self._start_fraction(2 / 3)
         # Die letzten 24 h aus der Datei nachladen, damit der Zaehler einen
         # App-Neustart uebersteht — der Watcher selbst beginnt am Dateiende.
         self._deaths = deaths_since(resolved, datetime.now() - self.DEATH_WINDOW)
+        self._start_fraction(1.0)
         if self._deaths:
             log.info("Todes-Zaehler: %d Tode in den letzten 24 h laut Client.txt (%s).",
                      sum(len(zeiten) for zeiten in self._deaths.values()),

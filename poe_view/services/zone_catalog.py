@@ -503,7 +503,11 @@ def load(path: Path) -> dict[str, ZoneRecord]:
             records[area_id] = ZoneRecord(
                 area_id=area_id,
                 name=str(zeile.get("name") or ""),
-                category=str(zeile.get("category") or categorise(area_id)),
+                # Immer neu bestimmt, nicht die gespeicherte Gruppe: Kommt
+                # eine Ruhezone dazu (2026-12-12: das Monastery), gilt das
+                # sofort auch für die schon gesehene Zone. Gespeichert
+                # wird die Gruppe weiter, gelesen nicht mehr.
+                category=categorise(area_id),
                 leagues={
                     str(name): LeagueStats(by_level={
                         int(level): LevelStats(

@@ -2326,3 +2326,26 @@ Minimieren-Knopf wieder wegnehmen.
 **Lehre:** Wer einem Dialog einen Minimieren-Knopf gibt, muss ihm unter
 Windows auch einen Weg zurück geben.
 
+
+## 105. Das Bildschirmfoto zeigte das Spiel statt des Startfensters
+
+**Symptom.** Native Probe des Startfensters (§4.64), 2026-12-12: Ein
+Bildschirmfoto an der Stelle des Fensters
+(`QScreen.grabWindow(0, x, y, w, h)`) zeigte Peters Spiel, nicht das
+Startfenster. Das erste Foto zeigte sogar eine ganz andere Stelle.
+
+**Ursache.** Zwei Dinge. Erstens nimmt `grabWindow(0, …)` Koordinaten
+relativ zum jeweiligen Bildschirm, das Fenster lag aber auf dem linken
+Monitor mit negativen globalen Koordinaten. Zweitens holt Windows das
+Fenster eines Prozesses, der aus dem Hintergrund startet (hier aus dem
+Terminal), nicht vor ein Vordergrundfenster: Es lag hinter dem Spiel.
+Beim Doppelklick auf die .exe ist das anders, dort darf der neue
+Prozess nach vorn.
+
+**Lösung.** Das Fenster selbst fotografieren:
+`screen.grabWindow(widget.winId())`. Unter Windows mit DWM liefert das
+den Inhalt des Fensters, wie es ihn zuletzt gemalt hat, auch wenn es
+verdeckt ist. `widget.grab()` wäre kein Beweis, das malt neu.
+
+**Lehre:** Ein Bildschirmfoto beweist nur, was vorne liegt. Für die
+Frage „hat das Fenster gemalt?“ das Fenster selbst fotografieren.

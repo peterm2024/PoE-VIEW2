@@ -113,13 +113,16 @@ _AREA_LINE = re.compile(r'Generating level (\d+) area "([^"]+)" with seed (\d+)'
 #   1_1_town … 2_9_town, 2_11_endgame_town
 #   HeistHub (Rogue Harbour), DeepwaterHub, MavenHub, Menagerie_Hub
 #   Labyrinth_Airlock (Aspirants' Plaza), KalguuranSettlersLeague
+#   ChayulaLeague (Monastery of the Keepers) — nachgetragen 2026-12-12,
+#   Peter: "Im Monastery benötigen wir kein /kills". In seiner
+#   Client.txt 21 Besuche, alle mit Gebietslevel 1, 6 s bis 4,5 min.
 #
 # Ausdrücklich NICHT pauschal alles mit "Labyrinth": Die Labyrinth-
 # Gebiete selbst (``3_Labyrinth_*``, ``EndGame_Labyrinth_*``) sind
 # Kampfzonen, nur die Vorhalle ist es nicht.
 _REST_AREA_PREFIXES = ("hideout",)
 _REST_AREA_SUFFIXES = ("_town", "hub")
-_REST_AREA_IDS = ("labyrinth_airlock", "kalguuransettlersleague")
+_REST_AREA_IDS = ("labyrinth_airlock", "kalguuransettlersleague", "chayulaleague")
 
 # Die Minen-Basis teilt sich die Kennung ``Delve_Main`` mit dem ganzen
 # Bergwerk — am Namen allein ist sie nicht zu erkennen, nur am
