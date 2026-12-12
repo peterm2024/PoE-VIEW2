@@ -80,7 +80,7 @@ from typing import NamedTuple, Sequence
 from html import escape
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QColor, QPainter, QPalette
 from PySide6.QtWidgets import (QApplication, QLabel, QSizePolicy, QStyle,
                                QStyleOptionFrame, QStylePainter, QToolTip,
                                QWidget)
@@ -128,6 +128,21 @@ _TIP_BLOCKS = 10
 _TIP_FULL = "█"     # █
 _TIP_EMPTY = "░"    # ░
 _TIP_EMPTY_COLOR = "#666666"
+
+# Die Zeile unter der Tabelle: was die drei Gelbtöne im Balken bedeuten.
+# Peter, 2026-12-12, nach einem langen Abend mit "deutlichem Gelbstich":
+# Die Hilfe erklärt den Sitzungsgewinn, aber dort sucht man nicht, wenn er
+# einem gerade auffällt. Immer da, nicht nur bei einem Gewinn — sonst
+# spränge die Höhe der Tabelle. Untereinander statt in einer Zeile: In
+# einer Zeile machte sie die Tabelle nativ 539 statt 373 px breit
+# (13 Gems, gemessen 2026-12-12).
+_LEGEND = ("Yellow line: progress to the next level",
+           "Shaded: gained since PoE-VIEW2 started",
+           "Cap: ready to level up")
+# Wie weit die Zeile zum Tooltip-Grund hin gedämpft ist (§_legend_html).
+# Nativ gegen den gemalten Grund #3c3c3c: 0,25 ergibt #aeaeae, 5,0:1;
+# 0,35 ergab #9f9f9f mit 4,2:1 — zu blass für Text.
+_LEGEND_DIM = 0.25
 
 # Abstand der Tabelle zum Streifen (§_GemTable.place).
 _TABLE_GAP = 8
@@ -283,6 +298,17 @@ def gain_span(baseline: tuple[int, float] | None,
     if gem.progress > stand:
         return (stand, gem.progress)
     return None
+
+
+def _legend_html() -> str:
+    """Die Erklärzeile, gedämpft in Richtung des Tooltip-Grunds — gegen
+    den Grund gerechnet, auf dem sie steht (``QToolTip.palette()``, wie
+    ``_GemTable``), nicht gegen die Fensterpalette."""
+    tip = QToolTip.palette()
+    farbe = blend(tip.color(QPalette.ColorRole.ToolTipText),
+                  tip.color(QPalette.ColorRole.ToolTipBase), _LEGEND_DIM)
+    return (f'<p style="color:{farbe.name()}">'
+            + "<br>".join(escape(zeile) for zeile in _LEGEND) + "</p>")
 
 
 def gem_colour(colour: str) -> str:
@@ -452,7 +478,8 @@ class GemProgressBar(QWidget):
                 attr = ""
             zeilen.append("<tr>" + "".join(f"<td{attr}>{z}&nbsp;&nbsp;</td>" for z in zellen)
                           + "</tr>")
-        return '<table cellspacing="0" cellpadding="1">' + "".join(zeilen) + "</table>"
+        return ('<table cellspacing="0" cellpadding="1">' + "".join(zeilen) + "</table>"
+                + _legend_html())
 
     def _show_table(self, hovered: int | None) -> None:
         """Die Tabelle zeigen bzw. ihren Text austauschen. Platziert wird

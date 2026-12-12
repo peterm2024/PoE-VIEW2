@@ -28,6 +28,10 @@ nach [SemVer](https://semver.org/lang/de/).
   Neustart sagt sie dazu, dass die Filter aus der letzten Sitzung stammen —
   vorher konnten gemerkte Filter Items ausblenden, ohne dass es auffiel
   (Peters Wunsch).
+- **Gem-Tooltip erklärt die Gelbtöne:** Unter der Gem-Tabelle stehen drei
+  gedämpfte Zeilen: gelbe Linie = Fortschritt zur nächsten Stufe,
+  schattiert = Gewinn seit dem Programmstart, Kappe = bereit zum
+  Aufstufen. Anlass: der „Gelbstich“ nach einem langen Abend (Peter).
 
 ### Behoben
 

@@ -584,3 +584,37 @@ def test_the_table_stays_while_the_mouse_walks_along_the_bars(qapp) -> None:
 
     qapp.sendEvent(strip, QEvent(QEvent.Type.Leave))
     assert not strip.table_visible()
+
+
+def test_the_table_explains_the_three_yellows(qapp) -> None:
+    """Peter, 2026-12-12: Nach einem langen Abend hatte der Streifen einen
+    "deutlichen Gelbstich" — der Sitzungsgewinn. Die Erklärung steht
+    unter der Tabelle, immer, auch ohne Gewinn (sonst spränge die Höhe),
+    und jede Angabe in eigener Zeile (in einer Zeile wurde die Tabelle
+    nativ fast halb so breit wieder)."""
+    html = _strip_mit(_gem("Fire Trap", "10", "I", 0.5)).table_html(None)
+
+    legende = html[html.index("</table>"):]
+    assert "Yellow line: progress to the next level<br>" in legende
+    assert "Shaded: gained since PoE-VIEW2 started<br>" in legende
+    assert "Cap: ready to level up</p>" in legende
+
+
+def test_the_explanation_stays_readable_on_the_tooltip_ground(qapp) -> None:
+    """Gedämpft, aber lesbar: mindestens 4,5:1 gegen den Tooltip-Grund der
+    Palette (nativ gemessen 5,0:1 gegen den gemalten Grund, §_LEGEND_DIM)."""
+    from PySide6.QtGui import QColor, QPalette
+    from PySide6.QtWidgets import QToolTip
+
+    from poe_view.ui.gem_progress import _legend_html
+
+    def luminanz(farbe: QColor) -> float:
+        def kanal(c: float) -> float:
+            return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+        return (0.2126 * kanal(farbe.redF()) + 0.7152 * kanal(farbe.greenF())
+                + 0.0722 * kanal(farbe.blueF()))
+
+    farbe = QColor(_legend_html().split("color:")[1].split('"')[0])
+    grund = QToolTip.palette().color(QPalette.ColorRole.ToolTipBase)
+    hell, dunkel = sorted((luminanz(farbe), luminanz(grund)), reverse=True)
+    assert (hell + 0.05) / (dunkel + 0.05) >= 4.5
