@@ -6,6 +6,8 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [0.28.0] - 2026-12-12
+
 ### Neu
 
 - **Item-Detail:** Gecraftete, fractured und andere besonders markierte
@@ -21,7 +23,6 @@ nach [SemVer](https://semver.org/lang/de/).
   ein harter Absturz hinterlässt den Programmstand in `logs/crash.log`,
   und Start und Ende stehen im Log — vorher verschwand die .exe bei einem
   Absturz spurlos.
-
 - **Hinweisleiste für Spaltenfilter:** Solange in der Item-Liste ein
   Spaltenfilter greift, steht darüber eine Leiste mit den Filtern, der
   Zahl der sichtbaren Items und einem Knopf „Clear filters“. Nach einem

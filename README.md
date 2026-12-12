@@ -41,7 +41,9 @@ A single stash tab with an item selected; its mods are shown in the
 detail panel below. The bar in front of each line shows where that roll
 sits on the real tier ladder (or, without a known ladder, between the
 worst and best roll you have ever seen), and the tier stands behind the
-line.
+line. Crafted, fractured and other marked mods carry their tag behind
+the line, coloured as in the game; an unidentified item shows its tier
+("Tier 3, Unidentified"), a doubly corrupted one says "Double corrupted".
 
 ![Single tab with a selected item and its mods](docs/screenshots/item-details.png)
 
@@ -614,7 +616,9 @@ PoE-VIEW2 is in daily use. Login, stash and character views, search,
 filters, CSV export, refresh modes, price display, levelling display,
 the mod collection with its album, and offline mode all work. The project is developed by a single person
 and makes no claim to completeness compared to the official PoE website.
-Bug reports and pull requests are welcome.
+Bug reports and pull requests are welcome. If the program ever closes on
+its own, `logs\crash.log` in `%LOCALAPPDATA%\PoE-VIEW2` records what it
+was doing at that moment — please attach it to the report.
 
 ## License
 
