@@ -77,17 +77,16 @@ from __future__ import annotations
 
 from typing import NamedTuple, Sequence
 
-import textwrap
 from html import escape
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QPainter, QPalette
+from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPalette, QTextDocument
 from PySide6.QtWidgets import (QApplication, QLabel, QSizePolicy, QStyle,
                                QStyleOptionFrame, QStylePainter, QToolTip,
                                QWidget)
 
 from poe_view.api.models import Item
-from poe_view.services.gem_knowledge import DELTA_END, DELTA_START, GemKnowledge
+from poe_view.services.gem_knowledge import DELTA_END, DELTA_START, GemKnowledge, plain
 from poe_view.ui.theme import (DASH_WARN, GEM_COLOR_DONE_OTHER,
                                GEM_COLOR_OTHER, GEM_COLORS, GEM_COLORS_DONE,
                                GEM_STEP_DELTA, GEM_XP_LINE, blend, dimmed_text)
@@ -149,11 +148,13 @@ _LEGEND = ("Yellow line: progress to the next level",
 _LEGEND_DIM = 0.25
 
 # Der Block "was die nächste Stufe bringt" unter der Tabelle (§4.63), nur
-# für das Gem unter der Maus. Umgebrochen nach so vielen Zeichen: RePoEs
-# längste Zeilen haben 156 Zeichen, die Tabelle ist nativ rund 370 px
-# breit (13 Gems, 2026-12-12) — breiter soll sie durch den Block nicht
-# werden.
-_STEP_WRAP = 52
+# für das Gem unter der Maus. Umgebrochen wird nach der Breite, die
+# Tabelle und Legende ohnehin haben (§_wrap_px) — breiter soll der Tooltip
+# durch den Block nicht werden. Die erste Fassung brach fest nach 52
+# Zeichen um, passend zu 13 Gems (373 px); bei Peters 24 Gems war die
+# Tabelle breiter, und "…against Burning / Enemies" brach ohne Not um
+# (2026-12-12).
+_STEP_INDENT = "\u00a0\u00a0"   # Einzug einer Fortsetzungszeile
 
 # Abstand der Tabelle zum Streifen (§_GemTable.place).
 _TABLE_GAP = 8
@@ -311,6 +312,34 @@ def gain_span(baseline: tuple[int, float] | None,
     return None
 
 
+def _ideal_width(html: str) -> float:
+    """Wie breit ``html`` in der Tooltip-Schrift wird — so, wie ``_GemTable``
+    (ein QLabel ohne Umbruch) es setzt, ohne den Rand des Dokuments."""
+    doc = QTextDocument()
+    doc.setDefaultFont(QToolTip.font())
+    doc.setHtml(html)
+    return doc.idealWidth() - 2 * doc.documentMargin()
+
+
+def _wrap_px(text: str, breite: float, metrik: QFontMetricsF) -> list[str]:
+    """Wörter auffüllen, solange die Zeile in ``breite`` Pixel passt;
+    Fortsetzungszeilen sind um ``_STEP_INDENT`` eingerückt. Gemessen wird
+    der sichtbare Text (ohne die Markierung der Änderung). Ein einzelnes
+    Wort, das allein zu breit ist, bleibt ganz."""
+    zeilen: list[str] = []
+    aktuell = ""
+    for wort in text.split(" "):
+        probe = f"{aktuell} {wort}" if aktuell else wort
+        vorne = _STEP_INDENT if zeilen else ""
+        if aktuell and metrik.horizontalAdvance(vorne + plain(probe)) > breite:
+            zeilen.append(aktuell)
+            aktuell = wort
+        else:
+            aktuell = probe
+    zeilen.append(aktuell)
+    return [zeilen[0]] + [_STEP_INDENT + z for z in zeilen[1:]]
+
+
 def _legend_html() -> str:
     """Die Erklärzeile, gedämpft in Richtung des Tooltip-Grunds — gegen
     den Grund gerechnet, auf dem sie steht (``QToolTip.palette()``, wie
@@ -454,9 +483,11 @@ class GemProgressBar(QWidget):
     def set_character_level(self, level: int | None) -> None:
         self._character_level = level or None
 
-    def step_html(self, gem: GemProgress) -> str:
+    def step_html(self, gem: GemProgress, breite: float | None = None) -> str:
         """Was die nächste Stufe dieses Gems ändert (§4.63) — leer ohne
-        Daten, bei fertigen Gems und ohne nächste Stufe."""
+        Daten, bei fertigen Gems und ohne nächste Stufe. Umgebrochen nach
+        ``breite`` Pixeln; ohne Angabe nach der Breite von Tabelle und
+        Legende."""
         if self._knowledge is None or gem.maxed or not gem.level_number:
             return ""
         stufe = gem.level_number
@@ -470,9 +501,11 @@ class GemProgressBar(QWidget):
             teile.append(f"<b>Needs character level {noetig} to level up</b>")
         tip = QToolTip.palette()
         farbe = GEM_STEP_DELTA[tip.color(QPalette.ColorRole.ToolTipBase).lightnessF() < 0.5]
+        if breite is None:
+            breite = _ideal_width(self._table_core(None) + _legend_html())
+        metrik = QFontMetricsF(QToolTip.font())
         for zeile in zeilen:
-            html = "<br>&nbsp;&nbsp;".join(
-                escape(stueck) for stueck in textwrap.wrap(zeile, _STEP_WRAP))
+            html = "<br>".join(escape(stueck) for stueck in _wrap_px(zeile, breite, metrik))
             teile.append(html.replace(DELTA_START, f'<span style="color:{farbe}">')
                          .replace(DELTA_END, "</span>"))
         return '<p style="margin-top:6px">' + "<br>".join(teile) + "</p>"
@@ -486,6 +519,17 @@ class GemProgressBar(QWidget):
         return spanne[1] - spanne[0] if spanne else None
 
     def table_html(self, hovered: int | None) -> str:
+        """Der ganze Tooltip: Tabelle, Block "nächste Stufe" fürs Gem unter
+        der Maus (§4.63), Legende. Der Block wird nach der Breite von
+        Tabelle und Legende umgebrochen."""
+        kern = self._table_core(hovered)
+        block = ""
+        if hovered is not None and 0 <= hovered < len(self._gems):
+            block = self.step_html(self._gems[hovered],
+                                   _ideal_width(kern + _legend_html()))
+        return kern + block + _legend_html()
+
+    def _table_core(self, hovered: int | None) -> str:
         """Die Tabelle aller Gems für den Tooltip (§_TIP_BLOCKS): Farbpunkt,
         Name, Stufe, Stufen-Balken (Stufe/20 in der Gem-Farbe), Fortschritt
         zur nächsten Stufe und Sitzungsgewinn. Zeile ``hovered`` fett und
@@ -524,10 +568,7 @@ class GemProgressBar(QWidget):
                 attr = ""
             zeilen.append("<tr>" + "".join(f"<td{attr}>{z}&nbsp;&nbsp;</td>" for z in zellen)
                           + "</tr>")
-        block = (self.step_html(self._gems[hovered])
-                 if hovered is not None and 0 <= hovered < len(self._gems) else "")
-        return ('<table cellspacing="0" cellpadding="1">' + "".join(zeilen) + "</table>"
-                + block + _legend_html())
+        return '<table cellspacing="0" cellpadding="1">' + "".join(zeilen) + "</table>"
 
     def _show_table(self, hovered: int | None) -> None:
         """Die Tabelle zeigen bzw. ihren Text austauschen. Platziert wird

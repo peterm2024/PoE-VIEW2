@@ -667,15 +667,47 @@ def test_no_block_without_hover_data_or_next_level(qapp) -> None:
     assert "&nbsp;→&nbsp;" not in strip.table_html(1)        # Daten noch nicht geladen
 
 
-def test_long_lines_wrap_so_the_table_keeps_its_width(qapp) -> None:
-    """Die längsten RePoE-Zeilen haben 156 Zeichen; die Tabelle ist nativ
-    rund 370 px breit und soll es bleiben (§_STEP_WRAP)."""
-    from poe_view.ui.gem_progress import _STEP_WRAP
-    block = _frostblink_strip(0.5).step_html(_frostblink_strip(0.5)._gems[1])
-    zeilen = block.removeprefix('<p style="margin-top:6px">').removesuffix("</p>").split("<br>")
-    assert all(len(z.replace("&nbsp;", " ")) <= _STEP_WRAP + 2 for z in zeilen
-               if not z.startswith("<b>"))
-    assert any(z.startswith("&nbsp;&nbsp;") for z in zeilen)   # eingerückte Fortsetzung
+def test_the_block_never_makes_the_tooltip_wider(qapp) -> None:
+    """Umgebrochen wird nach der Breite, die Tabelle und Legende ohnehin
+    haben (§_wrap_px) — der Block selbst verbreitert nichts. Nativ mit
+    Peters 13 Gems: bei jedem Gem 0 px Unterschied."""
+    from poe_view.ui.gem_progress import _ideal_width, _legend_html
+    strip = _frostblink_strip(0.5)
+    ohne = _ideal_width(strip._table_core(1) + _legend_html())
+    mit = _ideal_width(strip.table_html(1))
+    assert mit <= ohne + 0.5
+    assert "<br>\u00a0\u00a0" in strip.table_html(1)     # die lange Zeile brach um
+
+
+def test_a_wider_table_leaves_room_for_the_whole_line(qapp) -> None:
+    """Peter, 2026-12-12, mit Screenshot: "…against Burning / Enemies" brach
+    ohne Not um — die feste Grenze von 52 Zeichen passte zu 13 Gems, nicht
+    zu seinen 24 mit breiterer Tabelle."""
+    from PySide6.QtGui import QFontMetricsF
+    from PySide6.QtWidgets import QToolTip
+
+    from poe_view.ui.gem_progress import _wrap_px
+    metrik = QFontMetricsF(QToolTip.font())
+    zeile = "45–68 (+9–14) added Fire Damage against Burning Enemies"
+    breit = metrik.horizontalAdvance(zeile) + 1
+    assert _wrap_px(zeile, breit, metrik) == [zeile]
+    schmal = _wrap_px(zeile, breit * 0.6, metrik)
+    assert len(schmal) == 2 and schmal[1].startswith("\u00a0\u00a0")
+    assert " ".join(z.strip("\u00a0") for z in schmal) == zeile
+
+
+def test_wrapping_measures_the_visible_text(qapp) -> None:
+    """Die Markierung der Änderung zählt nicht mit — sie wird nie gezeigt."""
+    from PySide6.QtGui import QFontMetricsF
+    from PySide6.QtWidgets import QToolTip
+
+    from poe_view.services.gem_knowledge import DELTA_END, DELTA_START
+    from poe_view.ui.gem_progress import _wrap_px
+    metrik = QFontMetricsF(QToolTip.font())
+    sichtbar = "Mana cost 13 (+1) and some more words here"
+    markiert = sichtbar.replace("(+1)", f"{DELTA_START}(+1){DELTA_END}")
+    breite = metrik.horizontalAdvance(sichtbar) + 0.5
+    assert _wrap_px(markiert, breite, metrik) == [markiert]
 
 
 def test_a_ready_gem_says_when_the_character_is_too_low(qapp) -> None:

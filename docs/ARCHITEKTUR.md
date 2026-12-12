@@ -9629,9 +9629,14 @@ Zeile auf ein Bindewort, wird sie mit der nächsten verbunden, sonst fiel
 die unveränderte zweite Hälfte weg. Über alle 870 Gems und Stufen
 1–19: 44 077 Zeilen, 71 ohne Klammer (Wortlaut geändert).
 
-**Anzeige:** umgebrochen nach 52 Zeichen (die längste Zeile hat 156), damit die
-Tabelle ihre Breite behält: nativ mit Peters 13 Gems 374–381 px statt
-373 px. „Needs character level N to level up“, wenn das Gem bereit ist,
+**Anzeige:** umgebrochen nach der Breite, die Tabelle und Legende
+ohnehin haben (`_ideal_width` misst sie mit einem `QTextDocument` in der
+Tooltip-Schrift, `_wrap_px` füllt Wörter nach Pixeln auf, ohne die
+Markierung der Änderung mitzuzählen). Nativ mit Peters 13 Gems: bei jedem
+Gem 0 px breiter als ohne Block. Die erste Fassung brach fest nach 52
+Zeichen um — passend zu 13 Gems (373 px), bei Peters 24 Gems mit
+breiterer Tabelle brach „…against Burning / Enemies“ ohne Not um (Peter,
+2026-12-12, mit Screenshot). „Needs character level N to level up“, wenn das Gem bereit ist,
 das Charakter-Level (`_level_of`: live aus der Client.txt oder vom
 Abruf) aber unter der Anforderung der nächsten Stufe liegt — das Spiel
 lässt den Klick dann nicht zu. Attribute kennt PoE-VIEW2 nicht (die API
