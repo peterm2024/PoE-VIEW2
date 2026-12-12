@@ -161,3 +161,67 @@ def test_the_reminder_is_twice_the_size_with_a_thick_red_frame(qapp) -> None:
         assert "5px solid #e53935" in fenster.styleSheet()
     finally:
         fenster.close()
+
+
+def test_the_reminder_says_when_it_closes_by_itself(qapp) -> None:
+    """Peter, 2026-12-12: "Schreib das dazu, dass er automatisch nach 3s
+    bzw. 30s verschwindet." """
+    fenster = kills_reminder.KillsReminder()
+    try:
+        fenster.pop("Atoll")
+        assert fenster._hinweis.text() == "Closes by itself after 30 s"
+        assert fenster._timer.interval() == 30_000
+        fenster.pop("Atoll", late=True)
+        assert fenster._hinweis.text() == "Closes by itself after 3 s"
+        assert fenster._timer.interval() == 3_000
+    finally:
+        fenster.close()
+
+
+def test_skip_closes_the_reminder(qapp) -> None:
+    """Peter: "einen Button, mit dem ich das skippen kann, wenn ich z.B.
+    nur den Bibliothekar in Akt 3 besuchen will oder aus versehen in die
+    Map gesprungen bin"."""
+    fenster = kills_reminder.KillsReminder()
+    try:
+        fenster.pop("The Library")
+        assert fenster.skip_button.isVisible()
+        fenster.skip_button.click()
+        assert not fenster.isVisible()
+    finally:
+        fenster.close()
+
+
+def test_a_click_on_skip_leaves_the_game_its_focus(qapp) -> None:
+    """Das Fenster nimmt keinen Fokus an (unter Windows WS_EX_NOACTIVATE,
+    nativ geprüft) — der Knopf auch nicht."""
+    from PySide6.QtCore import Qt
+    fenster = kills_reminder.KillsReminder()
+    try:
+        assert fenster.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus
+        assert fenster.skip_button.focusPolicy() == Qt.FocusPolicy.NoFocus
+    finally:
+        fenster.close()
+
+
+def test_the_closing_hint_is_readable(qapp) -> None:
+    """Gedämpft, aber lesbar: mindestens 4,5:1 gegen den Fenstergrund
+    (nativ gegen den gemalten Grund #1e1e1e: 8,8:1)."""
+    from PySide6.QtGui import QColor, QPalette
+
+    def luminanz(farbe: QColor) -> float:
+        def kanal(c: float) -> float:
+            return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+        return (0.2126 * kanal(farbe.redF()) + 0.7152 * kanal(farbe.greenF())
+                + 0.0722 * kanal(farbe.blueF()))
+
+    fenster = kills_reminder.KillsReminder()
+    try:
+        fenster.pop("Atoll")
+        text = QColor(fenster._hinweis_farbe())
+        grund = fenster.palette().color(QPalette.ColorRole.Window)
+        hell, dunkel = sorted((luminanz(text), luminanz(grund)), reverse=True)
+        assert (hell + 0.05) / (dunkel + 0.05) >= 4.5
+        assert f"color: {text.name()}" in fenster._hinweis.styleSheet()
+    finally:
+        fenster.close()

@@ -254,8 +254,10 @@ waypoint and pick a new instance). That zone change publishes the
 identified items, and PoE-VIEW2 shows them right away.</p>
 <p>On the same tab you can switch on a <b>/kills reminder</b>: entering a
 new combat zone plays a short gong and shows a small window asking you to
-type <code>/kills</code> in chat. It closes once the game has answered;
-the answers, with the difference to the previous one, go to
+type <code>/kills</code> in chat. It closes once the game has answered,
+after 30 seconds (the window says so), or when you click <b>Skip</b> —
+for a quick visit, or a map you walked into by mistake; the click
+leaves the game its focus. The answers, with the difference to the previous one, go to
 <code>kills-log.csv</code> in the log folder. Started while already in
 a map, you get the same gong with a yellow frame that disappears after
 three seconds.</p>

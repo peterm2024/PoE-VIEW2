@@ -440,7 +440,9 @@ the tree you are in.
   same map through a portal — a short gong sounds and a small window at
   the top of the game's screen asks you to type `/kills` in chat. It does not take the
   keyboard away from the game, and closes itself once the answer shows
-  up in `Client.txt`. Every answer is written to `kills-log.csv` in the
+  up in `Client.txt`, or after 30 seconds — it says so — or when you
+  click **Skip** (just passing through, or walked in by mistake); the
+  click leaves the game its focus. Every answer is written to `kills-log.csv` in the
   log folder, with the difference to the previous one and the combat
   zones in between. The window sits above the game in windowed or
   windowed-fullscreen mode, not in exclusive fullscreen.

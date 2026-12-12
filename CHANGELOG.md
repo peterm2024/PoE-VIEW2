@@ -32,6 +32,11 @@ nach [SemVer](https://semver.org/lang/de/).
   gedämpfte Zeilen: gelbe Linie = Fortschritt zur nächsten Stufe,
   schattiert = Gewinn seit dem Programmstart, Kappe = bereit zum
   Aufstufen. Anlass: der „Gelbstich“ nach einem langen Abend (Peter).
+- **/kills-Erinnerung mit „Skip“:** Das Fenster sagt, wann es von selbst
+  verschwindet (nach 30 s, beim späten Start nach 3 s), und hat einen
+  Knopf **Skip** — für einen kurzen Besuch oder eine aus Versehen
+  betretene Map (Peters Wunsch). Der Klick nimmt dem Spiel den Fokus
+  nicht.
 
 ### Behoben
 

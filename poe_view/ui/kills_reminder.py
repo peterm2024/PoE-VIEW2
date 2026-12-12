@@ -10,7 +10,10 @@ sich zieht, schluckte den nächsten Tastendruck. Deshalb ein Werkzeugfenster
 ohne Rahmen, immer oben, das sich ohne Aktivierung zeigt
 (``WA_ShowWithoutActivating``). Es verschwindet von selbst, sobald die
 Zeile ``You have killed …`` in der Client.txt steht, nach
-``AUTO_HIDE_MS`` oder bei einem Klick darauf. Über dem Spiel liegt es nur
+``AUTO_HIDE_MS`` (bzw. ``SPAET_MS``, das Fenster sagt es dazu) oder bei
+einem Klick darauf, ausdrücklich über den Knopf "Skip". Auch der Klick
+nimmt dem Spiel den Fokus nicht (``WindowDoesNotAcceptFocus``). Über dem
+Spiel liegt es nur
 im Modus "Windowed Fullscreen" oder im Fenster — echtes Vollbild
 überdeckt jedes andere Fenster.
 
@@ -32,9 +35,11 @@ from pathlib import Path
 
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer
 from PySide6.QtGui import QGuiApplication, QPalette, QScreen
-from PySide6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPushButton,
+                               QVBoxLayout, QWidget)
 
 from poe_view import config
+from poe_view.ui.theme import blend
 
 log = logging.getLogger(__name__)
 
@@ -53,6 +58,16 @@ RAHMEN_FARBE = "#e53935"
 SPAET_MS = 3_000
 SPAET_FARBE_DUNKEL = "#fbc02d"
 SPAET_FARBE_HELL = "#b8860b"
+# Die Zeile unter der Aufforderung: wann das Fenster von selbst geht, und
+# ein Knopf, um es gleich zu schließen. Peter, 2026-12-12: "Schreib das
+# dazu, dass er automatisch nach 3s bzw. 30s verschwindet. Mach bitte auch
+# einen Button, mit dem ich das skippen kann, wenn ich z.B. nur den
+# Bibliothekar in Akt 3 besuchen will oder aus versehen in die Map
+# gesprungen bin." Kleiner als die Aufforderung (Nebensache), aber groß
+# genug, um den Knopf im Spiel zu treffen.
+ZEILE_GROESSE = 1.3
+# Wie weit der Hinweistext zum Fenstergrund hin gedämpft ist (§_hinweis_farbe).
+_HINWEIS_DIM = 0.3
 # Abstand vom oberen Bildschirmrand als Anteil der Höhe (§KillsReminder.pop).
 _OBEN_ANTEIL = 0.12
 
@@ -150,8 +165,12 @@ class KillsReminder(QWidget):
     """Das kleine Fenster oben mittig auf dem Bildschirm des Spiels."""
 
     def __init__(self) -> None:
+        # WindowDoesNotAcceptFocus: Ein Klick auf "Skip" schließt das
+        # Fenster, ohne dem Spiel den Fokus zu nehmen (unter Windows
+        # WS_EX_NOACTIVATE) — sonst ginge der nächste Tastendruck ins Leere.
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
-                         | Qt.WindowType.WindowStaysOnTopHint)
+                         | Qt.WindowType.WindowStaysOnTopHint
+                         | Qt.WindowType.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setObjectName("killsReminder")
@@ -181,6 +200,21 @@ class KillsReminder(QWidget):
         aufbau.setContentsMargins(14 * GROESSE, 10 * GROESSE, 14 * GROESSE, 10 * GROESSE)
         aufbau.addWidget(self._titel)
         aufbau.addWidget(self._text)
+        zeile_schrift = self.font()
+        zeile_schrift.setPointSizeF(zeile_schrift.pointSizeF() * ZEILE_GROESSE)
+        self._hinweis = QLabel()
+        self._hinweis.setFont(zeile_schrift)
+        self.skip_button = QPushButton("Skip")
+        self.skip_button.setFont(zeile_schrift)
+        self.skip_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.skip_button.setToolTip("Close this reminder now — a quick visit, "
+                                    "or you entered by mistake")
+        self.skip_button.clicked.connect(self.hide)
+        zeile = QHBoxLayout()
+        zeile.setContentsMargins(0, 6 * GROESSE, 0, 0)
+        zeile.addWidget(self._hinweis, stretch=1)
+        zeile.addWidget(self.skip_button)
+        aufbau.addLayout(zeile)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(AUTO_HIDE_MS)
@@ -214,8 +248,11 @@ class KillsReminder(QWidget):
             self._rahmen(SPAET_FARBE_DUNKEL if dunkel else SPAET_FARBE_HELL)
         else:
             self._rahmen(RAHMEN_FARBE)
-        self._timer.setInterval(SPAET_MS if late else AUTO_HIDE_MS)
+        dauer = SPAET_MS if late else AUTO_HIDE_MS
+        self._timer.setInterval(dauer)
         self._titel.setText(f"⚔ {zone_name}")
+        self._hinweis.setText(f"Closes by itself after {dauer // 1000} s")
+        self._hinweis.setStyleSheet(f"color: {self._hinweis_farbe()};")
         self.adjustSize()
         bildschirm = screen or QGuiApplication.primaryScreen()
         if bildschirm is not None:
@@ -223,6 +260,13 @@ class KillsReminder(QWidget):
         self.show()
         self.raise_()
         self._timer.start()
+
+    def _hinweis_farbe(self) -> str:
+        """Die Textfarbe zum Fenstergrund hin gedämpft — der Grund ist
+        ``palette(window)`` (§_rahmen), also gegen den gerechnet."""
+        palette = self.palette()
+        return blend(palette.color(QPalette.ColorRole.WindowText),
+                     palette.color(QPalette.ColorRole.Window), _HINWEIS_DIM).name()
 
     def position_on(self, flaeche: QRect) -> QPoint:
         return QPoint(flaeche.x() + (flaeche.width() - self.width()) // 2,
