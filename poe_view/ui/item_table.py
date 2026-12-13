@@ -79,6 +79,7 @@ from poe_view.api.models import (Item, gem_level, gem_quality, map_tier,
 from poe_view.ui.column_filter import expression_matches, first_number
 from poe_view.api.ninja import PriceIndex
 from poe_view.ui.theme import (OTHER_TYPE, RARITY_COLORS, ROW_CHANGED_COLOR,
+                               ROW_FIND_COLOR, ROW_FIND_GOOD_MIX, ROW_FIND_GREAT_MIX,
                                ROW_GEM_LEVELED_COLOR, blend, dimmed_text)
 
 # frameTypes mit eigener Checkbox (MainWindow.TYPE_FILTER_ENTRIES) — alles
@@ -165,6 +166,20 @@ _MOD_SEPARATOR = " · "
 _MOD_BLOCK_SEPARATOR = " | "
 
 
+def _name_cell(item: Item) -> str:
+    """Die Name-Spalte: der Anzeigename, bei einem gestuften,
+    unidentifizierten Drop mit angehängter Stufe ("Karui Sceptre (T2)").
+
+    Peters Wunsch vom 2026-12-13: Die Stufe stand nur im Detailfeld, in
+    der Liste sah ein Tier-2-Item aus wie jedes andere unidentifizierte.
+    Nur die Tabellenzelle, nicht ``display_name`` — der speist auch CSV,
+    Historie und Detailfeld (das die Stufe ohnehin ausschreibt). Beim
+    Identifizieren verschwindet die Stufe (poewiki "Item Tier"), mit ihr
+    das Anhängsel."""
+    tier = item.unidentified_tier
+    return f"{item.display_name} (T{tier})" if tier is not None else item.display_name
+
+
 def _mods_cell(item: Item) -> str:
     """Die Mods-Spalte: alle Mod-Zeilen des Items, Blöcke durch ``|``
     getrennt (``Enchant | implizit | explizit + Rest``).
@@ -230,6 +245,8 @@ class ItemTableModel(QAbstractTableModel):
         self._changed_ids: frozenset[str] = frozenset()
         self._removed_ids: frozenset[str] = frozenset()
         self._leveled_ids: frozenset[str] = frozenset()
+        # Gute Funde (§4.66) — Kennungen mit ihrer Stufe (1 gut, 2 sehr gut).
+        self._find_worth: dict[str, int] = {}
 
     # --- Daten setzen -------------------------------------------------- #
 
@@ -239,7 +256,8 @@ class ItemTableModel(QAbstractTableModel):
                   request_icons: bool = True,
                   changed_ids: frozenset[str] = frozenset(),
                   removed_ids: frozenset[str] = frozenset(),
-                  leveled_ids: frozenset[str] = frozenset()) -> None:
+                  leveled_ids: frozenset[str] = frozenset(),
+                  find_worth: dict[str, int] | None = None) -> None:
         """``sources[i]`` ist der Tab-Name von ``items[i]``. Ohne Angabe leer.
         ``tab_indices[i]`` ist die 1-basierte Position des Herkunfts-Tabs in
         der aktuellen API-Antwort (``MainWindow._tab_positions``, bewusst
@@ -277,6 +295,7 @@ class ItemTableModel(QAbstractTableModel):
         self._changed_ids = changed_ids
         self._removed_ids = removed_ids
         self._leveled_ids = leveled_ids
+        self._find_worth = dict(find_worth or {})
         self._rows = [self._precompute(item) for item in items]
         # Einmal pro Ladevorgang statt bei JEDEM Tastendruck neu zusammengebaut
         # (filterAcceptsRow lief vorher pro Zeile UND pro Tastendruck über
@@ -298,7 +317,7 @@ class ItemTableModel(QAbstractTableModel):
 
     @staticmethod
     def _precompute(item: Item) -> tuple:
-        return (item.display_name, item.baseType or "–", item.rarity, gem_level(item) or "–",
+        return (_name_cell(item), item.baseType or "–", item.rarity, gem_level(item) or "–",
                 gem_quality(item) or "–",
                 str(item.stackSize) if item.stackSize else "–",
                 str(item.ilvl) if item.ilvl else "–",
@@ -359,6 +378,17 @@ class ItemTableModel(QAbstractTableModel):
             bottom_right = self.index(len(self._items) - 1, VALUE_COL)
             self.dataChanged.emit(top_left, bottom_right,
                                   [Qt.ItemDataRole.DisplayRole, NUMERIC_SORT_ROLE])
+
+    def set_find_worth(self, find_worth: dict[str, int]) -> None:
+        """Die Fund-Färbung neu setzen, ohne die Tabelle neu aufzubauen —
+        nach dem Speichern einer Wunschliste (§4.67). Ein Neuaufbau ginge
+        über ``set_items`` und verlöre die Türkis-Markierung des letzten
+        Abrufs."""
+        self._find_worth = dict(find_worth)
+        if self._items:
+            self.dataChanged.emit(self.index(0, 0),
+                                  self.index(len(self._items) - 1, len(COLUMNS) - 1),
+                                  [Qt.ItemDataRole.BackgroundRole])
 
     def value_at(self, row: int) -> float | None:
         """Chaos-Gesamtwert EINER Zeile (Einzelpreis × Stack-Größe), ``None``
@@ -502,6 +532,16 @@ class ItemTableModel(QAbstractTableModel):
             font = QFont()
             font.setStrikeOut(True)
             return font
+        if (role == Qt.ItemDataRole.BackgroundRole and item.id
+                and self._find_worth.get(item.id)):
+            # Ein guter Fund (§4.66) gewinnt über "geändert": Er ist es
+            # ohnehin (frisch identifiziert), und genau diese Zeile soll
+            # vor dem Verkaufen ins Auge springen.
+            mischung = (ROW_FIND_GREAT_MIX if self._find_worth[item.id] >= 2
+                        else ROW_FIND_GOOD_MIX)
+            palette = QGuiApplication.palette()
+            return QBrush(blend(QColor(ROW_FIND_COLOR),
+                                palette.color(QPalette.ColorRole.Base), mischung))
         if role == Qt.ItemDataRole.BackgroundRole and bool(item.id) and item.id in self._changed_ids:
             # Seit dem letzten Refresh geändert oder neu hinzugekommen
             # (Charakter-Refresh-Diff) — Türkis-Tönung des Zeilenhintergrunds,

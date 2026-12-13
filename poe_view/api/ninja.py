@@ -37,8 +37,17 @@ _ITEM_TYPES = (
 # Fragmente ohne Threads. "Astrolabe" und "Runegraft" fehlten bisher.
 # Eine unbekannte Kategorie liefert bei poe.ninja 200 mit leerer Liste,
 # kein Fehler — Raten fällt also nicht auf; Namen am Seiten-Code prüfen.
+#
+# "Currency" (2026-12-13, Peter: "die Wisdoms stehen wieder mit 2.6 div
+# drin"): Die ältere Currency-Route ist für Covens verwaist — 27 Zeilen
+# aus je gut einem Dutzend Angeboten, Scroll of Wisdom 10,1 c, Orb of
+# Fusing 5,06 c, Divine 160 c. Die Exchange-Route derselben Liga hat 107
+# Zeilen mit dem echten Handel (Wisdom 0,0245 c, Fusing 0,135 c, Divine
+# 248 c). Sie läuft NACH der Currency-Route und überschreibt deren Werte;
+# die alte bleibt Rückfall für Namen, die die Exchange nicht führt (in
+# Covens Scrying Orb, in Standard 20 Namen, darunter Scroll of Wisdom).
 _EXCHANGE_TYPES = (
-    "DivinationCard", "Oil", "Fossil", "Resonator", "Essence",
+    "Currency", "DivinationCard", "Oil", "Fossil", "Resonator", "Essence",
     "DeliriumOrb", "Omen", "AllflameEmber", "Artifact", "Tattoo",
     "Fragment", "Astrolabe", "Runegraft",
 )

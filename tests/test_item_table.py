@@ -3,7 +3,7 @@
 from PySide6.QtCore import Qt
 
 from poe_view.api.models import Item
-from poe_view.ui.item_table import BASE_COL, MODS_COL, ItemFilterProxy, ItemTableModel
+from poe_view.ui.item_table import _NAME_COL as NAME_COL, BASE_COL, MODS_COL, ItemFilterProxy, ItemTableModel
 
 
 def make_item(name: str, mods: list[str] | None = None) -> Item:
@@ -51,6 +51,29 @@ def test_name_column_unaffected_by_tab_column_insertion(qapp) -> None:
     model.set_items([make_item("Chaos Orb")], ["Currency 1"])
     idx = model.index(0, 3)  # Name-Spalte (nach Icon, Tab, Position)
     assert model.data(idx, Qt.ItemDataRole.DisplayRole) == "Chaos Orb"
+
+
+def test_name_column_shows_the_tier_of_an_unidentified_drop(qapp) -> None:
+    """Gestufte Drops (Covens of Umbra) tragen die Stufe in der Liste am
+    Namen — vorher nur im Detailfeld (Peter, 2026-12-13). Ohne Stufe oder
+    mit kaputtem Wert bleibt der Name unverändert; der Spaltenfilter
+    findet die Stufe über den angezeigten Text."""
+    model = ItemTableModel()
+    model.set_items([
+        Item.model_validate({"typeLine": "Karui Sceptre", "frameType": 1,
+                             "identified": False, "unidentifiedTier": 2}),
+        Item.model_validate({"typeLine": "Karui Sceptre", "frameType": 1,
+                             "identified": False}),
+        Item.model_validate({"typeLine": "Ruby Ring", "frameType": 2,
+                             "unidentifiedTier": True}),
+    ])
+    assert model.display_text(0, NAME_COL) == "Karui Sceptre (T2)"
+    assert model.display_text(1, NAME_COL) == "Karui Sceptre"
+    assert model.display_text(2, NAME_COL) == "Ruby Ring"
+    proxy = ItemFilterProxy()
+    proxy.setSourceModel(model)
+    proxy.set_column_filter(NAME_COL, "T2")
+    assert proxy.rowCount() == 1
 
 
 def test_mods_column_joins_explicit_mods(qapp) -> None:

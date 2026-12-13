@@ -330,6 +330,30 @@ and a break does not make it decay: it simply stays where it was. GGG
 only publish experience when you leave an area, so the number can never
 be fresher than your last zone change; if it is more than a minute old,
 that is written next to it.</p>
+<p><b>Pin a character</b> to keep it in this panel: right-click it in the
+character list and pick <i>Pin for leveling panel</i>. The panel then stays
+on that character while you look at stash tabs or other characters, and
+PoE-VIEW2 fetches it on every zone change (zone tracking must be on). A
+📌 marks it; click the 📌 next to its name to unpin. The watched stack
+sizes then count in that character's league, named above the list when it
+differs from the one selected at the top.</p>
+<p><b>Good finds</b>: when a freshly identified magic or rare item arrives
+in your inventory and is worth keeping at your level, its row turns
+magenta and the status bar names it with the reason ("top: Life, Fire
+Resistance"). A roll counts as top when it is in the best tier that could
+roll at that item level and your character level. Links count too. A
+really good find also plays a deep organ chord.</p>
+<p><b>What counts</b> is set per character: right-click it in the list and
+pick <i>Good-find wishes…</i>. Every value is <i>Ignore</i>, <i>Nice</i> or
+<i>Important</i>; a find needs two good rolls, at least one of them
+important. Armour pieces and weapons can be limited to the defence and
+weapon types your build uses, and you choose up to which level 3- and
+4-links count. Without a list of its own, the character's equipment
+decides. <i>Fill from build guide…</i> takes a pobb.in link or Path of
+Building code and uses the guide's item set for your level: what several
+of its items roll is important, what one rolls is nice. Guide items are
+examples, so check the result — a resistance the guide gets elsewhere may
+come out as <i>Ignore</i>.</p>
 <p><b>Watched stack sizes</b> fill the right-hand side of this panel,
 beside the level, the rate and the gem bars. Right-click any
 item in the table and pick <i>Watch stack size</i>; its total across every

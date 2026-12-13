@@ -21,21 +21,40 @@ import html
 
 from typing import Sequence
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFontMetrics
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout
+from PySide6.QtGui import QPalette
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QToolButton, QVBoxLayout
 
 from poe_view.ui.favourites import FavouriteRow, FavouritesTable
 from poe_view.ui.gem_progress import GemProgress, GemProgressBar
+from poe_view.ui.theme import blend
 from poe_view.ui.xp_graph import XpGraph, XpPoint
 
 
+# Liganame über der Watchlist: Text zu einem Viertel Richtung Grund, wie
+# die Zählzeile im Startfenster (#c7c7c7 auf #1e1e1e, 9,9:1).
+_LEAGUE_DIM = 0.25
+
+
 class LevelingPanel(QFrame):
+    # Klick auf das 📌 neben dem Namen (§4.65).
+    unpin_requested = Signal()
+
     def __init__(self) -> None:
         super().__init__()
         self.setFrameShape(QFrame.Shape.StyledPanel)
         self._title = QLabel("Leveling")
         self._title.setStyleSheet("font-weight: 600; font-size: 13px;")
+        # Sichtbar nur, solange ein Charakter angepinnt ist: Das Feld
+        # zeigt dann ihn, egal was links ausgewählt ist — das Zeichen
+        # sagt, warum, und ein Klick löst die Fixierung.
+        self.pin_button = QToolButton()
+        self.pin_button.setText("📌")
+        self.pin_button.setAutoRaise(True)
+        self.pin_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.pin_button.clicked.connect(self.unpin_requested.emit)
+        self.pin_button.hide()
         self._body = QLabel("No character selected")
         self._body.setWordWrap(True)
         self._body.setTextFormat(Qt.TextFormat.RichText)
@@ -59,6 +78,17 @@ class LevelingPanel(QFrame):
         # gewählten Charakter — Stapelgrößen will man auch beim Stöbern
         # in den Fächern sehen, und ``clear()`` lässt sie deshalb stehen.
         self.favourites = FavouritesTable()
+        # Über der Watchlist, nur wenn sie in einer anderen Liga zählt als
+        # der oben gewählten — beim angepinnten Charakter (§4.65). Sonst
+        # stünden 3 461 Alchemy (Standard) neben einem Covens-Charakter,
+        # ohne dass zu sehen wäre, woher die Zahl kommt.
+        self.favourites_league = QLabel()
+        pal = self.favourites_league.palette()
+        pal.setColor(QPalette.ColorRole.WindowText,
+                     blend(pal.color(QPalette.ColorRole.WindowText),
+                           pal.color(QPalette.ColorRole.Window), _LEAGUE_DIM))
+        self.favourites_league.setPalette(pal)
+        self.favourites_league.hide()
         self._graph = XpGraph()
 
         # Oberer Bereich: links Name, Zahlen und Gem-Balken untereinander,
@@ -72,7 +102,13 @@ class LevelingPanel(QFrame):
         # in Ring und Gürtel), und das sind 264 px.
         links = QVBoxLayout()
         links.setContentsMargins(0, 0, 0, 0)
-        links.addWidget(self._title)
+        kopf = QHBoxLayout()
+        kopf.setContentsMargins(0, 0, 0, 0)
+        kopf.setSpacing(2)
+        kopf.addWidget(self.pin_button)
+        kopf.addWidget(self._title)
+        kopf.addStretch(1)
+        links.addLayout(kopf)
         links.addWidget(self._body)
         links.addStretch(1)
         links.addWidget(self._gems)
@@ -80,7 +116,12 @@ class LevelingPanel(QFrame):
         oben = QHBoxLayout()
         oben.setContentsMargins(0, 0, 0, 0)
         oben.addLayout(links, stretch=1)
-        oben.addWidget(self.favourites, stretch=1)
+        rechts = QVBoxLayout()
+        rechts.setContentsMargins(0, 0, 0, 0)
+        rechts.setSpacing(2)
+        rechts.addWidget(self.favourites_league)
+        rechts.addWidget(self.favourites, stretch=1)
+        oben.addLayout(rechts, stretch=1)
 
         layout = QVBoxLayout(self)
         layout.addLayout(oben)
@@ -93,9 +134,18 @@ class LevelingPanel(QFrame):
         das dagegen die richtige Aussage, deshalb bleibt sie dort."""
         self._title.setText("Leveling")
         self._body.setText("No character selected")
+        self.set_pinned(False)
         self._graph.clear()
         self._graph.hide()
         self._gems.clear()
+
+    def set_pinned(self, pinned: bool, name: str = "") -> None:
+        """Das 📌 neben dem Namen zeigen oder verstecken (§4.65)."""
+        self.pin_button.setVisible(pinned)
+        self.pin_button.setToolTip(
+            f"Pinned: this panel follows {name} while you look at other tabs "
+            "or characters, and PoE-VIEW2 refreshes it on every zone change.\n"
+            "Click to unpin." if pinned else "")
 
     def set_gem_character_level(self, level: int | None) -> None:
         """Das Charakter-Level für "Needs character level" (§4.63)."""
@@ -105,10 +155,15 @@ class LevelingPanel(QFrame):
         """RePoEs Gem-Daten für den Block "nächste Stufe" (§4.63)."""
         self._gems.set_knowledge(knowledge)
 
-    def set_favourites(self, rows: Sequence[FavouriteRow]) -> None:
+    def set_favourites(self, rows: Sequence[FavouriteRow], league: str = "") -> None:
         """Beobachtete Stapelgrößen (§4.45). Eigener Weg herein, weil sie
-        von der Liga abhängen und nicht vom gewählten Charakter."""
+        von der Liga abhängen und nicht vom gewählten Charakter.
+
+        ``league`` nur, wenn sie von der oben gewählten abweicht (§4.65):
+        Dann steht ihr Name über der Tabelle."""
         self.favourites.set_rows(rows)
+        self.favourites_league.setText(f"League: {league}")
+        self.favourites_league.setVisible(bool(league and rows))
 
     def show_character(self, name: str, level: int | None, experience: int | None,
                        rate_text: str | None, age_note: str,

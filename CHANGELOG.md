@@ -12,9 +12,42 @@ nach [SemVer](https://semver.org/lang/de/).
   gerade geladen wird („Loading saved data…“, „Building window…“,
   „Step 2 of 5“), mit einem Balken aus zehn Abschnitten: Beim Laden der
   Daten und beim Start der Zonen-Beobachtung füllt er sich nach echtem
-  Fortschritt, bei den kurzen Schritten steht er gleich voll. Der Start dauert mit großem Cache gut sechs Sekunden,
-  vorher war in dieser Zeit nichts zu sehen (Peters Wunsch). Die Dauer
-  jedes Schritts steht im Log.
+  Fortschritt, bei den kurzen Schritten steht er gleich voll. Der Start
+  dauert mit großem Cache gut sechs Sekunden, vorher war in dieser Zeit
+  nichts zu sehen (Peters Wunsch). Die Dauer jedes Schritts steht im Log.
+- **Charakter anpinnen:** Rechtsklick auf einen Charakter → „Pin for
+  leveling panel“. Das Leveling-Feld zeigt dann diesen Charakter, auch
+  wenn ein Fach oder ein anderer Charakter ausgewählt ist, und das
+  Programm fragt ihn bei jedem Zonenwechsel ab — Rate und Graph laufen
+  weiter. 📌 in der Liste und im Feld, Klick darauf löst die Fixierung;
+  sie übersteht einen Neustart (Peters Idee). Die Watchlist zählt dann
+  in der Liga des angepinnten Charakters; weicht sie von der oben
+  gewählten ab, steht ihr Name darüber. Nebenbei zeigt das Feld die
+  Erfahrung jetzt gleich nach dem Abruf statt erst beim nächsten.
+- **Gute Funde:** Kommt ein identifiziertes Magic- oder Rare-Item ins
+  Inventar, das für das Charakter-Level etwas taugt, färbt sich seine
+  Zeile magenta und die Statusleiste meldet „★ Good find“. Gezählt werden
+  die Werte, die der Charakter will (siehe Wunschliste) — gemessen am
+  besten Tier, das bei diesem Item- bzw. Charakter-Level möglich war —
+  sowie Links. Bei einem besonders guten Fund (drei Top-Rolls wichtiger
+  Werte, frühe 4-Links, 5-/6-Links) spielt ein tiefer Orgelbass (Peters
+  Wunsch).
+- **Wunschliste für gute Funde:** Rechtsklick auf einen Charakter →
+  „Good-find wishes…“. Je Wert (Life, jede Resistenz einzeln, Spell
+  Damage, …) Ignore/Nice/Important, dazu erlaubte Verteidigungs- und
+  Waffenarten und bis zu welchem Level 3- und 4-Links zählen. Ohne
+  eigene Liste entscheidet die Ausrüstung des Charakters. „Fill from
+  build guide…“ liest einen pobb.in-Link oder PoB-Code und nimmt das
+  Ausrüstungs-Set des Guides für das aktuelle Level (Peters Wunsch nach
+  dem ersten Abend: „sinnvoll ist das noch nicht wirklich“ — ein
+  ES-Circlet schlug bei seinem Armour-Chieftain an, jeder 4-Link bis
+  Level 60). Ohne eigene Liste zählen 3-Links bis Level 20, 4-Links bis
+  45; ein Fund braucht zwei gute Rolls, davon einer wichtig.
+- **Stufe unidentifizierter Drops in der Liste:** Ein gestufter Drop
+  (Covens of Umbra) trägt die Stufe jetzt am Namen, „Karui Sceptre (T2)“
+  — vorher stand sie nur im Detailfeld. Der Spaltenfilter „T2“ findet
+  sie. Beim Identifizieren verschwindet die Stufe im Spiel und damit
+  auch hier.
 
 ### Behoben
 
@@ -22,6 +55,13 @@ nach [SemVer](https://semver.org/lang/de/).
   Monastery zählt jetzt als Ruhezone wie Hideout und Stadt — keine
   Erinnerung, keine Zeit im Nenner der XP-Rate, in der Zonen-Tabelle
   unter „Rest“ (Peters Hinweis).
+- **Währungspreise wieder richtig, Scroll of Wisdom nicht mehr 2,6 div:**
+  Die ältere Währungs-Abfrage bei poe.ninja war für Covens verwaist
+  (Scroll of Wisdom 10,1 c aus 13 Angeboten, Divine 160 c). Währungen
+  kommen jetzt aus der Exchange-Abfrage mit dem echten Handel (Wisdom
+  0,025 c, Divine 248 c); die alte bleibt Rückfall für Namen, die dort
+  fehlen. Der Divine-Kurs ändert sich damit mit, alle Divine-Angaben
+  rechnen neu (Peters Hinweis).
 
 ## [0.28.0] - 2026-12-12
 

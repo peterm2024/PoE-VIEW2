@@ -40,6 +40,7 @@ from poe_view.services import (cache_backup, cache_writer, data_cache, gem_xp_lo
 from poe_view.services.experience import (experience_multiplier, penalty_caption,
                                           time_to_next_level)
 from poe_view.services.instance_lock import InstanceLock
+from poe_view.services import find_wishes, good_finds, pob_import
 from poe_view.services import (kills_log, passive_tree, tree_history, update_check,
                                zone_loot_log)
 from poe_view.services.zone_watcher import (ZoneWatcher, deaths_since,
@@ -64,6 +65,8 @@ from poe_view.ui.character_list import CharacterList
 from poe_view.ui.item_detail import ItemDetail
 from poe_view.ui.favourites import favourite_rows
 from poe_view.ui.gem_progress import gem_progress_of
+from poe_view.ui import good_find_sound
+from poe_view.ui.find_wishes_dialog import FindWishesDialog
 from poe_view.ui.leveling_panel import LevelingPanel
 from poe_view.ui.mod_album import ModAlbumDialog
 from poe_view.ui.xp_graph import GRAPH_SPAN_S, XpPoint, pace_for_next_level
@@ -652,6 +655,18 @@ class MainWindow(QMainWindow):
         self._character_items: dict[str, list[Item]] = {}       # Charaktername → Ausrüstung+Inventar
         self._character_items_loaded: dict[str, str] = {}       # Charaktername → ISO-Zeitstempel
         self._current_character_name: str | None = None         # gerade angezeigter Charakter
+        # Fürs Leveling-Feld angepinnt (§4.65): Das Feld zeigt dann ihn,
+        # egal was ausgewählt ist, und er wird bei jedem Zonenwechsel
+        # abgefragt. ``None``: Das Feld folgt der Auswahl wie bisher.
+        self._pinned_character: str | None = None
+        # Gute Funde je Charakter (§4.66): Item-Kennung → Urteil, solange
+        # das Item im Inventar liegt. Nur im Speicher — nach einem
+        # Neustart ist der Moment vorbei, in dem es zählte.
+        self._good_finds: dict[str, dict[str, good_finds.Verdict]] = {}
+        # Gespeicherte Wunschlisten (§4.67), erst beim ersten Bedarf für das
+        # aktive Konto geladen; ``None`` = noch für kein Konto geladen.
+        self._find_wishes: dict[str, find_wishes.Wishes] = {}
+        self._find_wishes_account: str | None = None
         # Doppelklick auf einen Char ohne Cache-Treffer: die Paperdoll öffnet
         # sich erst, sobald FetchCharacterItemsJob (vom vorangehenden
         # Einzelklick ausgelöst, siehe _on_character_selected) fertig ist.
@@ -870,6 +885,9 @@ class MainWindow(QMainWindow):
         # 2026-10-02). Nach `_build_ui()`, damit die Voreinstellung aus
         # `resize()` überschrieben wird, nicht umgekehrt.
         self._restore_window_geometry()
+        # Nach `_build_ui()` (Liste und Feld müssen stehen) und nach
+        # `_restore_cached_data()` (das Konto muss feststehen, §4.65).
+        self._load_pinned_character()
         # NACH `_build_ui()` (die Anzeige muss stehen), aber VOR
         # `worker.start()`: Bis dahin ist die Job-Queue nur gefüllt, nicht
         # abgearbeitet — die von `_build_ui()` mit eingereihten Daten-Jobs
@@ -1517,6 +1535,8 @@ class MainWindow(QMainWindow):
         self.character_list.character_tree_requested.connect(
             self._on_character_tree_requested)
         self.character_list.export_visible_requested.connect(self._export_csv)
+        self.character_list.character_pin_requested.connect(self._toggle_pinned_character)
+        self.character_list.character_wishes_requested.connect(self._open_find_wishes)
         self.character_list.setMaximumHeight(220)
 
         stash_label = QLabel("Stash")
@@ -1675,6 +1695,7 @@ class MainWindow(QMainWindow):
         # wieder loszuwerden.
         self.leveling.favourites.remove_requested.connect(self._toggle_favourite)
         self.leveling.favourites.order_changed.connect(self._reorder_favourites)
+        self.leveling.unpin_requested.connect(lambda: self._set_pinned_character(None))
         bottom_splitter = QSplitter(Qt.Orientation.Horizontal)
         bottom_splitter.addWidget(self.detail)
         bottom_splitter.addWidget(self.leveling)
@@ -2407,31 +2428,48 @@ class MainWindow(QMainWindow):
         if not namen:
             self.leveling.set_favourites([])
             return
+        liga = self._favourites_league()
         self.leveling.set_favourites(
-            favourite_rows(self._items_of_current_league(), namen,
-                           complete=self._league_fully_loaded()))
+            favourite_rows(self._items_of_league(liga), namen,
+                           complete=self._league_fully_loaded(liga)),
+            league=liga if liga != self._current_league else "")
 
-    def _items_of_current_league(self) -> Iterator[Item]:
-        """Alle geladenen Items dieser Liga, ohne Herkunftsangaben.
+    def _favourites_league(self) -> str:
+        """In welcher Liga die Watchlist zählt: in der des angepinnten
+        Charakters (Peter, 2026-12-13 — das Feld gehört dann ganz zu ihm,
+        Level, Graph, Gems und Vorräte aus derselben Liga), sonst in der
+        oben gewählten (§4.65)."""
+        if self._pinned_character:
+            for char in self._all_characters:
+                if char.name == self._pinned_character and char.league:
+                    return char.league
+        return self._current_league
+
+    def _items_of_league(self, league: str) -> Iterator[Item]:
+        """Alle geladenen Items einer Liga, ohne Herkunftsangaben.
 
         Bewusst nicht ``_league_wide_items``: Das baut zusätzlich drei
         parallele Listen mit Fachname, Position und Fach-ID auf — bei
         Peters Bestand knapp 59.000 Einträge je Liste, die hier niemand
         braucht. Ein Generator zählt durch, ohne etwas aufzubauen."""
-        for items in self._items.get(self._current_league, {}).values():
+        for items in self._items.get(league, {}).values():
             yield from items
         for char in self._all_characters:
-            if char.league == self._current_league:
+            if char.league == league:
                 yield from self._character_items.get(char.name, ())
 
-    def _league_fully_loaded(self) -> bool:
+    def _league_fully_loaded(self, league: str) -> bool:
         """Ist jedes Fach dieser Liga schon einmal abgerufen worden?
 
         Nur dann ist die Summe vollständig; sonst trägt die Zeile ein
         ``≥``. Ohne diese Unterscheidung sähe eine frisch gestartete
         Sitzung mit halbem Cache wie ein Bestandsverlust aus."""
-        geladen = self._items.get(self._current_league, {})
-        blaetter = self._leaf_stashes
+        geladen = self._items.get(league, {})
+        # Für die gewählte Liga liegt die abgeflachte Liste schon bereit;
+        # eine andere (die des angepinnten Charakters) wird aus ihrem Baum
+        # abgeflacht — derselbe Weg, auf dem ``_leaf_stashes`` entsteht.
+        blaetter = (self._leaf_stashes if league == self._current_league
+                    else self._flatten_stashes(self._stash_trees.get(league, [])))
         if not blaetter:
             return False
         return all(stash.id in geladen for stash in blaetter)
@@ -2757,6 +2795,10 @@ class MainWindow(QMainWindow):
         self._claim_account(account_name)
         self._settings().setValue(self._ACCOUNT_SETTING_KEY, account_name)
         self._logged_in = True
+        # Die Fixierung gehört zum Konto (§4.65); einmal abrufen, damit
+        # die XP-Basis steht, bevor der erste Zonenwechsel kommt.
+        self._load_pinned_character()
+        self._fetch_pinned_character()
         self._login_button.setText(f"⚷ {account_name}")
         self._login_button.setMenu(self._account_menu)
         self._login_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -3651,7 +3693,8 @@ class MainWindow(QMainWindow):
         # Beim Wechsel auf ein Truhenfach die Leveling-Anzeige leeren: Sie
         # gehört zu EINEM Charakter, und eine stehengebliebene Rate neben
         # einem Fach behauptete einen Zusammenhang, den es nicht gibt.
-        self.leveling.clear()
+        # Ausnahme: ein angepinnter Charakter (§4.65), dann bleibt er.
+        self._refresh_leveling_panel()
         self._update_raw_viewer(stash_id, name)
 
     def _show_special_parent_aggregate(self, stash: StashTab, name: str) -> None:
@@ -4487,6 +4530,14 @@ class MainWindow(QMainWindow):
     def _on_character_snapshot(self, name: str, level: int, experience: int) -> None:
         self._note_api_level(name, level)
         self._on_character_snapshot_xp(name, level, experience)
+        # Das Feld ERST jetzt neu zeichnen: Der Worker schickt die Items
+        # vor der Erfahrung, das Neuzeichnen in ``_on_character_items``
+        # sah also noch den Stand des VORIGEN Abrufs. Für den gerade
+        # angezeigten Charakter fiel das kaum auf (der nächste Takt kommt
+        # in Sekunden), für einen angepinnten, der nur beim Zonenwechsel
+        # abgefragt wird, hinge es eine ganze Zone hinterher (§4.65).
+        if name == self._leveling_target():
+            self._show_leveling(name, self._character_items.get(name))
 
     def _on_character_snapshot_xp(self, name: str, level: int, experience: int) -> None:
         """Läuft bei JEDEM Abruf von ``/character/{name}`` mit, egal ob
@@ -5116,6 +5167,7 @@ class MainWindow(QMainWindow):
                           gem_stand.level if gem_stand else 0,
                           gem_stand.current_experience if gem_stand else 0)
         self._log_character_item_history(name, previous_items, items, stale_baseline)
+        fund = self._note_good_finds(name, previous_items, items, stale_baseline)
         self._note_pending_loot(name, previous_items, items, stale_baseline)
         self._persist_cache()
         # Auch Charakter-Inventare zählen in die beobachteten Mengen
@@ -5132,10 +5184,12 @@ class MainWindow(QMainWindow):
             # weitergesprungen ist.
             self._paperdoll_pending_char = None
             self._open_paperdoll(name, items)
-        if name != self._current_character_name:
-            return
-        self._show_character_items(name, items,
-                                   None if stale_baseline else previous_items)
+        if name == self._current_character_name:
+            self._show_character_items(name, items,
+                                       None if stale_baseline else previous_items)
+        # NACH der Anzeige: Die setzt ihre eigene Statuszeile und überschriebe
+        # die Meldung sonst sofort.
+        self._announce_good_find(fund)
 
     def _on_character_paperdoll_requested(self, char: Character) -> None:
         """Doppelklick auf einen Charakter (ToDo.md: "Doppelklick auf einen
@@ -5598,7 +5652,9 @@ class MainWindow(QMainWindow):
         self.table_model.set_items(display_items, sources, [None] * len(display_items),
                                    [None] * len(display_items),
                                    changed_ids=added_ids | changed_ids, removed_ids=removed_ids,
-                                   leveled_ids=leveled_ids)
+                                   leveled_ids=leveled_ids,
+                                   find_worth={i: v.worth for i, v in
+                                               self._good_finds.get(name, {}).items()})
         status = f"{name}: {len(items)} items (equipment + inventory)"
         rate = self._xp_per_hour(name)
         if rate is not None:
@@ -5607,7 +5663,131 @@ class MainWindow(QMainWindow):
             # eine zehn Minuten alte Zahl aus wie eine frische.
             status += f" — {self._format_xp_rate(rate)}{self._xp_rate_age_note(name)}"
         self._status_msg.setText(status)
-        self._show_leveling(name, items)
+        self._refresh_leveling_panel()
+
+    def _note_good_finds(self, name: str, previous_items: list[Item] | None,
+                         items: list[Item], stale_baseline: bool
+                         ) -> tuple[Item, good_finds.Verdict] | None:
+        """Frisch im Inventar angekommene Items bewerten (§4.66).
+
+        Peters Ablauf: Inventar vollsammeln, im Hideout bei Helena
+        identifizieren, zurück in die Stadt verkaufen. Der Zonenwechsel
+        dorthin bringt die identifizierten Items — genau dann, vor dem
+        Verkaufen, soll ein guter Fund auffallen.
+
+        Nur ``MainInventory``: Angelegte Ausrüstung ist kein Fund (die
+        erste Probe an Peters Daten meldete seinen eigenen 5-Link-
+        Brustpanzer). Nicht beim ersten Abruf der Sitzung
+        (``stale_baseline``) — sonst schlüge das halbe Inventar an, das
+        dort schon lag."""
+        gefunden = self._good_finds.setdefault(name, {})
+        vorhanden = {item.id for item in items if item.id}
+        for kennung in [k for k in gefunden if k not in vorhanden]:
+            del gefunden[kennung]           # verkauft, eingelagert, angelegt
+        level = self._level_of(name)
+        if stale_baseline or self._mod_knowledge is None or not level:
+            return None
+        bester: tuple[Item, good_finds.Verdict] | None = None
+        wuensche = self._wishes_for(name, items)
+        for item in mod_collection.fresh_items(items, previous_items or []):
+            if item.inventoryId != "MainInventory" or not item.id:
+                continue
+            urteil = good_finds.evaluate(item, level, self._mod_knowledge, wuensche)
+            if urteil.worth == good_finds.NOTHING:
+                continue
+            gefunden[item.id] = urteil
+            log.info("Guter Fund (%s, Stufe %d): %s %s — %s", name, urteil.worth,
+                     item.name, item.typeLine, "; ".join(urteil.reasons))
+            if bester is None or urteil.worth > bester[1].worth:
+                bester = (item, urteil)
+        return bester
+
+    # --- Wunschliste der guten Funde (§4.67) ------------------------------ #
+
+    def _stored_find_wishes(self) -> dict[str, find_wishes.Wishes]:
+        """Die gespeicherten Listen des aktiven Kontos, beim ersten Bedarf
+        geladen (und neu, wenn das Konto wechselt)."""
+        if self._find_wishes_account != self._account_name:
+            self._find_wishes = (find_wishes.load(find_wishes.path_for(self._account_name))
+                                 if self._account_name else {})
+            self._find_wishes_account = self._account_name
+        return self._find_wishes
+
+    def _wishes_for(self, name: str, items: list[Item] | None = None) -> find_wishes.Wishes:
+        """Die gespeicherte Liste — sonst aus dem abgeleitet, was der
+        Charakter gerade trägt (und damit mitwandernd, wenn er umrüstet)."""
+        gespeichert = self._stored_find_wishes().get(name)
+        if gespeichert is not None:
+            return gespeichert
+        char = next((c for c in self._all_characters if c.name == name), None)
+        return find_wishes.from_character(
+            char.class_ if char else "",
+            items if items is not None else self._character_items.get(name, []))
+
+    @staticmethod
+    def _load_guide_sets(text: str) -> list[find_wishes.GuideSet]:
+        """Die Ausrüstungs-Sets eines Builds (pobb.in-Link oder PoB-Code)."""
+        return find_wishes.guide_sets(pob_import.read_xml(text), mod_knowledge.base_categories())
+
+    def _open_find_wishes(self, char: Character) -> None:
+        """Rechtsklick → "Good-find wishes…" (§4.67)."""
+        name = char.name
+        dialog = FindWishesDialog(
+            name, self._level_of(name), self._wishes_for(name),
+            from_character=lambda: find_wishes.from_character(
+                char.class_, self._character_items.get(name, [])),
+            load_guide=self._load_guide_sets, parent=self)
+        if dialog.exec() != dialog.DialogCode.Accepted:
+            return
+        gespeichert = self._stored_find_wishes()
+        if dialog.result_wishes is None:
+            gespeichert.pop(name, None)
+            log.info("Wunschliste fuer %s zurueckgesetzt (wieder aus der Ausruestung)", name)
+        else:
+            gespeichert[name] = dialog.result_wishes
+            log.info("Wunschliste fuer %s gespeichert (Quelle %s %s)", name,
+                     dialog.result_wishes.source, dialog.result_wishes.guide_set)
+        if self._account_name:
+            try:
+                find_wishes.save(gespeichert, find_wishes.path_for(self._account_name))
+            except OSError:
+                log.warning("Wunschliste nicht gespeichert", exc_info=True)
+                self._on_status("Could not save the good-find wishes.")
+        self._rejudge_good_finds(name)
+
+    def _rejudge_good_finds(self, name: str) -> None:
+        """Die schon markierten Funde nach der neuen Liste neu bewerten —
+        was nicht mehr zählt, verliert die Farbe. Nicht markierte Items
+        bleiben unbewertet: Sie lagen schon im Inventar, ein Fund ist,
+        was frisch hineinkommt."""
+        gefunden = self._good_finds.get(name)
+        level = self._level_of(name)
+        if not gefunden or self._mod_knowledge is None or not level:
+            return
+        wuensche = self._wishes_for(name)
+        nach_kennung = {item.id: item for item in self._character_items.get(name, []) if item.id}
+        for kennung in list(gefunden):
+            item = nach_kennung.get(kennung)
+            urteil = (good_finds.evaluate(item, level, self._mod_knowledge, wuensche)
+                      if item is not None else good_finds.Verdict())
+            if urteil.worth == good_finds.NOTHING:
+                del gefunden[kennung]
+            else:
+                gefunden[kennung] = urteil
+        if name == self._current_character_name:
+            self.table_model.set_find_worth({i: v.worth for i, v in gefunden.items()})
+
+    def _announce_good_find(self, fund: tuple[Item, good_finds.Verdict] | None) -> None:
+        """Den besten neuen Fund melden — Statusleiste, beim sehr guten
+        dazu der Orgelbass (§4.66)."""
+        if fund is None:
+            return
+        item, urteil = fund
+        stern = "★★" if urteil.worth >= good_finds.GREAT else "★"
+        titel = " ".join(t for t in (item.name, item.typeLine) if t)
+        self._on_status(f"{stern} Good find: {titel} — {'; '.join(urteil.reasons)}")
+        if urteil.worth >= good_finds.GREAT:
+            good_find_sound.play()
 
     def _focus_search_field(self) -> None:
         """Strg+F (§Suchfeld). Der vorhandene Text wird MARKIERT, nicht
@@ -5616,6 +5796,71 @@ class MainWindow(QMainWindow):
         etwas anhängen will."""
         self._filter_edit.setFocus()
         self._filter_edit.selectAll()
+
+    # --- Angepinnter Charakter fürs Leveling-Feld (§4.65) ---------------- #
+    # Peter, 2026-12-12: "Wir könnten einen Character 'anpinnen' welcher
+    # dann beobachtet wird und für das Feld rechts unten zählt. Dann kann
+    # ich theoretisch auch andere Fächer und Charactere anwählen, ohne
+    # dass die Fixierung auf diesen Character verloren geht."
+
+    _PIN_CHARACTER_KEY = "leveling/pinned_character"
+    _PIN_ACCOUNT_KEY = "leveling/pinned_account"
+
+    def _leveling_target(self) -> str | None:
+        """Wen das Leveling-Feld zeigt: den angepinnten Charakter, sonst
+        den gerade angezeigten."""
+        return self._pinned_character or self._current_character_name
+
+    def _refresh_leveling_panel(self) -> None:
+        ziel = self._leveling_target()
+        if ziel is None:
+            self.leveling.clear()
+            return
+        self._show_leveling(ziel, self._character_items.get(ziel))
+
+    def _load_pinned_character(self) -> None:
+        """Die Fixierung aus ``ui-settings.ini`` — nur, wenn sie zum
+        aktiven Konto gehört: Ein Charaktername des einen Kontos hat im
+        anderen nichts zu suchen."""
+        einstellungen = self._settings()
+        name = str(einstellungen.value(self._PIN_CHARACTER_KEY, "") or "")
+        konto = str(einstellungen.value(self._PIN_ACCOUNT_KEY, "") or "")
+        self._pinned_character = name if name and konto == self._account_name else None
+        self.character_list.set_pinned(self._pinned_character)
+        self._refresh_leveling_panel()
+        self._update_favourites()
+
+    def _set_pinned_character(self, name: str | None) -> None:
+        self._pinned_character = name or None
+        einstellungen = self._settings()
+        if self._pinned_character:
+            einstellungen.setValue(self._PIN_CHARACTER_KEY, self._pinned_character)
+            einstellungen.setValue(self._PIN_ACCOUNT_KEY, self._account_name)
+        else:
+            einstellungen.remove(self._PIN_CHARACTER_KEY)
+            einstellungen.remove(self._PIN_ACCOUNT_KEY)
+        self.character_list.set_pinned(self._pinned_character)
+        self._refresh_leveling_panel()
+        self._update_favourites()
+        # Gleich einmal holen: frischer Stand im Feld und die XP-Basis.
+        self._fetch_pinned_character()
+
+    def _toggle_pinned_character(self, char: Character) -> None:
+        self._set_pinned_character(None if char.name == self._pinned_character
+                                   else char.name)
+
+    def _fetch_pinned_character(self) -> bool:
+        """Den angepinnten Charakter abrufen, falls er nicht ohnehin die
+        offene Ansicht ist (dann holt ihn schon ``_refresh_current_view``
+        bzw. der Takt). Ein eigener Job-Typ ``pinned``: still wie ein
+        Hintergrund-Abruf, aber KEIN Takt des Refresh-Modus — sonst
+        rückte er dessen Fälligkeit und Policy (§_note_refresh_mode_
+        job_done) für eine Ansicht weiter, die er gar nicht geladen hat."""
+        ziel = self._pinned_character
+        if self._read_only or not ziel or ziel == self._current_character_name:
+            return False
+        self.worker.submit(FetchCharacterItemsJob(ziel, pinned=True))
+        return True
 
     def _show_leveling(self, name: str, items: list[Item] | None = None) -> None:
         """Dieselben Zahlen wie in der Statuszeile, nur größer und
@@ -5650,6 +5895,7 @@ class MainWindow(QMainWindow):
         # auch ohne Erfahrungs-Beobachtung — live aus der Client.txt oder
         # vom letzten Abruf (§_level_of).
         self.leveling.set_gem_character_level(self._level_of(name))
+        self.leveling.set_pinned(name == self._pinned_character, name)
 
     def _pace_zone(self) -> tuple[str, str, int] | None:
         """Die Zone, nach der sich die Hochrechnung richtet: die, in der
@@ -5837,7 +6083,7 @@ class MainWindow(QMainWindow):
         Gruppe kommen hier auch fremde Namen an — die stören nicht, die
         Anzeige fragt ohnehin nur nach dem gerade gezeigten Charakter."""
         self._deaths.setdefault(name, []).append(at)
-        if name == self._current_character_name:
+        if name == self._leveling_target():
             # Sofort nachziehen statt auf den nächsten Charakter-Refresh zu
             # warten — die zwischengespeicherte Ausrüstung hält die
             # Gem-Balken dabei stabil.
@@ -6260,6 +6506,9 @@ class MainWindow(QMainWindow):
             return
         if self._refresh_current_view():
             self._on_status(f"Zone changed to {zone_name!r} — refreshing current view")
+        # Beim Zonenwechsel veröffentlicht GGG die Erfahrung (§4.34) —
+        # genau dann den angepinnten Charakter holen (§4.65).
+        self._fetch_pinned_character()
 
     def _zone_caption(self, zone_name: str) -> str:
         """"Chateau (Lv 68 · 14% XP)" — was in der Toolbar steht.

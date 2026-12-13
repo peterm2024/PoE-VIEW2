@@ -1738,6 +1738,14 @@ nicht. Nach jedem Season-Start: jede Kategorie gegen die neue Liga
 zählen (Einträge je `type`), leere prüfen, neue Item-Arten der Season
 über die Exchange-Route suchen.
 
+**Währungen kommen seit 2026-12-13 aus der Exchange-Route**
+(FALLSTRICKE #106): Die ältere Currency-Route war für Covens verwaist
+(27 Zeilen aus je gut einem Dutzend Angeboten, Scroll of Wisdom 10,1 c).
+Die Exchange-Abfrage `type=Currency` läuft nach ihr und überschreibt;
+die alte Route bleibt Rückfall für Namen, die die Exchange nicht führt.
+Bei der Season-Prüfung also auch die Zeilenzahl der Currency-Route
+gegen die Exchange-Route halten.
+
 **Drei Fälle, in denen der Item-Name allein nicht zum richtigen Preis
 führt** (`PriceIndex`, drei getrennte interne Dicts: `_simple`/`_gems`/
 `_links`):
@@ -9719,6 +9727,207 @@ angekündigt vor dem Cache, kein Abarbeiten von Timern, Log, Kontrast,
 Verdrahtung in `main.main`, Balken, Fortschritt beim Cache-Laden und in
 der Zonen-Beobachtung); Gegenprobe 15 + 13 Sabotagen, alle gefangen
 („Balken nicht im Fenster“ erst nach geschärftem Test).
+
+### 4.65 Einen Charakter fürs Leveling-Feld anpinnen
+
+Peter, 2026-12-12: „Wir könnten einen Character ‚anpinnen' welcher dann
+beobachtet wird und für das Feld rechts unten zählt. Dann kann ich
+theoretisch auch andere Fächer und Charactere anwählen, ohne dass die
+Fixierung auf diesen Character verloren geht. Dazu müsste aber trotzdem
+der Character regelmäßig abgefragt werden.“
+
+**Anlass:** Am selben Abend fehlte eine ganze Spielstunde im XP-Graphen.
+Nach dem Login-Test war ein Fach ausgewählt, der Takt holte 263-mal
+Fächer und den Charakter kein einziges Mal; beim nächsten Start füllte
+der Rückblick (§4.54) die Stunde nur noch geschätzt auf.
+
+- **Wer im Feld steht:** `_leveling_target()` — der angepinnte Charakter,
+  sonst der angezeigte. `_refresh_leveling_panel()` ersetzt die beiden
+  alten Wege (`_show_leveling` am Ende von `_show_character_items`,
+  `leveling.clear()` in `_show_items`); Tode (`_on_death_seen`) folgen
+  demselben Ziel.
+- **Abruf beim Zonenwechsel:** Dann veröffentlicht GGG die Erfahrung
+  (§4.34), ein festes Intervall brächte nichts Neues. `_on_zone_changed`
+  ruft nach dem Refresh der offenen Ansicht `_fetch_pinned_character()`
+  — es sei denn, der Angepinnte IST die offene Ansicht (dann holt ihn der
+  Refresh schon) oder die Instanz läuft nur lesend. Dieselben
+  Abbruchgründe und dasselbe Burst-Budget wie der Ansichts-Refresh gelten
+  davor. Charakter- und Fach-Abrufe laufen über getrennte GGG-Policies;
+  zwei Charakter-Abrufe je Zonenwechsel (anderer Charakter offen) bleiben
+  bei 30 je 5 Minuten im Rahmen, und der Rate-Limiter wartet notfalls.
+- **Eigener Job-Zustand `FetchCharacterItemsJob(pinned=True)`:** still
+  wie `silent` (kein Statustext, keine Offline-Meldung), aber das Signal
+  trägt `silent=False`. Sonst liefe `_note_refresh_mode_job_done` auch
+  für diesen Abruf und schöbe Fälligkeit und Policy des Takts für eine
+  Ansicht weiter, die er gar nicht geladen hat.
+- **Abruf beim Anpinnen und beim Login**, damit die XP-Basis steht, bevor
+  der erste Zonenwechsel kommt.
+- **Neu zeichnen nach der Erfahrung:** Der Worker schickt die Items vor
+  `character_snapshot_loaded`. Das Feld zeichnete sich bisher in
+  `_on_character_items`, also mit dem Erfahrungsstand des VORIGEN Abrufs
+  — beim angezeigten Charakter unauffällig (der Takt kommt in Sekunden),
+  bei einem nur je Zonenwechsel abgefragten eine ganze Zone zu spät.
+  `_on_character_snapshot` zeichnet das Feld jetzt für das Ziel neu.
+- **Gemerkt je Konto** in `ui-settings.ini` (`leveling/pinned_character`
+  + `leveling/pinned_account`): Ein Charaktername des einen Kontos hat im
+  anderen nichts zu suchen. Geladen nach `_build_ui()` und beim Login.
+- **Sichtbar:** 📌 vor dem Namen in der Charakterliste (überlebt jeden
+  Neuaufbau, `CharacterList.set_pinned`) und als Knopf vor dem Namen im
+  Feld; ein Klick darauf löst die Fixierung. Ein angepinnter Charakter
+  aus einer anderen Liga steht nicht in der Liste, das Feld zeigt ihn
+  trotzdem (native Probe).
+- **Die Watchlist zählt in der Liga des Angepinnten** (Peter, 2026-12-13,
+  mit zwei Bildern: 3 461 Alchemy aus Standard neben dem
+  Covens-Charakter, weil oben Standard gewählt war). `_favourites_league()`
+  liefert die Liga des angepinnten Charakters, sonst die gewählte;
+  `_items_of_league` und `_league_fully_loaded` nehmen die Liga als
+  Argument — für eine andere als die gewählte wird deren Baum aus
+  `_stash_trees` abgeflacht, damit das „≥“ an den richtigen Fächern
+  hängt. Weicht die Liga ab, steht „League: Covens“ gedämpft über der
+  Tabelle (#c7c7c7 auf #1e1e1e, 9,9:1, nativ abgelesen). Trade-off,
+  bewusst gewählt: Wer bei angepinntem Charakter durch Fächer einer
+  anderen Liga stöbert, sieht dort keine Mengen dieser Liga.
+
+Tests in `tests/test_pin_character.py`; Gegenprobe 21 + 6 Sabotagen,
+alle gefangen (Login-Laden/-Abruf erst nach einem zusätzlichen Test).
+
+### 4.66 Gute Funde im Inventar (`services/good_finds.py`, `ui/good_find_sound.py`)
+
+Peter, 2026-12-13: „... besondere Items mit guten oder gewünschten/
+gesuchten Werten im Inventar hervorheben und bei einem besonders gutem
+Item sogar einen Ton (einen tiefen Orgel-Bass, was richtig mächtiges)
+abspielen.“ Sein Ablauf: Inventar vollsammeln, im Hideout bei Helena
+identifizieren, zurück in die Stadt verkaufen — PoE-VIEW2 sieht die Items
+also unidentifiziert UND identifiziert. Eine Spalte für die Item-Stufe
+verwarf er deshalb („geht an der Realität vorbei“).
+
+**Stufe 1 (Peters Wahl unter drei Quellen): aus Mod-Tiers und Links.**
+Was zählt, sagt seit Stufe 2 die Wunschliste des Charakters (§4.67);
+Stufe 3 wären Preise.
+
+- **Wann:** in `_on_character_items` für jedes FRISCHE Item
+  (`mod_collection.fresh_items`) in `MainInventory`, das identifiziert
+  ankommt — bei Peters Ablauf der Zonenwechsel vom Hideout in die Stadt.
+  Nicht beim ersten Abruf der Sitzung (`stale_baseline`, sonst schlüge
+  das halbe Inventar an) und nicht für angelegte Ausrüstung (die erste
+  Probe meldete Peters eigenen 5-Link-Brustpanzer).
+- **Bewertet** werden identifizierte Magic/Rare-Items, deren Anforderung
+  höchstens Charakter-Level + 5 ist und deren Verteidigungs- bzw.
+  Waffenart die Wunschliste zulässt. Gezählt werden Explicit-Mods (nicht
+  gecraftet) der Gruppen, die die Liste als „nett“ oder „wichtig“ führt.
+- **Tier relativ zum erreichbaren Tier** (`rank_for_item_level`): Rang 0
+  ist die oberste Sprosse, die bis zum Bezugslevel rollen konnte. Der
+  Bezug ist das HÖHERE von Item- und Charakter-Level (Peter: „Gute Drops
+  mit Stufe 5 sind andere als mit Stufe 90“; die erste Probe hielt einen
+  Iron Hat mit Item-Level 7 für einen Top-Fund eines Level-54-Charakters).
+  „Top“ zählt erst ab zwei erreichbaren Sprossen, „nahe Top“ (Rang 1) erst
+  ab drei — bei Item-Level 8 ist sonst jeder Roll „bestes oder
+  zweitbestes“.
+- **Urteil:** hervorheben ab 2 Mods nahe Top, davon mindestens einer
+  „wichtig“; Orgelbass ab 3 „wichtigen“ Mods im Top-Tier. Ein Mod in
+  mehreren Gruppen („Fire and Cold Resistances“) zählt einmal, mit der
+  gewichtigsten. Links nach den Grenzen der Liste (Vorgabe 20/45): 3-Link
+  bis zur 3-Link-Grenze hervorheben, 4-Link bis dahin Orgelbass und bis
+  zur 4-Link-Grenze hervorheben, 5-/6-Link immer Orgelbass. Stufe 1
+  hatte 30/60 und Movement Speed auf Boots allein als Fund — Peters
+  erster Abend zeigte, dass das zu viel anschlägt.
+- **Anzeige:** Zeilengrund magenta, zwei Stärken (`theme.ROW_FIND_*`),
+  gewinnt über das Türkis „geändert“. Nativ gemalt: #5e334b / #76365a
+  (Türkis daneben #276464); Magic-Schrift 3,4:1 bzw. 2,9:1, Rare 6,8:1
+  bzw. 5,7:1 — das Türkis schafft bei Magic nur 2,3:1. Statusleiste
+  „★ Good find: … — top: Life, Fire Resistance · near top: Cold
+  Resistance“, beim
+  Orgelbass „★★“. Die Meldung kommt NACH `_show_character_items`, das
+  sonst seine eigene Statuszeile darüberschriebe. Gemerkt je Charakter,
+  solange das Item im Inventar liegt; ein bekanntes Item klingt nicht
+  noch einmal.
+- **Orgelbass:** gerechnet wie der /kills-Gong — C-G-C über vier Oktaven
+  ab 32,7 Hz, je Pfeife sechs Obertöne (Prinzipal), 90 ms weicher
+  Anstieg, 0,7 s Ausklang, 2,6 s. Die Obertöne tragen den Bass auch auf
+  Lautsprechern, die 32 Hz nicht wiedergeben. Einmal geschrieben (0,4 s)
+  nach `good-find-organ-v{VERSION}.wav` im Datenordner.
+
+**Probe an Peters Bestand** (Drop-Zeitpunkt nachgestellt: Charakter-Level
+= Item-Level): Standard 301 von 9 262 behaltenen identifizierten
+Magic/Rare-Items (3,3 %), davon 62 Orgelbass, fast alle 5-/6-Links;
+Covens 19 von 55. Behaltene Items sind eine Auswahl — im echten
+Drop-Strom liegt der Anteil niedriger. Die Schwellen sind Konstanten in
+`good_finds.py`, nach ein paar Abenden Spiel zu prüfen.
+
+Tests in `tests/test_good_finds.py`; Gegenprobe 23 Sabotagen, alle
+gefangen (drei erst nach geschärften Tests: Mindest-Sprossen „nahe Top“,
+Movement Speed nur auf Boots, keine Begründung ohne Fund).
+
+### 4.67 Die Wunschliste hinter den guten Funden (`services/find_wishes.py`, `ui/find_wishes_dialog.py`)
+
+Peter nach dem ersten Abend mit §4.66: „Die Items werden zwar
+hervorgehoben und manchmal ertönt auch der Bass, aber sinnvoll ist das
+noch nicht wirklich. D.h. wir brauchen einen Editor für die individuellen
+Prioritäten.“ Sein Log zeigte die Ursache: Stufe 1 wertete für jeden
+Charakter dasselbe — ein Steel Circlet (Energy Shield) schlug bei seinem
+Armour-Chieftain an, jeder 4-Link bis Level 60, fast jede Boots mit
+Movement Speed.
+
+**Die Liste** (`Wishes`) je Charakter: für 30 Wertegruppen (`GROUPS`,
+drei Abschnitte) ein Gewicht Ignore/Nice/Important; die erlaubten
+Verteidigungsarten der Rüstungsteile Helm/Brust/Handschuhe/Stiefel
+(Schilde nicht — Pohx' RF-Guide trägt bis 60 einen Spirit Shield zur
+Armour-Rüstung); die erlaubten Waffenarten; die Level, bis zu denen 3-
+und 4-Links zählen. Leere Auswahl = keine Einschränkung. Die Gruppen
+erkennen Mods an ihrer Identität (Zeile ohne Zahlen), geprüft an den
+häufigsten Explicit-Identitäten in Peters Mod-Sammlung.
+
+**Ohne gespeicherte Liste wird sie abgeleitet** (`from_character`) — und
+wandert damit mit, wenn der Charakter umrüstet:
+- Verteidigung aus der ANGELEGTEN Rüstung, aber nur Arten, die mindestens
+  die Hälfte der Teile tragen (ein Hybrid-Helm macht keinen
+  ES-Charakter); ohne Rüstung aus der Grundklasse (Aszendenz →
+  Klasse, Tabelle im Modul).
+- Life wichtig, bei reinem Energy Shield ES wichtig und Life nett;
+  Elementar-Resistenzen und Movement Speed wichtig, Chaos-Resistenz nett.
+- Schadensgruppen aus den Tags der Haupt-Gem (aktive Gem in der größten
+  Link-Gruppe) als nett; Waffenarten aus den angelegten Waffen.
+
+**Aus einem Build-Guide** (`guide_sets`, `from_guide`): Peter: „Evtl.
+können wir auch aus einem Build-Guide mehr lesen.“ Path-of-Building-
+Builds führen Ausrüstungs-Sets je Levelabschnitt (Pohx' RF-Guide:
+„Level 1-30“ bis „Lvl 90+“). `pob_import.read_xml` liefert das ganze
+Build-XML (pobb.in-Link oder Code, wie beim Baum-Import §4.60.9).
+- Das Set fürs Level: das, dessen Spanne es enthält (bei mehreren das
+  engste), sonst das mit der höchsten Untergrenze darunter, sonst das
+  erste. Spanne aus dem Titel („41-60“; „Lvl 90 …“ = 90–100).
+- Je Gruppe gezählt, auf wie vielen Teilen sie gewürfelt steht: ab zwei
+  wichtig, auf einem nett. Nur gecraftet: höchstens nett. Movement Speed
+  auf Boots immer wichtig (Pohx craftet es nur, weil es seinen
+  Beispiel-Boots fehlt). Implizite zählen nicht (die Basis bringt sie),
+  Uniques gar nicht — weder Mods noch Basis. Verteidigung aus den
+  `…BasePercentile`-Zeilen, die PoB schreibt.
+- Basis → Kategorie über RePoE (`mod_knowledge.base_categories`); bei
+  Magic-Items steckt die Basis im Namen („Cauterising Jingling Spirit
+  Shield“), gewählt wird die längste bekannte; PoB-Varianten wie
+  „Two-Stone Ring (Fire/Cold)“ werden abgeschnitten.
+- Grenze: Guide-Items sind Beispiele. Pohx' Set 61–80 hat Cold/Lightning
+  Resistance nur als Implizit — die Liste führt sie dann als Ignore,
+  obwohl der Spieler sie braucht. Dafür ist der Editor da.
+
+**Probe an Peters Covens-Truhe** (64 identifizierte Magic/Rare, Drop-
+Zeitpunkt nachgestellt): ohne Ausrüstung 14 markiert, aus seinem
+Chieftain abgeleitet 16, aus Pohx' Guide 9; kein Orgelbass.
+
+**Editor:** Rechtsklick auf einen Charakter → „★ Good-find wishes…“.
+Knöpfe „Fill from character“ / „Fill from build guide…“ (Set-Auswahl
+erscheint danach, vorgewählt nach Level); die Link-Grenzen bleiben beim
+Vorbelegen stehen. „Reset to automatic“ löscht die gespeicherte Liste.
+Gespeichert in `find-wishes-<Konto>.json`; nach dem Speichern werden die
+schon markierten Funde neu bewertet (`_rejudge_good_finds`) und die
+Tabelle nur umgefärbt (`ItemTableModel.set_find_worth`), damit das
+Türkis des letzten Abrufs bleibt. Abschnittstitel mit „&“ brauchen „&&“
+— sonst ist es für Qt ein Tastenkürzel (nativ gesehen: „Life  defence“).
+
+Tests in `tests/test_find_wishes.py`; Gegenprobe 45 Sabotagen, alle
+gefangen (fünf erst nach geschärften Tests: Support-Gem und Link-Größe
+bei der Haupt-Gem, nur gecraftet höchstens nett, zwei Regeln der
+Set-Wahl).
 
 ---
 

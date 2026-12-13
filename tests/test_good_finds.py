@@ -1,0 +1,403 @@
+"""Gute Funde im Inventar (ARCHITEKTUR §4.66).
+
+Peter, 2026-12-13: "... besondere Items mit guten oder gewünschten/
+gesuchten Werten im Inventar hervorheben und bei einem besonders gutem
+Item sogar einen Ton (einen tiefen Orgel-Bass, was richtig mächtiges)
+abspielen." Stufe 1: aus Mod-Tiers und Links, mit Charakter- und
+Item-Level. Stufe 2 (§4.67): nach der Wunschliste des Charakters."""
+
+from __future__ import annotations
+
+import wave
+
+from poe_view.api.models import Item, ItemProperty, Socket
+from poe_view.services import good_finds
+from poe_view.services.find_wishes import IMPORTANT, NICE, Wishes
+from poe_view.services.good_finds import GOOD, GREAT, NOTHING, evaluate, rank_for_item_level
+from poe_view.services.mod_knowledge import Knowledge, TierStep
+from poe_view.ui import good_find_sound
+
+LIFE = [TierStep(1, 3, 9), TierStep(11, 10, 19), TierStep(18, 20, 29), TierStep(30, 30, 39),
+        TierStep(44, 40, 49), TierStep(54, 50, 59), TierStep(64, 60, 69), TierStep(73, 70, 79)]
+FIRE = [TierStep(1, 6, 11), TierStep(12, 12, 17), TierStep(24, 18, 23), TierStep(36, 24, 29),
+        TierStep(48, 30, 35), TierStep(60, 36, 41), TierStep(72, 42, 45)]
+CHAOS = [TierStep(16, 5, 10), TierStep(30, 11, 15), TierStep(44, 16, 20), TierStep(56, 21, 25),
+         TierStep(68, 26, 30)]
+SPEED = [TierStep(1, 10, 14), TierStep(15, 15, 19), TierStep(30, 20, 24), TierStep(40, 25, 29),
+         TierStep(55, 30, 32)]
+LEITERN = {}
+for kat in ("Body Armour", "Boots", "Ring"):
+    LEITERN[("# to maximum Life", kat)] = LIFE
+    LEITERN[("#% to Fire Resistance", kat)] = FIRE
+    LEITERN[("#% to Cold Resistance", kat)] = FIRE
+    LEITERN[("#% to Chaos Resistance", kat)] = CHAOS
+LEITERN[("#% increased Movement Speed", "Boots")] = SPEED
+# Auch für Ringe, damit die Beschränkung auf Boots wirklich etwas prüft
+# (Gegenprobe: ohne diese Leiter war sie gar nicht zu verfehlen).
+LEITERN[("#% increased Movement Speed", "Ring")] = SPEED
+LEITERN[("#% to Fire and Cold Resistances", "Ring")] = FIRE
+for kat in ("Helmet", "Sceptre", "Bow"):
+    LEITERN[("# to maximum Life", kat)] = LIFE
+    LEITERN[("#% to Fire Resistance", kat)] = FIRE
+    LEITERN[("#% to Cold Resistance", kat)] = FIRE
+WISSEN = Knowledge(LEITERN)
+
+
+def _item(mods: list[str], base: str = "Iron Ring", ilvl: int = 50, req: int = 40,
+          frame: int = 2, links: int = 0, identified: bool = True,
+          inventory: str = "MainInventory") -> Item:
+    return Item(id=f"id-{base}-{len(mods)}-{links}", typeLine=base, baseType=base,
+                frameType=frame, ilvl=ilvl, identified=identified, inventoryId=inventory,
+                explicitMods=mods,
+                requirements=[ItemProperty(name="Level", values=[[str(req), 0]])],
+                sockets=[Socket(group=0, sColour="R") for _ in range(links)])
+
+
+# --- Rang relativ zum Item-Level ------------------------------------------------
+
+def test_the_rank_counts_from_the_best_tier_this_item_level_could_roll() -> None:
+    """Item-Level 50: erreichbar bis zur Sprosse ab 44 (40–49). Ein 45er
+    Life ist dort das Beste, was ging — auch wenn es auf 73 noch mehr gibt."""
+    assert rank_for_item_level(LIFE, 45, 50) == (0, 5)
+    assert rank_for_item_level(LIFE, 35, 50) == (1, 5)
+    assert rank_for_item_level(LIFE, 12, 50) == (3, 5)
+
+
+def test_a_value_beside_the_ladder_has_no_rank() -> None:
+    assert rank_for_item_level(LIFE, 500, 50) is None
+
+
+def test_a_roll_above_the_reference_level_counts_as_top() -> None:
+    """Item-Level über dem Bezug: liegt der Wert auf einer höheren Sprosse,
+    ist es ein Top-Roll, kein negativer Rang."""
+    assert rank_for_item_level(LIFE, 75, 50) == (0, 5)
+
+
+# --- Urteil ------------------------------------------------------------------------
+
+def test_two_near_top_important_mods_are_a_good_find() -> None:
+    urteil = evaluate(_item(["+45 to maximum Life", "+28% to Fire Resistance"]), 50, WISSEN)
+    assert urteil.worth == GOOD
+    assert urteil.reasons == ["top: Life · near top: Fire Resistance"]
+
+
+def test_three_top_important_mods_are_a_great_find() -> None:
+    urteil = evaluate(_item(["+45 to maximum Life", "+32% to Fire Resistance",
+                             "+33% to Cold Resistance"]), 50, WISSEN)
+    assert urteil.worth == GREAT
+
+
+def test_one_good_mod_alone_is_nothing() -> None:
+    """Und ohne Begründung — eine stehengebliebene Zeile behauptete einen
+    Fund, den es nicht gibt."""
+    assert evaluate(_item(["+45 to maximum Life"]), 50, WISSEN) == good_finds.Verdict()
+
+
+def test_low_rolls_are_nothing() -> None:
+    urteil = evaluate(_item(["+12 to maximum Life", "+8% to Fire Resistance"]), 50, WISSEN)
+    assert urteil == good_finds.Verdict()
+
+
+def test_an_old_low_item_is_judged_against_the_character_level() -> None:
+    """Erste Probe an Peters Daten: Iron Hat mit Item-Level 7 als
+    Top-Fund für Level 54. Für Item-Level 8 sind die Rolls top, für einen
+    Level-50-Charakter nicht."""
+    alt = _item(["+8 to maximum Life", "+11% to Fire Resistance"], ilvl=8, req=4)
+    assert evaluate(alt, 8, WISSEN).worth == NOTHING      # zu wenig Sprossen
+    assert evaluate(alt, 50, WISSEN).worth == NOTHING
+    frisch = _item(["+15 to maximum Life", "+16% to Fire Resistance"], ilvl=16, req=12)
+    assert evaluate(frisch, 16, WISSEN).worth == GOOD
+    assert evaluate(frisch, 50, WISSEN).worth == NOTHING
+
+
+def test_near_top_needs_three_reachable_steps() -> None:
+    """Item-Level 11: Life hat zwei erreichbare Sprossen — "zweitbestes"
+    hieße dort "schlechtestes"."""
+    assert rank_for_item_level(LIFE, 5, 12) == (1, 2)
+    assert rank_for_item_level(FIRE, 8, 12) == (1, 2)
+    # Beide Mods "zweitbestes Tier" — aber bei nur zwei Sprossen.
+    urteil = evaluate(_item(["+5 to maximum Life", "+8% to Fire Resistance"],
+                            ilvl=12, req=8), 12, WISSEN)
+    assert urteil.worth == NOTHING
+
+
+def test_movement_speed_alone_is_no_longer_a_find() -> None:
+    """Peters erster Abend mit Stufe 1: "fast jede Boots mit Movement
+    Speed" schlug an. Jetzt zählt es wie jeder andere wichtige Wert — mit
+    einem zweiten guten Roll ist es ein Fund, allein nicht. Und nur auf
+    Boots."""
+    stiefel = _item(["27% increased Movement Speed"], base="Leather Boots", ilvl=45, req=40)
+    assert evaluate(stiefel, 45, WISSEN).worth == NOTHING
+    mehr = _item(["27% increased Movement Speed", "+42 to maximum Life"],
+                 base="Leather Boots", ilvl=45, req=40)
+    assert evaluate(mehr, 45, WISSEN).worth == GOOD
+    ring = _item(["27% increased Movement Speed", "+42 to maximum Life"], ilvl=45, req=40)
+    assert evaluate(ring, 45, WISSEN).worth == NOTHING        # nur auf Boots
+
+
+def test_nice_values_help_but_do_not_make_a_find_alone() -> None:
+    """Chaos-Resistanz ist ohne eigene Liste "nett": mit einem wichtigen
+    Roll zusammen ein Fund, zwei nette allein nicht."""
+    mods = ["+48 to maximum Life", "+24% to Chaos Resistance"]
+    assert evaluate(_item(mods, ilvl=60, req=50), 60, WISSEN).worth == GOOD
+    nur_nett = Wishes(weights={"life": NICE, "chaos_res": NICE})
+    assert evaluate(_item(mods, ilvl=60, req=50), 60, WISSEN, nur_nett).worth == NOTHING
+
+
+def test_links_by_character_level() -> None:
+    def weste(links: int, req: int = 15) -> Item:
+        return _item([], base="Plate Vest", links=links, req=req)
+    assert evaluate(weste(3), 20, WISSEN).worth == GOOD
+    assert evaluate(weste(3), 21, WISSEN).worth == NOTHING
+    assert evaluate(weste(4), 20, WISSEN).worth == GREAT
+    assert evaluate(weste(4), 21, WISSEN).worth == GOOD
+    assert evaluate(weste(4), 45, WISSEN).worth == GOOD
+    assert evaluate(weste(4), 46, WISSEN).worth == NOTHING    # Peters Log: bis 60 zu viel
+    eigene = Wishes(weights={"life": IMPORTANT}, three_link_until=10, four_link_until=30)
+    assert evaluate(weste(3), 11, WISSEN, eigene).worth == NOTHING
+    assert evaluate(weste(4), 11, WISSEN, eigene).worth == GOOD
+    assert evaluate(weste(4), 31, WISSEN, eigene).worth == NOTHING
+    assert evaluate(_item([], base="Plate Vest", links=5, req=80), 90, WISSEN).worth == GREAT
+    urteil = evaluate(_item([], base="Plate Vest", links=6, req=80), 90, WISSEN)
+    assert urteil.worth == GREAT and urteil.reasons == ["6-link"]
+
+
+def _ruestung(mods: list[str], base: str, *verteidigung: str, links: int = 0) -> Item:
+    item = _item(mods, base=base, links=links)
+    item.properties = [ItemProperty(name=v, values=[["100", 0]]) for v in verteidigung]
+    return item
+
+
+def test_only_wished_defences_count_on_armour_pieces() -> None:
+    """Peters Log: Ein Steel Circlet (Energy Shield) schlug bei seinem
+    Armour-Chieftain an. Auch ein Hybrid mit einer fremden Art fällt raus,
+    auch mit Links; ohne Auswahl zählt alles."""
+    armour = Wishes(weights={"life": IMPORTANT, "fire_res": IMPORTANT, "cold_res": IMPORTANT},
+                    defences={"Armour"})
+    circlet = _ruestung(TOLL, "Steel Circlet", "Energy Shield", links=4)
+    assert evaluate(circlet, 20, WISSEN, armour).worth == NOTHING
+    hybrid = _ruestung(TOLL, "Reaver Helmet", "Armour", "Energy Shield")
+    assert evaluate(hybrid, 50, WISSEN, armour).worth == NOTHING
+    helm = _ruestung(TOLL, "Reaver Helmet", "Armour")
+    assert evaluate(helm, 50, WISSEN, armour).worth == GREAT
+    offen = Wishes(weights=armour.weights)
+    assert evaluate(circlet, 50, WISSEN, offen).worth == GREAT
+
+
+def test_only_wished_weapon_types_count() -> None:
+    def waffe(klasse: str) -> Item:
+        item = _item(TOLL, base=f"Some {klasse}")
+        item.properties = [ItemProperty(name=klasse, values=[])]
+        return item
+    rf = Wishes(weights={"life": IMPORTANT, "fire_res": IMPORTANT, "cold_res": IMPORTANT},
+                weapons={"Sceptre", "Shield"})
+    assert evaluate(waffe("Sceptre"), 50, WISSEN, rf).worth == GREAT
+    assert evaluate(waffe("Bow"), 50, WISSEN, rf).worth == NOTHING
+    assert evaluate(_item(TOLL), 50, WISSEN, rf).worth == GREAT    # Ringe sind keine Waffen
+
+
+def test_ignored_values_do_not_count() -> None:
+    ohne_life = Wishes(weights={"fire_res": IMPORTANT, "cold_res": IMPORTANT})
+    assert evaluate(_item(TOLL), 50, WISSEN, ohne_life).worth == GOOD    # nur noch zwei
+    assert evaluate(_item(TOLL), 50, WISSEN).worth == GREAT
+
+
+def test_a_mod_in_two_groups_counts_once_with_the_heavier_weight() -> None:
+    """ "Fire and Cold Resistances" gehört zu beiden Resistenzen — es zählt
+    EINMAL, mit dem Namen der gewichtigeren Gruppe."""
+    nur_kalt = Wishes(weights={"life": IMPORTANT, "fire_res": NICE, "cold_res": IMPORTANT})
+    urteil = evaluate(_item(["+45 to maximum Life", "+32% to Fire and Cold Resistances"]),
+                      50, WISSEN, nur_kalt)
+    assert urteil.worth == GOOD
+    assert urteil.reasons == ["top: Life, Cold Resistance"]
+
+
+def test_without_own_list_a_bare_witch_counts_energy_shield_first() -> None:
+    """Ohne Ausrüstung nimmt die Vorbelegung die Verteidigung der Klasse:
+    Witch → Energy Shield, Life nur nett. Drei Top-Rolls mit Life sind
+    dann kein Orgelbass mehr."""
+    from poe_view.services.find_wishes import from_character
+    hexe = from_character("Necromancer", [])
+    assert evaluate(_item(TOLL), 50, WISSEN, hexe).worth == GOOD
+    assert evaluate(_item(TOLL), 50, WISSEN, from_character("Chieftain", [])).worth == GREAT
+
+
+def test_items_far_above_the_character_level_are_not_judged() -> None:
+    """Anforderung höchstens Level + 5 (Peters Vorgabe)."""
+    mods = ["+45 to maximum Life", "+32% to Fire Resistance", "+33% to Cold Resistance"]
+    assert evaluate(_item(mods, req=45), 40, WISSEN).worth == GREAT
+    assert evaluate(_item(mods, req=46), 40, WISSEN).worth == NOTHING
+
+
+def test_unidentified_normal_and_unique_items_are_not_judged() -> None:
+    mods = ["+45 to maximum Life", "+32% to Fire Resistance", "+33% to Cold Resistance"]
+    assert evaluate(_item(mods, identified=False), 50, WISSEN).worth == NOTHING
+    assert evaluate(_item(mods, frame=3), 50, WISSEN).worth == NOTHING
+    assert evaluate(_item(mods, frame=0), 50, WISSEN).worth == NOTHING
+    assert evaluate(_item(mods, frame=1), 50, WISSEN).worth == GREAT
+
+
+def test_crafted_mods_do_not_count() -> None:
+    item = _item(["+45 to maximum Life", "+32% to Fire Resistance"])
+    assert evaluate(item, 50, WISSEN).worth == GOOD
+    gecraftet = Item.model_validate({
+        **item.model_dump(), "explicitMods": [
+            {"description": "+45 to maximum Life", "flags": {}},
+            {"description": "+32% to Fire Resistance", "flags": {"crafted": True}}]})
+    assert evaluate(gecraftet, 50, WISSEN).worth == NOTHING
+
+
+def test_without_knowledge_only_links_count() -> None:
+    assert evaluate(_item(["+45 to maximum Life", "+32% to Fire Resistance"]), 50,
+                    None).worth == NOTHING
+    assert evaluate(_item([], base="Plate Vest", links=5), 50, None).worth == GREAT
+
+
+# --- Orgelbass -----------------------------------------------------------------------
+
+def test_the_organ_sound_is_a_proper_wav(tmp_path) -> None:
+    pfad = tmp_path / "orgel.wav"
+    good_find_sound.write_sound(pfad)
+    with wave.open(str(pfad)) as datei:
+        assert datei.getnchannels() == 1 and datei.getsampwidth() == 2
+        assert datei.getnframes() == int(44_100 * good_find_sound.DAUER_S)
+    werte = good_find_sound.samples()
+    assert max(abs(w) for w in werte) == 1.0                  # normiert
+    assert abs(werte[0]) < 0.01 and abs(werte[-1]) < 0.01     # kein Knacken
+    assert good_find_sound.PFEIFEN[0][0] < 40                 # wirklich tief
+
+
+def test_the_organ_file_lives_in_the_app_data_dir() -> None:
+    from poe_view import config
+    assert good_find_sound.sound_path().parent == config.APP_DATA_DIR
+    assert f"v{good_find_sound.VERSION}" in good_find_sound.sound_path().name
+
+
+# --- Im Hauptfenster -------------------------------------------------------------------
+
+from poe_view.api.models import Character  # noqa: E402
+from poe_view.ui.main_window import MainWindow  # noqa: E402
+
+TOLL = ["+45 to maximum Life", "+32% to Fire Resistance", "+33% to Cold Resistance"]
+GUT = ["+45 to maximum Life", "+28% to Fire Resistance"]
+
+
+def _fenster(monkeypatch, level: int = 50):
+    win = MainWindow()
+    win._mod_knowledge = WISSEN
+    win._all_characters = [Character.model_validate(
+        {"name": "WitchOfPeter", "class": "Marauder", "level": level, "league": "Standard"})]
+    monkeypatch.setattr(win.worker, "submit", lambda job: None)
+    orgel: list[bool] = []
+    monkeypatch.setattr(good_find_sound, "play", lambda: orgel.append(True))
+    return win, orgel
+
+
+def _zu(win) -> None:
+    win.worker.stop()
+    win.worker.wait(5000)
+
+
+def _ring(kennung: str, mods: list[str], **kw) -> Item:
+    item = _item(mods, **kw)
+    item.id = kennung
+    return item
+
+
+def test_a_freshly_identified_great_find_is_announced_with_the_organ(qapp, monkeypatch) -> None:
+    win, orgel = _fenster(monkeypatch)
+    try:
+        unid = _ring("r1", [], identified=False)
+        win._on_character_items("WitchOfPeter", [unid], False)        # erster Abruf
+        assert orgel == []
+        win._on_character_items("WitchOfPeter", [_ring("r1", TOLL)], False)
+        assert orgel == [True]
+        assert win._good_finds["WitchOfPeter"]["r1"].worth == GREAT
+        assert win._status_msg.text().startswith("★★ Good find: Iron Ring — top:")
+    finally:
+        _zu(win)
+
+
+def test_a_good_find_is_announced_without_the_organ(qapp, monkeypatch) -> None:
+    win, orgel = _fenster(monkeypatch)
+    try:
+        win._on_character_items("WitchOfPeter", [], False)
+        win._on_character_items("WitchOfPeter", [_ring("r1", GUT)], False)
+        assert orgel == []
+        assert win._status_msg.text().startswith("★ Good find: Iron Ring")
+    finally:
+        _zu(win)
+
+
+def test_the_announcement_survives_the_inventory_display(qapp, monkeypatch) -> None:
+    """Die Anzeige des Inventars setzt ihre eigene Statuszeile — die
+    Meldung muss danach kommen."""
+    win, _ = _fenster(monkeypatch)
+    try:
+        win._current_character_name = "WitchOfPeter"
+        win._on_character_items("WitchOfPeter", [], False)
+        win._on_character_items("WitchOfPeter", [_ring("r1", GUT)], False)
+        assert "Good find" in win._status_msg.text()
+        assert win.table_model._find_worth == {"r1": GOOD}
+    finally:
+        _zu(win)
+
+
+def test_nothing_on_the_first_fetch_of_a_session(qapp, monkeypatch) -> None:
+    """Sonst schlüge beim Start alles an, was schon im Inventar lag."""
+    win, orgel = _fenster(monkeypatch)
+    try:
+        win._on_character_items("WitchOfPeter", [_ring("r1", TOLL)], False)
+        assert orgel == [] and not win._good_finds.get("WitchOfPeter")
+    finally:
+        _zu(win)
+
+
+def test_equipped_items_are_no_finds(qapp, monkeypatch) -> None:
+    win, orgel = _fenster(monkeypatch)
+    try:
+        win._on_character_items("WitchOfPeter", [], False)
+        win._on_character_items("WitchOfPeter", [_ring("r1", TOLL, inventory="Ring")], False)
+        assert orgel == [] and not win._good_finds["WitchOfPeter"]
+    finally:
+        _zu(win)
+
+
+def test_a_sold_find_is_forgotten_and_a_known_one_does_not_ring_again(qapp, monkeypatch) -> None:
+    win, orgel = _fenster(monkeypatch)
+    try:
+        win._on_character_items("WitchOfPeter", [], False)
+        fund = _ring("r1", TOLL)
+        win._on_character_items("WitchOfPeter", [fund], False)
+        win._on_character_items("WitchOfPeter", [fund], False)       # nächster Abruf
+        assert orgel == [True]                                       # nur einmal
+        assert "r1" in win._good_finds["WitchOfPeter"]
+        win._on_character_items("WitchOfPeter", [], False)           # verkauft
+        assert "r1" not in win._good_finds["WitchOfPeter"]
+    finally:
+        _zu(win)
+
+
+def test_the_character_level_decides(qapp, monkeypatch) -> None:
+    win, orgel = _fenster(monkeypatch, level=20)
+    try:
+        win._on_character_items("WitchOfPeter", [], False)
+        win._on_character_items("WitchOfPeter", [_ring("r1", TOLL, req=40)], False)
+        assert orgel == [] and not win._good_finds["WitchOfPeter"]   # Anforderung zu hoch
+    finally:
+        _zu(win)
+
+
+# --- Item-Tabelle ------------------------------------------------------------------------
+
+def test_find_rows_are_tinted_and_win_over_changed(qapp) -> None:
+    from PySide6.QtCore import Qt
+
+    from poe_view.ui.item_table import ItemTableModel
+    modell = ItemTableModel()
+    a, b, c = _ring("a", GUT), _ring("b", TOLL), _ring("c", [])
+    modell.set_items([a, b, c], request_icons=False, changed_ids=frozenset({"a", "b", "c"}),
+                     find_worth={"a": GOOD, "b": GREAT})
+    farbe = [modell.data(modell.index(z, 0), Qt.ItemDataRole.BackgroundRole).color().name()
+             for z in range(3)]
+    assert len(set(farbe)) == 3                     # gut, sehr gut, nur geändert

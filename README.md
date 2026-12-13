@@ -333,6 +333,30 @@ the tree you are in.
   spent in there, so hideout time does not water it down and a break
   does not make it collapse. Once the number is older than a minute, it
   says so.
+- **Pin a character** (right-click it → *Pin for leveling panel*): the
+  panel then keeps showing that character while you browse stash tabs
+  or other characters, and PoE-VIEW2 fetches it on every zone change, so
+  its rate and graph keep running. A 📌 marks it in the list and next to
+  its name in the panel; click that 📌 to unpin. The pin is remembered
+  across restarts. Watched stack sizes then count in the pinned
+  character's league; if that differs from the league selected at the
+  top, its name stands above the list.
+- **Good finds**: when a freshly identified magic or rare item lands in
+  your inventory and is worth keeping at your level, its row turns
+  magenta and the status bar says "★ Good find" with the reason. Each
+  roll is judged against the best tier that could roll at that item level
+  and your character level; links count too (an early 3- or 4-link, any
+  5- or 6-link). A really good find (three top-tier rolls of important
+  values, an early 4-link, a 5- or 6-link) also plays a deep organ chord.
+- **What counts as a good find** is set per character: right-click it →
+  *Good-find wishes…*. Every value (life, each resistance, spell damage,
+  …) is *Ignore*, *Nice* or *Important*; armour pieces and weapons can be
+  limited to the defence and weapon types the build uses. Without a list
+  of its own a character's equipment decides (its armour, its main
+  skill's tags, its weapons). *Fill from build guide…* reads a pobb.in
+  link or Path of Building code and takes the guide's item set for the
+  character's level: what several of its items roll counts as important,
+  what one rolls as nice.
 - **Three-hour graph**: one bar per finished area, its width the time
   spent there. Gaps are real — no experience was made in them. Leaving a
   map and coming back puts both visits on one dark block showing the

@@ -296,6 +296,24 @@ class Knowledge:
         return len(self._ladders)
 
 
+def base_categories() -> dict[str, str]:
+    """Basisname → Kategorie ("Void Sceptre" → "Sceptre"), aus dem
+    gecachten RePoE-Stand. Für Builds aus Path of Building (§4.67): Deren
+    Items nennen nur die Basis, die Kategorie kennt erst RePoE. Leer, wenn
+    nichts gecacht ist. Liest nur ``base_items``, nicht die großen
+    Mod-Tabellen."""
+    try:
+        base_items = json.loads((_cache_dir() / "base_items.min.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    ergebnis: dict[str, str] = {}
+    for base in base_items.values() if isinstance(base_items, dict) else ():
+        cls, name = base.get("item_class"), base.get("name")
+        if base.get("release_state") == "released" and cls and name:
+            ergebnis.setdefault(name, _CLASS_RENAME.get(cls, cls))
+    return ergebnis
+
+
 def _bases_by_category(base_items: dict) -> dict[str, set[frozenset[str]]]:
     """Je Kategorie die Tag-Mengen ihrer ausgelieferten Basen — EINE
     Menge je Basis, nicht eine Vereinigung über alle.

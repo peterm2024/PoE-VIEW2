@@ -413,3 +413,35 @@ def test_threads_of_covens_are_priced_from_the_exchange_fragments() -> None:
     arten = {art for _, art in gefragt}
     assert {"Fragment", "Astrolabe", "Runegraft"} <= arten
     assert not {"Scarab", "HelmetEnchant"} & arten
+
+
+def test_currency_comes_from_the_exchange_with_the_old_route_as_fallback() -> None:
+    """2026-12-13: Die ältere Currency-Route ist für Covens verwaist
+    (Scroll of Wisdom 10,1 c aus 13 Angeboten → 40 Stück = 2,6 div). Die
+    Exchange-Route gewinnt; was nur die alte Route führt, bleibt."""
+    import httpx
+
+    from poe_view.api import ninja
+
+    def handler(request):
+        art = request.url.params["type"]
+        if art == "Currency" and "exchange" in request.url.path:
+            return httpx.Response(200, json={
+                "items": [{"id": "wisdom", "name": "Scroll of Wisdom"},
+                          {"id": "divine", "name": "Divine Orb"}],
+                "lines": [{"id": "wisdom", "primaryValue": 0.02453},
+                          {"id": "divine", "primaryValue": 248.1}]})
+        if art == "Currency":
+            return httpx.Response(200, json={"lines": [
+                {"currencyTypeName": "Scroll of Wisdom", "chaosEquivalent": 10.1,
+                 "receive": {"value": 10.1}},
+                {"currencyTypeName": "Divine Orb", "chaosEquivalent": 160.2,
+                 "receive": {"value": 230.5}, "pay": {"value": 0.0222}},
+                {"currencyTypeName": "Scrying Orb", "chaosEquivalent": 3.0,
+                 "receive": {"value": 3.0}}]})
+        return httpx.Response(200, json={"lines": [], "items": []})
+
+    index = ninja.fetch_price_index("Covens", httpx.Client(transport=httpx.MockTransport(handler)))
+    assert index._simple["Scroll of Wisdom"] == 0.02453
+    assert index.divine_rate == 248.1
+    assert index._simple["Scrying Orb"] == 3.0

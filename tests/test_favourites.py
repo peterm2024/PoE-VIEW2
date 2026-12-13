@@ -205,7 +205,7 @@ def test_jedes_item_wird_genau_einmal_angesehen():
 
 
 def test_ein_generator_genuegt_als_eingabe():
-    """``_items_of_current_league`` reicht einen Generator herein, damit
+    """``_items_of_league`` reicht einen Generator herein, damit
     fuer die Zaehlung keine 59.000 Eintraege lange Liste entsteht."""
     items = [_stapel("Chaos Orb", 5), _stapel("Divine Orb", 3)]
 

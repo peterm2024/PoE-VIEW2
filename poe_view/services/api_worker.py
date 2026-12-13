@@ -127,6 +127,10 @@ class FetchStashItemsJob:
 class FetchCharacterItemsJob:
     name: str
     silent: bool = False  # True = Hintergrund-Auto-Refresh (aktuell angezeigter Charakter)
+    # True = Abruf des angepinnten Charakters fürs Leveling-Feld (§4.65):
+    # still wie ``silent``, zählt aber NICHT als Takt des Refresh-Modus —
+    # der gehört der gerade angezeigten Ansicht.
+    pinned: bool = False
 
 
 @dataclass
@@ -377,7 +381,7 @@ class ApiWorker(QThread):
                     # GGG-Wartung nicht alle paar Sekunden den Status-Text
                     # überschreiben — das würde das Offline-Banner (MainWindow)
                     # ständig verdecken. Manuelle Klicks bekommen die Meldung.
-                    if not getattr(job, "silent", False):
+                    if not (getattr(job, "silent", False) or getattr(job, "pinned", False)):
                         self.job_error.emit(OFFLINE_MESSAGE)
                 elif _is_missing_stash(job, exc):
                     # Kein Programmfehler, sondern GGGs Antwort auf ein Fach,
@@ -504,8 +508,8 @@ class ApiWorker(QThread):
                     self.status.emit(f"Loading items: {name}…")
                 stash = self.client.get_stash(league, sid, parent_id)
                 self._emit_stash_result(league, sid, name, stash, silent)
-            case FetchCharacterItemsJob(name=name, silent=silent):
-                if not silent:
+            case FetchCharacterItemsJob(name=name, silent=silent, pinned=pinned):
+                if not (silent or pinned):
                     self.status.emit(f"Loading equipment: {name}…")
                 level, experience, items = self.client.get_character_items(name)
                 self.character_items_loaded.emit(name, items, silent)
@@ -513,7 +517,7 @@ class ApiWorker(QThread):
                 baum = self.client.last_trees.pop(name, None)
                 if baum is not None:
                     self.character_tree_loaded.emit(name, baum[0], baum[1])
-                if not silent:
+                if not (silent or pinned):
                     self.status.emit("Ready")
             case FetchIconJob(url=url):
                 self._fetch_icon(url)

@@ -109,8 +109,10 @@ def clean_notes(text: str) -> str:
     return "\n".join(z.rstrip() for z in zeilen).strip("\n").lstrip("\t ")
 
 
-def decode_code(code: str) -> list[BuildTree]:
-    """Die Bäume eines PoB-Codes, in der Reihenfolge des Builds."""
+def decode_xml(code: str) -> ElementTree.Element:
+    """Das Build-XML eines PoB-Codes (Wurzel ``PathOfBuilding``). Die
+    Ausrüstungs-Sets für die Wunschliste der guten Funde (§4.67) stehen
+    darin neben den Bäumen."""
     roh = "".join(code.split())
     try:
         gepackt = base64.urlsafe_b64decode(roh + "=" * (-len(roh) % 4))
@@ -124,6 +126,12 @@ def decode_code(code: str) -> list[BuildTree]:
         wurzel = ElementTree.fromstring(xml)
     except ElementTree.ParseError as exc:
         raise PobImportError("not a Path of Building code") from exc
+    return wurzel
+
+
+def decode_code(code: str) -> list[BuildTree]:
+    """Die Bäume eines PoB-Codes, in der Reihenfolge des Builds."""
+    wurzel = decode_xml(code)
     baum = wurzel.find("Tree")
     if wurzel.tag != "PathOfBuilding" or baum is None:
         raise PobImportError("no passive tree in this build")
@@ -165,6 +173,15 @@ def _spec_link(spec: ElementTree.Element) -> TreeLink:
     if meisterung:
         passives["mastery_effects"] = meisterung
     return TreeLink(klasse, aszendenz, passives)
+
+
+def read_xml(text: str, http: httpx.Client | None = None) -> ElementTree.Element:
+    """Wie ``read``, aber das ganze Build-XML statt nur der Bäume."""
+    url = remote_url(text)
+    wurzel = decode_xml(fetch_code(url, http) if url else text)
+    if wurzel.tag != "PathOfBuilding":
+        raise PobImportError("not a Path of Building build")
+    return wurzel
 
 
 def read(text: str, http: httpx.Client | None = None) -> list[BuildTree]:

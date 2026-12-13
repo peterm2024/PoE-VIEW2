@@ -21,9 +21,14 @@ class CharacterList(QListWidget):
     character_sheet_requested = Signal(object)     # Character — Rechtsklick "Export character sheet…"
     character_tree_requested = Signal(object)      # Character — Rechtsklick "Passive tree…" (§4.60.1)
     export_visible_requested = Signal()            # Rechtsklick-Kontextmenü, wie StashTree
+    character_pin_requested = Signal(object)       # Character — Rechtsklick "Pin"/"Unpin" (§4.65)
+    character_wishes_requested = Signal(object)    # Character — Rechtsklick "Good-find wishes…" (§4.67)
 
     def __init__(self) -> None:
         super().__init__()
+        # Der fürs Leveling-Feld angepinnte Charakter (§4.65) — trägt ein
+        # 📌 vor dem Namen, auch über jeden Neuaufbau der Liste hinweg.
+        self._pinned: str | None = None
         self.itemClicked.connect(self._on_click)
         self.itemDoubleClicked.connect(self._on_double_click)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -42,12 +47,22 @@ class CharacterList(QListWidget):
         ausgewaehlt = vorher.data(_DATA_ROLE).name if vorher is not None else None
         self.clear()
         for char in sorted(characters, key=lambda c: (-c.level, c.name)):
-            label = f"{char.name} ({char.class_} {char.level})"
-            item = QListWidgetItem(label)
+            item = QListWidgetItem(self._label(char))
             item.setData(_DATA_ROLE, char)
             self.addItem(item)
             if char.name == ausgewaehlt:
                 self.setCurrentItem(item)
+
+    def _label(self, char: Character) -> str:
+        zeichen = "📌 " if char.name == self._pinned else ""
+        return f"{zeichen}{char.name} ({char.class_} {char.level})"
+
+    def set_pinned(self, name: str | None) -> None:
+        """Den angepinnten Charakter markieren (``None``: keiner)."""
+        self._pinned = name
+        for row in range(self.count()):
+            item = self.item(row)
+            item.setText(self._label(item.data(_DATA_ROLE)))
 
     def select_name(self, name: str):
         """Markiert den Charakter dieses Namens, ohne ``itemClicked`` —
@@ -88,6 +103,12 @@ class CharacterList(QListWidget):
             sheet_action.triggered.connect(lambda: self.character_sheet_requested.emit(char))
             tree_action = menu.addAction("🌳 Passive tree…")
             tree_action.triggered.connect(lambda: self.character_tree_requested.emit(char))
+            pin_text = ("Unpin from leveling panel" if char.name == self._pinned
+                        else "📌 Pin for leveling panel")
+            menu.addAction(pin_text).triggered.connect(
+                lambda: self.character_pin_requested.emit(char))
+            menu.addAction("★ Good-find wishes…").triggered.connect(
+                lambda: self.character_wishes_requested.emit(char))
             menu.addSeparator()
         menu.addAction("💾 Export visible items").triggered.connect(
             self.export_visible_requested.emit)

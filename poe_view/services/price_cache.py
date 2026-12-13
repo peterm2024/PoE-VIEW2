@@ -50,7 +50,11 @@ EMPTY_TTL_SECONDS = 3600
 # Einheit, wodurch der Boden bei Scroll of Wisdom wieder durchschlug
 # (921 Stück = 4,9 div in Peters Tabelle). Ohne diese Nummer hätte sein
 # Cache die 1,0 c weiter ausgeliefert.
-CACHE_VERSION = 3
+#
+# 4 (2026-12-13): Währungen kommen jetzt aus der Exchange-Route
+# (§api/ninja._EXCHANGE_TYPES) — sonst stünden die 10,1 c für Scroll of
+# Wisdom bis zu sechs Stunden weiter in Peters Tabelle.
+CACHE_VERSION = 4
 
 
 def _index_to_payload(index: PriceIndex) -> dict:

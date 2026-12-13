@@ -121,6 +121,18 @@ ROW_CHANGED_COLOR = "#1fa8a8"
 # Rarity-Färbung (Magic ist blau) und dem Korruptionsrot des Markups.
 ROW_GEM_LEVELED_COLOR = DASH_OK
 
+# Gute Funde im Inventar (§4.66, Peter 2026-12-13: "besondere Items mit
+# guten oder gewünschten/gesuchten Werten im Inventar hervorheben").
+# Magenta, weil es sich am weitesten von Türkis (geändert, ΔE 38) und
+# Grün (Gem aufgestiegen, ΔE 47) abhebt. Zwei Stärken des Zeilengrunds:
+# GOOD schwächer gemischt, GREAT (Orgelbass) kräftiger. Gerechnet gegen
+# den nativen Tabellengrund #2d2d2d: GOOD #5e334b — Magic-Schrift
+# 3,4:1, Rare 6,8:1; GREAT #76365a — 2,9:1 bzw. 5,7:1. Das Türkis der
+# geänderten Zeilen schafft bei Magic nur 2,3:1.
+ROW_FIND_COLOR = "#d04090"
+ROW_FIND_GOOD_MIX = 0.7
+ROW_FIND_GREAT_MIX = 0.55
+
 # Verbindungs-LED in der Statuszeile (Peter, 2026-08-13: "wir könnten
 # während der Wartungsdauer eine LED rot leuchten lassen und wenn die
 # Wartung vorbei ist, diese wieder auf grün setzen"). Dieselbe Ampel wie

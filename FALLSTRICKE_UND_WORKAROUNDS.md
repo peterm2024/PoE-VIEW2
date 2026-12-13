@@ -2349,3 +2349,44 @@ verdeckt ist. `widget.grab()` wäre kein Beweis, das malt neu.
 
 **Lehre:** Ein Bildschirmfoto beweist nur, was vorne liegt. Für die
 Frage „hat das Fenster gemalt?“ das Fenster selbst fotografieren.
+
+## 106. Scroll of Wisdom zum dritten Mal: die verwaiste Currency-Route
+
+**Symptom (Peter, 2026-12-13):** "Hab gerade gesehen dass die Wisdoms
+wieder mit 2.6 div drinstehen" — 40 Scrolls of Wisdom im Inventar,
+Covens.
+
+**Wieder dieselbe Währung, wieder eine andere Ursache** (nach #63 und
+#68a). Diesmal stimmte die Rechenvorschrift; die Quelle war leer
+gelaufen. Die ältere Currency-Route von poe.ninja
+(`stash/current/currency/overview`) lieferte für Covens nur 27 Zeilen,
+jede aus gut einem Dutzend Angeboten:
+
+| | Currency-Route | Exchange-Route |
+|---|---|---|
+| Zeilen | 27 | 107 |
+| Scroll of Wisdom | 10,1 c (13 Angebote, keine pay-Seite) | 0,0245 c |
+| Orb of Fusing | 5,06 c | 0,135 c |
+| Divine Orb | 160,2 c | 248,1 c |
+
+Die receive-Seite stand nicht auf dem 1:1-Boden, die Regel aus #68a
+griff also nicht; 10,1 c ist eine gewöhnliche, nur absurde Zahl. Mal 40
+und durch den ebenfalls falschen Divine-Kurs ergab das 2,6 div.
+
+**Behoben:** `type=Currency` steht jetzt auch in `_EXCHANGE_TYPES`. Die
+Exchange-Abfrage läuft nach der Currency-Route und überschreibt deren
+Werte; die alte Route bleibt Rückfall für Namen, die die Exchange nicht
+führt (Covens: Scrying Orb; Standard: 20 Namen, darunter Scroll of
+Wisdom mit plausiblen 0,02 c). Dasselbe Muster wie bei den Threads im
+November, die nur die Exchange-Kategorie "Fragment" kannte.
+`price_cache.CACHE_VERSION` auf 4, sonst hätte der Cache die alten
+Werte bis zu sechs Stunden weiter ausgeliefert.
+
+**Nebenwirkung, gewollt:** Der Divine-Kurs ändert sich mit — Covens
+160 → 248 c, Standard 433 → 817 c. Alle Divine-Angaben der Tabelle
+rechnen damit neu.
+
+**Lehre:** Eine Route, die gestern gute Zahlen lieferte, kann in einer
+neuen Liga verwaisen, ohne Fehler und ohne leere Antwort. Bei der
+Season-Prüfung (ARCHITEKTUR §4.14) die Zeilenzahl jeder Route zählen
+und gleiche Namen über beide Routen vergleichen.
