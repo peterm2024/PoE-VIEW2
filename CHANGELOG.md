@@ -6,6 +6,8 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [0.29.0] - 2026-12-13
+
 ### Neu
 
 - **Startfenster:** Während des Starts zeigt ein kleines Fenster, was
@@ -42,7 +44,10 @@ nach [SemVer](https://semver.org/lang/de/).
   dem ersten Abend: „sinnvoll ist das noch nicht wirklich“ — ein
   ES-Circlet schlug bei seinem Armour-Chieftain an, jeder 4-Link bis
   Level 60). Ohne eigene Liste zählen 3-Links bis Level 20, 4-Links bis
-  45; ein Fund braucht zwei gute Rolls, davon einer wichtig.
+  30 (Peter: "Die Sockel zählen nur am Anfang"); ein Fund braucht zwei
+  gute Rolls, davon einer wichtig. Ein Rüstungsteil zählt, wenn es
+  mindestens eine gewünschte Verteidigungsart hat — Armour/Evasion also
+  auch bei einer Armour-Liste.
 - **Stufe unidentifizierter Drops in der Liste:** Ein gestufter Drop
   (Covens of Umbra) trägt die Stufe jetzt am Namen, „Karui Sceptre (T2)“
   — vorher stand sie nur im Detailfeld. Der Spaltenfilter „T2“ findet
@@ -51,6 +56,12 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Behoben
 
+- **Tier-Stufen für Regeneration und „reduced“-Mods:** „Regenerate 1.8
+  Life per second“ fand keine Stufe, weil die Mod-Datenbank die Werte aus
+  den Spieldaten nicht in Anzeige-Einheiten umrechnete (Life pro Minute
+  statt pro Sekunde, „reduced“ negativ, Millisekunden statt Sekunden).
+  Betraf die Tier-Balken im Item-Detail, das Mod-Album und die guten
+  Funde (Peters Hinweis an Handschuhen mit Life-Regeneration).
 - **Keine /kills-Erinnerung mehr im Monastery of the Keepers:** Das
   Monastery zählt jetzt als Ruhezone wie Hideout und Stadt — keine
   Erinnerung, keine Zeit im Nenner der XP-Rate, in der Zonen-Tabelle

@@ -151,8 +151,8 @@ def test_links_by_character_level() -> None:
     assert evaluate(weste(3), 21, WISSEN).worth == NOTHING
     assert evaluate(weste(4), 20, WISSEN).worth == GREAT
     assert evaluate(weste(4), 21, WISSEN).worth == GOOD
-    assert evaluate(weste(4), 45, WISSEN).worth == GOOD
-    assert evaluate(weste(4), 46, WISSEN).worth == NOTHING    # Peters Log: bis 60 zu viel
+    assert evaluate(weste(4), 30, WISSEN).worth == GOOD
+    assert evaluate(weste(4), 31, WISSEN).worth == NOTHING    # "Sockel zählen nur am Anfang"
     eigene = Wishes(weights={"life": IMPORTANT}, three_link_until=10, four_link_until=30)
     assert evaluate(weste(3), 11, WISSEN, eigene).worth == NOTHING
     assert evaluate(weste(4), 11, WISSEN, eigene).worth == GOOD
@@ -170,14 +170,18 @@ def _ruestung(mods: list[str], base: str, *verteidigung: str, links: int = 0) ->
 
 def test_only_wished_defences_count_on_armour_pieces() -> None:
     """Peters Log: Ein Steel Circlet (Energy Shield) schlug bei seinem
-    Armour-Chieftain an. Auch ein Hybrid mit einer fremden Art fällt raus,
-    auch mit Links; ohne Auswahl zählt alles."""
+    Armour-Chieftain an — reine fremde Arten fallen raus, auch mit Links.
+    Ein Hybrid mit EINER gewünschten Art zählt (Peter zu Armour/Evasion-
+    Handschuhen: "Die Evasion spielt keine Rolle"). Ohne Auswahl zählt
+    alles."""
     armour = Wishes(weights={"life": IMPORTANT, "fire_res": IMPORTANT, "cold_res": IMPORTANT},
                     defences={"Armour"})
     circlet = _ruestung(TOLL, "Steel Circlet", "Energy Shield", links=4)
     assert evaluate(circlet, 20, WISSEN, armour).worth == NOTHING
-    hybrid = _ruestung(TOLL, "Reaver Helmet", "Armour", "Energy Shield")
-    assert evaluate(hybrid, 50, WISSEN, armour).worth == NOTHING
+    hybrid = _ruestung(TOLL, "Reaver Helmet", "Armour", "Evasion Rating")
+    assert evaluate(hybrid, 50, WISSEN, armour).worth == GREAT
+    fremd = _ruestung(TOLL, "Reaver Helmet", "Evasion Rating", "Energy Shield")
+    assert evaluate(fremd, 50, WISSEN, armour).worth == NOTHING
     helm = _ruestung(TOLL, "Reaver Helmet", "Armour")
     assert evaluate(helm, 50, WISSEN, armour).worth == GREAT
     offen = Wishes(weights=armour.weights)

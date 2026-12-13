@@ -346,7 +346,8 @@ really good find also plays a deep organ chord.</p>
 <p><b>What counts</b> is set per character: right-click it in the list and
 pick <i>Good-find wishes…</i>. Every value is <i>Ignore</i>, <i>Nice</i> or
 <i>Important</i>; a find needs two good rolls, at least one of them
-important. Armour pieces and weapons can be limited to the defence and
+important. Armour pieces can be limited to defence types (a piece needs at
+least one of them, so Armour/Evasion counts for Armour), weapons to the
 weapon types your build uses, and you choose up to which level 3- and
 4-links count. Without a list of its own, the character's equipment
 decides. <i>Fill from build guide…</i> takes a pobb.in link or Path of

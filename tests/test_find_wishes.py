@@ -133,7 +133,7 @@ def test_broken_or_foreign_entries_are_dropped(tmp_path) -> None:
     assert list(geladen) == ["A"]
     a = geladen["A"]
     assert a.weights == {"life": IMPORTANT} and a.defences == {"Armour"}
-    assert (a.three_link_until, a.four_link_until) == (20, 45)
+    assert (a.three_link_until, a.four_link_until) == (20, 30)
     pfad.write_text("kaputt", encoding="utf-8")
     assert find_wishes.load(pfad) == {}
     assert find_wishes.load(tmp_path / "fehlt.json") == {}

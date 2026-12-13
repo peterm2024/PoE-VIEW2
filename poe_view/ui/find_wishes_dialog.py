@@ -104,7 +104,8 @@ class FindWishesDialog(QDialog):
 
         unten = QHBoxLayout()
         vbox = QGroupBox("Armour pieces (helmet, body, gloves, boots)")
-        vbox.setToolTip("Only these defence types count. None ticked: all do.")
+        vbox.setToolTip("A piece needs at least one of the ticked defence types "
+                        "(Armour/Evasion counts for Armour). None ticked: all do.")
         vzeile = QHBoxLayout(vbox)
         self.defence_boxes = {art: QCheckBox(art) for art in DEFENCES}
         for box in self.defence_boxes.values():

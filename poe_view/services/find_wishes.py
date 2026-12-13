@@ -181,9 +181,12 @@ class Wishes:
     weapons: set[str] = field(default_factory=set)
     # Bis zu welchem Charakter-Level 3- bzw. 4-Links als Fund zählen.
     # Peters Log vom 2026-12-13: Bis Level 60 war jeder 4-Link ein Fund —
-    # zu viel. 5- und 6-Links zählen immer.
+    # zu viel. Und: "Bis zu vier verlinkte Sockel kann ich mir jederzeit
+    # mit wenig Währung mittels crafting holen ... Die Sockel zählen nur
+    # am Anfang, wenn man noch wenig oder keine Währung hat." 5- und
+    # 6-Links zählen immer.
     three_link_until: int = 20
-    four_link_until: int = 45
+    four_link_until: int = 30
     # Woher die Liste stammt, für den Editor ("character", "guide").
     source: str = "character"
     # Bei einer Guide-Vorbelegung: Link/Code und der Name des Sets, damit
@@ -196,10 +199,17 @@ class Wishes:
 
     def allows(self, item: Item, category: str) -> bool:
         """Kommt das Teil überhaupt in Frage — Verteidigungsart und
-        Waffenart?"""
+        Waffenart?
+
+        Ein Rüstungsteil braucht MINDESTENS EINE gewünschte Art, nicht nur
+        gewünschte. Peter, 2026-12-13, zu Armour/Evasion-Handschuhen bei
+        einer Armour+ES-Liste: "Das ist zwar nicht optimal, ist aber
+        momentan nebensächlich, zumal auf der Rüstung Flat + Percent Armour
+        drauf ist ... Die Evasion spielt keine Rolle." Reines Evasion oder
+        reines ES bleiben bei einer Armour-Liste draußen."""
         if category in ARMOUR_SLOTS and self.defences:
             eigene = item_defences(item)
-            if eigene and not eigene <= self.defences:
+            if eigene and not eigene & self.defences:
                 return False
         if self.weapons and category in WEAPON_CHOICES and category not in self.weapons:
             return False
@@ -224,7 +234,7 @@ class Wishes:
             defences={d for d in roh.get("defences") or [] if d in DEFENCES},
             weapons={w for w in roh.get("weapons") or [] if w in WEAPON_CHOICES},
             three_link_until=_int(roh.get("three_link_until"), 20),
-            four_link_until=_int(roh.get("four_link_until"), 45),
+            four_link_until=_int(roh.get("four_link_until"), 30),
             source=str(roh.get("source") or "character"),
             guide=str(roh.get("guide") or ""),
             guide_set=str(roh.get("guide_set") or ""))

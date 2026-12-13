@@ -169,6 +169,17 @@ def _write_fixture(cache_dir) -> None:
         {"ids": ["ambiguous_two_id_stat", "other"], "English": [
             {"condition": [{}], "format": ["#"], "string": "irrelevant: {0}"},
         ]},
+        # Die echten Bauarten mit Umrechnung (``index_handlers``):
+        {"ids": ["base_life_regeneration_rate_per_minute"], "English": [
+            {"condition": [{}], "format": ["#"],
+             "index_handlers": [["per_minute_to_per_second"]],
+             "string": "Regenerate {0} Life per second"},
+        ]},
+        {"ids": ["attribute_requirements_pct"], "English": [
+            {"condition": [{"min": 1}], "format": ["#"], "string": "{0}% increased Attribute Requirements"},
+            {"condition": [{"max": -1}], "format": ["#"], "index_handlers": [["negate"]],
+             "string": "{0}% reduced Attribute Requirements"},
+        ]},
     ]
     mods = {
         "IntAmuletLow": {
@@ -226,6 +237,21 @@ def _write_fixture(cache_dir) -> None:
                      {"id": "additional_intelligence", "min": 1, "max": 1}],
             "spawn_weights": [{"tag": "amulet", "weight": 1000}],
         },
+        "LifeRegenLow": {
+            "domain": "item", "generation_type": "suffix", "required_level": 1,
+            "stats": [{"id": "base_life_regeneration_rate_per_minute", "min": 60, "max": 120}],
+            "spawn_weights": [{"tag": "amulet", "weight": 1000}],
+        },
+        "LifeRegenHigh": {
+            "domain": "item", "generation_type": "suffix", "required_level": 7,
+            "stats": [{"id": "base_life_regeneration_rate_per_minute", "min": 126, "max": 480}],
+            "spawn_weights": [{"tag": "amulet", "weight": 1000}],
+        },
+        "ReducedRequirements": {
+            "domain": "item", "generation_type": "suffix", "required_level": 36,
+            "stats": [{"id": "attribute_requirements_pct", "min": -20, "max": -15}],
+            "spawn_weights": [{"tag": "amulet", "weight": 1000}],
+        },
         "UnknownTranslationMod": {
             "domain": "item", "generation_type": "prefix", "required_level": 1,
             "stats": [{"id": "no_such_stat", "min": 1, "max": 1}],
@@ -253,6 +279,41 @@ def test_build_produces_a_ladder_sorted_by_required_level(tmp_path, monkeypatch)
     assert (ladder[0].low, ladder[0].high) == (8, 12)
     assert (ladder[1].low, ladder[1].high) == (13, 20)
     assert (ladder[2].low, ladder[2].high) == (30, 35)
+
+
+def test_build_converts_values_to_what_the_item_shows(tmp_path, monkeypatch) -> None:
+    """Peter, 2026-12-13, Handschuhe mit "Regenerate 1.8 Life per second":
+    keine Stufe gefunden, weil die Leiter in Life pro MINUTE stand. Und
+    "reduced"-Mods stehen in den Spieldaten negativ, auf dem Item positiv."""
+    cache_dir = tmp_path / "mod-knowledge"
+    monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
+    _write_fixture(cache_dir)
+    knowledge = mk.build()
+    regen = knowledge.ladder("Regenerate # Life per second", "Amulet")
+    assert [(s.low, s.high) for s in regen] == [(1.0, 2.0), (2.1, 8.0)]
+    weniger = knowledge.ladder("#% reduced Attribute Requirements", "Amulet")
+    assert [(s.low, s.high) for s in weniger] == [(15, 20)]
+
+
+def test_display_value_applies_the_games_conversions() -> None:
+    eintrag = lambda h: {"English": [{"condition": [{}], "index_handlers": [h],  # noqa: E731
+                                      "string": "{0}"}]}
+    tabelle = {"min": eintrag(["per_minute_to_per_second"]),
+               "min2": eintrag(["per_minute_to_per_second_2dp_if_required"]),
+               "ms": eintrag(["milliseconds_to_seconds_1dp"]),
+               "neg": eintrag(["negate"]),
+               "zwei": eintrag(["divide_by_one_hundred", "negate"]),
+               "fremd": eintrag(["passive_hash"]),
+               "ohne": {"English": [{"condition": [{}], "string": "{0}"}]}}
+    assert mk.display_value(tabelle, "min", 108) == 1.8
+    assert mk.display_value(tabelle, "min2", 90) == 1.5
+    assert mk.display_value(tabelle, "ms", 2500) == 2.5
+    assert mk.display_value(tabelle, "neg", -10) == 10
+    assert mk.display_value(tabelle, "zwei", -250) == 2.5
+    assert mk.display_value(tabelle, "fremd", 7) == 7
+    assert mk.display_value(tabelle, "ohne", 7) == 7
+    assert mk.display_value(tabelle, "unbekannt", 7) == 7
+    assert mk.display_range(tabelle, "neg", -20, -15) == (15, 20)
 
 
 def test_build_uses_the_misc_domain_for_jewels(tmp_path, monkeypatch) -> None:
@@ -315,7 +376,9 @@ def test_build_a_mod_without_a_translation_is_skipped_without_crashing(tmp_path,
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
     _write_fixture(cache_dir)
     knowledge = mk.build()  # darf nicht an UnknownTranslationMod scheitern
-    assert len(knowledge) == 2  # Amulet und Jewel, je fuer additional_intelligence
+    # Amulet und Jewel fuer additional_intelligence, dazu Regeneration und
+    # reduzierte Anforderungen auf dem Amulet.
+    assert len(knowledge) == 4
 
 
 def test_get_caches_the_built_knowledge(tmp_path, monkeypatch) -> None:

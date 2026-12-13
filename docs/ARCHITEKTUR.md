@@ -6739,6 +6739,12 @@ gegriffen.
 
 ### 4.53 Das Fundament der echten Mod-Datenbank (`services/mod_knowledge.py`)
 
+> **Werte in Anzeige-Einheiten** (seit 2026-12-13, FALLSTRICKE #107): Die
+> Leitern rechnen die Rohwerte aus RePoE mit den `index_handlers` der
+> Übersetzung um (`display_value`) — Life-Regeneration pro Minute → pro
+> Sekunde, `negate` bei „reduced“, Millisekunden → Sekunden. Vorher
+> fanden diese Mods keine Stufe.
+
 Peter beim Betrachten der Prozent-Bänder aus §4.52.6, nach einem
 Vergleich mit CraftOfExiles Intelligence-Tabelle: "was sehe ich hier
 und was bringt mir das? [...] Ich bin mir nicht sicher, ob wir hier was
@@ -9826,7 +9832,7 @@ Stufe 3 wären Preise.
 - **Urteil:** hervorheben ab 2 Mods nahe Top, davon mindestens einer
   „wichtig“; Orgelbass ab 3 „wichtigen“ Mods im Top-Tier. Ein Mod in
   mehreren Gruppen („Fire and Cold Resistances“) zählt einmal, mit der
-  gewichtigsten. Links nach den Grenzen der Liste (Vorgabe 20/45): 3-Link
+  gewichtigsten. Links nach den Grenzen der Liste (Vorgabe 20/30): 3-Link
   bis zur 3-Link-Grenze hervorheben, 4-Link bis dahin Orgelbass und bis
   zur 4-Link-Grenze hervorheben, 5-/6-Link immer Orgelbass. Stufe 1
   hatte 30/60 und Movement Speed auf Boots allein als Fund — Peters
@@ -9873,7 +9879,13 @@ drei Abschnitte) ein Gewicht Ignore/Nice/Important; die erlaubten
 Verteidigungsarten der Rüstungsteile Helm/Brust/Handschuhe/Stiefel
 (Schilde nicht — Pohx' RF-Guide trägt bis 60 einen Spirit Shield zur
 Armour-Rüstung); die erlaubten Waffenarten; die Level, bis zu denen 3-
-und 4-Links zählen. Leere Auswahl = keine Einschränkung. Die Gruppen
+und 4-Links zählen. Leere Auswahl = keine Einschränkung. Ein Rüstungsteil
+braucht MINDESTENS EINE gewünschte Verteidigungsart (Peter zu
+Armour/Evasion-Handschuhen bei einer Armour+ES-Liste: „Die Evasion spielt
+keine Rolle“, der Armour-Wert steigt trotzdem); reines Evasion oder ES
+bleibt draußen. 4-Links zählen ohne eigene Liste bis Level 30: „Die
+Sockel zählen nur am Anfang, wenn man noch wenig oder keine Währung
+hat.“ Die Gruppen
 erkennen Mods an ihrer Identität (Zeile ohne Zahlen), geprüft an den
 häufigsten Explicit-Identitäten in Peters Mod-Sammlung.
 

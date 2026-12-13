@@ -2390,3 +2390,36 @@ rechnen damit neu.
 neuen Liga verwaisen, ohne Fehler und ohne leere Antwort. Bei der
 Season-Prüfung (ARCHITEKTUR §4.14) die Zeilenzahl jeder Route zählen
 und gleiche Namen über beide Routen vergleichen.
+
+## 107. Life-Regeneration fand keine Tier-Stufe: Rohwerte pro Minute
+
+**Symptom (Peter, 2026-12-13):** Handschuhe mit „+125 to maximum Life“,
+„Regenerate 1.8 Life per second“ und „9% increased Life Regeneration
+rate“ — für ihn ein Upgrade, für PoE-VIEW2 kein guter Fund.
+
+**Ursache (eine von zweien, die andere war die Rüstungsregel der
+Wunschliste, §4.67):** Die Mod-Datenbank (§4.53) baute ihre Leitern aus
+den Rohwerten von RePoE. Für `base_life_regeneration_rate_per_minute`
+sind das Life pro MINUTE (60–120, 126–480, …); das Spiel zeigt pro
+Sekunde (1–2, 2,1–8, …). Die 1,8 auf dem Item lag auf keiner Sprosse,
+also gab es weder Tier-Balken noch Rang. Die Identität („Regenerate #
+Life per second“) stimmte, weil sie die Zahl ohnehin wegwirft — der
+Fehler war nur an den Werten sichtbar.
+
+Die Übersetzungstabelle sagt, wie umzurechnen ist: `index_handlers`
+je Variante. In den gecachten Daten gezählt: `negate` 3255×,
+`divide_by_one_hundred` 163×, `per_minute_to_per_second` 146×,
+`milliseconds_to_seconds` 138×, dazu Varianten mit `_0dp`/`_1dp`/
+`_2dp`/`_if_required`, die nur die Nachkommastellen regeln. `negate`
+betrifft „reduced“-Mods: in den Spieldaten negativ, auf dem Item
+positiv — auch die fanden bisher keine Stufe.
+
+**Behoben:** `mod_knowledge.display_value`/`display_range` wenden die
+Handler der passenden Variante an (Faktor-Tabelle, Zusätze
+abgeschnitten, unbekannte Handler lassen den Wert stehen); `negate`
+dreht die Spanne, deshalb aufsteigend sortiert. Kein Cache-Wechsel
+nötig: Die Leitern werden bei jedem Start neu gebaut.
+
+**Lehre:** Eine Identität, die stimmt, beweist nicht, dass die Werte
+stimmen. Nach jedem neuen Datenweg einen Mod mit Umrechnung (Regeneration,
+Dauer, „reduced“) gegen ein echtes Item halten.

@@ -43,7 +43,8 @@ sits on the real tier ladder (or, without a known ladder, between the
 worst and best roll you have ever seen), and the tier stands behind the
 line. Crafted, fractured and other marked mods carry their tag behind
 the line, coloured as in the game; an unidentified item shows its tier
-("Tier 3, Unidentified"), a doubly corrupted one says "Double corrupted".
+("Tier 3, Unidentified", and "(T3)" behind its name in the table), a
+doubly corrupted one says "Double corrupted".
 
 ![Single tab with a selected item and its mods](docs/screenshots/item-details.png)
 
@@ -351,7 +352,8 @@ the tree you are in.
 - **What counts as a good find** is set per character: right-click it →
   *Good-find wishes…*. Every value (life, each resistance, spell damage,
   …) is *Ignore*, *Nice* or *Important*; armour pieces and weapons can be
-  limited to the defence and weapon types the build uses. Without a list
+  limited to the defence types (a piece needs at least one of them) and
+  weapon types the build uses. Without a list
   of its own a character's equipment decides (its armour, its main
   skill's tags, its weapons). *Fill from build guide…* reads a pobb.in
   link or Path of Building code and takes the guide's item set for the

@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -191,6 +192,68 @@ def _load_raw() -> tuple[dict, list, dict] | None:
 
 # --- Übersetzung stat_id+Wert -> Mod-Identität --------------------------- #
 
+# Wie das Spiel einen Rohwert für die Anzeige umrechnet (RePoE
+# ``index_handlers``). Anlass (Peter, 2026-12-13, Handschuhe "Grim Grip"):
+# "Regenerate 1.8 Life per second" fand keine Stufe, weil die Leiter in
+# Life pro MINUTE stand (60–120 statt 1–2). Gezählt in den gecachten
+# Übersetzungen: negate 3255×, divide_by_one_hundred 163×,
+# per_minute_to_per_second 146×, milliseconds_to_seconds 138× — die
+# Varianten mit "_0dp"/"_1dp"/"_2dp"/"_if_required" regeln nur die
+# Nachkommastellen und rechnen gleich. Unbekannte Regeln lassen den Wert
+# unverändert (z. B. "passive_hash", "locations_to_metres" — Letzteres
+# kommt nur bei Radius-Mods ohne Tier-Belang vor).
+_HANDLER_FAKTOR = {
+    "per_minute_to_per_second": 1 / 60,
+    "milliseconds_to_seconds": 1 / 1000,
+    "deciseconds_to_seconds": 1 / 10,
+    "divide_by_one_hundred": 1 / 100,
+    "divide_by_one_thousand": 1 / 1000,
+    "divide_by_ten": 1 / 10,
+    "divide_by_two": 1 / 2,
+    "divide_by_five": 1 / 5,
+    "divide_by_twelve": 1 / 12,
+    "negate": -1,
+    "negate_and_double": -2,
+    "double": 2,
+    "times_twenty": 20,
+    "30%_of_value": 0.3,
+    "60%_of_value": 0.6,
+}
+_HANDLER_ZUSATZ = re.compile(r"(_\ddp)?(_if_required)?$")
+
+
+def _variant(entry: dict, value: float) -> dict | None:
+    """Die Übersetzungs-Variante, deren Bedingung ``value`` erfüllt
+    (sonst die erste)."""
+    varianten = entry.get("English") or []
+    for v in varianten:
+        cond = (v.get("condition") or [{}])[0] or {}
+        lo, hi = cond.get("min"), cond.get("max")
+        if (lo is None or value >= lo) and (hi is None or value <= hi):
+            return v
+    return varianten[0] if varianten else None
+
+
+def display_value(by_id: dict, stat_id: str, value: float) -> float:
+    """Der Rohwert so, wie das Spiel ihn auf dem Item zeigt: 108 Life pro
+    Minute → 1,8 pro Sekunde, -10 bei "reduced" → 10."""
+    entry = by_id.get(stat_id)
+    v = _variant(entry, value) if entry else None
+    if v is None:
+        return value
+    for handler in ((v.get("index_handlers") or [[]])[0] or []):
+        faktor = _HANDLER_FAKTOR.get(_HANDLER_ZUSATZ.sub("", str(handler)))
+        if faktor is not None:
+            value *= faktor
+    return value
+
+
+def display_range(by_id: dict, stat_id: str, low: float, high: float) -> tuple[float, float]:
+    """Eine Spanne in Anzeige-Einheiten, aufsteigend (``negate`` dreht sie)."""
+    a, b = display_value(by_id, stat_id, low), display_value(by_id, stat_id, high)
+    return (a, b) if a <= b else (b, a)
+
+
 def render_identity(by_id: dict, stat_id: str, value: float) -> str | None:
     """Rendert einen stat_id+Wert wie das Spiel es als Mod-Zeile zeigen
     würde, und liefert dessen Identität (siehe Modul-Docstring, warum
@@ -200,17 +263,9 @@ def render_identity(by_id: dict, stat_id: str, value: float) -> str | None:
     entry = by_id.get(stat_id)
     if entry is None:
         return None
-    varianten = entry.get("English") or []
-    if not varianten:
+    v = _variant(entry, value)
+    if v is None:
         return None
-    treffer = None
-    for v in varianten:
-        cond = (v.get("condition") or [{}])[0] or {}
-        lo, hi = cond.get("min"), cond.get("max")
-        if (lo is None or value >= lo) and (hi is None or value <= hi):
-            treffer = v
-            break
-    v = treffer or varianten[0]
     fmt = (v.get("format") or ["#"])[0]
     text = f"+{value:g}" if fmt == "+#" and value >= 0 else f"{value:g}"
     try:
@@ -368,6 +423,7 @@ def build() -> Knowledge | None:
         required_level = mod.get("required_level", 0)
 
         identity: str | None = None
+        spanne: tuple[float, float] | None = None
         for category in categories:
             if not any(_eligible(spawn_weights, tags)
                       for tags in bases_by_category[category]):
@@ -376,8 +432,9 @@ def build() -> Knowledge | None:
                 identity = render_identity(by_id, stat["id"], stat["min"])
                 if identity is None:
                     break
+                spanne = display_range(by_id, stat["id"], stat["min"], stat["max"])
             ladders.setdefault((identity, category), []).append(
-                TierStep(required_level, stat["min"], stat["max"]))
+                TierStep(required_level, *spanne))
 
     return Knowledge({schluessel: _tidy(steps)
                      for schluessel, steps in ladders.items()})
