@@ -12,7 +12,7 @@ import wave
 
 from poe_view.api.models import Item, ItemProperty, Socket
 from poe_view.services import good_finds
-from poe_view.services.find_wishes import IMPORTANT, NICE, Wishes
+from poe_view.services.find_wishes import ESSENTIAL, NICE, Wishes
 from poe_view.services.good_finds import GOOD, GREAT, NOTHING, evaluate, rank_for_item_level
 from poe_view.services.mod_knowledge import Knowledge, TierStep
 from poe_view.ui import good_find_sound
@@ -78,7 +78,9 @@ def test_a_roll_above_the_reference_level_counts_as_top() -> None:
 def test_two_near_top_important_mods_are_a_good_find() -> None:
     urteil = evaluate(_item(["+45 to maximum Life", "+28% to Fire Resistance"]), 50, WISSEN)
     assert urteil.worth == GOOD
-    assert urteil.reasons == ["top: Life · near top: Fire Resistance"]
+    # Ring ohne eigene Liste: Life, Fire, Cold je 3, Chaos 2 → Maßstab 11;
+    # 3 + 3 × 0,5 = 4,5 → 41 %.
+    assert urteil.reasons == ["top: Life · near top: Fire Resistance · 41%"]
 
 
 def test_three_top_important_mods_are_a_great_find() -> None:
@@ -136,12 +138,20 @@ def test_movement_speed_alone_is_no_longer_a_find() -> None:
 
 
 def test_nice_values_help_but_do_not_make_a_find_alone() -> None:
-    """Chaos-Resistanz ist ohne eigene Liste "nett": mit einem wichtigen
-    Roll zusammen ein Fund, zwei nette allein nicht."""
-    mods = ["+48 to maximum Life", "+24% to Chaos Resistance"]
+    """Chaos-Resistanz ist ohne eigene Liste "nett": mit einem Essential-
+    Roll zusammen ein Fund, allein nicht."""
+    mods = ["+52 to maximum Life", "+24% to Chaos Resistance"]
     assert evaluate(_item(mods, ilvl=60, req=50), 60, WISSEN).worth == GOOD
+    assert evaluate(_item(mods[1:], ilvl=60, req=50), 60, WISSEN).worth == NOTHING
+
+
+def test_a_short_list_is_measured_against_three_essentials() -> None:
+    """Untergrenze des Maßstabs: Eine Liste aus zwei Nice-to-have-Werten
+    macht zwei Top-Rolls nicht zum Orgelbass (4 von 9 statt 4 von 4)."""
+    mods = ["+52 to maximum Life", "+24% to Chaos Resistance"]
     nur_nett = Wishes(weights={"life": NICE, "chaos_res": NICE})
-    assert evaluate(_item(mods, ilvl=60, req=50), 60, WISSEN, nur_nett).worth == NOTHING
+    urteil = evaluate(_item(mods, ilvl=60, req=50), 60, WISSEN, nur_nett)
+    assert urteil.worth == GOOD and urteil.reasons[-1].endswith("44%")
 
 
 def test_links_by_character_level() -> None:
@@ -153,7 +163,7 @@ def test_links_by_character_level() -> None:
     assert evaluate(weste(4), 21, WISSEN).worth == GOOD
     assert evaluate(weste(4), 30, WISSEN).worth == GOOD
     assert evaluate(weste(4), 31, WISSEN).worth == NOTHING    # "Sockel zählen nur am Anfang"
-    eigene = Wishes(weights={"life": IMPORTANT}, three_link_until=10, four_link_until=30)
+    eigene = Wishes(weights={"life": ESSENTIAL}, three_link_until=10, four_link_until=30)
     assert evaluate(weste(3), 11, WISSEN, eigene).worth == NOTHING
     assert evaluate(weste(4), 11, WISSEN, eigene).worth == GOOD
     assert evaluate(weste(4), 31, WISSEN, eigene).worth == NOTHING
@@ -174,7 +184,7 @@ def test_only_wished_defences_count_on_armour_pieces() -> None:
     Ein Hybrid mit EINER gewünschten Art zählt (Peter zu Armour/Evasion-
     Handschuhen: "Die Evasion spielt keine Rolle"). Ohne Auswahl zählt
     alles."""
-    armour = Wishes(weights={"life": IMPORTANT, "fire_res": IMPORTANT, "cold_res": IMPORTANT},
+    armour = Wishes(weights={"life": ESSENTIAL, "fire_res": ESSENTIAL, "cold_res": ESSENTIAL},
                     defences={"Armour"})
     circlet = _ruestung(TOLL, "Steel Circlet", "Energy Shield", links=4)
     assert evaluate(circlet, 20, WISSEN, armour).worth == NOTHING
@@ -193,7 +203,7 @@ def test_only_wished_weapon_types_count() -> None:
         item = _item(TOLL, base=f"Some {klasse}")
         item.properties = [ItemProperty(name=klasse, values=[])]
         return item
-    rf = Wishes(weights={"life": IMPORTANT, "fire_res": IMPORTANT, "cold_res": IMPORTANT},
+    rf = Wishes(weights={"life": ESSENTIAL, "fire_res": ESSENTIAL, "cold_res": ESSENTIAL},
                 weapons={"Sceptre", "Shield"})
     assert evaluate(waffe("Sceptre"), 50, WISSEN, rf).worth == GREAT
     assert evaluate(waffe("Bow"), 50, WISSEN, rf).worth == NOTHING
@@ -201,29 +211,31 @@ def test_only_wished_weapon_types_count() -> None:
 
 
 def test_ignored_values_do_not_count() -> None:
-    ohne_life = Wishes(weights={"fire_res": IMPORTANT, "cold_res": IMPORTANT})
-    assert evaluate(_item(TOLL), 50, WISSEN, ohne_life).worth == GOOD    # nur noch zwei
-    assert evaluate(_item(TOLL), 50, WISSEN).worth == GREAT
+    ohne_life = Wishes(weights={"fire_res": ESSENTIAL, "cold_res": ESSENTIAL})
+    assert evaluate(_item(GUT), 50, WISSEN).worth == GOOD
+    assert evaluate(_item(GUT), 50, WISSEN, ohne_life).worth == NOTHING    # nur Fire, halb
 
 
 def test_a_mod_in_two_groups_counts_once_with_the_heavier_weight() -> None:
     """ "Fire and Cold Resistances" gehört zu beiden Resistenzen — es zählt
     EINMAL, mit dem Namen der gewichtigeren Gruppe."""
-    nur_kalt = Wishes(weights={"life": IMPORTANT, "fire_res": NICE, "cold_res": IMPORTANT})
+    nur_kalt = Wishes(weights={"life": ESSENTIAL, "fire_res": NICE, "cold_res": ESSENTIAL})
     urteil = evaluate(_item(["+45 to maximum Life", "+32% to Fire and Cold Resistances"]),
                       50, WISSEN, nur_kalt)
-    assert urteil.worth == GOOD
-    assert urteil.reasons == ["top: Life, Cold Resistance"]
+    # 3 + 3 von 9 (Maßstab 3+2+3 = 8, Untergrenze 9). Mit dem leichteren
+    # Gewicht wären es 5 von 9 (nur GOOD), doppelt gezählt 8 von 9.
+    assert urteil.worth == GREAT
+    assert urteil.reasons == ["top: Life, Cold Resistance · 67%"]
 
 
 def test_without_own_list_a_bare_witch_counts_energy_shield_first() -> None:
     """Ohne Ausrüstung nimmt die Vorbelegung die Verteidigung der Klasse:
-    Witch → Energy Shield, Life nur nett. Drei Top-Rolls mit Life sind
-    dann kein Orgelbass mehr."""
+    Witch → Energy Shield, Life nur nett. Top-Life mit fast-Top-Fire
+    reicht dann nicht mehr (3,5 von 10), beim Chieftain schon (4,5 von 11)."""
     from poe_view.services.find_wishes import from_character
     hexe = from_character("Necromancer", [])
-    assert evaluate(_item(TOLL), 50, WISSEN, hexe).worth == GOOD
-    assert evaluate(_item(TOLL), 50, WISSEN, from_character("Chieftain", [])).worth == GREAT
+    assert evaluate(_item(GUT), 50, WISSEN, hexe).worth == NOTHING
+    assert evaluate(_item(GUT), 50, WISSEN, from_character("Chieftain", [])).worth == GOOD
 
 
 def test_items_far_above_the_character_level_are_not_judged() -> None:

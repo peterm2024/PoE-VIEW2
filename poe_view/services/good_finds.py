@@ -30,6 +30,15 @@ Charakter abgeleitet. Stufe 1 wertete für jeden Charakter dasselbe, und
 Peters erster Abend damit zeigte die Folgen (ES-Circlet für einen
 Life-Chieftain, jeder 4-Link bis Level 60).
 
+**Stufe 3 (§4.67): Punkte statt Zählen.** Peter, 2026-12-13, schlug die
+Skala -2..4 vor (Brick … Must have); seine Handschuhe mit Life T1,
+Life-Regeneration und Dexterity scheiterten an "zwei gute Rolls, einer
+davon wichtig". Jetzt bringt jeder gewünschte Mod Stufe × Güte (Top-Roll
+voll, zweitbester halb), "lieber nicht" kostet einen Punkt. Gemessen wird
+die Summe an dem, was diese ART Teil von der Liste tragen kann (Peter:
+"Handschuhe müssen anders behandelt werden als Stiefel oder Ringe"):
+den ``POTENTIAL_SLOTS`` höchsten Stufen, die dort rollen können.
+
 Reine Funktionen ohne Qt — prüfbar ohne Fenster und über Peters echten
 Bestand laufen zu lassen, bevor eine Schwelle festgeschrieben wird.
 """
@@ -39,7 +48,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from poe_view.api.models import Item, item_category, req_level
-from poe_view.services.find_wishes import GROUP_BY_KEY, IMPORTANT, Wishes, from_character, groups_of
+from poe_view.services.find_wishes import BRICK, IGNORE, Wishes, from_character
 from poe_view.services.mod_collection import (item_buckets, mod_identity, mod_values,
                                               tierable)
 
@@ -51,11 +60,27 @@ NOTHING, GOOD, GREAT = 0, 1, 2
 LEVEL_HEADROOM = 5
 
 # Mods im besten (Rang 0) oder zweitbesten (Rang 1) für das Item-Level
-# möglichen Tier. Hervorheben ab 2 solchen, wenn einer davon "wichtig" ist;
-# Orgelbass ab 3 "wichtigen" im besten.
+# möglichen Tier bringen Punkte: Stufe × Güte.
 GOOD_RANK = 1
-GOOD_COUNT = 2
-GREAT_COUNT = 3
+TOP_SHARE = 1.0
+NEAR_SHARE = 0.5
+# Woran ein Teil gemessen wird: die so vielen höchsten Stufen der Liste,
+# die auf seiner Art rollen können — nie weniger als MIN_POTENTIAL (drei
+# Essential). Sonst wäre bei einer knappen Liste ("nur Fire Resistance")
+# jeder Top-Roll ein Orgelbass, und bei einer Liste aus lauter Nice to
+# have zwei nette Rolls schon das Höchste.
+POTENTIAL_SLOTS = 4
+MIN_POTENTIAL = 9
+# Anteil daran: hervorheben ab GOOD_SHARE, Orgelbass ab GREAT_SHARE.
+# Geeicht am 2026-12-13 an Peters Bestand mit seiner gespeicherten Liste
+# (acht Werte Essential, zehn Nice to have, Maßstab damit 12 auf jeder
+# Art): Von 78 Covens-Drops (Drop-Zeitpunkt nachgestellt) schlagen ab 40 %
+# 13 an, ab 60 % einer (Leather Belt, drei Top-Rolls: Armour, Life
+# Regeneration, Fire Resistance); ab 75 % — "drei Top-Rolls Essential",
+# die alte Orgelbass-Regel — gar keiner. Von 30 angelegten Teilen seiner
+# Standard-RF-Charaktere (Level 91–100) schlagen 2 an.
+GOOD_SHARE = 0.4
+GREAT_SHARE = 0.6
 
 # Wie viele Sprossen mindestens erreichbar sein müssen, damit "bestes"
 # bzw. "zweitbestes" Tier etwas heißt. Die Probe an Peters Covens-Truhe
@@ -124,6 +149,14 @@ def evaluate(item: Item, char_level: int, knowledge, wishes: Wishes | None = Non
     kategorie = item_category(item) or ""
     if not wuensche.allows(item, kategorie):
         return Verdict()
+    identitaeten = [mod_identity(z) for z in item.explicit_mods]
+    # Bedingungen vor allem anderen, auch vor den Links: Ein Brick-Mod
+    # macht das Teil wertlos, ein fehlendes Must have ebenso.
+    if any(wuensche.mod_weight(i, kategorie) == BRICK for i in identitaeten):
+        return Verdict()
+    if knowledge is not None and kategorie \
+            and wuensche.missing_musts(identitaeten, kategorie, knowledge):
+        return Verdict()
     urteil = Verdict()
 
     links = item.max_links
@@ -136,57 +169,70 @@ def evaluate(item: Item, char_level: int, knowledge, wishes: Wishes | None = Non
     _liga, rarity = item_buckets(item)
     if knowledge is not None and kategorie and tierable(rarity, ilvl):
         gecraftet = _crafted(item)
-        top: list[tuple[str, int]] = []
-        gut: list[tuple[str, int]] = []
+        punkte = 0.0
+        top: list[str] = []
+        nah: list[str] = []
+        abzug: list[str] = []
         for i, zeile in enumerate(item.explicit_mods):
             if i < len(gecraftet) and gecraftet[i]:
                 continue
-            werte = mod_values(zeile)
-            if len(werte) != 1:
+            name, stufe = wuensche.resolve(identitaeten[i], kategorie)
+            if stufe == IGNORE:
                 continue
-            identitaet = mod_identity(zeile)
-            gruppen = [g for g in groups_of(identitaet, kategorie) if wuensche.weight(g)]
-            if not gruppen:
+            if stufe < 0:                     # "lieber nicht": egal wie gerollt
+                punkte += stufe
+                abzug.append(name)
                 continue
-            # Ein Mod in mehreren Gruppen ("Fire and Cold Resistances")
-            # zählt mit der gewichtigsten.
-            gruppe = max(gruppen, key=wuensche.weight)
-            gewicht = wuensche.weight(gruppe)
-            leiter = knowledge.ladder(identitaet, kategorie)
-            if not leiter:
-                continue
-            ergebnis = rank_for_item_level(leiter, werte[0], max(ilvl, char_level))
-            if ergebnis is None:
-                continue
-            rang, sprossen = ergebnis
-            if rang == 0 and sprossen < MIN_STEPS_FOR_TOP:
-                continue
-            if rang > GOOD_RANK or (rang > 0 and sprossen < MIN_STEPS_FOR_NEAR):
-                continue
-            eintrag = (GROUP_BY_KEY[gruppe].label, gewicht)
-            gut.append(eintrag)
-            if rang == 0:
-                top.append(eintrag)
-        if sum(1 for _, g in top if g == IMPORTANT) >= GREAT_COUNT:
+            guete = _roll_share(zeile, identitaeten[i], kategorie, knowledge,
+                                max(ilvl, char_level))
+            if guete:
+                punkte += stufe * guete
+                (top if guete == TOP_SHARE else nah).append(name)
+        massstab = max(wuensche.potential(kategorie, knowledge, POTENTIAL_SLOTS),
+                       MIN_POTENTIAL)
+        anteil = punkte / massstab
+        if anteil >= GREAT_SHARE:
             urteil.worth = GREAT
-        elif len(gut) >= GOOD_COUNT and any(g == IMPORTANT for _, g in gut):
+        elif anteil >= GOOD_SHARE:
             urteil.worth = max(urteil.worth, GOOD)
-        if gut:
-            urteil.reasons.append(_summary([n for n, _ in top], [n for n, _ in gut]))
+        if anteil >= GOOD_SHARE:
+            urteil.reasons.append(_summary(top, nah, abzug, anteil))
     if urteil.worth == NOTHING:
         urteil.reasons = []
     return urteil
 
 
-def _summary(top: list[str], gut: list[str]) -> str:
-    """"top: Life, Fire Resistance · near top: Cold Resistance" — kurz für
-    die Statusleiste, jede Gruppe beim Namen."""
-    nah = list(gut)
-    for gruppe in top:
-        nah.remove(gruppe)
+def _roll_share(zeile: str, identitaet: str, kategorie: str, knowledge, bezug: int) -> float:
+    """Wie gut ein Roll ist: ``TOP_SHARE`` im besten erreichbaren Tier,
+    ``NEAR_SHARE`` im zweitbesten, sonst 0 — und 0, wo das nichts heißt
+    (zu wenig Sprossen, kein Wert auf der Leiter, mehrere Zahlen)."""
+    werte = mod_values(zeile)
+    if len(werte) != 1:
+        return 0.0
+    leiter = knowledge.ladder(identitaet, kategorie)
+    if not leiter:
+        return 0.0
+    ergebnis = rank_for_item_level(leiter, werte[0], bezug)
+    if ergebnis is None:
+        return 0.0
+    rang, sprossen = ergebnis
+    if rang == 0:
+        return TOP_SHARE if sprossen >= MIN_STEPS_FOR_TOP else 0.0
+    if rang <= GOOD_RANK and sprossen >= MIN_STEPS_FOR_NEAR:
+        return NEAR_SHARE
+    return 0.0
+
+
+def _summary(top: list[str], nah: list[str], abzug: list[str], anteil: float) -> str:
+    """"top: Life, Fire Resistance · near top: Cold Resistance · 55%" —
+    kurz für die Statusleiste, jeder Wert beim Namen. Der Anteil ist der
+    an dem, was diese Art Teil von der Liste tragen kann."""
     teile = []
     if top:
         teile.append(f"top: {', '.join(top)}")
     if nah:
         teile.append(f"near top: {', '.join(nah)}")
+    if abzug:
+        teile.append(f"minus: {', '.join(abzug)}")
+    teile.append(f"{round(anteil * 100)}%")
     return " · ".join(teile)

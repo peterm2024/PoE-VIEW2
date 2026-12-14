@@ -33,13 +33,14 @@ from __future__ import annotations
 
 import html
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QFont, QPixmap
 from PySide6.QtWidgets import (QDialog, QFrame, QLabel, QScrollArea,
                                QVBoxLayout, QWidget)
 
 from poe_view.api.models import (Item, item_category, markup_segments,
                                  req_attribute, req_level)
+from poe_view.ui.item_detail import MOD_LINK, ModLabel, link_html
 from poe_view.ui.theme import MARKUP_COLORS, RARITY_COLORS, STACK_COLORS
 
 # Fester Vergrößerungsfaktor statt Skalierung auf die Fensterbreite —
@@ -152,9 +153,13 @@ def _flavour_font(base: QFont) -> QFont:
 
 
 class ItemZoomDialog(QDialog):
+    # Rechtsklick auf eine explizite Mod-Zeile (wie ``ItemDetail``).
+    mod_menu_requested = Signal(object, str, QPoint)
+
     def __init__(self, item: Item, pixmap: QPixmap | None,
                 parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self._item = item
         self.setWindowTitle(item.display_name)
         # Karten brauchen mehr Höhe: Über dem Text steht bei ihnen der
         # Kartenrahmen mit Artwork und Spruchtext (rund 490 px), in 520 px
@@ -178,8 +183,9 @@ class ItemZoomDialog(QDialog):
         self._name.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._name.setStyleSheet(f"font-weight:700; font-size:16px; color:{colour};")
 
-        self._text = QLabel(self._build_html(item))
-        self._text.setTextFormat(Qt.TextFormat.RichText)
+        self._text = ModLabel()
+        self._text.setText(self._build_html(item))
+        self._text.mod_menu_requested.connect(self._on_mod_menu)
         self._text.setWordWrap(True)
         self._text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self._text.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
@@ -220,6 +226,10 @@ class ItemZoomDialog(QDialog):
             layout.addWidget(self._name)
             layout.addWidget(self._flavour)
         layout.addWidget(scroll, stretch=1)
+
+    def _on_mod_menu(self, index: int, pos: QPoint) -> None:
+        if 0 <= index < len(self._item.explicit_mods):
+            self.mod_menu_requested.emit(self._item, self._item.explicit_mods[index], pos)
 
     def _build_card_frame(self) -> QFrame:
         """Pergament-Rahmen mit Titel-Banner um Artwork, Zierteiler und
@@ -325,7 +335,8 @@ class ItemZoomDialog(QDialog):
                 f"{complete} complete, {in_progress} towards the next")
 
     @staticmethod
-    def _text_lines(item: Item) -> list[list[tuple[str | None, str]]]:
+    def _text_lines(item: Item, links: dict[int, str] | None = None
+                    ) -> list[list[tuple[str | None, str]]]:
         """Der Textblock als Zeilen aus ``(Farbname, Text)``-Abschnitten.
 
         EINE Quelle, zwei Darstellungen: ``_build_text`` macht reinen Text
@@ -336,7 +347,11 @@ class ItemZoomDialog(QDialog):
         ``None`` als Farbname heißt "normale Textfarbe". Farbig ist nur,
         was GGG selbst eingefärbt hat (die Mod-Texte, siehe
         ``models.markup_segments``); alles andere sind unsere eigenen
-        Beschriftungen und bleiben schlicht."""
+        Beschriftungen und bleiben schlicht.
+
+        ``links`` bekommt, falls übergeben, je Zeilennummer den Verweis
+        einer expliziten Mod-Zeile (``mod:N``, N in ``explicit_mods``) —
+        für den Rechtsklick in die Wunschliste."""
         lines: list[list[tuple[str | None, str]]] = [
             [(None, item.rarity + (f" · {item.typeLine}" if item.name else ""))]]
 
@@ -378,11 +393,13 @@ class ItemZoomDialog(QDialog):
             lines.append([])
             lines.extend(prop_lines)
 
-        for raw_mods in (item.implicitMods, item.explicitMods):
+        verweise: dict[int, str] = {}
+        for explizit, raw_mods in ((False, item.implicitMods), (True, item.explicitMods)):
             if not raw_mods:
                 continue
             lines.append([])
-            for raw in raw_mods:
+            for nummer, raw in enumerate(raw_mods):
+                verweis = f"{MOD_LINK}{nummer}" if explizit else ""
                 # Ein Mod-Eintrag kann selbst mehrzeilig sein (Karten mit
                 # mehrteiliger Belohnung), und jede Zeile eigene Farben
                 # tragen — deshalb erst zerlegen, dann an Umbrüchen teilen.
@@ -391,14 +408,22 @@ class ItemZoomDialog(QDialog):
                     parts = text.split("\n")
                     for index, part in enumerate(parts):
                         if index:
+                            if verweis:
+                                verweise[len(lines)] = verweis
                             lines.append(current)
                             current = []
                         if part:
                             current.append((tag, part))
+                if verweis:
+                    verweise[len(lines)] = verweis
                 lines.append(current)
 
+        vorne = 0
         while lines and not lines[0]:
             lines.pop(0)
+            vorne += 1
+        if links is not None:
+            links.update({nr - vorne: v for nr, v in verweise.items() if nr >= vorne})
         while lines and not lines[-1]:
             lines.pop()
         return lines
@@ -420,7 +445,8 @@ class ItemZoomDialog(QDialog):
         bleiben in der normalen Textfarbe; eine geratene Farbe wäre
         schlechter als gar keine."""
         rendered = []
-        for line in ItemZoomDialog._text_lines(item):
+        links: dict[int, str] = {}
+        for nr, line in enumerate(ItemZoomDialog._text_lines(item, links)):
             if not line:
                 # Ein LEERES div hat in Qts Rich-Text keine Höhe und fällt
                 # ersatzlos weg — die Absätze klebten dadurch aneinander.
@@ -437,5 +463,8 @@ class ItemZoomDialog(QDialog):
                     _SEGMENT_STYLES.get(tag, "") if tag else "",
                 ) if bit)
                 parts.append(f"<span style='{style}'>{escaped}</span>" if style else escaped)
-            rendered.append(f"<div align='center'>{''.join(parts)}</div>")
+            inhalt = "".join(parts)
+            if nr in links:
+                inhalt = link_html(links[nr], inhalt)
+            rendered.append(f"<div align='center'>{inhalt}</div>")
         return "".join(rendered)

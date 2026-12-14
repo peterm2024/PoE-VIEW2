@@ -14,7 +14,7 @@ import pytest
 
 from poe_view.api.models import Character, Item, ItemProperty, Socket
 from poe_view.services import find_wishes, pob_import
-from poe_view.services.find_wishes import (IGNORE, IMPORTANT, NICE, Wishes, choose_set,
+from poe_view.services.find_wishes import (IGNORE, ESSENTIAL, NICE, Wishes, choose_set,
                                            from_character, from_guide, groups_of, guide_sets)
 
 # --- Gruppen --------------------------------------------------------------------
@@ -67,11 +67,11 @@ def test_defences_need_half_of_the_armour_pieces() -> None:
              _angelegt("Boots", "Antique Greaves", "Armour")]
     wuensche = from_character("Chieftain", items)
     assert wuensche.defences == {"Armour"}
-    assert wuensche.weight("life") == IMPORTANT
+    assert wuensche.weight("life") == ESSENTIAL
     assert wuensche.weight("energy_shield") == IGNORE
     assert wuensche.weight("armour") == NICE
-    assert wuensche.weight("fire_res") == IMPORTANT and wuensche.weight("chaos_res") == NICE
-    assert wuensche.weight("movement") == IMPORTANT
+    assert wuensche.weight("fire_res") == ESSENTIAL and wuensche.weight("chaos_res") == NICE
+    assert wuensche.weight("movement") == ESSENTIAL
 
 
 def test_inventory_items_do_not_decide_the_defences() -> None:
@@ -83,7 +83,7 @@ def test_inventory_items_do_not_decide_the_defences() -> None:
 def test_without_armour_the_class_decides() -> None:
     assert from_character("Necromancer", []).defences == {"Energy Shield"}
     hexe = from_character("Witch", [])
-    assert hexe.weight("energy_shield") == IMPORTANT and hexe.weight("life") == NICE
+    assert hexe.weight("energy_shield") == ESSENTIAL and hexe.weight("life") == NICE
     assert from_character("Slayer", []).defences == {"Armour", "Evasion"}
     assert from_character("", []).defences == set()
 
@@ -112,14 +112,14 @@ def test_the_main_skill_tags_and_weapons_come_from_the_equipment() -> None:
 
 def test_the_list_survives_saving_and_loading(tmp_path) -> None:
     pfad = tmp_path / "w.json"
-    eine = Wishes(weights={"life": IMPORTANT, "fire_res": NICE, "evasion": IGNORE},
+    eine = Wishes(weights={"life": ESSENTIAL, "fire_res": NICE, "evasion": IGNORE},
                   defences={"Armour"}, weapons={"Sceptre"}, three_link_until=12,
                   four_link_until=33, source="guide", guide="https://pobb.in/x",
                   guide_set="Level 41-60")
     find_wishes.save({"WitchOfPeter": eine}, pfad)
     geladen = find_wishes.load(pfad)
     assert geladen["WitchOfPeter"] == Wishes(
-        weights={"life": IMPORTANT, "fire_res": NICE}, defences={"Armour"},
+        weights={"life": ESSENTIAL, "fire_res": NICE}, defences={"Armour"},
         weapons={"Sceptre"}, three_link_until=12, four_link_until=33, source="guide",
         guide="https://pobb.in/x", guide_set="Level 41-60")
 
@@ -132,7 +132,7 @@ def test_broken_or_foreign_entries_are_dropped(tmp_path) -> None:
     geladen = find_wishes.load(pfad)
     assert list(geladen) == ["A"]
     a = geladen["A"]
-    assert a.weights == {"life": IMPORTANT} and a.defences == {"Armour"}
+    assert a.weights == {"life": ESSENTIAL} and a.defences == {"Armour"}
     assert (a.three_link_until, a.four_link_until) == (20, 30)
     pfad.write_text("kaputt", encoding="utf-8")
     assert find_wishes.load(pfad) == {}
@@ -235,11 +235,11 @@ def test_a_guide_set_becomes_a_wish_list() -> None:
     Rüstungsarten nur von Helm/Brust/Handschuhen/Stiefeln — der Spirit
     Shield bringt kein Energy Shield hinein."""
     w = from_guide(guide_sets(_guide_xml(), BASEN)[0], "https://pobb.in/x")
-    assert w.weight("life") == IMPORTANT and w.weight("fire_res") == IMPORTANT
+    assert w.weight("life") == ESSENTIAL and w.weight("fire_res") == ESSENTIAL
     # "Fire and Cold Resistances" ist beim Two-Stone Ring der Implizit.
     assert w.weight("cold_res") == IGNORE and w.weight("spell") == NICE
     assert w.weight("dexterity") == NICE              # auf zwei Teilen, aber nur gecraftet
-    assert w.weight("movement") == IMPORTANT
+    assert w.weight("movement") == ESSENTIAL
     assert w.weight("life_regen") == NICE and w.weight("fire") == NICE
     assert w.weight("elemental") == IGNORE                         # nur implizit
     assert w.defences == {"Armour"}
@@ -292,8 +292,8 @@ from poe_view.ui.find_wishes_dialog import FindWishesDialog  # noqa: E402
 
 def _dialog(qapp, wishes: Wishes | None = None, level: int = 50, loader=None):
     return FindWishesDialog(
-        "WitchOfPeter", level, wishes or Wishes(weights={"life": IMPORTANT}),
-        from_character=lambda: Wishes(weights={"energy_shield": IMPORTANT},
+        "WitchOfPeter", level, wishes or Wishes(weights={"life": ESSENTIAL}),
+        from_character=lambda: Wishes(weights={"energy_shield": ESSENTIAL},
                                       defences={"Energy Shield"}),
         load_guide=loader or (lambda text: guide_sets(_guide_xml(), BASEN)))
 
@@ -309,27 +309,30 @@ def test_the_section_titles_keep_their_ampersand(qapp) -> None:
 
 
 def test_the_editor_shows_and_returns_the_list(qapp) -> None:
-    eine = Wishes(weights={"life": IMPORTANT, "fire_res": NICE}, defences={"Armour"},
+    eine = Wishes(weights={"life": ESSENTIAL, "fire_res": NICE}, defences={"Armour"},
                   weapons={"Sceptre"}, three_link_until=15, four_link_until=40)
     d = _dialog(qapp, eine)
-    assert d.weight_combos["life"].currentText() == "Important"
-    assert d.weight_combos["fire_res"].currentText() == "Nice"
-    assert d.weight_combos["mana"].currentText() == "Ignore"
+    assert d.weight_combos["life"].currentText() == "+3 Essential"
+    assert d.weight_combos["fire_res"].currentText() == "+2 Nice to have"
+    assert d.weight_combos["mana"].currentText() == "0 Not relevant"
+    assert [d.weight_combos["mana"].itemText(i) for i in range(7)] == [
+        "+4 Must have", "+3 Essential", "+2 Nice to have", "+1 OK", "0 Not relevant",
+        "-1 Rather not", "-2 Brick"]
     assert d.defence_boxes["Armour"].isChecked() and not d.defence_boxes["Evasion"].isChecked()
-    d.weight_combos["mana"].setCurrentIndex(NICE)
+    d.weight_combos["mana"].setCurrentIndex(d.weight_combos["mana"].findData(NICE))
     d.weapon_boxes["Wand"].setChecked(True)
     d._save()
     assert d.result_wishes == Wishes(
-        weights={"life": IMPORTANT, "fire_res": NICE, "mana": NICE}, defences={"Armour"},
+        weights={"life": ESSENTIAL, "fire_res": NICE, "mana": NICE}, defences={"Armour"},
         weapons={"Sceptre", "Wand"}, three_link_until=15, four_link_until=40)
     d.close()
 
 
 def test_filling_from_the_character_keeps_the_link_levels(qapp) -> None:
-    d = _dialog(qapp, Wishes(weights={"life": IMPORTANT}, three_link_until=9))
+    d = _dialog(qapp, Wishes(weights={"life": ESSENTIAL}, three_link_until=9))
     d._fill_from_character()
     w = d.current_wishes()
-    assert w.weights == {"energy_shield": IMPORTANT} and w.defences == {"Energy Shield"}
+    assert w.weights == {"energy_shield": ESSENTIAL} and w.defences == {"Energy Shield"}
     assert w.three_link_until == 9
     assert d.source_label.text() == "Filled from the character's equipment"
     d.close()
@@ -344,7 +347,7 @@ def test_filling_from_a_guide_picks_the_set_for_the_level(qapp) -> None:
     d._on_set_chosen(0)                                       # anderes Set gewählt
     w = d.current_wishes()
     assert w.guide_set == "Level 41-60" and w.guide == "https://pobb.in/x"
-    assert w.weight("movement") == IMPORTANT and w.source == "guide"
+    assert w.weight("movement") == ESSENTIAL and w.source == "guide"
     d.close()
 
 
@@ -358,7 +361,7 @@ def test_an_unreadable_guide_is_reported(qapp, monkeypatch) -> None:
     d = _dialog(qapp, loader=kaputt)
     assert not d.fill_from_guide("https://pobb.in/nix")
     assert meldungen == ["Could not read the build: pobb.in answered 404."]
-    assert d.current_wishes().weights == {"life": IMPORTANT}      # nichts überschrieben
+    assert d.current_wishes().weights == {"life": ESSENTIAL}      # nichts überschrieben
     d.close()
 
 
@@ -404,7 +407,7 @@ def test_a_stored_list_decides_and_saving_rejudges_the_marked_finds(qapp, monkey
         assert win._good_finds["WitchOfPeter"]["r1"].worth == GREAT
         assert win.table_model._find_worth == {"r1": GREAT}
 
-        ohne_life = Wishes(weights={"fire_res": IMPORTANT})
+        ohne_life = Wishes(weights={"fire_res": ESSENTIAL})
         monkeypatch.setattr(FindWishesDialog, "exec", lambda self: (
             setattr(self, "result_wishes", ohne_life), self.DialogCode.Accepted)[1])
         win._open_find_wishes(win._all_characters[0])
@@ -439,13 +442,13 @@ def test_a_cancelled_editor_changes_nothing(qapp, monkeypatch) -> None:
 
 
 def test_stored_lists_follow_the_account(qapp, monkeypatch, tmp_path) -> None:
-    find_wishes.save({"WitchOfPeter": Wishes(weights={"mana": IMPORTANT})},
+    find_wishes.save({"WitchOfPeter": Wishes(weights={"mana": ESSENTIAL})},
                      find_wishes.path_for("PeterM"))
     win = _fenster(monkeypatch)
     try:
         assert win._wishes_for("WitchOfPeter").weight("mana") == IGNORE    # anderes Konto
         win._account_name = "PeterM"
-        assert win._wishes_for("WitchOfPeter").weight("mana") == IMPORTANT
+        assert win._wishes_for("WitchOfPeter").weight("mana") == ESSENTIAL
     finally:
         _zu(win)
 

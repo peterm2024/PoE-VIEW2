@@ -3187,11 +3187,18 @@ def test_load_all_includes_special_tabs_despite_cache_entry(qapp, monkeypatch) -
     submitted = []
     monkeypatch.setattr(win.worker, "submit", lambda job: submitted.append(job))
 
-    win._load_all_items()
+    try:
+        win._load_all_items()
 
-    # Normaler Tab t1 bleibt Cache-Treffer, der Spezial-Tab m1 wird trotzdem geholt
-    assert len(submitted) == 1
-    assert [s.id for s in submitted[0].stashes] == ["m1"]
+        # Normaler Tab t1 bleibt Cache-Treffer, der Spezial-Tab m1 wird trotzdem geholt
+        assert len(submitted) == 1
+        assert [s.id for s in submitted[0].stashes] == ["m1"]
+    finally:
+        # Ohne das lief der Abruf-Thread bis zum Prozessende weiter, und
+        # pytest endete mit 0xC0000409 (Git Bash: 127) — obwohl alle
+        # Tests bestanden (FALLSTRICKE #110).
+        win.worker.stop()
+        win.worker.wait(5000)
 
 
 def test_load_all_items_starts_with_the_oldest_or_never_loaded_tab(qapp, monkeypatch) -> None:
@@ -11907,3 +11914,45 @@ def test_freezing_is_cheap() -> None:
         MainWindow._freeze_heap()
     aufraeumen.assert_called_once_with(0)
     einfrieren.assert_called_once_with()
+
+
+def test_a_version_8_mod_collection_is_recategorized_at_start(qapp) -> None:
+    """FALLSTRICKE #109: Ein Iron Hat stand bis Aufbau 8 unter Body Armour.
+    Beim Start wird sein Beleg einmal umgebucht — vor ``clear_new``, damit
+    die neue Hauptwert-Zeile nicht als Fund im Album steht."""
+    import json
+    from poe_view.services import mod_collection as mc
+    hut = Item.model_validate({
+        "id": "h1", "typeLine": "Iron Hat", "baseType": "Iron Hat", "frameType": 2,
+        "ilvl": 60, "explicitMods": ["+45 to maximum Life"],
+        "properties": [{"name": "Armour", "values": [["40", 0]]}]})
+    alt = mc.ModCollection()
+    liga, rarity = mc.item_buckets(hut)
+    alt.observe("explicitMods", "+45 to maximum Life", ilvl=60, rarity=rarity,
+                league=liga, category="Body Armour")
+    alt.observe(mc.BASE_STAT_KIND, "Body Armour: Armour 40", ilvl=60, rarity=rarity,
+                league=liga)
+    nutzlast = alt.to_payload()
+    nutzlast["version"] = 8
+    win = MainWindow()
+    try:
+        win._account_name = "TestAccount#1234"
+        pfad = mc.path_for(win._account_name)
+        pfad.parent.mkdir(parents=True, exist_ok=True)
+        pfad.write_text(json.dumps(nutzlast), encoding="utf-8")
+        win._items = {"Standard": {"t1": [hut]}}
+
+        win._restore_mod_collection()
+
+        life = win._mod_collection.get("explicitMods", "+45 to maximum Life")
+        assert set(life.ledgers()) == {"Helmet"}
+        assert win._mod_collection.get(mc.BASE_STAT_KIND, "Helmet: Armour 40").count == 1
+        assert win._mod_collection.needs_recategorize is False
+        assert not win._mod_collection.new_keys()
+        assert win._mod_collection.dirty               # wird als Aufbau 9 gespeichert
+        kopie = pfad.with_name(f"{pfad.stem}.pre-v9.json")
+        assert json.loads(kopie.read_text(encoding="utf-8"))["version"] == 8
+        assert pfad.exists()                           # das Original bleibt liegen
+    finally:
+        win.worker.stop()
+        win.worker.wait(5000)

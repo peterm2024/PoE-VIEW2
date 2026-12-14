@@ -346,19 +346,27 @@ the tree you are in.
   your inventory and is worth keeping at your level, its row turns
   magenta and the status bar says "★ Good find" with the reason. Each
   roll is judged against the best tier that could roll at that item level
-  and your character level; links count too (an early 3- or 4-link, any
-  5- or 6-link). A really good find (three top-tier rolls of important
-  values, an early 4-link, a 5- or 6-link) also plays a deep organ chord.
+  and your character level, and scores its priority (a top roll fully, a
+  near-top one half); the sum is measured against what that kind of item
+  can roll from your list — a ring is not measured by movement speed.
+  Links count too (an early 3- or 4-link, any 5- or 6-link). A really
+  good find also plays a deep organ chord.
 - **What counts as a good find** is set per character: right-click it →
   *Good-find wishes…*. Every value (life, each resistance, spell damage,
-  …) is *Ignore*, *Nice* or *Important*; armour pieces and weapons can be
-  limited to the defence types (a piece needs at least one of them) and
-  weapon types the build uses. Without a list
-  of its own a character's equipment decides (its armour, its main
+  …) gets a priority from *-2 Brick* (a piece with it never counts) over
+  *0 Not relevant* to *+4 Must have* (a piece it can roll on needs it).
+  Armour pieces and weapons can be limited to the defence types (a piece
+  needs at least one of them) and weapon types the build uses. Without a
+  list of its own a character's equipment decides (its armour, its main
   skill's tags, its weapons). *Fill from build guide…* reads a pobb.in
   link or Path of Building code and takes the guide's item set for the
-  character's level: what several of its items roll counts as important,
-  what one rolls as nice.
+  character's level: what several of its items roll counts as essential,
+  what one rolls as nice to have. *Export…* and *Import…* save a list to
+  a file and read it back, to keep it or share it.
+- **Right-click a mod line** in the item details, the character viewer
+  or the double-click view to set its priority right there — for its
+  whole group ("Life") or for that one mod only, which also works for
+  mods no group covers (rarity, maximum resistances, …).
 - **Three-hour graph**: one bar per finished area, its width the time
   spent there. Gaps are real — no experience was made in them. Leaving a
   map and coming back puts both visits on one dark block showing the

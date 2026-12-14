@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QCompleter,
 
 from poe_view import __version__, config
 from poe_view.api.models import (Character, Item, StashTab,
-                                 dominant_category, is_ggg_suffix)
+                                 dominant_category, is_ggg_suffix, item_category)
 from poe_view.api.ninja import PriceIndex
 from poe_view.services import (cache_backup, cache_writer, data_cache, gem_xp_log,
                                icon_cache, mod_collection, mod_knowledge,
@@ -67,6 +67,7 @@ from poe_view.ui.favourites import favourite_rows
 from poe_view.ui.gem_progress import gem_progress_of
 from poe_view.ui import good_find_sound
 from poe_view.ui.find_wishes_dialog import FindWishesDialog
+from poe_view.ui.wish_menu import fill_wish_menu
 from poe_view.ui.leveling_panel import LevelingPanel
 from poe_view.ui.mod_album import ModAlbumDialog
 from poe_view.ui.xp_graph import GRAPH_SPAN_S, XpPoint, pace_for_next_level
@@ -1066,6 +1067,20 @@ class MainWindow(QMainWindow):
         if len(self._mod_collection):
             log.info("Mod-Sammlung geladen: %s",
                      mod_collection.summary(self._mod_collection))
+            if self._mod_collection.needs_recategorize:
+                # Aufbau 9 (FALLSTRICKE #109): 14 Basen lagen unter Body
+                # Armour. VOR ``clear_new``, sonst stünde eine neu
+                # angelegte Hauptwert-Zeile im Album als Fund da.
+                try:
+                    kopie = mod_collection.keep_copy(pfad)
+                except OSError:
+                    log.warning("Mod-Sammlung: Kopie vor Aufbau 9 nicht angelegt",
+                                exc_info=True)
+                    kopie = None
+                umgebucht = self._mod_collection.recategorize(self._all_cached_items())
+                log.info("Mod-Sammlung auf Aufbau 9: %d Belege aus Body Armour in die "
+                         "richtige Kategorie umgebucht, alter Stand unter %s.",
+                         umgebucht, kopie)
             self._mod_collection.clear_new()
             # Ein Stand aus der Zeit vor den Tier-Belegen (§4.52.4) oder
             # vor den Hauptwerten (§4.52.8) kennt sie nicht. Nachtragen
@@ -1664,6 +1679,7 @@ class MainWindow(QMainWindow):
         self.history_table.doubleClicked.connect(self._on_history_row_double_clicked)
 
         self.detail = ItemDetail()
+        self.detail.mod_menu_requested.connect(self._show_mod_wish_menu)
         right = QWidget()
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
@@ -5211,6 +5227,9 @@ class MainWindow(QMainWindow):
                                                  mark_for=self._mod_mark_for,
                                                  tail_for=self._mod_tail_for,
                                                  parent=self)
+        # Im Character-Viewer gehört das Item diesem Charakter.
+        self._paperdoll_dialog.detail.mod_menu_requested.connect(
+            lambda item, line, pos, n=name: self._show_mod_wish_menu(item, line, pos, n))
         self._paperdoll_dialog.show()
 
     def _on_character_sheet_requested(self, char: Character) -> None:
@@ -5747,12 +5766,83 @@ class MainWindow(QMainWindow):
             gespeichert[name] = dialog.result_wishes
             log.info("Wunschliste fuer %s gespeichert (Quelle %s %s)", name,
                      dialog.result_wishes.source, dialog.result_wishes.guide_set)
-        if self._account_name:
-            try:
-                find_wishes.save(gespeichert, find_wishes.path_for(self._account_name))
-            except OSError:
-                log.warning("Wunschliste nicht gespeichert", exc_info=True)
-                self._on_status("Could not save the good-find wishes.")
+        self._save_find_wishes()
+        self._rejudge_good_finds(name)
+
+    def _save_find_wishes(self) -> bool:
+        if not self._account_name:
+            return False
+        try:
+            find_wishes.save(self._stored_find_wishes(),
+                             find_wishes.path_for(self._account_name))
+        except OSError:
+            log.warning("Wunschliste nicht gespeichert", exc_info=True)
+            self._on_status("Could not save the good-find wishes.")
+            return False
+        return True
+
+    def _wish_targets(self, owner: str | None) -> list[str]:
+        """Für wen ein Rechtsklick auf eine Mod-Zeile gilt: den Besitzer
+        (Character-Viewer), sonst den gerade angezeigten Charakter, sonst
+        den angepinnten — sonst stehen die Charaktere der Liga zur Wahl."""
+        for name in (owner, self._current_character_name, self._pinned_character):
+            if name:
+                return [name]
+        liga = [c.name for c in self._all_characters if c.league == self._current_league]
+        return liga or [c.name for c in self._all_characters]
+
+    def _show_mod_wish_menu(self, item: Item, line: str, pos, owner: str | None = None,
+                            ) -> QMenu | None:
+        """Rechtsklick auf eine explizite Mod-Zeile (§4.67): den Mod in die
+        Wunschliste aufnehmen. Gibt das Menü zurück (für Tests), gezeigt
+        wird es nur mit Position."""
+        namen = self._wish_targets(owner)
+        if not namen:
+            return None
+        identitaet = mod_collection.mod_identity(line)
+        kategorie = item_category(item) or ""
+        menu = QMenu(self)
+        if len(namen) == 1:
+            kopf = menu.addAction(f"Good-find wishes — {namen[0]}".replace("&", "&&"))
+            kopf.setEnabled(False)
+            fill_wish_menu(menu, identitaet, kategorie, self._wishes_for(namen[0]),
+                           lambda art, schluessel, stufe, n=namen[0]:
+                           self._apply_mod_wish(n, art, schluessel, stufe))
+        else:
+            kopf = menu.addAction("Good-find wishes for")
+            kopf.setEnabled(False)
+            for name in namen:
+                unter = menu.addMenu(name.replace("&", "&&"))
+                fill_wish_menu(unter, identitaet, kategorie, self._wishes_for(name),
+                               lambda art, schluessel, stufe, n=name:
+                               self._apply_mod_wish(n, art, schluessel, stufe))
+        if pos is not None:
+            menu.exec(pos)
+        return menu
+
+    def _apply_mod_wish(self, name: str, kind: str, key: str, weight: int | None) -> None:
+        """Eine Stufe aus dem Rechtsklick-Menü übernehmen und speichern.
+        War die Liste bisher abgeleitet, wird sie damit eine gespeicherte —
+        und folgt der Ausrüstung nicht mehr (wie nach "Save" im Editor)."""
+        gespeichert = self._stored_find_wishes()
+        wuensche = self._wishes_for(name)
+        if kind == "group":
+            if weight:
+                wuensche.weights[key] = weight
+            else:
+                wuensche.weights.pop(key, None)
+            titel = find_wishes.GROUP_BY_KEY[key].label
+        else:
+            if weight is None:
+                wuensche.custom.pop(key, None)
+            else:
+                wuensche.custom[key] = weight
+            titel = key
+        gespeichert[name] = wuensche
+        stufe = find_wishes.weight_label(weight) if weight is not None else "removed"
+        log.info("Wunschliste fuer %s per Rechtsklick: %s -> %s", name, titel, stufe)
+        if self._save_find_wishes():
+            self._on_status(f"Good-find wishes for {name}: {titel} → {stufe}")
         self._rejudge_good_finds(name)
 
     def _rejudge_good_finds(self, name: str) -> None:
@@ -6140,6 +6230,7 @@ class MainWindow(QMainWindow):
             return
         self._item_zoom_dialog = ItemZoomDialog(item, self.table_model.pixmap_for(item),
                                                 parent=self)
+        self._item_zoom_dialog.mod_menu_requested.connect(self._show_mod_wish_menu)
         self._item_zoom_dialog.show()
         if item.frameType == 6:  # Divination Card — echtes Artwork nachladen
             self._request_card_art(item, self._item_zoom_dialog)
@@ -6291,6 +6382,7 @@ class MainWindow(QMainWindow):
         item = entry.item
         self._item_zoom_dialog = ItemZoomDialog(item, self.history_model.pixmap_for(item),
                                                 parent=self)
+        self._item_zoom_dialog.mod_menu_requested.connect(self._show_mod_wish_menu)
         self._item_zoom_dialog.show()
         if item.frameType == 6:
             self._request_card_art(item, self._item_zoom_dialog)

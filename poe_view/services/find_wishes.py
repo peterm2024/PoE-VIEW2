@@ -10,9 +10,22 @@ bei seinem Life-basierten Chieftain an, jeder 4-Link bis Level 60, fast
 jede Boots mit Movement Speed.
 
 Jeder Charakter bekommt deshalb eine Wunschliste: je Wertegruppe (Life,
-Fire Resistance, Spell Damage, …) eine von drei Stufen (egal, nett,
-wichtig), dazu die Verteidigungsarten der Rüstungsteile, die Waffenarten
-und die Level, bis zu denen 3- und 4-Links zählen.
+Fire Resistance, Spell Damage, …) eine Stufe, dazu die Verteidigungsarten
+der Rüstungsteile, die Waffenarten und die Level, bis zu denen 3- und
+4-Links zählen.
+
+**Die Stufen** (Peter, 2026-12-13, statt der ersten drei Ignore/Nice/
+Important): -2 Brick, -1 lieber nicht, 0 nicht relevant, 1 OK, 2 Nice to
+have, 3 Essential, 4 Must have. Brick und Must have sind keine Punkte,
+sondern Bedingungen: Ein Teil mit einem Brick-Mod ist nie ein Fund, eines
+ohne einen Must-have-Wert auch nicht — aber nur auf Teilen, auf denen der
+Wert überhaupt rollen kann (Peter: "Handschuhe müssen anders behandelt
+werden als Stiefel oder Ringe"). Die Rechnung steht in ``good_finds``.
+
+**Eigene Einträge** (``custom``): ein einzelner Mod, an seiner Identität
+("#% increased Rarity of Items found"), für alles, was in keine Gruppe
+passt — angelegt per Rechtsklick auf die Mod-Zeile eines Items. Ein
+eigener Eintrag geht der Gruppe vor, in die derselbe Mod fiele.
 
 **Vorbelegung, damit niemand bei null anfängt:**
 
@@ -36,6 +49,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import weakref
 from dataclasses import dataclass, field
 from pathlib import Path
 from xml.etree import ElementTree
@@ -47,10 +61,26 @@ from poe_view.services.mod_collection import mod_identity
 
 log = logging.getLogger(__name__)
 
-IGNORE, NICE, IMPORTANT = 0, 1, 2
-WEIGHT_LABELS = ("Ignore", "Nice", "Important")
+BRICK, AVOID, IGNORE, OK, NICE, ESSENTIAL, MUST = -2, -1, 0, 1, 2, 3, 4
+# Reihenfolge in Editor und Menü: das Wichtigste oben.
+WEIGHTS = (MUST, ESSENTIAL, NICE, OK, IGNORE, AVOID, BRICK)
+_WEIGHT_NAMES = {MUST: "Must have", ESSENTIAL: "Essential", NICE: "Nice to have",
+                 OK: "OK", IGNORE: "Not relevant", AVOID: "Rather not", BRICK: "Brick"}
 
-FILE_VERSION = 1
+
+def weight_label(weight: int) -> str:
+    """"+3 Essential", "0 Not relevant", "-2 Brick"."""
+    zahl = f"+{weight}" if weight > 0 else str(weight)
+    return f"{zahl} {_WEIGHT_NAMES[weight]}"
+
+
+# Version 2: die Skala -2..4. Version 1 kannte nur 1 (Nice) und 2
+# (Important) — beim Lesen umgerechnet.
+FILE_VERSION = 2
+_FROM_V1 = {1: NICE, 2: ESSENTIAL}
+# Längste Identität, die ein eigener Eintrag tragen darf — Schutz gegen
+# eine Import-Datei mit Unfug, kein echter Mod kommt in die Nähe.
+_MAX_IDENTITY = 300
 
 
 @dataclass(frozen=True)
@@ -167,6 +197,21 @@ def groups_of(identity: str, category: str) -> list[str]:
             and (g.categories is None or category in g.categories)]
 
 
+# Je Mod-Datenbank und Kategorie: die Gruppen, die dort rollen können.
+# Schwach referenziert, damit eine neu gebaute Datenbank die alte freigibt.
+_ROLLBAR: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+
+def rollable_groups(knowledge, category: str) -> frozenset[str]:
+    """Die Gruppen, von denen auf dieser Kategorie mindestens ein Mod
+    rollen kann (nach den Leitern der Mod-Datenbank)."""
+    je = _ROLLBAR.setdefault(knowledge, {})
+    if category not in je:
+        je[category] = frozenset(g for identitaet in knowledge.identities_on(category)
+                                 for g in groups_of(identitaet, category))
+    return je[category]
+
+
 def item_defences(item: Item) -> frozenset[str]:
     """Die Verteidigungsarten einer Rüstung, an ihren Properties."""
     return frozenset(_DEFENCE_PROPERTY[p.name] for p in item.properties
@@ -176,6 +221,9 @@ def item_defences(item: Item) -> frozenset[str]:
 @dataclass
 class Wishes:
     weights: dict[str, int] = field(default_factory=dict)
+    # Eigene Einträge: Mod-Identität → Stufe (auch 0, das überstimmt dann
+    # eine Gruppe).
+    custom: dict[str, int] = field(default_factory=dict)
     # Leere Menge = keine Einschränkung.
     defences: set[str] = field(default_factory=set)
     weapons: set[str] = field(default_factory=set)
@@ -197,6 +245,52 @@ class Wishes:
     def weight(self, key: str) -> int:
         return self.weights.get(key, IGNORE)
 
+    def resolve(self, identity: str, category: str) -> tuple[str, int]:
+        """Was über einen Mod auf dieser Kategorie entscheidet: Name und
+        Stufe. Sein eigener Eintrag, sonst seine Gruppen; fällt er in
+        mehrere ("Fire and Cold Resistances"), die höchste — und nur wenn
+        keine positiv ist, die niedrigste, damit ein "lieber nicht" nicht
+        von einem "nicht relevant" verdeckt wird. ``("", 0)`` für einen Mod,
+        über den nichts gesagt ist."""
+        if identity in self.custom:
+            return identity, self.custom[identity]
+        gruppen = groups_of(identity, category)
+        if not gruppen:
+            return "", IGNORE
+        hoechste = max(gruppen, key=self.weight)
+        if self.weight(hoechste) <= 0:
+            hoechste = min(gruppen, key=self.weight)
+        return GROUP_BY_KEY[hoechste].label, self.weight(hoechste)
+
+    def mod_weight(self, identity: str, category: str) -> int:
+        return self.resolve(identity, category)[1]
+
+    def missing_musts(self, identities: list[str], category: str, knowledge) -> list[str]:
+        """Die Must-have-Einträge, die dem Teil fehlen — nur die, die auf
+        dieser Kategorie überhaupt rollen können (ein Zepter fällt nicht
+        wegen "Must have Life" heraus). Die Namen, für das Log."""
+        fehlend = []
+        moeglich = rollable_groups(knowledge, category)
+        for schluessel, stufe in self.weights.items():
+            if stufe != MUST or schluessel not in moeglich:
+                continue
+            if not any(schluessel in groups_of(i, category) for i in identities):
+                fehlend.append(GROUP_BY_KEY[schluessel].label)
+        for identitaet, stufe in self.custom.items():
+            if stufe == MUST and knowledge.has(identitaet, category) \
+                    and identitaet not in identities:
+                fehlend.append(identitaet)
+        return fehlend
+
+    def potential(self, category: str, knowledge, slots: int) -> int:
+        """Die Punkte der ``slots`` höchsten positiven Einträge, die auf
+        dieser Kategorie rollen können — woran ein Teil gemessen wird.
+        Ein Ring wird so nicht an Movement Speed gemessen."""
+        moeglich = rollable_groups(knowledge, category)
+        stufen = [self.weight(g) for g in moeglich if self.weight(g) > 0]
+        stufen += [w for i, w in self.custom.items() if w > 0 and knowledge.has(i, category)]
+        return sum(sorted(stufen, reverse=True)[:slots])
+
     def allows(self, item: Item, category: str) -> bool:
         """Kommt das Teil überhaupt in Frage — Verteidigungsart und
         Waffenart?
@@ -217,20 +311,27 @@ class Wishes:
 
     def to_payload(self) -> dict:
         return {"weights": {k: v for k, v in self.weights.items() if v},
+                "custom": dict(sorted(self.custom.items())),
                 "defences": sorted(self.defences), "weapons": sorted(self.weapons),
                 "three_link_until": self.three_link_until,
                 "four_link_until": self.four_link_until,
                 "source": self.source, "guide": self.guide, "guide_set": self.guide_set}
 
     @classmethod
-    def from_payload(cls, roh: object) -> Wishes | None:
+    def from_payload(cls, roh: object, version: int = FILE_VERSION) -> Wishes | None:
         if not isinstance(roh, dict):
             return None
         gewichte = roh.get("weights")
         gewichte = gewichte if isinstance(gewichte, dict) else {}
+        if version < 2:
+            gewichte = {k: _FROM_V1.get(v) for k, v in gewichte.items()}
+        eigene = roh.get("custom")
+        eigene = eigene if isinstance(eigene, dict) else {}
         return cls(
             weights={k: v for k, v in gewichte.items()
-                     if k in GROUP_BY_KEY and v in (NICE, IMPORTANT)},
+                     if k in GROUP_BY_KEY and _is_weight(v) and v != IGNORE},
+            custom={k: v for k, v in eigene.items()
+                    if isinstance(k, str) and 0 < len(k) <= _MAX_IDENTITY and _is_weight(v)},
             defences={d for d in roh.get("defences") or [] if d in DEFENCES},
             weapons={w for w in roh.get("weapons") or [] if w in WEAPON_CHOICES},
             three_link_until=_int(roh.get("three_link_until"), 20),
@@ -238,6 +339,10 @@ class Wishes:
             source=str(roh.get("source") or "character"),
             guide=str(roh.get("guide") or ""),
             guide_set=str(roh.get("guide_set") or ""))
+
+
+def _is_weight(wert: object) -> bool:
+    return isinstance(wert, int) and not isinstance(wert, bool) and wert in WEIGHTS
 
 
 def _int(wert: object, ersatz: int) -> int:
@@ -261,9 +366,10 @@ def load(path: Path) -> dict[str, Wishes]:
         return {}
     if not isinstance(roh, dict) or not isinstance(roh.get("characters"), dict):
         return {}
+    version = roh.get("version") if isinstance(roh.get("version"), int) else 1
     ergebnis = {}
     for name, eintrag in roh["characters"].items():
-        wuensche = Wishes.from_payload(eintrag)
+        wuensche = Wishes.from_payload(eintrag, version)
         if wuensche is not None:
             ergebnis[str(name)] = wuensche
     return ergebnis
@@ -273,6 +379,39 @@ def save(wishes: dict[str, Wishes], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_json.write_json(path, {"version": FILE_VERSION, "characters": {
         name: w.to_payload() for name, w in sorted(wishes.items())}})
+
+
+# --- Export/Import einer einzelnen Liste ---------------------------------- #
+# Peter, 2026-12-13: "man sollte den Filter exportieren und importieren
+# können, dass ich ihn austauschen oder speichern kann." Eine Datei je
+# Liste, OHNE Konto- und Charakternamen — sie soll sich weitergeben lassen.
+
+EXPORT_KIND = "PoE-VIEW2 good-find wishes"
+
+
+def write_export(wishes: Wishes, path: Path) -> None:
+    atomic_json.write_json(path, {"kind": EXPORT_KIND, "version": FILE_VERSION,
+                                  "wishes": wishes.to_payload()})
+
+
+def read_export(path: Path) -> Wishes:
+    """Eine exportierte Liste. ``ValueError`` mit einem Satz für den
+    Nutzer, wenn die Datei keine ist."""
+    try:
+        roh = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise ValueError(f"the file could not be read ({exc.strerror or exc})") from exc
+    except ValueError as exc:
+        raise ValueError("the file is not valid JSON") from exc
+    if not isinstance(roh, dict) or roh.get("kind") != EXPORT_KIND:
+        raise ValueError("the file is not a PoE-VIEW2 good-find wish list")
+    version = roh.get("version") if isinstance(roh.get("version"), int) else 1
+    if version > FILE_VERSION:
+        raise ValueError("the file comes from a newer PoE-VIEW2 — please update")
+    wuensche = Wishes.from_payload(roh.get("wishes"), version)
+    if wuensche is None:
+        raise ValueError("the file contains no wish list")
+    return wuensche
 
 
 # --- Vorbelegung aus dem Charakter ---------------------------------------- #
@@ -358,12 +497,12 @@ def from_character(char_class: str, items: list[Item]) -> Wishes:
     if not verteidigung:
         verteidigung = set(_CLASS_DEFENCES.get(base_class(char_class), set()))
 
-    gewichte = {"fire_res": IMPORTANT, "cold_res": IMPORTANT, "lightning_res": IMPORTANT,
-                "chaos_res": NICE, "movement": IMPORTANT}
+    gewichte = {"fire_res": ESSENTIAL, "cold_res": ESSENTIAL, "lightning_res": ESSENTIAL,
+                "chaos_res": NICE, "movement": ESSENTIAL}
     if verteidigung == {"Energy Shield"}:
-        gewichte |= {"energy_shield": IMPORTANT, "life": NICE}
+        gewichte |= {"energy_shield": ESSENTIAL, "life": NICE}
     else:
-        gewichte["life"] = IMPORTANT
+        gewichte["life"] = ESSENTIAL
         for art, schluessel in (("Armour", "armour"), ("Evasion", "evasion"),
                                 ("Energy Shield", "energy_shield")):
             if art in verteidigung:
@@ -538,7 +677,7 @@ def from_guide(satz: GuideSet, guide: str = "") -> Wishes:
     """Eine Wunschliste aus einem Ausrüstungs-Set.
 
     Je Gruppe gezählt, auf wie vielen Teilen sie gewürfelt steht: ab
-    zwei Teilen wichtig, auf einem nett. Gecraftete Zeilen zählen höchstens
+    zwei Teilen Essential, auf einem Nice to have. Gecraftete Zeilen zählen höchstens
     als nett — der Guide craftet sie, ein Drop mit ihnen ist ein Bonus.
     Ausnahme Movement Speed auf Boots: Peter: "Movement Speed ist
     natürlich am Anfang auch wichtig", und Pohx craftet es nur, weil es
@@ -567,7 +706,7 @@ def from_guide(satz: GuideSet, guide: str = "") -> Wishes:
     gewichte = {}
     for schluessel, anzahl in teile_je_gruppe.items():
         if schluessel == "movement" or (anzahl >= 2 and not nur_gecraftet[schluessel]):
-            gewichte[schluessel] = IMPORTANT
+            gewichte[schluessel] = ESSENTIAL
         else:
             gewichte[schluessel] = NICE
     return Wishes(weights=gewichte, defences=verteidigung, weapons=waffen,

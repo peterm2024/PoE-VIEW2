@@ -6,6 +6,43 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Neu
+
+- **Mods per Rechtsklick in die Wunschliste:** Rechtsklick auf eine
+  Mod-Zeile im Item-Feld unten, im Character-Viewer oder in der
+  Doppelklick-Ansicht → je Gruppe des Mods („Life (all its mods)“) die
+  Stufe, oder „This mod only“ als eigener Eintrag nur für genau diese
+  Zeile — auch für Mods ohne Gruppe (Rarity, +max Res, …). Es gilt für
+  den Charakter des Character-Viewers, sonst den angezeigten, sonst den
+  angepinnten, sonst stehen die Charaktere der Liga zur Wahl. Eigene
+  Einträge stehen im Editor unter „Single mods“ (Peters Idee).
+- **Wunschliste exportieren/importieren:** zwei Knöpfe im Editor, eine
+  Datei je Liste, ohne Konto- und Charakternamen — zum Sichern oder
+  Weitergeben (Peters Wunsch).
+
+### Geändert
+
+- **Skala -2 bis +4 statt Ignore/Nice/Important:** -2 Brick, -1 Rather
+  not, 0 Not relevant, +1 OK, +2 Nice to have, +3 Essential, +4 Must have
+  (Peters Vorschlag). Brick schließt ein Teil aus, Must have verlangt den
+  Wert — aber nur auf Teilen, auf denen er rollen kann (Peter:
+  „Handschuhe müssen anders behandelt werden als Stiefel oder Ringe“).
+  Ein Fund wird jetzt mit Punkten bewertet: Stufe mal Roll-Güte, gemessen
+  an dem, was diese Art Teil von der Liste tragen kann; hervorheben ab
+  40 %, Orgelbass ab 60 % (die Statusleiste nennt den Anteil). Gespeicherte
+  Listen werden umgerechnet: Nice wird +2, Important +3.
+
+### Behoben
+
+- **14 Rüstungsbasen in der falschen Kategorie:** Iron Hat, Leather Cap,
+  Battered/Fencer/Knight/Runic/Secutor Helm und Runic Crest galten als
+  Body Armour, ebenso die Stiefel Basemetal/Brimstone/Darksteel Treads,
+  Runic Sabatons und Runic Sollerets und die Handschuhe Runic Gages.
+  Ihre Mods wurden an der Tier-Leiter der Brustrüstungen gemessen — im
+  Item-Detail, im Mod-Album und bei den guten Funden. Das Mod-Album bucht
+  ihre Belege beim ersten Start einmal um, soweit die Items noch im Cache
+  sind (bei Peter 137); verkaufte bleiben, wo sie waren.
+
 ## [0.29.0] - 2026-12-13
 
 ### Neu

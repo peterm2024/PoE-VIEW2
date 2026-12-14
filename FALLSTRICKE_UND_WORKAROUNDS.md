@@ -2423,3 +2423,136 @@ nötig: Die Leitern werden bei jedem Start neu gebaut.
 **Lehre:** Eine Identität, die stimmt, beweist nicht, dass die Werte
 stimmen. Nach jedem neuen Datenweg einen Mod mit Umrechnung (Regeneration,
 Dauer, „reduced“) gegen ein echtes Item halten.
+
+## 108. Mod-Zeilen als Verweise und Editor-Liste: hellblau trotz Palette, Untermenüs „already deleted“, Absturz in einem fremden Test
+
+**Hintergrund:** Für den Rechtsklick in die Wunschliste (§4.67.1) ist jede
+explizite Mod-Zeile im Item-Feld und in der Doppelklick-Ansicht ein
+`<a href="mod:N">` — so meldet Qt per `linkHovered`, über welcher Zeile
+die Maus steht. Die Zeilen sollten dabei aussehen wie vorher.
+
+**Symptom 1:** Nativ unter Windows 11 waren die expliziten Zeilen
+hellblau. Gesetzt war `QPalette.Link` = `WindowText` am Label, dazu
+`text-decoration:none`. Das Bildschirmfoto desselben Labels mit und ohne
+Verweise unterschied sich in 1680 Pixeln.
+
+**Ursache:** Qt nimmt die Palettenrolle Link des Labels für die
+Verweisfarbe nicht an (vermutlich, weil das interne Textsteuerelement die
+Palette übernimmt, bevor sie gesetzt ist — nicht weiter verfolgt).
+
+**Behoben:** `ModLabel.setText` setzt die Textfarbe der Palette INLINE in
+jeden Verweis (`style="color:#…; text-decoration:none"`). Nachgemessen:
+0 abweichende Pixel, in beiden Ansichten. Vorsicht bei der Messung: Das
+erste Prüfskript entfernte die Verweise mit einem Muster, das die neue
+Farbangabe nicht mehr traf — es verglich danach zweimal dasselbe Bild
+und meldete „gleich“. Prüfen, dass der Vergleich wirklich zwei
+verschiedene Eingaben hat (hier: Assertion „kein `<a` mehr“).
+
+**Symptom 2 (nur Tests):** `menu.actions()[1].menu()` lieferte ein
+Untermenü, das beim nächsten Zugriff „Internal C++ object (QMenu) already
+deleted“ meldete. Das Menü lebt in Qt weiter (über eine festgehaltene
+Aktion erreichbar, sieben Einträge) — nur das Python-Objekt gilt nicht
+mehr, sobald die Wegwerf-Aktion abgeräumt ist. Das Programm selbst holt
+Untermenüs nie so. Tests halten die Aktion fest (`_unter` in
+`tests/test_find_wishes_scale.py`).
+
+**Symptom 3 (nur Tests):** `monkeypatch.setattr(QMenu, "exec", …)` greift
+nicht — die echte modale Schleife lief offscreen und brach den Testlauf
+mit einer Zugriffsverletzung ab. Wie in `test_main_window_helpers.py`
+eine Unterklasse mit eigenem `exec` in `poe_view.ui.main_window.QMenu`
+einsetzen.
+
+**Symptom 4 (Testsuite):** Die volle Suite brach bei 89 % mit einer
+Zugriffsverletzung ab — in `test_xp_graph.py`, bei `QTest.mouseMove`,
+einem Test, der mit der Wunschliste nichts zu tun hat. Allein lief er
+grün. Eingegrenzt mit kleinen Varianten eines Editor-Tests davor: Es
+reicht, im Editor (nie gezeigt) die Liste eigener Einträge von einem
+Eintrag auf LEER umzubauen und Qt die alte Liste abräumen zu lassen.
+Von zwei auf einen Eintrag umbauen stürzt nicht ab, ebenso wenig ein
+Editor, der leer anfängt. Ob die Zeilen einzeln aus dem Raster genommen
+werden (`takeAt`) oder die ganze Fläche ersetzt wird, ändert nichts.
+
+**Umgangen, Ursache nicht geklärt:** Bei leerer Liste bleibt die alte
+Fläche versteckt stehen (`custom_combos` ist leer, ihre Auswahlen zählen
+nicht) und wird erst beim nächsten Aufbau ersetzt. Danach dreimal
+hintereinander grün, die volle Suite auch. Wer `_show_custom` ändert:
+die volle Suite laufen lassen, nicht nur die Wunschlisten-Tests — der
+Absturz zeigt sich erst in einem späteren Test.
+
+## 109. 14 Rüstungsbasen galten als Body Armour
+
+**Symptom:** Bei der Eichung der Wunschliste (§4.67.1) stand ein „Iron
+Hat“ — ein Helm — unter der Kategorie Body Armour.
+
+**Ursache:** `item_category` erkennt Rüstungsteile an der Endung des
+Basisnamens („…Helmet“, „…Gloves“, „…Greaves“). Was keine bekannte Endung
+hat, aber Rüstungswerte trägt, galt pauschal als Body Armour. Gegen alle
+624 Ausrüstungs-Basen der RePoE-Daten geprüft, lagen 14 falsch: Iron Hat,
+Leather Cap, Battered/Fencer/Knight/Runic/Secutor Helm, Runic Crest,
+Basemetal/Brimstone/Darksteel Treads, Runic Sabatons, Runic Sollerets
+(Stiefel) und Runic Gages (Handschuhe). In Peters Cache 137 Items. Ihre
+Mods wurden an der Tier-Leiter der Brustrüstungen gemessen — im
+Item-Detail, im Mod-Album und bei den guten Funden.
+
+**Behoben:** Eine zweite Endungs-Tabelle (`ARMOUR_SUFFIX_CATEGORIES`),
+die nur für Items MIT Rüstungswerten gilt — genau an der Stelle, an der
+vorher pauschal Body Armour stand. Nicht in der allgemeinen Tabelle,
+weil „Crest“ auch vier Kartenfragmente trifft („Al-Hezmin's Crest“) und
+„Helm“ zwei Viscera. Danach: 0 Abweichungen unter den 624 Basen.
+
+**Das Mod-Album (Aufbau 9):** Die Kategorie steht dort im Tier-Kontenbuch
+und in den Hauptwert-Zeilen („Body Armour: Armour 40“). Ein Neuaufbau aus
+dem Cache hätte an Peters Bestand 13 % der Tier-Belege (55 454 statt
+63 456) und rund ein Viertel der Hauptwert-Sichtungen gekostet — verkaufte
+Items leben nur im Album. Stattdessen bucht `recategorize` beim ersten
+Start einmal die Belege der Items um, die der Cache noch kennt. Die Zähler
+stimmen danach. Zwei Grenzen: Min/Max-Spannen lassen sich nicht
+verkleinern (wo ein umgebuchtes Teil der Extremwert war, bleibt die
+Spanne unter Body Armour etwas zu weit), und verkaufte Teile dieser Basen
+bleiben unter Body Armour — sie sind nicht mehr zu erkennen. Damit der
+Umbau nicht zweimal läuft (ein zweiter Lauf nähme echten Brustrüstungen
+Belege weg), gilt die Sammlung danach immer als geändert und wird als
+Aufbau 9 gespeichert; Einträge werden dabei nie gelöscht, sonst lehnte
+`save` das Schrumpfen ab und die Datei bliebe auf Aufbau 8.
+
+**Beim Trockenlauf an Peters Daten gefunden:** Die erste Fassung nahm
+unter Body Armour 237 Belege weg und buchte nur 114 unter Helmet. Sie
+nahm auch für Uniques und korrumpierte Teile zurück, die nie zum
+Kontenbuch beigetragen hatten — der Beleg mit ihrem Wert gehörte einer
+echten Brustrüstung. Jetzt nur für Tier-fähige Items (`tierable`);
+danach 117 Tier-Belege und 207 Hauptwert-Sichtungen, beide Seiten
+gleich. Test `test_recategorize_leaves_evidence_an_untierable_item_never_gave`.
+
+**Lehre:** Eine Heuristik mit pauschalem Rückfall („sonst Body Armour“)
+versteckt ihre Lücken. Gegen eine vollständige Liste prüfen, wenn es eine
+gibt — hier die Basen aus RePoE.
+
+## 110. pytest endete mit Code 127, obwohl alle Tests bestanden
+
+**Symptom:** Die volle Suite meldete „2395 passed“, der Prozess endete
+aber mit Code 127 (Git Bash). Auch der unveränderte Stand v0.29.0 tat
+das. Peter: „ich habe immer ein ungutes Gefühl, wenn ein Fehlercode
+zurückkommt ohne zu wissen woher und warum.“
+
+**Spur:** 127 ist Git Bashs Übersetzung, nicht der echte Code. Über
+PowerShell: **0xC0000409** — so beendet die Windows-C-Laufzeit einen
+Prozess, der `abort()` aufruft (Git Bash machte vorher aus einer
+Zugriffsverletzung 0xC0000005 dagegen 139). Jede Testdatei einzeln:
+nur `test_main_window_helpers.py` endete so. Eine Mess-Erweiterung, die
+nach jedem Test die laufenden `QThread`s zählt, zeigte EINEN Abruf-Thread
+(`ApiWorker`), den `test_load_all_includes_special_tabs_despite_cache_entry`
+laufen ließ — allein gestartet, endete genau dieser Test mit 127.
+
+**Ursache:** Jedes `MainWindow` startet beim Aufbau seinen Abruf-Thread.
+Die Tests halten ihn am Ende an (`worker.stop()`/`wait()`); dieser eine
+nicht. Wird ein noch laufender `QThread` beim Beenden zerstört, bricht Qt
+den Prozess hart ab — ohne Meldung, auch mit `-s` war keine zu sehen.
+
+**Behoben:** Der Test hält den Thread an (Gegenprobe: danach Code 0).
+Damit es nicht wieder unbemerkt passiert, prüft `tests/conftest.py`
+nach jedem Test, ob ein Abruf-Thread weiterläuft, hält ihn an und lässt
+den Test mit Namen fehlschlagen.
+
+**Lehre:** Ein Exit-Code ungleich 0 bei grünen Tests ist ein Befund,
+keine Eigenheit. Unter Git Bash den echten Code über PowerShell
+(`$LASTEXITCODE`) holen, bevor man ihn deutet.

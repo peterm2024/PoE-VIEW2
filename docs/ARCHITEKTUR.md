@@ -6737,6 +6737,29 @@ Rest, nichts ohne Marken-Funktion), `tests/test_main_window_helpers.py`
 Gegenproben, alle rissen; Smoke am echten Cache, Detail und Album nativ
 gegriffen.
 
+#### 4.52.9 Kategorien korrigiert, Belege umgebucht (Aufbau 9)
+
+14 Rüstungsbasen (Iron Hat, Leather Cap, die „…Helm“-Helme, Runic Crest,
+Treads/Sabatons/Sollerets, Runic Gages) galten in `item_category` als
+Body Armour (FALLSTRICKE #109). Die neue Endungs-Tabelle
+`ARMOUR_SUFFIX_CATEGORIES` gilt nur für Items mit Rüstungswerten
+(„Crest“ trifft sonst Kartenfragmente); gegen alle 624 Ausrüstungs-Basen
+aus RePoE geprüft.
+
+Im Album stand die falsche Kategorie im Tier-Kontenbuch und in den
+Hauptwert-Zeilen. Kein Neuaufbau aus dem Cache — der hätte 13 % der
+Tier-Belege und ein Viertel der Hauptwert-Sichtungen gekostet, weil
+verkaufte Items nur im Album leben. Stattdessen `recategorize`, einmal
+beim ersten Start mit einer Datei aus Aufbau 7/8 (`needs_recategorize`),
+vor `clear_new`: Für jedes Cache-Item, das bis Aufbau 8 Body Armour war
+(`legacy_category`), wird der Beleg unter Body Armour zurückgenommen
+(`unbook_tier_evidence`, `unobserve_count`) und unter der richtigen
+Kategorie neu gebucht — nur, wo es ihn gibt. Zähler exakt, Min/Max nicht
+verkleinerbar, verkaufte Teile bleiben unter Body Armour. Die Sammlung
+gilt danach immer als geändert, damit die Datei als Aufbau 9 gespeichert
+wird; ein zweiter Lauf nähme echten Brustrüstungen Belege weg. Einträge
+werden nie gelöscht (`save` lehnt Schrumpfen ab).
+
 ### 4.53 Das Fundament der echten Mod-Datenbank (`services/mod_knowledge.py`)
 
 > **Werte in Anzeige-Einheiten** (seit 2026-12-13, FALLSTRICKE #107): Die
@@ -9819,8 +9842,9 @@ Stufe 3 wären Preise.
   Probe meldete Peters eigenen 5-Link-Brustpanzer).
 - **Bewertet** werden identifizierte Magic/Rare-Items, deren Anforderung
   höchstens Charakter-Level + 5 ist und deren Verteidigungs- bzw.
-  Waffenart die Wunschliste zulässt. Gezählt werden Explicit-Mods (nicht
-  gecraftet) der Gruppen, die die Liste als „nett“ oder „wichtig“ führt.
+  Waffenart die Wunschliste zulässt, die keinen Brick-Mod tragen und
+  denen kein Must-have fehlt (§4.67). Gezählt werden Explicit-Mods (nicht
+  gecraftet), über die die Liste etwas sagt.
 - **Tier relativ zum erreichbaren Tier** (`rank_for_item_level`): Rang 0
   ist die oberste Sprosse, die bis zum Bezugslevel rollen konnte. Der
   Bezug ist das HÖHERE von Item- und Charakter-Level (Peter: „Gute Drops
@@ -9829,10 +9853,13 @@ Stufe 3 wären Preise.
   „Top“ zählt erst ab zwei erreichbaren Sprossen, „nahe Top“ (Rang 1) erst
   ab drei — bei Item-Level 8 ist sonst jeder Roll „bestes oder
   zweitbestes“.
-- **Urteil:** hervorheben ab 2 Mods nahe Top, davon mindestens einer
-  „wichtig“; Orgelbass ab 3 „wichtigen“ Mods im Top-Tier. Ein Mod in
-  mehreren Gruppen („Fire and Cold Resistances“) zählt einmal, mit der
-  gewichtigsten. Links nach den Grenzen der Liste (Vorgabe 20/30): 3-Link
+- **Urteil (seit Stufe 3, §4.67): Punkte.** Jeder Mod bringt Stufe ×
+  Güte (Top 1, nahe Top ½), „lieber nicht“ kostet einen Punkt; die
+  Summe geteilt durch den Maßstab der Teil-Art: hervorheben ab 40 %,
+  Orgelbass ab 60 %. Vorher: hervorheben ab 2 Mods nahe Top, davon
+  mindestens einer „wichtig“; Orgelbass ab 3 „wichtigen“ im Top-Tier.
+  Ein Mod in mehreren Gruppen („Fire and Cold Resistances“) zählt
+  einmal, mit der gewichtigsten. Links nach den Grenzen der Liste (Vorgabe 20/30): 3-Link
   bis zur 3-Link-Grenze hervorheben, 4-Link bis dahin Orgelbass und bis
   zur 4-Link-Grenze hervorheben, 5-/6-Link immer Orgelbass. Stufe 1
   hatte 30/60 und Movement Speed auf Boots allein als Fund — Peters
@@ -9842,7 +9869,7 @@ Stufe 3 wären Preise.
   (Türkis daneben #276464); Magic-Schrift 3,4:1 bzw. 2,9:1, Rare 6,8:1
   bzw. 5,7:1 — das Türkis schafft bei Magic nur 2,3:1. Statusleiste
   „★ Good find: … — top: Life, Fire Resistance · near top: Cold
-  Resistance“, beim
+  Resistance · 55%“ (der Anteil am Maßstab), beim
   Orgelbass „★★“. Die Meldung kommt NACH `_show_character_items`, das
   sonst seine eigene Statuszeile darüberschriebe. Gemerkt je Charakter,
   solange das Item im Inventar liegt; ein bekanntes Item klingt nicht
@@ -9875,7 +9902,8 @@ Armour-Chieftain an, jeder 4-Link bis Level 60, fast jede Boots mit
 Movement Speed.
 
 **Die Liste** (`Wishes`) je Charakter: für 30 Wertegruppen (`GROUPS`,
-drei Abschnitte) ein Gewicht Ignore/Nice/Important; die erlaubten
+drei Abschnitte) eine Stufe der Skala unten, dazu eigene Einträge
+einzelner Mods; die erlaubten
 Verteidigungsarten der Rüstungsteile Helm/Brust/Handschuhe/Stiefel
 (Schilde nicht — Pohx' RF-Guide trägt bis 60 einen Spirit Shield zur
 Armour-Rüstung); die erlaubten Waffenarten; die Level, bis zu denen 3-
@@ -9895,10 +9923,11 @@ wandert damit mit, wenn der Charakter umrüstet:
   die Hälfte der Teile tragen (ein Hybrid-Helm macht keinen
   ES-Charakter); ohne Rüstung aus der Grundklasse (Aszendenz →
   Klasse, Tabelle im Modul).
-- Life wichtig, bei reinem Energy Shield ES wichtig und Life nett;
-  Elementar-Resistenzen und Movement Speed wichtig, Chaos-Resistenz nett.
+- Life Essential, bei reinem Energy Shield ES Essential und Life Nice to
+  have; Elementar-Resistenzen und Movement Speed Essential,
+  Chaos-Resistenz Nice to have.
 - Schadensgruppen aus den Tags der Haupt-Gem (aktive Gem in der größten
-  Link-Gruppe) als nett; Waffenarten aus den angelegten Waffen.
+  Link-Gruppe) als Nice to have; Waffenarten aus den angelegten Waffen.
 
 **Aus einem Build-Guide** (`guide_sets`, `from_guide`): Peter: „Evtl.
 können wir auch aus einem Build-Guide mehr lesen.“ Path-of-Building-
@@ -9909,8 +9938,8 @@ Build-XML (pobb.in-Link oder Code, wie beim Baum-Import §4.60.9).
   engste), sonst das mit der höchsten Untergrenze darunter, sonst das
   erste. Spanne aus dem Titel („41-60“; „Lvl 90 …“ = 90–100).
 - Je Gruppe gezählt, auf wie vielen Teilen sie gewürfelt steht: ab zwei
-  wichtig, auf einem nett. Nur gecraftet: höchstens nett. Movement Speed
-  auf Boots immer wichtig (Pohx craftet es nur, weil es seinen
+  Essential, auf einem Nice to have. Nur gecraftet: höchstens Nice to
+  have. Movement Speed auf Boots immer Essential (Pohx craftet es nur, weil es seinen
   Beispiel-Boots fehlt). Implizite zählen nicht (die Basis bringt sie),
   Uniques gar nicht — weder Mods noch Basis. Verteidigung aus den
   `…BasePercentile`-Zeilen, die PoB schreibt.
@@ -9940,6 +9969,85 @@ Tests in `tests/test_find_wishes.py`; Gegenprobe 45 Sabotagen, alle
 gefangen (fünf erst nach geschärften Tests: Support-Gem und Link-Größe
 bei der Haupt-Gem, nur gecraftet höchstens nett, zwei Regeln der
 Set-Wahl).
+
+#### 4.67.1 Stufe 3: Skala, eigene Einträge, Rechtsklick, Export/Import
+
+Peter, 2026-12-13, statt Ignore/Nice/Important: „eine Prioritäten-Skala
+… -2=Brick, -1=lieber nicht, 0=nicht relevant, 1=OK, 2=Nice to have,
+3=Essential, 4=Must have“. Auslöser waren seine Grim-Grip-Handschuhe
+(Life T1, Life-Regeneration, Dexterity), die an „zwei gute Rolls, einer
+davon wichtig“ scheiterten.
+
+**Die Skala** (`WEIGHTS`, `weight_label`): +4 bis +1 bringen Punkte, 0
+zählt nicht, -1 kostet einen Punkt, egal wie gerollt.
+- **Brick (-2)** und **Must have (+4)** sind Bedingungen, keine Punkte:
+  Ein Teil mit einem Brick-Mod ist nie ein Fund (auch nicht als 6-Link),
+  eines ohne einen Must-have-Wert auch nicht. Must have aber nur dort, wo
+  der Wert rollen KANN (`Wishes.missing_musts`, `rollable_groups`): Ein
+  Zepter fällt nicht wegen „Must have Life“ heraus. Peter: „Handschuhe
+  müssen anders behandelt werden als Stiefel oder Ringe.“ Was rollen
+  kann, wissen die Leitern der Mod-Datenbank
+  (`Knowledge.identities_on`). Ohne Mod-Datenbank wird Must have nicht
+  geprüft, Brick schon (braucht keine Leiter).
+- **Maßstab je Teil-Art** (`Wishes.potential`): die vier höchsten Stufen
+  der Liste, die auf dieser Art rollen können, nie unter 9 (drei
+  Essential) — sonst wären bei einer knappen Liste zwei Rolls schon das
+  Höchste. Ein Ring wird so nicht an Movement Speed gemessen.
+- **Eine Mod-Zeile entscheidet** `Wishes.resolve`: ihr eigener Eintrag,
+  sonst ihre Gruppen — die höchste; ist keine positiv, die niedrigste
+  (ein „lieber nicht“ wird nicht von einem „nicht relevant“ verdeckt).
+- **Eichung** an Peters Bestand mit seiner gespeicherten Liste (acht Werte
+  Essential, zehn Nice to have → Maßstab 12 auf jeder Art): von 78
+  Covens-Drops ab 40 % 13, ab 60 % einer (Leather Belt mit drei
+  Top-Rolls); ab 75 % — der alten Orgelbass-Regel „drei Top-Rolls
+  wichtig“ — keiner. Von 30 angelegten Teilen seiner Standard-RF-
+  Charaktere (Level 91–100) schlagen 2 an. Seine Grim Grip bleiben mit
+  25 % darunter (nur Life ist Top; Dex rang 2, flache Regeneration 5 von
+  6) — „besser als das angelegte Teil“ ist eine andere Frage, siehe den
+  geplanten Vergleich.
+- **Dateiformat Version 2**; Version 1 (1 = Nice, 2 = Important) wird beim
+  Lesen auf 2/3 umgerechnet.
+
+**Eigene Einträge** (`Wishes.custom`): Mod-Identität → Stufe, auch 0 (das
+überstimmt dann die Gruppe). Für alles ohne Gruppe — Rarity, +max Res,
+Crit-Schadensreduktion — ohne für jeden Wert eine Gruppe zu erfinden.
+Grenze: ein Eintrag trifft genau diese Identität, keine Verwandten. Im
+Editor ein eigener Abschnitt „Single mods“ (Stufe ändern, entfernen);
+„Fill from …“ lässt sie stehen, keine Quelle liefert sie.
+
+**Rechtsklick auf eine Mod-Zeile** (`ui/wish_menu.py`), in allen drei
+Ansichten (Peter: „im Item-Feld unten oder im Character-Viewer-Item-Feld
+oder direkt im Doppelclick-Item-View“): je Gruppe des Mods ein Untermenü
+„Life (all its mods)“ mit den sieben Stufen, darunter „This mod only: …“,
+die aktuelle Stufe angehakt.
+- **Für wen:** im Character-Viewer dessen Charakter; sonst der gerade
+  angezeigte, sonst der angepinnte (§4.65); sonst Untermenüs mit den
+  Charakteren der Liga (`_wish_targets`). Eine bisher abgeleitete Liste
+  wird damit gespeichert und folgt der Ausrüstung nicht mehr.
+- **Welche Zeile:** `ModLabel` (in `item_detail.py`, auch von der
+  Doppelklick-Ansicht benutzt) macht jede explizite Mod-Zeile zu einem
+  `<a href="mod:N">`; Qt meldet beim Überfahren `linkHovered`. Eine
+  eigene Trefferrechnung über das Textlayout müsste Ränder, Umbruch und
+  Ausrichtung des Labels nachbauen. Die Verweise tragen die Textfarbe
+  inline (über die Palettenrolle Link zeichnete Qt sie unter Windows 11
+  hellblau, FALLSTRICKE #108) und keine Unterstreichung — nativ
+  gemessen: 0 abweichende Pixel gegenüber derselben Zeile ohne Verweis.
+  Den Handzeiger, den Qt über Verweisen setzt, nimmt `ModLabel` zurück
+  (ein Linksklick tut nichts). Außerhalb einer Mod-Zeile bleibt das
+  gewohnte Kontextmenü (Kopieren in der Doppelklick-Ansicht).
+- Nach der Änderung: speichern, schon markierte Funde neu bewerten,
+  Statuszeile „Good-find wishes for …: Life → +3 Essential“.
+
+**Export/Import** (Peter: „dass ich ihn austauschen oder speichern
+kann“): Knöpfe im Editor, eine JSON-Datei je Liste
+(`write_export`/`read_export`, `kind` = „PoE-VIEW2 good-find wishes“),
+ohne Konto- und Charakternamen. Import ersetzt die Liste im Editor,
+gespeichert wird erst mit „Save“. Fremde Dateien, kaputtes JSON, eine
+neuere Version oder die Konto-Datei selbst werden mit Grund abgelehnt.
+
+Tests in `tests/test_find_wishes_scale.py`; Gegenprobe 39 Sabotagen,
+alle gefangen (eine erst nach geschärftem Test: eigene Einträge im
+Maßstab — der Test lag an der Untergrenze).
 
 ---
 

@@ -354,7 +354,9 @@ def test_the_tail_lands_after_the_escaped_text_and_is_not_escaped() -> None:
 
     html = _blocks_to_html(bloecke)
 
-    assert "&lt;b&gt;maximum&lt;/b&gt; Life<span>T1</span>" in html
+    # Die Zeile ist ein Verweis für den Rechtsklick (§4.67), das Etikett
+    # steht dahinter.
+    assert "&lt;b&gt;maximum&lt;/b&gt; Life</a><span>T1</span>" in html
 
 
 def test_base_stat_lines_get_the_bar_column_and_the_rest_a_blank_one() -> None:

@@ -1108,3 +1108,130 @@ def test_base_stats_survive_the_round_trip() -> None:
 
     assert kopie.has_base_stats() is True
     assert kopie.get(mc.BASE_STAT_KIND, "Body Armour: Armour 1").count == 1
+
+
+# ------------------ Aufbau 9: falsche Kategorien umbuchen ------------------ #
+# FALLSTRICKE #109: 14 Basen galten als Body Armour (Iron Hat, Leather Cap,
+# die "…Helm"-Helme, Runic Crest, Treads/Sabatons/Sollerets, Runic Gages).
+
+from poe_view.api.models import item_category  # noqa: E402
+
+
+def _ruestung(base: str, **felder) -> Item:
+    felder.setdefault("frameType", RARE)
+    felder.setdefault("ilvl", 60)
+    felder.setdefault("properties", [_prop("Armour", "40")])
+    return Item.model_validate({"typeLine": base, "baseType": base, **felder})
+
+
+@pytest.mark.parametrize("base, kategorie", [
+    ("Iron Hat", "Helmet"), ("Leather Cap", "Helmet"), ("Battered Helm", "Helmet"),
+    ("Secutor Helm", "Helmet"), ("Fencer Helm", "Helmet"), ("Knight Helm", "Helmet"),
+    ("Runic Helm", "Helmet"), ("Runic Crest", "Helmet"),
+    ("Basemetal Treads", "Boots"), ("Brimstone Treads", "Boots"), ("Darksteel Treads", "Boots"),
+    ("Runic Sabatons", "Boots"), ("Runic Sollerets", "Boots"), ("Runic Gages", "Gloves"),
+    ("Astral Plate", "Body Armour"), ("Ringmail Coat", "Body Armour"),
+])
+def test_every_armour_base_lands_in_its_category(base, kategorie) -> None:
+    assert item_category(_ruestung(base)) == kategorie
+
+
+def test_the_new_endings_need_armour_values() -> None:
+    """ "Crest" trifft auch Kartenfragmente, "Helm" zwei Viscera — ohne
+    Rüstungswerte bleiben sie ohne Kategorie."""
+    fragment = Item.model_validate({"typeLine": "Al-Hezmin's Crest",
+                                    "baseType": "Al-Hezmin's Crest"})
+    assert item_category(fragment) is None
+    assert mc.legacy_category(fragment) is None
+
+
+def test_the_legacy_category_names_only_the_bases_that_moved() -> None:
+    assert mc.legacy_category(_ruestung("Iron Hat")) == "Body Armour"
+    assert mc.legacy_category(_ruestung("Runic Gages")) == "Body Armour"
+    assert mc.legacy_category(_ruestung("Astral Plate")) is None
+    assert mc.legacy_category(_ruestung("Iron Hat", properties=[])) is None
+
+
+def _alter_stand(*items: Item) -> ModCollection:
+    """Eine Sammlung, wie Aufbau 8 sie geführt hätte: jedes Item unter
+    seiner damaligen Kategorie."""
+    sammlung = ModCollection()
+    for item in items:
+        kategorie = mc.legacy_category(item) or item_category(item) or ""
+        liga, rarity = item_buckets(item)
+        for line in item.explicit_mods:
+            sammlung.observe("explicitMods", line, ilvl=item.ilvl, rarity=rarity,
+                             league=liga, category=kategorie)
+        for prop in item.properties:
+            zeile = mc.base_stat_line(kategorie, prop)
+            if zeile:
+                sammlung.observe(mc.BASE_STAT_KIND, zeile, ilvl=item.ilvl, rarity=rarity,
+                                 league=liga)
+    return sammlung
+
+
+def test_recategorize_moves_tier_evidence_and_base_stats() -> None:
+    hut = _ruestung("Iron Hat", explicitMods=["+45 to maximum Life"])
+    brust = _ruestung("Astral Plate", explicitMods=["+45 to maximum Life"],
+                      properties=[_prop("Armour", "700")])
+    sammlung = _alter_stand(hut, brust)
+    life = sammlung.get("explicitMods", "+45 to maximum Life")
+    assert life.ledgers()["Body Armour"][45.0][0] == 2          # vorher: beide dort
+
+    umgebucht = sammlung.recategorize([hut, brust])
+
+    assert umgebucht == 2                                       # ein Mod, ein Hauptwert
+    assert life.ledgers()["Body Armour"][45.0][0] == 1          # die echte Brust bleibt
+    assert life.ledgers()["Helmet"][45.0][0] == 1
+    assert life.count == 2                                      # Sichtungen unverändert
+    assert sammlung.get(mc.BASE_STAT_KIND, "Helmet: Armour 40").count == 1
+    assert sammlung.get(mc.BASE_STAT_KIND, "Body Armour: Armour 700").count == 1
+    assert sammlung.needs_recategorize is False and sammlung.dirty
+
+
+def test_recategorize_takes_only_what_is_there() -> None:
+    """Ein Item, dessen Beleg es unter Body Armour gar nicht gibt (nach
+    Aufbau 9 eingetragen), wird nicht doppelt gebucht."""
+    hut = _ruestung("Iron Hat", explicitMods=["+45 to maximum Life"])
+    sammlung = ModCollection()
+    sammlung.observe_item(hut)                         # schon mit der neuen Kategorie
+    assert sammlung.recategorize([hut]) == 0
+    life = sammlung.get("explicitMods", "+45 to maximum Life")
+    assert set(life.ledgers()) == {"Helmet"} and life.ledgers()["Helmet"][45.0][0] == 1
+
+
+def test_a_version_8_file_is_recategorized_once() -> None:
+    hut = _ruestung("Iron Hat", explicitMods=["+45 to maximum Life"])
+    nutzlast = _alter_stand(hut).to_payload()
+    nutzlast["version"] = 8
+    geladen = ModCollection.from_payload(nutzlast)
+    assert geladen.needs_recategorize is True and geladen.needs_rebuild is False
+    geladen.recategorize([hut])
+    nach = geladen.to_payload()
+    assert nach["version"] == mc.VERSION == 9
+    assert ModCollection.from_payload(nach).needs_recategorize is False
+    # Aufbau ≤ 6 wird ohnehin neu gezählt — mit den richtigen Kategorien.
+    nutzlast["version"] = 6
+    assert ModCollection.from_payload(nutzlast).needs_recategorize is False
+
+
+def test_recategorize_with_nothing_to_move_still_marks_the_collection() -> None:
+    """Sonst bliebe die Datei auf Aufbau 8, und der nächste Start nähme
+    Belege aus Body Armour, die echten Brustrüstungen gehören."""
+    sammlung = ModCollection()
+    assert sammlung.recategorize([]) == 0
+    assert sammlung.dirty
+
+
+def test_recategorize_leaves_evidence_an_untierable_item_never_gave() -> None:
+    """Ein Unique-Hut trug nie zum Kontenbuch bei. Hat eine echte
+    Brustrüstung denselben Wert, bleibt deren Beleg stehen (erster
+    Trockenlauf an Peters Daten: 123 fremde Belege weggenommen)."""
+    brust = _ruestung("Astral Plate", explicitMods=["+45 to maximum Life"],
+                      properties=[_prop("Armour", "700")])
+    unique_hut = _ruestung("Iron Hat", frameType=UNIQUE, explicitMods=["+45 to maximum Life"])
+    sammlung = _alter_stand(brust, unique_hut)
+    life = sammlung.get("explicitMods", "+45 to maximum Life")
+    assert life.ledgers()["Body Armour"][45.0][0] == 1          # nur die Brust
+    sammlung.recategorize([brust, unique_hut])
+    assert life.ledgers() == {"Body Armour": {45.0: [1, 60, 60]}}

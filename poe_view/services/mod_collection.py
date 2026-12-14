@@ -35,13 +35,15 @@ from __future__ import annotations
 import json
 import logging
 import re
+import shutil
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Sequence
 
 from poe_view import config
-from poe_view.api.models import (ENCHANT_MOD_FIELD, EXTRA_MOD_FIELDS,
+from poe_view.api.models import (ARMOUR_SUFFIX_CATEGORIES, DEFENCE_PROPERTIES,
+                                 ENCHANT_MOD_FIELD, EXTRA_MOD_FIELDS,
                                  all_extra_mod_pairs, extra_mod_lines,
                                  item_category, map_tier)
 from poe_view.services.atomic_json import write_json
@@ -118,7 +120,34 @@ log = logging.getLogger(__name__)
 # ein Stand ohne sie (``has_base_stats`` False) bekommt sie beim
 # nächsten Start aus dem Cache nachgetragen (``backfill_base_stats``),
 # ohne einen Mod-Zählstand anzufassen.
-VERSION = 8
+#
+# 9 (2026-12-13): Kategorien korrigiert. 14 Basen (Iron Hat, Leather Cap,
+# die "…Helm"-Helme, Runic Crest, die Treads/Sabatons/Sollerets-Stiefel,
+# Runic Gages) galten als Body Armour (FALLSTRICKE #109) — ihre Tier-
+# Belege standen unter "Body Armour", ihre Hauptwerte als "Body Armour:
+# Armour …". Ein Neuaufbau aus dem Cache hätte an Peters Bestand 13 % der
+# Tier-Belege und ein Viertel der Hauptwert-Sichtungen gekostet (verkaufte
+# Items leben nur hier). Stattdessen bucht ``recategorize`` einmal die
+# Belege der Items um, die der Cache noch kennt (dort 137). Die Zähler
+# stimmen danach; Min/Max-Spannen lassen sich nicht verkleinern und
+# bleiben, wo ein umgebuchtes Teil der Extremwert war, unter der alten
+# Kategorie etwas zu weit. Verkaufte Teile dieser Basen bleiben, wo sie
+# waren — sie sind nicht mehr zu erkennen.
+VERSION = 9
+
+
+def legacy_category(item) -> str | None:
+    """Die Kategorie, unter der ``item_category`` dieses Item bis Aufbau 8
+    führte — "Body Armour" für die Basen, die damals falsch lagen
+    (``ARMOUR_SUFFIX_CATEGORIES``), sonst ``None``."""
+    if not any(p.name in DEFENCE_PROPERTIES for p in item.properties):
+        return None
+    base = item.baseType or item.typeLine
+    for suffix, _ in ARMOUR_SUFFIX_CATEGORIES:
+        if base.endswith(suffix):
+            neu = item_category(item)
+            return "Body Armour" if neu and neu != "Body Armour" else None
+    return None
 
 # Die Felder der API, deren Inhalt gesammelt wird — die Art eines
 # Eintrags IST der Feldname. Getrennt gehalten statt in einen Topf
@@ -573,6 +602,36 @@ class ModRecord:
         self.observe_tier_evidence(werte, ilvl=ilvl, rarity=rarity,
                                    category=category, league=league)
 
+    def unbook_tier_evidence(self, value: float, *, category: str, league: str) -> bool:
+        """Einen Beleg aus dem Kontenbuch zurücknehmen (Aufbau 9: von der
+        falschen Kategorie in die richtige umbuchen). Der Zähler stimmt
+        danach; die iLvl-Spanne der Zeile lässt sich nicht verkleinern.
+        ``False``, wenn es den Beleg dort nicht gibt."""
+        je_liga = self.tier_ledger.get(league, {})
+        konto = je_liga.get(category)
+        if not konto or value not in konto:
+            return False
+        zeile = konto[value]
+        zeile[0] -= 1
+        if zeile[0] <= 0:
+            del konto[value]
+        if not konto:
+            del je_liga[category]
+        if not je_liga:
+            del self.tier_ledger[league]
+        return True
+
+    def unobserve_count(self, *, rarity: int, league: str) -> bool:
+        """Eine Sichtung zurückzählen (Aufbau 9, Hauptwerte unter der
+        falschen Kategorie). Nur der Zähler — Min/Max lassen sich nicht
+        verkleinern. ``False``, wenn in diesem Topf nichts zu zählen war."""
+        spanne = self.spans.get(league, {}).get(rarity)
+        if spanne is None or spanne.count <= 0 or self.count <= 0:
+            return False
+        spanne.count -= 1
+        self.count -= 1
+        return True
+
     def observe_tier_evidence(self, values: Sequence[float], *, ilvl: int,
                               rarity: int, category: str,
                               league: str = LEGACY_LEAGUE) -> bool:
@@ -801,6 +860,9 @@ class ModCollection:
         # ``first_seen``, und das Fenster muss sie aus dem Cache neu
         # füllen (``prune_unseen`` räumt danach auf, was nicht mehr da ist).
         self.needs_rebuild = False
+        # Ein Stand aus Aufbau 7/8 führt 14 Basen unter der falschen
+        # Kategorie (§VERSION, Aufbau 9) — einmal ``recategorize``.
+        self.needs_recategorize = False
 
     # ------------------------------ Füllen ---------------------------- #
 
@@ -858,6 +920,58 @@ class ModCollection:
                         getroffen += 1
                         self._dirty = True
         return getroffen
+
+    def recategorize(self, items: Iterable) -> int:
+        """Aufbau 9: die Belege der Items, die bis Aufbau 8 als Body Armour
+        galten, in ihre richtige Kategorie umbuchen — Tier-Kontenbuch und
+        Hauptwerte. Gibt die Zahl der umgebuchten Belege zurück.
+
+        Nur EINMAL je Datei: Ein zweiter Lauf nähme Belege aus "Body
+        Armour" weg, die echten Brustrüstungen mit demselben Wert gehören.
+        Deshalb ist die Sammlung danach immer "geändert" — gespeichert
+        wird sie dann als Aufbau 9, auch wenn nichts umzubuchen war.
+        Einträge werden dabei nie gelöscht (``save`` lehnt Schrumpfen ab,
+        und dann bliebe die Datei auf Aufbau 8 — mit einem zweiten Lauf
+        beim nächsten Start)."""
+        umgebucht = 0
+        for item in items:
+            alt = legacy_category(item)
+            if alt is None:
+                continue
+            neu = item_category(item) or ""
+            ilvl = int(getattr(item, "ilvl", 0) or 0)
+            liga, rarity = item_buckets(item)
+            # Nur zurücknehmen, was DIESES Item gebucht haben kann: Ein
+            # Unique oder korrumpiertes Teil trug nie zum Kontenbuch bei —
+            # ein Beleg mit seinem Wert gehört einer echten Brustrüstung.
+            # (Der erste Trockenlauf an Peters Daten nahm so 123 fremde
+            # Belege weg: 237 aus Body Armour, nur 114 in Helmet.)
+            zeilen_je_art = ((("explicitMods", item.explicit_mods),
+                              ("implicitMods", item.implicit_mods))
+                             if tierable(rarity, ilvl) else ())
+            for kind, zeilen in zeilen_je_art:
+                for line in zeilen:
+                    eintrag = self._records.get((kind, mod_identity(line)))
+                    werte = mod_values(line)
+                    if eintrag is None or len(werte) != 1:
+                        continue
+                    if eintrag.unbook_tier_evidence(werte[0], category=alt, league=liga):
+                        eintrag.observe_tier_evidence(werte, ilvl=ilvl, rarity=rarity,
+                                                      category=neu, league=liga)
+                        umgebucht += 1
+            for prop in item.properties:
+                alte_zeile, neue_zeile = base_stat_line(alt, prop), base_stat_line(neu, prop)
+                if not alte_zeile or not neue_zeile:
+                    continue
+                eintrag = self._records.get((BASE_STAT_KIND, mod_identity(alte_zeile)))
+                if eintrag is None or not eintrag.unobserve_count(rarity=rarity, league=liga):
+                    continue
+                self.observe(BASE_STAT_KIND, neue_zeile, ilvl=ilvl, rarity=rarity,
+                             league=liga)
+                umgebucht += 1
+        self.needs_recategorize = False
+        self._dirty = True
+        return umgebucht
 
     def has_tier_evidence(self) -> bool:
         """Trägt die Sammlung überhaupt schon Tier-Belege? Die Frage
@@ -1008,6 +1122,9 @@ class ModCollection:
                                     first_seen=eintrag.first_seen)
             sammlung._records[(eintrag.kind, eintrag.identity)] = eintrag
         sammlung.needs_rebuild = alt and bool(sammlung._records)
+        # Aufbau ≤ 6 wird ohnehin neu gezählt, mit den richtigen Kategorien.
+        sammlung.needs_recategorize = (not alt and version < 9
+                                       and bool(sammlung._records))
         return sammlung
 
     def save(self, path: Path) -> bool:
@@ -1075,6 +1192,19 @@ def retire(path: Path) -> Path | None:
     if ziel.exists():
         ziel.unlink()
     path.rename(ziel)
+    return ziel
+
+
+def keep_copy(path: Path) -> Path | None:
+    """Eine Kopie der Datei vor einem Umbau daneben legen
+    (``mod-collection-X.pre-v9.json``) — anders als ``retire`` bleibt das
+    Original liegen, weil es weiterbenutzt wird. Für Aufbau 9: Das
+    Umbuchen ist nicht umkehrbar, die alten Zahlen bleiben so nachlesbar.
+    Gibt den Pfad der Kopie zurück, ``None`` ohne Datei."""
+    if not path.exists():
+        return None
+    ziel = path.with_name(f"{path.stem}.pre-v{VERSION}{path.suffix}")
+    shutil.copy2(path, ziel)
     return ziel
 
 

@@ -344,17 +344,30 @@ Resistance"). A roll counts as top when it is in the best tier that could
 roll at that item level and your character level. Links count too. A
 really good find also plays a deep organ chord.</p>
 <p><b>What counts</b> is set per character: right-click it in the list and
-pick <i>Good-find wishes…</i>. Every value is <i>Ignore</i>, <i>Nice</i> or
-<i>Important</i>; a find needs two good rolls, at least one of them
-important. Armour pieces can be limited to defence types (a piece needs at
+pick <i>Good-find wishes…</i>. Every value gets a priority:
+<i>+3 Essential</i> to <i>+1 OK</i> bring points (a top roll fully, a
+near-top roll half), <i>-1 Rather not</i> costs a point,
+<i>-2 Brick</i> means a piece with it never counts, and
+<i>+4 Must have</i> means a piece without it never counts — but only
+pieces it can roll on, so a sceptre does not need life. The points are
+measured against what that kind of item can roll from your list; from 40%
+the row lights up, from 60% the organ plays (the status bar names the
+share). Armour pieces can be limited to defence types (a piece needs at
 least one of them, so Armour/Evasion counts for Armour), weapons to the
 weapon types your build uses, and you choose up to which level 3- and
 4-links count. Without a list of its own, the character's equipment
 decides. <i>Fill from build guide…</i> takes a pobb.in link or Path of
 Building code and uses the guide's item set for your level: what several
-of its items roll is important, what one rolls is nice. Guide items are
-examples, so check the result — a resistance the guide gets elsewhere may
-come out as <i>Ignore</i>.</p>
+of its items roll is essential, what one rolls is nice to have. Guide items
+are examples, so check the result — a resistance the guide gets elsewhere
+may come out as <i>Not relevant</i>. <i>Export…</i> and <i>Import…</i>
+save the list to a file and read it back.</p>
+<p><b>Right-click a mod line</b> in the item details, the character
+viewer or the double-click view to set its priority there: for its whole
+group (<i>Life (all its mods)</i>) or for <i>this mod only</i>, which also
+works for mods no group covers. It applies to the character shown (or the
+character viewer's, or the pinned one); otherwise you pick the character.
+Single mods appear in the editor under <i>Single mods</i>.</p>
 <p><b>Watched stack sizes</b> fill the right-hand side of this panel,
 beside the level, the rate and the gem bars. Right-click any
 item in the table and pick <i>Watch stack size</i>; its total across every

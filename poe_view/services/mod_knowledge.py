@@ -331,6 +331,12 @@ class Knowledge:
             kategorien.setdefault(identity, []).append(category)
         self._categories = {identity: sorted(kats)
                             for identity, kats in kategorien.items()}
+        # Umgekehrt je Kategorie ihre Identitäten — was auf Handschuhen
+        # überhaupt rollen kann (Must have der Wunschliste, §4.67).
+        je_kategorie: dict[str, set[str]] = {}
+        for identity, category in ladders:
+            je_kategorie.setdefault(category, set()).add(identity)
+        self._identities_on = {k: frozenset(v) for k, v in je_kategorie.items()}
 
     def ladder(self, identity: str, category: str) -> list[TierStep]:
         return self._ladders.get((identity, category), [])
@@ -343,6 +349,10 @@ class Knowledge:
         """Die Kategorien, auf denen dieser Mod rollen kann — leer für
         eine unbekannte Identität."""
         return list(self._categories.get(identity, ()))
+
+    def identities_on(self, category: str) -> frozenset[str]:
+        """Alle Mod-Identitäten, die auf dieser Kategorie rollen können."""
+        return self._identities_on.get(category, frozenset())
 
     def has(self, identity: str, category: str) -> bool:
         return (identity, category) in self._ladders

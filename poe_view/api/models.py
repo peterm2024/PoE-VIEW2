@@ -546,6 +546,22 @@ _BASETYPE_CATEGORIES = (
 )
 
 
+# Endungen, die NUR bei Items mit Rüstungswerten gelten — geprüft wird
+# sie dort, wo vorher pauschal "Body Armour" stand. Sie fehlten bis
+# 2026-12-13: 14 Basen (Iron Hat, Leather Cap, Secutor Helm, Runic Crest,
+# Brimstone Treads, Runic Gages, …) galten als Body Armour, ihre Mods
+# wurden an der falschen Tier-Leiter gemessen (FALLSTRICKE #109). Nicht in
+# der allgemeinen Tabelle oben, weil "Crest" auch vier Kartenfragmente
+# trifft ("Al-Hezmin's Crest") und "Helm" zwei Viscera — beides ohne
+# Rüstungswerte. Gegen alle Basen der RePoE-Daten geprüft.
+ARMOUR_SUFFIX_CATEGORIES = (
+    ("Helm", "Helmet"), ("Hat", "Helmet"), ("Cap", "Helmet"), ("Crest", "Helmet"),
+    ("Treads", "Boots"), ("Sabatons", "Boots"), ("Sollerets", "Boots"),
+    ("Gages", "Gloves"),
+)
+DEFENCE_PROPERTIES = ("Armour", "Energy Shield", "Evasion Rating")
+
+
 def item_category(item: Item) -> str | None:
     """Item-Klasse/-Kategorie ("Two Handed Axe", "Ring", "Flask", …) — die API
     nennt sie nur bei Waffen direkt (erste Property), sonst Heuristik über
@@ -557,8 +573,10 @@ def item_category(item: Item) -> str | None:
     for suffix, category in _BASETYPE_CATEGORIES:
         if base.endswith(suffix):
             return category
-    if any(p.name in ("Armour", "Energy Shield", "Evasion Rating")
-           for p in item.properties):
+    if any(p.name in DEFENCE_PROPERTIES for p in item.properties):
+        for suffix, category in ARMOUR_SUFFIX_CATEGORIES:
+            if base.endswith(suffix):
+                return category
         return "Body Armour"
     return None
 

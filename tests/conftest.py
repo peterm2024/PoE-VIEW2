@@ -1,6 +1,7 @@
 """Pytest-Setup: Qt läuft in Tests headless (kein echtes Display nötig)."""
 
 import os
+import weakref
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -70,3 +71,47 @@ def _isolated_local_state(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     # ... und kein Blick auf ein echtes, gerade laufendes Spielfenster:
     # Ob PoE nebenher offen ist, darf kein Testergebnis ändern.
     monkeypatch.setattr("poe_view.ui.kills_reminder.game_window_rect", lambda: None)
+
+
+# --- Kein Abruf-Thread überlebt seinen Test (FALLSTRICKE #110) ------------- #
+# Jedes MainWindow startet beim Aufbau seinen ``ApiWorker``. Ließ ein Test
+# ihn laufen, endete pytest nach "alle bestanden" mit 0xC0000409 (Git Bash:
+# 127): Qt bricht beim Beenden hart ab, wenn ein laufender QThread zerstört
+# wird — ohne Meldung und ohne Hinweis auf den Test. Deshalb nach JEDEM
+# Test: noch laufende Abruf-Threads anhalten und den Test beim Namen nennen.
+
+_ABRUF_THREADS: weakref.WeakSet = weakref.WeakSet()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _abruf_threads_merken():
+    from poe_view.services.api_worker import ApiWorker
+    echt = ApiWorker.__init__
+
+    def merken(self, *args, **kwargs):
+        echt(self, *args, **kwargs)
+        _ABRUF_THREADS.add(self)
+
+    ApiWorker.__init__ = merken
+    yield
+    ApiWorker.__init__ = echt
+
+
+def _laeuft(thread) -> bool:
+    try:
+        return thread.isRunning()
+    except RuntimeError:                  # Qt-Objekt schon weg
+        return False
+
+
+@pytest.fixture(autouse=True)
+def _kein_abruf_thread_bleibt_laufen():
+    yield
+    laufend = [t for t in list(_ABRUF_THREADS) if _laeuft(t)]
+    for thread in laufend:
+        thread.stop()
+        thread.wait(5000)
+    if laufend:
+        pytest.fail(f"{len(laufend)} Abruf-Thread(s) liefen nach dem Test weiter — "
+                    "worker.stop() und worker.wait() fehlen (FALLSTRICKE #110).",
+                    pytrace=False)

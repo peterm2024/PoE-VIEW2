@@ -23,9 +23,9 @@ from dataclasses import dataclass
 from html import escape
 from typing import Callable, Sequence
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout
+from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtGui import QContextMenuEvent, QPalette, QPixmap
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from poe_view.api.models import (Item, item_category, mod_blocks,
                                  req_attribute, req_level)
@@ -63,6 +63,92 @@ class Line:
     # die Umbruch-Warnung von ``_item_blocks`` praktisch nicht trifft —
     # gemessen sind 0,4 % der Tier-faehigen Zeilen laenger als 66 Zeichen.
     tail: str = ""
+    # Verweis für den Rechtsklick (``MOD_LINK`` + Nummer der Zeile in
+    # ``explicit_mods``): Der Text wird dann ein ``<a>``, damit
+    # ``ModLabel`` weiß, über welcher Zeile die Maus steht.
+    link: str = ""
+
+
+# Verweise auf explizite Mod-Zeilen: "mod:3" ist ``item.explicit_mods[3]``.
+MOD_LINK = "mod:"
+
+
+def mod_link_index(href: str) -> int | None:
+    if not href.startswith(MOD_LINK):
+        return None
+    try:
+        return int(href[len(MOD_LINK):])
+    except ValueError:
+        return None
+
+
+_LINK_STYLE = 'style="text-decoration:none"'
+
+
+def link_html(href: str, inner: str) -> str:
+    """Ein Verweis ohne Unterstreichung. Die Farbe setzt ``ModLabel`` beim
+    Anzeigen ein (die Textfarbe seiner Palette); innere Farben bleiben."""
+    return f'<a href="{escape(href)}" {_LINK_STYLE}>{inner}</a>'
+
+
+class ModLabel(QLabel):
+    """Ein Rich-Text-Label, dessen explizite Mod-Zeilen per Rechtsklick ein
+    Menü anbieten (Peter, 2026-12-13: "Ich kann von einem Item ein Attribut
+    manuell zu einer Liste in unserem Item-Filter hinzufügen, indem ich auf
+    das Attribut rechtsklicke").
+
+    Woher das Label weiß, welche Zeile unter der Maus liegt: Jede Zeile ist
+    ein ``<a href="mod:N">``, und Qt meldet beim Überfahren ``linkHovered``.
+    Eine eigene Trefferrechnung über das Textlayout müsste Ränder, Umbruch
+    und Ausrichtung des Labels nachbauen. Die Verweise sehen aus wie
+    normaler Text (Textfarbe, keine Unterstreichung); den Handzeiger, den Qt
+    über Verweisen setzt, nimmt ``_on_hovered`` zurück — ein Linksklick
+    tut nichts, der Zeiger soll es nicht versprechen. Außerhalb einer
+    Mod-Zeile bleibt das gewohnte Kontextmenü (Kopieren in der
+    Doppelklick-Ansicht)."""
+
+    mod_menu_requested = Signal(int, QPoint)      # Index in explicit_mods, globale Position
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setTextFormat(Qt.TextFormat.RichText)
+        self.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse)
+        self._hovered = ""
+        self.linkHovered.connect(self._on_hovered)
+
+    def setTextInteractionFlags(self, flags) -> None:  # noqa: N802 — Qt-Name
+        """Verweise bleiben immer erreichbar, auch wenn ein Aufrufer
+        Markieren dazuschaltet."""
+        super().setTextInteractionFlags(flags | Qt.TextInteractionFlag.LinksAccessibleByMouse)
+
+    def _on_hovered(self, href: str) -> None:
+        self._hovered = href
+        if href:
+            markierbar = bool(self.textInteractionFlags()
+                              & Qt.TextInteractionFlag.TextSelectableByMouse)
+            self.setCursor(Qt.CursorShape.IBeamCursor if markierbar
+                           else Qt.CursorShape.ArrowCursor)
+
+    def hovered_mod(self) -> int | None:
+        return mod_link_index(self._hovered)
+
+    def setText(self, text: str) -> None:  # noqa: N802 — Qt-Name
+        """Die Verweise bekommen hier die Textfarbe. Über die Palette
+        (Rolle ``Link``) ging es nicht: Unter Windows 11 zeichnete Qt die
+        Zeilen trotzdem hellblau (nativ gemessen am 2026-12-13, 1680
+        abweichende Pixel gegenüber derselben Zeile ohne Verweis)."""
+        self._hovered = ""
+        farbe = self.palette().color(QPalette.ColorRole.WindowText).name()
+        super().setText(text.replace(_LINK_STYLE,
+                                     f'style="color:{farbe}; text-decoration:none"'))
+
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802
+        index = self.hovered_mod()
+        if index is None:
+            super().contextMenuEvent(event)
+            return
+        event.accept()
+        self.mod_menu_requested.emit(index, event.globalPos())
 
 
 def _as_line(zeile: "Line | str") -> Line:
@@ -124,17 +210,23 @@ _NAME_LINE_UNITS = 1
 
 
 class ItemDetail(QFrame):
+    # Rechtsklick auf eine explizite Mod-Zeile: Item, die Zeile, globale
+    # Position — das Menü baut das Hauptfenster (es kennt die Charaktere
+    # und ihre Wunschlisten).
+    mod_menu_requested = Signal(object, str, QPoint)
+
     def __init__(self) -> None:
         super().__init__()
         self.setFrameShape(QFrame.Shape.StyledPanel)
+        self._item: Item | None = None
         self._icon = QLabel()
         self._icon.setFixedSize(64, 64)
         self._icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._name = QLabel("No item selected")
         self._name.setStyleSheet("font-weight: 600; font-size: 13px;")
-        self._props = QLabel("")
+        self._props = ModLabel()
         self._props.setWordWrap(True)
-        self._props.setTextFormat(Qt.TextFormat.RichText)
+        self._props.mod_menu_requested.connect(self._on_mod_menu)
 
         text_col = QVBoxLayout()
         text_col.addWidget(self._name)
@@ -182,9 +274,14 @@ class ItemDetail(QFrame):
                 + metrics.horizontalAdvance(mod_bar.CELL * (mod_bar.BAR_CELLS + 2))
                 + margins.left() + margins.right())
 
+    def _on_mod_menu(self, index: int, pos: QPoint) -> None:
+        if self._item is not None and 0 <= index < len(self._item.explicit_mods):
+            self.mod_menu_requested.emit(self._item, self._item.explicit_mods[index], pos)
+
     def show_item(self, item: Item, pixmap: QPixmap | None,
                   mark: Callable[[str, str], str] = _no_mark,
                   tail: Callable[[str, str], str] = _no_mark) -> None:
+        self._item = item
         colour = RARITY_COLORS.get(item.frameType, "#e8e6e3")
         tags = [tag for tag, present in
                 ((f"Tier {item.unidentified_tier}", item.unidentified_tier is not None),
@@ -261,12 +358,20 @@ def _item_blocks(item: Item,
     # hinter der Zeile, in der Reihenfolge von ``explicit_mods`` bzw.
     # ``implicit_mods``. Die Zusatzlisten (utilityMods …) tragen keine.
     merkmale = {feld: iter(item.mod_flags(feld)) for feld in ("explicitMods", "implicitMods")}
+    # Die expliziten Zeilen in der Reihenfolge von ``explicit_mods`` —
+    # ihre Nummer ist der Verweis für den Rechtsklick.
+    explizit = iter(range(len(item.explicit_mods)))
+
+    def verweis(feld: str) -> str:
+        return f"{MOD_LINK}{next(explizit)}" if feld == "explicitMods" else ""
+
     return [
         [Line(zeile) for zeile in kind],
         properties,
         [Line(" · ".join(requirements))] if requirements else [],
         *[[Line(zeile, mark(feld, zeile), tail(feld, zeile)
-                + _flag_html(next(merkmale[feld], []) if feld in merkmale else [], dark))
+                + _flag_html(next(merkmale[feld], []) if feld in merkmale else [], dark),
+                verweis(feld))
            for feld, zeile in block] for block in mod_blocks(item)],
     ]
 
@@ -302,7 +407,8 @@ def _blocks_to_html(blocks: Sequence[Sequence[Line | str]]) -> str:
             weggelassen += len(block)
             continue
         genommen = block[:frei]
-        kept.append([zeile.mark + escape(zeile.text) + zeile.tail
+        kept.append([zeile.mark + (link_html(zeile.link, escape(zeile.text)) if zeile.link
+                                   else escape(zeile.text)) + zeile.tail
                      for zeile in map(_as_line, genommen)])
         weggelassen += len(block) - len(genommen)
         budget -= trenner + len(genommen)
