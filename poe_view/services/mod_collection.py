@@ -44,8 +44,8 @@ from typing import Iterable, Sequence
 from poe_view import config
 from poe_view.api.models import (ARMOUR_SUFFIX_CATEGORIES, DEFENCE_PROPERTIES,
                                  ENCHANT_MOD_FIELD, EXTRA_MOD_FIELDS,
-                                 all_extra_mod_pairs, extra_mod_lines,
-                                 item_category, map_tier)
+                                 LINK_MARKUP, all_extra_mod_pairs, extra_mod_lines,
+                                 item_category, map_tier, strip_links)
 from poe_view.services.atomic_json import write_json
 from poe_view.services.csv_export import sanitize_filename
 
@@ -133,7 +133,14 @@ log = logging.getLogger(__name__)
 # bleiben, wo ein umgebuchtes Teil der Extremwert war, unter der alten
 # Kategorie etwas zu weit. Verkaufte Teile dieser Basen bleiben, wo sie
 # waren — sie sind nicht mehr zu erkennen.
-VERSION = 9
+#
+# 10 (2026-12-15): Verweise aus den Identitäten entfernt. Seit Covens
+# liefert GGG "+21% to [PlayerItemRarity|Item Rarity]" (``models.
+# strip_links``, FALLSTRICKE #113); gesammelt wurde das wörtlich, oft als
+# zweiter Eintrag neben der Zeile ohne Verweis. Beim Laden bekommt jeder
+# Eintrag seinen sauberen Namen, gleichnamige werden zusammengelegt
+# (``ModRecord.absorb``) — ohne Verlust, die Zähler addieren sich.
+VERSION = 10
 
 
 def legacy_category(item) -> str | None:
@@ -337,6 +344,18 @@ class RaritySpan:
         if ilvl > 0:
             self.ilvl_low = min(self.ilvl_low or ilvl, ilvl)
             self.ilvl_high = max(self.ilvl_high, ilvl)
+
+    def absorb(self, other: "RaritySpan") -> None:
+        """Eine zweite Spanne derselben Zeile vereinigen."""
+        self.count += other.count
+        if not self.lows:
+            self.lows, self.highs = list(other.lows), list(other.highs)
+        elif len(other.lows) == len(self.lows):
+            self.lows = [min(a, b) for a, b in zip(self.lows, other.lows)]
+            self.highs = [max(a, b) for a, b in zip(self.highs, other.highs)]
+        ilvls = [i for i in (self.ilvl_low, other.ilvl_low) if i > 0]
+        self.ilvl_low = min(ilvls) if ilvls else 0
+        self.ilvl_high = max(self.ilvl_high, other.ilvl_high)
 
     @property
     def spread(self) -> list[tuple[float, float]]:
@@ -602,6 +621,29 @@ class ModRecord:
         self.observe_tier_evidence(werte, ilvl=ilvl, rarity=rarity,
                                    category=category, league=league)
 
+    def absorb(self, other: "ModRecord") -> None:
+        """Einen zweiten Eintrag derselben Zeile aufnehmen (§VERSION,
+        Aufbau 10): Zähler addieren, Spannen und Kontenbuch vereinigen."""
+        self.count += other.count
+        self.example = self.example or other.example
+        # 0 heißt "älter als die Aufzeichnung" und gewinnt deshalb.
+        self.first_seen = min(self.first_seen, other.first_seen)
+        for liga, je_rarity in other.spans.items():
+            ziel = self.spans.setdefault(liga, {})
+            for rarity, spanne in je_rarity.items():
+                if rarity in ziel:
+                    ziel[rarity].absorb(spanne)
+                else:
+                    ziel[rarity] = spanne
+        for liga, je_kategorie in other.tier_ledger.items():
+            for kategorie, konto in je_kategorie.items():
+                eigenes = self.tier_ledger.setdefault(liga, {}).setdefault(kategorie, {})
+                for wert, (n, il_min, il_max) in konto.items():
+                    zeile = eigenes.get(wert)
+                    eigenes[wert] = ([n, il_min, il_max] if zeile is None else
+                                     [zeile[0] + n, min(zeile[1], il_min),
+                                      max(zeile[2], il_max)])
+
     def unbook_tier_evidence(self, value: float, *, category: str, league: str) -> bool:
         """Einen Beleg aus dem Kontenbuch zurücknehmen (Aufbau 9: von der
         falschen Kategorie in die richtige umbuchen). Der Zähler stimmt
@@ -840,6 +882,26 @@ class ModRecord:
         return eintrag
 
 
+def without_links(record: ModRecord) -> ModRecord:
+    """Der Eintrag unter der Identität ohne Verweise (§VERSION, Aufbau
+    10). Trägt der interne Schlüssel selbst eine Zahl (``[Haste::#|
+    Haste]``), fällt deren Spalte aus den Spannen."""
+    identity = record.identity
+    if not LINK_MARKUP.search(identity):
+        return record
+    weg = {identity.count("#", 0, m.start()) + i
+           for m in LINK_MARKUP.finditer(identity)
+           for i in range(identity.count("#", m.start(), m.start(1)))}
+    record.identity = strip_links(identity)
+    record.example = strip_links(record.example)
+    if weg:
+        for je_liga in record.spans.values():
+            for spanne in je_liga.values():
+                spanne.lows = [w for i, w in enumerate(spanne.lows) if i not in weg]
+                spanne.highs = [w for i, w in enumerate(spanne.highs) if i not in weg]
+    return record
+
+
 class ModCollection:
     """Alle gesehenen Mod-Zeilen eines Kontos.
 
@@ -863,6 +925,11 @@ class ModCollection:
         # Ein Stand aus Aufbau 7/8 führt 14 Basen unter der falschen
         # Kategorie (§VERSION, Aufbau 9) — einmal ``recategorize``.
         self.needs_recategorize = False
+        # Aufbau 10: Beim Laden wurden Verweise entfernt (vor dem Speichern
+        # eine Kopie anlegen) und so viele Einträge mit einem gleichnamigen
+        # zusammengelegt — um die darf die Datei schrumpfen.
+        self.links_removed = False
+        self._absorbed = 0
 
     # ------------------------------ Füllen ---------------------------- #
 
@@ -1120,7 +1187,16 @@ class ModCollection:
                 # Rest wird aus dem Cache neu gezählt.
                 eintrag = ModRecord(identity=eintrag.identity, kind=eintrag.kind,
                                     first_seen=eintrag.first_seen)
-            sammlung._records[(eintrag.kind, eintrag.identity)] = eintrag
+            vorher = eintrag.identity
+            eintrag = without_links(eintrag)
+            sammlung.links_removed |= eintrag.identity != vorher
+            schluessel = (eintrag.kind, eintrag.identity)
+            if schluessel in sammlung._records:
+                sammlung._records[schluessel].absorb(eintrag)
+                sammlung._absorbed += 1
+            else:
+                sammlung._records[schluessel] = eintrag
+        sammlung._dirty = sammlung.links_removed
         sammlung.needs_rebuild = alt and bool(sammlung._records)
         # Aufbau ≤ 6 wird ohnehin neu gezählt, mit den richtigen Kategorien.
         sammlung.needs_recategorize = (not alt and version < 9
@@ -1139,7 +1215,8 @@ class ModCollection:
         if not self._dirty:
             return False
         vorher = _count_in_file(path)
-        if vorher is not None and len(self._records) < vorher - _SHRINK_TOLERANCE:
+        if vorher is not None and (len(self._records) + self._absorbed
+                                   < vorher - _SHRINK_TOLERANCE):
             log.warning("Mod-Sammlung NICHT gespeichert: %d Einträge im Speicher, "
                         "%d in der Datei — das wäre ein Verlust.",
                         len(self._records), vorher)
@@ -1147,6 +1224,7 @@ class ModCollection:
         path.parent.mkdir(parents=True, exist_ok=True)
         write_json(path, self.to_payload())
         self._dirty = False
+        self._absorbed = 0
         return True
 
 

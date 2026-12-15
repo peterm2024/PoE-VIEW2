@@ -40,7 +40,8 @@ from poe_view.services import (cache_backup, cache_writer, data_cache, gem_xp_lo
 from poe_view.services.experience import (experience_multiplier, penalty_caption,
                                           time_to_next_level)
 from poe_view.services.instance_lock import InstanceLock
-from poe_view.services import find_wishes, good_finds, pob_import
+from poe_view.services import (find_wishes, good_finds, item_compare, pob_import,
+                               priority_score, slot_priorities)
 from poe_view.services import (kills_log, passive_tree, tree_history, update_check,
                                zone_loot_log)
 from poe_view.services.zone_watcher import (ZoneWatcher, deaths_since,
@@ -75,7 +76,7 @@ from poe_view.ui import kills_reminder
 from poe_view.ui.zone_table import ZoneTableDialog
 from poe_view.ui.column_filter import PLACEHOLDER, FilterHeader
 from poe_view.ui.item_table import (COLUMNS, CONFIGURABLE_COLUMNS, ICON_COL,
-                                    MODS_COL, POSITION_COL, TAB_COL,
+                                    MODS_COL, POSITION_COL, PRIORITY_COL, TAB_COL,
                                     VALUE_COL, ItemFilterProxy, ItemTableModel,
                                     compile_search, format_chaos_value)
 from poe_view.ui.item_history import (BASE_COL as HISTORY_BASE_COL,
@@ -93,9 +94,11 @@ from poe_view.ui.paperdoll import EQUIPPED_SLOTS, PaperdollDialog
 from poe_view.ui import leveling_view
 from poe_view.ui.leveling_view import LevelingWindow
 from poe_view.ui.passive_tree_dialog import PassiveTreeDialog
+from poe_view.ui.priority_column import PriorityDelegate
 from poe_view.ui.settings_dialog import SettingsDialog
 from poe_view.ui.rate_limit_dashboard import RateLimitDashboard
 from poe_view.ui.raw_data_viewer import RawDataViewer
+from poe_view.ui.slot_priorities import WishDialog
 from poe_view.ui.stash_tree import StashTree
 from poe_view.ui.theme import (FILTER_BAR_COLORS, LED_OFFLINE, LED_ONLINE,
                                LED_UNKNOWN, OTHER_TYPE, RARITY_COLORS,
@@ -664,6 +667,9 @@ class MainWindow(QMainWindow):
         # das Item im Inventar liegt. Nur im Speicher — nach einem
         # Neustart ist der Moment vorbei, in dem es zählte.
         self._good_finds: dict[str, dict[str, good_finds.Verdict]] = {}
+        # Prioritätenlisten je Platz (§4.69), je Konto beim ersten Bedarf.
+        self._slot_priorities: dict[str, slot_priorities.SlotPriorities] = {}
+        self._slot_priorities_account: str | None = None
         # Gespeicherte Wunschlisten (§4.67), erst beim ersten Bedarf für das
         # aktive Konto geladen; ``None`` = noch für kein Konto geladen.
         self._find_wishes: dict[str, find_wishes.Wishes] = {}
@@ -1025,14 +1031,17 @@ class MainWindow(QMainWindow):
     # Verschwendung, wegen der der Daten-Cache seinen ``cache_writer`` hat.
     _MOD_SAVE_INTERVAL_S = 60.0
 
-    def _mod_mark_for(self, item: Item):
-        """Die Balkenspalte für DIESES Item (§4.52.2).
+    def _mod_mark_for(self, item: Item, owner: str | None = None):
+        """Die Balkenspalte für DIESES Item (§4.52.2), eingefärbt nach der
+        Prioritätenliste von ``owner`` (Character-Viewer) oder des
+        Charakters, für den gerade gemessen wird (§4.69).
 
         Nur noch die Verdrahtung — gebaut wird sie in ``ui/mod_bar.py``.
         Sie stand hier, solange sie aus zwei Zeichen bestand; mit dem
         gezeichneten Balken kamen Farben, Zellenzahl und die Klemmung der
         Ränder dazu, und das ist eine eigene Sache mit eigenen Tests."""
-        return mod_bar.mark_for(self._mod_collection, item, self._mod_knowledge)
+        return mod_bar.mark_for(self._mod_collection, item, self._mod_knowledge,
+                                self._rating_for(item, owner))
 
     def _mod_tail_for(self, item: Item):
         """Das Tier-Etikett hinter jeder Mod-Zeile DIESES Items (§4.53.4)
@@ -1067,20 +1076,22 @@ class MainWindow(QMainWindow):
         if len(self._mod_collection):
             log.info("Mod-Sammlung geladen: %s",
                      mod_collection.summary(self._mod_collection))
+            if self._mod_collection.needs_recategorize or self._mod_collection.links_removed:
+                try:
+                    kopie = mod_collection.keep_copy(pfad)
+                except OSError:
+                    log.warning("Mod-Sammlung: Kopie vor dem Umbau nicht angelegt",
+                                exc_info=True)
+                    kopie = None
+                log.info("Mod-Sammlung wird auf Aufbau %d gebracht, alter Stand unter %s.",
+                         mod_collection.VERSION, kopie)
             if self._mod_collection.needs_recategorize:
                 # Aufbau 9 (FALLSTRICKE #109): 14 Basen lagen unter Body
                 # Armour. VOR ``clear_new``, sonst stünde eine neu
                 # angelegte Hauptwert-Zeile im Album als Fund da.
-                try:
-                    kopie = mod_collection.keep_copy(pfad)
-                except OSError:
-                    log.warning("Mod-Sammlung: Kopie vor Aufbau 9 nicht angelegt",
-                                exc_info=True)
-                    kopie = None
                 umgebucht = self._mod_collection.recategorize(self._all_cached_items())
-                log.info("Mod-Sammlung auf Aufbau 9: %d Belege aus Body Armour in die "
-                         "richtige Kategorie umgebucht, alter Stand unter %s.",
-                         umgebucht, kopie)
+                log.info("Mod-Sammlung: %d Belege aus Body Armour in die richtige "
+                         "Kategorie umgebucht.", umgebucht)
             self._mod_collection.clear_new()
             # Ein Stand aus der Zeit vor den Tier-Belegen (§4.52.4) oder
             # vor den Hauptwerten (§4.52.8) kennt sie nicht. Nachtragen
@@ -1632,6 +1643,13 @@ class MainWindow(QMainWindow):
         for name in ("Req.Lvl", "Str", "Dex", "Int"):  # schmale Zahlenspalten
             self.table.setColumnWidth(COLUMNS.index(name), 58)
         self.table.setColumnWidth(MODS_COL, 320)
+        # Das Farbfeld der Prioritätenliste (§4.69). Die Spalte zeigt sich
+        # nur, wo Listen gelten — ohne Listen wäre sie überall leer.
+        self.table.setColumnWidth(PRIORITY_COL, 58)
+        self._priority_delegate = PriorityDelegate(self.table)
+        self.table.setItemDelegateForColumn(PRIORITY_COL, self._priority_delegate)
+        self.table_model.rater_source = self._rater_for_view
+        self.table_model.modelReset.connect(self._show_priority_column)
         self.table.selectionModel().currentRowChanged.connect(self._on_row_selected)
         # Rechtsklick auf eine Zeile: die selbst konfigurierten
         # Nachschlagewerke zum markierten Item (§external_tools.py).
@@ -2491,7 +2509,17 @@ class MainWindow(QMainWindow):
         return all(stash.id in geladen for stash in blaetter)
 
     def _default_column_config(self) -> list[tuple[str, bool]]:
-        return [(name, name not in self.DEFAULT_HIDDEN_COLUMNS) for name in CONFIGURABLE_COLUMNS]
+        return self._with_priority_column(
+            [(name, name not in self.DEFAULT_HIDDEN_COLUMNS)
+             for name in CONFIGURABLE_COLUMNS if name != "Prio"])
+
+    @staticmethod
+    def _with_priority_column(config: list[tuple[str, bool]]) -> list[tuple[str, bool]]:
+        """Die Prio-Spalte direkt hinter dem Namen einsetzen — auch in eine
+        gespeicherte Reihenfolge, die sie noch nicht kennt: Ganz rechts
+        hinter den Mods wäre sie meist nicht zu sehen."""
+        stelle = next((i for i, (name, _) in enumerate(config) if name == "Name"), -1) + 1
+        return [*config[:stelle], ("Prio", True), *config[stelle:]]
 
     def _load_column_config(self) -> list[tuple[str, bool]]:
         """Reihenfolge + Sichtbarkeit als JSON-Liste (Peter, 2026-08-01:
@@ -2509,14 +2537,16 @@ class MainWindow(QMainWindow):
                 order = []
             if order:
                 seen = {name for name, _ in order}
-                order += [(name, True) for name in CONFIGURABLE_COLUMNS if name not in seen]
-                return order
+                order += [(name, True) for name in CONFIGURABLE_COLUMNS
+                          if name not in seen and name != "Prio"]
+                return order if "Prio" in seen else self._with_priority_column(order)
         # Migration von der alten reinen Sichtbarkeits-Einstellung (keine
         # Reihenfolge) — sonst Standardreihenfolge, alles sichtbar außer "Type".
         legacy = self._settings().value("item_table/hidden_columns")
         if legacy is not None:
             hidden = {name for name in str(legacy).split(";") if name}
-            return [(name, name not in hidden) for name in CONFIGURABLE_COLUMNS]
+            return self._with_priority_column(
+                [(name, name not in hidden) for name in CONFIGURABLE_COLUMNS if name != "Prio"])
         return self._default_column_config()
 
     def _save_column_config(self, column_config: list[tuple[str, bool]]) -> None:
@@ -2536,6 +2566,13 @@ class MainWindow(QMainWindow):
             self.table.setColumnHidden(col, not visible)
             header.moveSection(header.visualIndex(col), target_visual)
             target_visual += 1
+        self._show_priority_column()
+
+    def _show_priority_column(self) -> None:
+        """Sichtbar, wenn der Nutzer sie will UND gerade Listen gelten."""
+        gewollt = dict(self._load_column_config()).get("Prio", True)
+        self.table.setColumnHidden(PRIORITY_COL,
+                                   not (gewollt and self.table_model.has_priorities))
 
     def _toggle_column(self, name: str) -> None:
         """Vom Header-Rechtsklickmenü genutzt: Sichtbarkeit EINER Spalte
@@ -3184,6 +3221,7 @@ class MainWindow(QMainWindow):
         dialog = getattr(self, "_mod_album_dialog", None)
         if knowledge is not None and dialog is not None and dialog.isVisible():
             dialog.update_knowledge(knowledge)
+        self._refresh_priority_views()
 
     def _on_gem_knowledge_loaded(self, knowledge) -> None:
         """RePoEs Gem-Daten (§4.63) — ``None`` ohne Cache und ohne Netz;
@@ -3382,6 +3420,15 @@ class MainWindow(QMainWindow):
                 self._filter_header.set_filter_text_silently(col, "")
                 self.proxy.set_column_filter(col, "")
             self._save_column_filters()
+
+    def _clear_filters_unless_on_a_character(self) -> None:
+        """Beim Klick auf einen Charakter: Wer schon einen ansieht, behält
+        seinen Filter. Peter, 2026-12-15: "Wenn ich z.B. MainInventory
+        anpinne und den selben Char im Char-Menü klicke, verschwindet die
+        Anpinnung." Die Plätze heißen bei jedem Charakter gleich, der
+        Filter passt also auch beim Wechsel zu einem anderen."""
+        if self._current_character_name is None:
+            self._clear_view_relative_column_filters()
 
     def _on_stash_selected(self, stash_id: str, name: str) -> None:
         self._remember_view("stash", stash_id)
@@ -4319,7 +4366,7 @@ class MainWindow(QMainWindow):
         einmalig nachgeladen (kein automatisches Neuladen bei jedem Klick,
         Doku §4.4/§5)."""
         self._remember_view("character", char.name)
-        self._clear_view_relative_column_filters()
+        self._clear_filters_unless_on_a_character()
         self._search_all_active = False  # Charakter-Klick beendet die liga-weite Suchansicht
         self._large_search_items = None
         self._current_stash_selection = None  # Charakter-Auswahl beendet eine Mehrfachauswahl
@@ -4339,7 +4386,7 @@ class MainWindow(QMainWindow):
         """Rechtsklick → "Aktualisieren" — bewusst AM Cache vorbei, analog
         `_on_stash_refresh`. Schaltet die Ansicht (wie beim Stash-Refresh
         auch) auf diesen Charakter um, sobald das Ergebnis eintrifft."""
-        self._clear_view_relative_column_filters()
+        self._clear_filters_unless_on_a_character()
         self._current_stash_selection = None  # Charakter-Refresh beendet eine Mehrfachauswahl
         self._current_character_name = char.name
         self._status_msg.setText(f"Loading equipment: {char.name}…")
@@ -4475,6 +4522,8 @@ class MainWindow(QMainWindow):
         if level and self._api_levels.get(name) != level:
             self._api_levels[name] = level
             self._update_leveling(name)
+            if name == self._measuring_character():
+                self._refresh_priority_views()
 
     def _on_level_up(self, name: str, level: int) -> None:
         """"… is now level N" in der Client.txt. Hat der Charakter einen
@@ -5224,9 +5273,18 @@ class MainWindow(QMainWindow):
         if char is None:
             return
         self._paperdoll_dialog = PaperdollDialog(char, items, self.table_model.pixmap_for,
-                                                 mark_for=self._mod_mark_for,
+                                                 mark_for=lambda i, n=name:
+                                                 self._mod_mark_for(i, n),
                                                  tail_for=self._mod_tail_for,
+                                                 priorities=self._priorities_for(name),
+                                                 knowledge=lambda: self._mod_knowledge,
+                                                 level=self._level_of(name),
                                                  parent=self)
+        # Listen und Konto festhalten: Das Fenster kann einen Kontowechsel
+        # überleben und speichert dann weiter beim richtigen.
+        self._paperdoll_dialog.priority_grid.changed.connect(
+            lambda listen=self._slot_priorities, konto=self._slot_priorities_account:
+            self._on_priorities_changed(name, listen, konto))
         # Im Character-Viewer gehört das Item diesem Charakter.
         self._paperdoll_dialog.detail.mod_menu_requested.connect(
             lambda item, line, pos, n=name: self._show_mod_wish_menu(item, line, pos, n))
@@ -5708,10 +5766,11 @@ class MainWindow(QMainWindow):
             return None
         bester: tuple[Item, good_finds.Verdict] | None = None
         wuensche = self._wishes_for(name, items)
+        listen = self._priorities_for(name)
         for item in mod_collection.fresh_items(items, previous_items or []):
             if item.inventoryId != "MainInventory" or not item.id:
                 continue
-            urteil = good_finds.evaluate(item, level, self._mod_knowledge, wuensche)
+            urteil = good_finds.evaluate(item, level, self._mod_knowledge, wuensche, listen)
             if urteil.worth == good_finds.NOTHING:
                 continue
             gefunden[item.id] = urteil
@@ -5768,6 +5827,27 @@ class MainWindow(QMainWindow):
                      dialog.result_wishes.source, dialog.result_wishes.guide_set)
         self._save_find_wishes()
         self._rejudge_good_finds(name)
+        self._refresh_comparison()
+
+    def _priorities_for(self, name: str) -> slot_priorities.SlotPriorities:
+        """Die Listen dieses Charakters (§4.69) — dasselbe Objekt für jedes
+        Fenster, das sie zeigt."""
+        if self._slot_priorities_account != self._account_name:
+            self._slot_priorities = (
+                slot_priorities.load(slot_priorities.path_for(self._account_name))
+                if self._account_name else {})
+            self._slot_priorities_account = self._account_name
+        return self._slot_priorities.setdefault(name, slot_priorities.SlotPriorities())
+
+    def _save_slot_priorities(self, listen: dict[str, slot_priorities.SlotPriorities],
+                              konto: str | None) -> None:
+        if not konto:
+            return
+        try:
+            slot_priorities.save(listen, slot_priorities.path_for(konto))
+        except OSError:
+            log.warning("Prioritaetenlisten nicht gespeichert", exc_info=True)
+            self._on_status("Could not save the slot priorities.")
 
     def _save_find_wishes(self) -> bool:
         if not self._account_name:
@@ -5805,17 +5885,23 @@ class MainWindow(QMainWindow):
         if len(namen) == 1:
             kopf = menu.addAction(f"Good-find wishes — {namen[0]}".replace("&", "&&"))
             kopf.setEnabled(False)
-            fill_wish_menu(menu, identitaet, kategorie, self._wishes_for(namen[0]),
-                           lambda art, schluessel, stufe, n=namen[0]:
-                           self._apply_mod_wish(n, art, schluessel, stufe))
+            if self._fill_priority_menu(menu, namen[0], item, identitaet):
+                kopf.setText(f"Priorities — {namen[0]}".replace("&", "&&"))
+            else:
+                menu.addSeparator()
+                fill_wish_menu(menu, identitaet, kategorie, self._wishes_for(namen[0]),
+                               lambda art, schluessel, stufe, n=namen[0]:
+                               self._apply_mod_wish(n, art, schluessel, stufe))
         else:
             kopf = menu.addAction("Good-find wishes for")
             kopf.setEnabled(False)
             for name in namen:
                 unter = menu.addMenu(name.replace("&", "&&"))
-                fill_wish_menu(unter, identitaet, kategorie, self._wishes_for(name),
-                               lambda art, schluessel, stufe, n=name:
-                               self._apply_mod_wish(n, art, schluessel, stufe))
+                if not self._fill_priority_menu(unter, name, item, identitaet):
+                    unter.addSeparator()
+                    fill_wish_menu(unter, identitaet, kategorie, self._wishes_for(name),
+                                   lambda art, schluessel, stufe, n=name:
+                                   self._apply_mod_wish(n, art, schluessel, stufe))
         if pos is not None:
             menu.exec(pos)
         return menu
@@ -5844,6 +5930,144 @@ class MainWindow(QMainWindow):
         if self._save_find_wishes():
             self._on_status(f"Good-find wishes for {name}: {titel} → {stufe}")
         self._rejudge_good_finds(name)
+        self._refresh_comparison()
+
+    def _refresh_comparison(self) -> None:
+        """Die Vergleichszeile des gezeigten Items neu rechnen — nach
+        einer Änderung der Wunschliste."""
+        item = self.detail.current_item()
+        if item is not None:
+            self.detail.set_comparison(*self._comparison_texts(item))
+
+    def _measuring_character(self) -> str | None:
+        """Für wen die Items der Ansicht gemessen werden (Prio-Spalte,
+        Vergleich): der gezeigte Charakter, sonst der angepinnte — der nur,
+        wenn er in der Liga der gezeigten Truhe spielt."""
+        if self._current_character_name:
+            return self._current_character_name
+        name = self._pinned_character
+        char = next((c for c in self._all_characters if c.name == name), None)
+        if char is None or (self._current_league and char.league != self._current_league):
+            return None
+        return name
+
+    # --- Prioritätenlisten in Tabelle und Item-Feld (§4.69) --------------- #
+
+    def _rater(self, name: str | None):
+        """Womit die Items an den Listen dieses Charakters gemessen werden,
+        ``None`` ohne Listen. Nur identifizierte Magic- und Rare-Teile:
+        Uniques sucht man gezielt (§4.68)."""
+        level = self._level_of(name) if name else 0
+        listen = self._priorities_for(name) if level else None
+        if listen is None or listen.is_empty():
+            return None
+        wissen = self._mod_knowledge
+
+        def messen(item: Item) -> priority_score.Rating | None:
+            if not item.identified or item.frameType not in (1, 2):
+                return None
+            return priority_score.rate(item, listen, level, wissen)
+        return messen
+
+    def _rater_for_view(self):
+        return self._rater(self._measuring_character())
+
+    def _rating_for(self, item: Item, owner: str | None) -> priority_score.Rating | None:
+        messen = self._rater(owner or self._measuring_character())
+        return messen(item) if messen else None
+
+    def _refresh_priority_views(self) -> None:
+        """Spalte und Item-Feld neu messen — Listen, Level, angepinnter
+        Charakter oder die Mod-Datenbank haben sich geändert."""
+        self.table_model.refresh_ratings()
+        self._show_priority_column()
+        item = self.detail.current_item()
+        if item is not None:
+            self.detail.show_item(item, self.table_model.pixmap_for(item),
+                                  self._mod_mark_for(item), self._mod_tail_for(item))
+            self._refresh_comparison()
+
+    def _on_priorities_changed(self, name: str, listen: dict[str, slot_priorities.SlotPriorities],
+                               konto: str | None) -> None:
+        self._save_slot_priorities(listen, konto)
+        if listen is self._slot_priorities:
+            self._rejudge_good_finds(name)
+            self._refresh_priority_views()
+
+    def _edit_priority(self, name: str, slot: str, key: str, category: str) -> None:
+        """Rechtsklick auf eine Mod-Zeile → Ziel eintragen oder ändern."""
+        wuensche = self._priorities_for(name).wishes(slot)
+        index = next((i for i, w in enumerate(wuensche) if w.stat == key), None)
+        dialog = WishDialog(slot, self._level_of(name), self._mod_knowledge, category,
+                            slot_priorities.Wish(key) if index is None else wuensche[index],
+                            frozenset(w.stat for w in wuensche), parent=self,
+                            adding=index is None)
+        if dialog.exec() != dialog.DialogCode.Accepted or dialog.result_wish is None:
+            return
+        if index is None:
+            wuensche.append(dialog.result_wish)
+        else:
+            wuensche[index] = dialog.result_wish
+        self._after_priority_edit(name, slot, dialog.result_wish.text)
+
+    def _remove_priority(self, name: str, slot: str, key: str) -> None:
+        wuensche = self._priorities_for(name).wishes(slot)
+        wuensche[:] = [w for w in wuensche if w.stat != key]
+        self._after_priority_edit(name, slot, f"{slot_priorities.stat(key).label} removed")
+
+    def _after_priority_edit(self, name: str, slot: str, was: str) -> None:
+        self._on_priorities_changed(name, self._slot_priorities, self._slot_priorities_account)
+        dialog = getattr(self, "_paperdoll_dialog", None)
+        if dialog is not None and dialog.priority_grid is not None:
+            dialog.priority_grid.refresh()
+        self._on_status(f"{slot_priorities.SLOTS[slot]} priorities for {name}: {was}")
+
+    def _fill_priority_menu(self, menu: QMenu, name: str, item: Item, identity: str) -> bool:
+        """Die Einträge "Add Life to Ring priorities…" — ``True``, wenn der
+        Platz schon eine Liste hat (dann gilt nur sie, §4.69)."""
+        slot = priority_score.slot_of(item)
+        if slot is None:
+            return False
+        wuensche = self._priorities_for(name).wishes(slot)
+        titel = slot_priorities.SLOTS[slot]
+        kategorie = item_category(item) or ""
+        for s in slot_priorities.stats_for(identity, slot, self._mod_knowledge):
+            schon = next((w for w in wuensche if w.stat == s.key), None)
+            text = (f"Add {s.label} to {titel} priorities…" if schon is None
+                    else f"Change “{schon.text}” in {titel} priorities…")
+            menu.addAction(text.replace("&", "&&")).triggered.connect(
+                lambda _=False, k=s.key: self._edit_priority(name, slot, k, kategorie))
+            if schon is not None:
+                menu.addAction(f"Remove {s.label} from {titel} priorities".replace("&", "&&")) \
+                    .triggered.connect(lambda _=False, k=s.key:
+                                       self._remove_priority(name, slot, k))
+        return bool(wuensche)
+
+    def _comparison_texts(self, item: Item) -> tuple[str, str]:
+        """Zeile und Tooltip "gegen das angelegte Teil" (§4.68) — leer,
+        wenn es nichts zu vergleichen gibt.
+
+        Gegen wen: wie beim Rechtsklick in die Wunschliste den gezeigten
+        Charakter, sonst den angepinnten; der nur, wenn er in der Liga der
+        gezeigten Truhe spielt (ein Standard-Teil kommt nicht nach Covens).
+        Nur Magic und Rare (Peter: Uniques kauft man oder weiß, wonach man
+        sucht) — ``item_compare`` lässt sie auch als Gegner weg."""
+        if self._mod_knowledge is None or not item.identified or item.frameType not in (1, 2):
+            return "", ""
+        name = self._measuring_character()
+        if not name:
+            return "", ""
+        ausruestung = self._character_items.get(name)
+        level = self._level_of(name)
+        if not ausruestung or not level:
+            return "", ""
+        vergleich = item_compare.compare(item, ausruestung, level, self._mod_knowledge,
+                                         self._wishes_for(name, ausruestung),
+                                         self._priorities_for(name))
+        if vergleich is None:
+            return "", ""
+        return (item_compare.summary(vergleich),
+                item_compare.details(vergleich, name, level))
 
     def _rejudge_good_finds(self, name: str) -> None:
         """Die schon markierten Funde nach der neuen Liste neu bewerten —
@@ -5855,10 +6079,11 @@ class MainWindow(QMainWindow):
         if not gefunden or self._mod_knowledge is None or not level:
             return
         wuensche = self._wishes_for(name)
+        listen = self._priorities_for(name)
         nach_kennung = {item.id: item for item in self._character_items.get(name, []) if item.id}
         for kennung in list(gefunden):
             item = nach_kennung.get(kennung)
-            urteil = (good_finds.evaluate(item, level, self._mod_knowledge, wuensche)
+            urteil = (good_finds.evaluate(item, level, self._mod_knowledge, wuensche, listen)
                       if item is not None else good_finds.Verdict())
             if urteil.worth == good_finds.NOTHING:
                 del gefunden[kennung]
@@ -5932,6 +6157,7 @@ class MainWindow(QMainWindow):
         self.character_list.set_pinned(self._pinned_character)
         self._refresh_leveling_panel()
         self._update_favourites()
+        self._refresh_priority_views()
         # Gleich einmal holen: frischer Stand im Feld und die XP-Basis.
         self._fetch_pinned_character()
 
@@ -6211,6 +6437,7 @@ class MainWindow(QMainWindow):
         if item:
             self.detail.show_item(item, self.table_model.pixmap_for(item),
                                   self._mod_mark_for(item), self._mod_tail_for(item))
+            self.detail.set_comparison(*self._comparison_texts(item))
         # Herkunfts-Fach im Baum hervorheben (v. a. bei "*"
         # bzw. Aggregat-Ansichten mit mehreren Quell-Tabs) — highlight_stash
         # nutzt bewusst setCurrentItem statt eines Klick-Signals, damit die

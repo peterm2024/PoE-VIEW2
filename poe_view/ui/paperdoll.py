@@ -24,10 +24,12 @@ from collections.abc import Callable
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QFontMetrics, QIcon, QPixmap
 from PySide6.QtWidgets import (QDialog, QGridLayout, QGroupBox, QHBoxLayout,
-                               QSplitter, QToolButton, QVBoxLayout, QWidget)
+                               QSplitter, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from poe_view.api.models import Character, Item
+from poe_view.api.models import Character, Item, item_category
+from poe_view.services.slot_priorities import SlotPriorities
 from poe_view.ui.item_detail import ItemDetail
+from poe_view.ui.slot_priorities import PriorityGrid
 from poe_view.ui.theme import RARITY_COLORS
 
 # GGGs inventoryId-Werte für Ausrüstungs-Slots (real geprüft, Peters
@@ -182,7 +184,10 @@ class PaperdollDialog(QDialog):
                 pixmap_for: Callable[[Item], QPixmap | None],
                 parent: QWidget | None = None,
                 mark_for: Callable[[Item], Callable[[str, str], str]] | None = None,
-                tail_for: Callable[[Item], Callable[[str, str], str]] | None = None) -> None:
+                tail_for: Callable[[Item], Callable[[str, str], str]] | None = None,
+                priorities: SlotPriorities | None = None,
+                knowledge: Callable[[], object] = lambda: None,
+                level: int | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"{char.name} — {char.class_} {char.level}")
         self._pixmap_for = pixmap_for
@@ -262,8 +267,22 @@ class PaperdollDialog(QDialog):
         splitter.addWidget(self.detail)
         splitter.setStretchFactor(1, 1)
 
+        # Zweiter Reiter: die Prioritätenlisten je Platz (§4.69). Ein
+        # Umschalter für das ganze Fenster, damit man alle Listen auf
+        # einmal sieht. Ohne Listen (Tests) bleibt die Leiste verborgen.
+        self.tabs = QTabWidget()
+        self.tabs.setTabBarAutoHide(True)
+        self.tabs.addTab(splitter, "Items")
+        self.priority_grid: PriorityGrid | None = None
+        if priorities is not None:
+            self.priority_grid = PriorityGrid(
+                priorities, DOLL_SLOTS, level or char.level or 1, knowledge,
+                {slot_id: item_category(by_slot[slot_id][0]) or ""
+                 for _, _, slot_id, _ in DOLL_SLOTS if by_slot.get(slot_id)})
+            self.tabs.addTab(self.priority_grid, "Priorities")
+
         outer = QVBoxLayout(self)
-        outer.addWidget(splitter)
+        outer.addWidget(self.tabs)
 
     def _show_detail(self, item: Item) -> None:
         extras = {}

@@ -52,6 +52,7 @@ from pathlib import Path
 import httpx
 
 from poe_view import config
+from poe_view.api.models import strip_links
 from poe_view.services.mod_collection import mod_identity
 
 log = logging.getLogger(__name__)
@@ -272,7 +273,8 @@ def render_identity(by_id: dict, stat_id: str, value: float) -> str | None:
         rendered = v["string"].format(text)
     except (IndexError, KeyError):
         return None
-    return mod_identity(rendered)
+    # RePoE trägt dieselben Verweise wie die API (``[Blind]``).
+    return mod_identity(strip_links(rendered))
 
 
 def _eligible(spawn_weights: list[dict], tags: frozenset) -> bool:
@@ -321,8 +323,17 @@ class Knowledge:
     nach dem Bau, damit sie sich wie das Kontenbuch nur lesend
     verwenden lässt."""
 
-    def __init__(self, ladders: dict[tuple[str, str], list[TierStep]]) -> None:
+    def __init__(self, ladders: dict[tuple[str, str], list[TierStep]],
+                 extra: dict[str, list[TierStep]] | None = None) -> None:
         self._ladders = ladders
+        # Werkbank- und Veiled-Mods (§4.68): keine Tier-Leiter — die
+        # Werkbank-Mods sagen in RePoE nicht, auf welchen Teilen sie gehen
+        # (alle Gewichte 0, das steht erst in den Werkbank-Rezepten) —, aber
+        # der Bezugswert für Mods, die es NUR so gibt: "+#% to Fire and
+        # Chaos Resistances" rollt nie natürlich. Je Identität, ohne
+        # Kategorie. Getrennt von den Leitern, damit Album und gute Funde
+        # (Top-Roll = oberste natürliche Sprosse) unverändert bleiben.
+        self._extra = extra or {}
         # Je Identität ihre Kategorien — die Grundlage der Geisterkarten
         # (§4.53.5): "Welche Mods gibt es überhaupt, die ich noch nie
         # gesehen habe?" Sortiert, damit die Anzeige deterministisch ist.
@@ -357,8 +368,37 @@ class Knowledge:
     def has(self, identity: str, category: str) -> bool:
         return (identity, category) in self._ladders
 
+    def best_value(self, identity: str, category: str, level: int) -> float | None:
+        """Der höchste Wert, den dieser Mod bei diesem Level erreichen
+        kann — der Bezug, an dem der Vergleich mit dem angelegten Teil
+        einen Roll misst (§4.68: 52 Life von 79 möglichen sind 66 %).
+
+        Zuerst die natürliche Leiter dieser Kategorie, dann die beste
+        Leiter einer anderen Kategorie (implizite Mods: das Amethyst Ring-
+        Chaos-Resistenz-Implicit misst sich an der Ring-Leiter, ein
+        Implicit ohne eigene an der nächstbesten), zuletzt Werkbank und
+        Veiled-Mods. Ist bei diesem Level noch keine Sprosse erreichbar,
+        zählt die unterste — sonst stünde ein früher Fund ohne Bezug da.
+        ``None``, wenn der Mod nirgends bekannt ist."""
+        leiter = self._ladders.get((identity, category))
+        if leiter:
+            return _best_reachable(leiter, level)
+        andere = [_best_reachable(self._ladders[(identity, k)], level)
+                  for k in self._categories.get(identity, ())]
+        if andere:
+            return max(andere)
+        extra = self._extra.get(identity)
+        return _best_reachable(extra, level) if extra else None
+
     def __len__(self) -> int:
         return len(self._ladders)
+
+
+def _best_reachable(steps: list[TierStep], level: int) -> float:
+    """Die höchste Obergrenze unter den bei ``level`` erreichbaren
+    Sprossen — ohne erreichbare die der untersten."""
+    erreichbar = [s.high for s in steps if s.required_level <= level]
+    return max(erreichbar) if erreichbar else min(steps, key=lambda s: s.required_level).high
 
 
 def base_categories() -> dict[str, str]:
@@ -416,17 +456,26 @@ def build() -> Knowledge | None:
     equipment = set(bases_by_category) - JEWEL_CATEGORIES
 
     ladders: dict[tuple[str, str], list[TierStep]] = {}
+    extra: dict[str, list[TierStep]] = {}
     for mod in mods.values():
-        categories = (JEWEL_CATEGORIES if mod.get("domain") in _JEWEL_DOMAINS
-                      else equipment if mod.get("domain") == "item" else None)
+        domain, art = mod.get("domain"), mod.get("generation_type")
+        if domain in _EXTRA_DOMAINS or (domain == "item" and (
+                art in _EXTRA_GENERATIONS
+                or (art in ("prefix", "suffix") and mod.get("is_essence_only")))):
+            _collect_extra(mod, by_id, extra)
+            continue
+        categories = (JEWEL_CATEGORIES if domain in _JEWEL_DOMAINS
+                      else equipment if domain == "item" else None)
         if not categories:
             continue
-        if mod.get("generation_type") not in ("prefix", "suffix"):
+        if art not in ("prefix", "suffix"):
             continue
         if mod.get("is_essence_only"):
             continue
         stats = mod.get("stats") or []
         if len(stats) != 1:
+            if domain == "item":
+                _collect_extra(mod, by_id, extra)
             continue
         stat = stats[0]
         spawn_weights = mod.get("spawn_weights") or []
@@ -434,10 +483,12 @@ def build() -> Knowledge | None:
 
         identity: str | None = None
         spanne: tuple[float, float] | None = None
+        passt = False
         for category in categories:
             if not any(_eligible(spawn_weights, tags)
                       for tags in bases_by_category[category]):
                 continue
+            passt = True
             if identity is None:
                 identity = render_identity(by_id, stat["id"], stat["min"])
                 if identity is None:
@@ -445,9 +496,40 @@ def build() -> Knowledge | None:
                 spanne = display_range(by_id, stat["id"], stat["min"], stat["max"])
             ladders.setdefault((identity, category), []).append(
                 TierStep(required_level, *spanne))
+        if not passt and domain == "item":
+            # Auf keiner unbeeinflussten Basis möglich: Einfluss-Mods
+            # (Shaper, Elder, …) — als Bezugswert behalten.
+            _collect_extra(mod, by_id, extra)
 
-    return Knowledge({schluessel: _tidy(steps)
-                     for schluessel, steps in ladders.items()})
+    return Knowledge({schluessel: _tidy(steps) for schluessel, steps in ladders.items()},
+                     {identitaet: _tidy(steps) for identitaet, steps in extra.items()})
+
+
+# Nur als Bezugswert (``Knowledge.best_value``), nie als Tier-Leiter:
+# Werkbank ("crafted"), enthüllte Veiled-Mods ("unveiled"), dazu aus der
+# Domain "item" die Eldritch- und Corrupted-Implicits, Essenzen und
+# Einfluss-Mods. Gefunden an Peters Helm: "+2 to Level of Socketed AoE
+# Gems" und "9% increased Area of Effect" sind EIN enthüllter Veiled-Mod
+# mit zwei Werten — ohne Bezug zählten beide nichts.
+_EXTRA_DOMAINS = frozenset({"crafted", "unveiled"})
+_EXTRA_GENERATIONS = frozenset({"searing_exarch_implicit", "eater_of_worlds_implicit",
+                                "corrupted"})
+
+
+def _collect_extra(mod: dict, by_id: dict, extra: dict[str, list[TierStep]]) -> None:
+    """Jeden Wert eines Mods als eigene Zeile aufnehmen — das Spiel zeigt
+    einen Mod mit zwei Werten (Life + Armour) als zwei Zeilen. Werte ohne
+    eigene Übersetzung (Bedingungen wie "requires unique monster
+    presence") fallen dabei heraus."""
+    if mod.get("generation_type") not in ("prefix", "suffix", *_EXTRA_GENERATIONS):
+        return
+    for stat in mod.get("stats") or []:
+        identity = render_identity(by_id, stat["id"], stat["min"])
+        if identity is None:
+            continue
+        spanne = display_range(by_id, stat["id"], stat["min"], stat["max"])
+        extra.setdefault(identity, []).append(
+            TierStep(mod.get("required_level", 0), *spanne))
 
 
 def _tidy(steps: list[TierStep]) -> list[TierStep]:

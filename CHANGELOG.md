@@ -19,6 +19,30 @@ nach [SemVer](https://semver.org/lang/de/).
 - **Wunschliste exportieren/importieren:** zwei Knöpfe im Editor, eine
   Datei je Liste, ohne Konto- und Charakternamen — zum Sichern oder
   Weitergeben (Peters Wunsch).
+- **Prioritätenlisten je Ausrüstungsplatz:** Der
+  Character-Viewer hat einen zweiten Reiter „Priorities“ mit einer Liste
+  je Platz, das Wichtigste oben, mit Zielwerten („≥ 70 Life“, „≥ T3
+  Life“) — nach Peters Skizze. Ziehen sortiert, Doppelklick ändert;
+  Export und Import je Charakter. Hat ein Platz eine Liste, gilt sie
+  statt der Wunschliste für gute Funde, Vergleich und Rechtsklick.
+- **Spalte „Prio“ in der Item-Tabelle:** ein Farbfeld je Teil — Grün 2
+  erfüllte Prioritäten, Blau 3, Weiß 4 und mehr, kräftiger je besser die
+  Werte. Sortierbar, filterbar („>=3“), der Tooltip nennt, was fehlt. Im
+  Item-Feld tragen die Balken der gewünschten Mods dieselbe Farbe, der
+  Rest ist grau (Peters Ideen; an seinen Old-Fächern geprüft: 288
+  richtig, 26 ähnlich, 1 falsch).
+- **Vergleich mit dem angelegten Teil:** Neben dem Item-Namen im
+  Item-Feld steht für Magic- und Rare-Teile, ob sie ein Upgrade wären —
+  „★ Upgrade +19% vs equipped Eternal Burgonet · Life +28, Fire
+  Resistance +41 … · Int −11“, der Tooltip rechnet beide Teile Mod für
+  Mod vor. Verglichen wird mit dem angezeigten Charakter, sonst dem
+  angepinnten (nur in seiner Liga); bei zwei Ringen mit dem schwächeren.
+  Jeder Mod zählt mit seiner Stufe auf der Wunschliste mal dem Anteil am
+  besten Wert, den es bei diesem Level gibt; Crafts und Implicits zählen
+  mit, Attribute stehen nur als Differenz da. Links zählen nicht, Uniques
+  werden nicht verglichen und sind auch kein Gegner (Peters Idee und
+  Vorgaben; an seinen Old-Fächern geprüft: 274 von 313 richtig, 13
+  falsch, davon 9 gegen eine 5-Link-Rüstung mit Mods ohne Gruppe).
 
 ### Geändert
 
@@ -34,6 +58,14 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Behoben
 
+- **Interne Schlüssel in Mod-Zeilen:** Seit Covens stand dort z. B.
+  „+21% to [PlayerItemRarity|Item Rarity]“ oder „[Blind]“; jetzt „+21% to
+  Item Rarity“. Das Mod-Album führte solche Mods teils doppelt und legt
+  sie beim ersten Start zusammen (der alte Stand bleibt als Kopie liegen).
+- **Angepinnter Filter verschwand beim Klick auf den Charakter:** Ein
+  Filter auf „Tab“ (z. B. MainInventory) bleibt jetzt, solange man von
+  Charakter zu Charakter geht; nur von der Truhe kommend fällt er weg
+  (von Peter gemeldet).
 - **14 Rüstungsbasen in der falschen Kategorie:** Iron Hat, Leather Cap,
   Battered/Fencer/Knight/Runic/Secutor Helm und Runic Crest galten als
   Body Armour, ebenso die Stiefel Basemetal/Brimstone/Darksteel Treads,

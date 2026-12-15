@@ -1,0 +1,410 @@
+"""Die Prioritätenlisten im Character-Viewer (ARCHITEKTUR §4.69): je Platz
+ein Kasten, angeordnet wie die Ausrüstung, das Wichtigste oben.
+
+Peters Skizze, 2026-12-15. Bedienung: ziehen (oder Alt+Pfeiltasten)
+sortiert, Doppelklick ändert, "+" fügt hinzu, Entf entfernt. Beide Ringe
+zeigen dieselbe Liste. Jede Änderung gilt sofort — ``changed`` sagt dem
+Hauptfenster, dass es speichern soll.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QDragLeaveEvent, QKeyEvent
+from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QFileDialog,
+                               QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                               QListWidgetItem, QMenu, QMessageBox, QPushButton, QToolButton,
+                               QVBoxLayout, QWidget)
+
+from poe_view.services import slot_priorities
+from poe_view.services.slot_priorities import SLOTS, SlotPriorities, Wish
+
+_KEY_ROLE = Qt.ItemDataRole.UserRole
+_LIST_WIDTH = 150
+_VISIBLE_ROWS = 7        # wie in Peters Skizze
+
+
+class WishDialog(QDialog):
+    """Einen Eintrag anlegen oder ändern: Wert wählen, Ziel eintragen."""
+
+    def __init__(self, slot: str, level: int, knowledge, category: str = "",
+                 wish: Wish | None = None, taken: frozenset[str] = frozenset(),
+                 parent: QWidget | None = None, adding: bool = False) -> None:
+        """``wish`` ist der Eintrag, auf dem der Dialog öffnet — mit
+        ``adding`` ein neuer Vorschlag (Rechtsklick auf eine Mod-Zeile)."""
+        super().__init__(parent)
+        art = "add" if adding or wish is None else "change"
+        self.setWindowTitle(f"{SLOTS[slot]} — {art} priority")
+        self._slot, self._level = slot, level
+        self._knowledge, self._category = knowledge, category
+        self.result_wish: Wish | None = None
+
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Filter, e.g. life, chaos, gems…")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self._filter)
+        self.stats = QListWidget()
+
+        katalog, uebrige = slot_priorities.choices(slot, knowledge)
+        if wish and all(s.key != wish.stat for s in katalog + uebrige):
+            eigen = slot_priorities.stat(wish.stat)      # z. B. aus einem Import
+            katalog = katalog + ([eigen] if eigen else [])
+        for s in katalog + uebrige:
+            if s.key in taken and (wish is None or s.key != wish.stat):
+                continue                                  # steht schon in der Liste
+            eintrag = QListWidgetItem(s.label)
+            eintrag.setData(_KEY_ROLE, s.key)
+            self.stats.addItem(eintrag)
+            if wish and s.key == wish.stat:
+                self.stats.setCurrentItem(eintrag)
+
+        self.goal = QLineEdit(wish.goal_text if wish else "")
+        self.goal.setPlaceholderText("70, T3 or empty")
+        self.hint = QLabel()
+        self.hint.setWordWrap(True)
+        self.hint.setMinimumHeight(3 * self.hint.fontMetrics().lineSpacing())
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+
+        self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
+                                        | QDialogButtonBox.StandardButton.Cancel)
+        # Erst hier verbinden: ``_update`` braucht alle Teile des Dialogs.
+        self.stats.currentItemChanged.connect(lambda *_: self._update())
+        self.stats.itemDoubleClicked.connect(lambda *_: self._accept())
+        self.goal.textChanged.connect(lambda *_: self._update())
+        self.buttons.accepted.connect(self._accept)
+        self.buttons.rejected.connect(self.reject)
+
+        ziel = QHBoxLayout()
+        ziel.addWidget(QLabel("At least:"))
+        ziel.addWidget(self.goal, stretch=1)
+        outer = QVBoxLayout(self)
+        outer.addWidget(self.search)
+        outer.addWidget(self.stats, stretch=1)
+        outer.addLayout(ziel)
+        outer.addWidget(self.hint)
+        outer.addWidget(self.buttons)
+        self.resize(400, 460)
+        if wish:
+            self.goal.setFocus()
+            self.goal.selectAll()
+        else:
+            self.search.setFocus()
+        self._update()
+
+    def _filter(self, text: str) -> None:
+        worte = text.lower().split()
+        erster = None
+        for i in range(self.stats.count()):
+            eintrag = self.stats.item(i)
+            zeigen = all(w in eintrag.text().lower() for w in worte)
+            eintrag.setHidden(not zeigen)
+            if zeigen and erster is None:
+                erster = eintrag
+        aktuell = self.stats.currentItem()
+        if worte and (aktuell is None or aktuell.isHidden()):
+            self.stats.setCurrentItem(erster)
+
+    def _current(self) -> tuple[Wish | None, str]:
+        """Der eingestellte Eintrag — oder warum er keiner ist."""
+        eintrag = self.stats.currentItem()
+        if eintrag is None or eintrag.isHidden():
+            return None, "Pick a value from the list."
+        try:
+            wert, tier = slot_priorities.parse_goal(self.goal.text())
+        except ValueError as exc:
+            return None, str(exc)
+        wish = Wish(eintrag.data(_KEY_ROLE), wert, tier)
+        fehler = slot_priorities.check_goal(wish, self._slot, self._knowledge, self._category)
+        return (None, fehler) if fehler else (wish, "")
+
+    def _update(self) -> None:
+        wish, fehler = self._current()
+        eintrag = self.stats.currentItem()
+        s = slot_priorities.stat(eintrag.data(_KEY_ROLE)) if eintrag else None
+        hilfe = slot_priorities.reach_text(s, self._slot, self._level, self._knowledge,
+                                           self._category) if s else ""
+        self.hint.setText("\n".join(t for t in (fehler, hilfe) if t))
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(wish is not None)
+
+    def _accept(self) -> None:
+        wish, _fehler = self._current()
+        if wish is not None:
+            self.result_wish = wish
+            self.accept()
+
+
+class _WishList(QListWidget):
+    """Die Liste eines Platzes, per Ziehen und Alt+Pfeiltasten sortierbar."""
+
+    order_changed = Signal()
+    remove_requested = Signal()
+    edit_requested = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.setDefaultDropAction(Qt.DropAction.MoveAction)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.setAlternatingRowColors(True)
+        # Mindestens sieben Zeilen; mit dem Fenster wächst die Liste mit.
+        self.setMinimumSize(_LIST_WIDTH, _VISIBLE_ROWS * self.row_height()
+                            + 2 * self.frameWidth() + 2)
+
+    def sizeHint(self) -> QSize:  # noqa: N802 — Qt-Name
+        # Qts Vorgabe (256 × 192) machte das Fenster 1350 Pixel breit.
+        return self.minimumSize()
+
+    def row_height(self) -> int:
+        """Eng gesetzt: Der Windows-Stil gäbe jeder Zeile 30 Pixel."""
+        return self.fontMetrics().height() + 4
+
+    def keys(self) -> list[str]:
+        return [self.item(i).data(_KEY_ROLE) for i in range(self.count())]
+
+    def dropEvent(self, event) -> None:  # noqa: N802 — Qt-Name
+        """Selbst verschieben statt ``super().dropEvent``: Qts Testumgebung
+        kann nicht ziehen, so ist wenigstens das Ablegen prüfbar
+        (FALLSTRICKE #112)."""
+        super().dragLeaveEvent(QDragLeaveEvent())    # Auto-Scrollen und Marke aus
+        if event.source() is not self:
+            event.ignore()
+            return
+        # Nicht "Move" melden — darauf löschte Qt die gezogene Zeile.
+        event.setDropAction(Qt.DropAction.IgnoreAction)
+        event.accept()
+        von, ziel = self.currentRow(), self.drop_row(event.position().toPoint())
+        # Erst, wenn Qt mit dem Ziehen fertig ist: Darauf füllt sich die
+        # Liste neu.
+        QTimer.singleShot(0, lambda: self.move_row(von, ziel - 1 if ziel > von else ziel))
+
+    def drop_row(self, pos: QPoint) -> int:
+        """Vor welcher Zeile abgelegt wird: obere Hälfte davor, untere
+        dahinter, unter der letzten ans Ende."""
+        eintrag = self.itemAt(pos)
+        if eintrag is None:
+            return self.count()
+        return self.row(eintrag) + (pos.y() > self.visualItemRect(eintrag).center().y())
+
+    def move_current(self, schritt: int) -> None:
+        self.move_row(self.currentRow(), self.currentRow() + schritt)
+
+    def move_row(self, von: int, nach: int) -> None:
+        if von == nach or not (0 <= von < self.count() and 0 <= nach < self.count()):
+            return
+        self.insertItem(nach, self.takeItem(von))
+        self.setCurrentRow(nach)
+        self.order_changed.emit()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 — Qt-Name
+        taste = event.key()
+        if event.modifiers() & Qt.KeyboardModifier.AltModifier and taste in (
+                Qt.Key.Key_Up, Qt.Key.Key_Down):
+            self.move_current(-1 if taste == Qt.Key.Key_Up else 1)
+        elif taste == Qt.Key.Key_Delete:
+            self.remove_requested.emit()
+        elif taste in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.edit_requested.emit()
+        else:
+            super().keyPressEvent(event)
+
+
+class PriorityGrid(QWidget):
+    """Alle Listen eines Charakters, angeordnet wie ``doll_slots``.
+
+    ``priorities`` wird direkt verändert; ``knowledge`` ist eine Funktion,
+    weil die Mod-Datenbank erst nach dem Öffnen des Fensters fertig sein
+    kann. ``categories`` nennt je Platz die Art des angelegten Teils."""
+
+    changed = Signal()
+
+    def __init__(self, priorities: SlotPriorities, doll_slots, level: int,
+                 knowledge: Callable[[], object], categories: dict[str, str] | None = None,
+                 parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.priorities = priorities
+        self._level = level
+        self._knowledge = knowledge
+        self._categories = categories or {}
+        self.lists: dict[str, _WishList] = {}
+
+        raster = QGridLayout()
+        for row, col, slot_id, label in doll_slots:
+            raster.addWidget(self._box(slot_id, label), row, col)
+        for i in range(raster.columnCount()):
+            raster.setColumnStretch(i, 1)
+        for i in range(raster.rowCount()):
+            raster.setRowStretch(i, 1)
+
+        hinweis = QLabel("Most important on top: drag to sort, double-click to change. "
+                         "Both rings share one list.")
+        hinweis.setWordWrap(True)
+        self.export_button = QPushButton("Export…")
+        self.export_button.clicked.connect(self._export)
+        self.import_button = QPushButton("Import…")
+        self.import_button.clicked.connect(self._import)
+        for knopf in (self.export_button, self.import_button):
+            knopf.setAutoDefault(False)       # Enter gehört der Liste
+        unten = QHBoxLayout()
+        unten.addWidget(hinweis, stretch=1)
+        unten.addWidget(self.export_button)
+        unten.addWidget(self.import_button)
+
+        outer = QVBoxLayout(self)
+        outer.addLayout(raster, stretch=1)
+        outer.addLayout(unten)
+        self.refresh()
+
+    def _box(self, slot_id: str, label: str) -> QWidget:
+        kasten = QWidget()
+        liste = _WishList()
+        self.lists[slot_id] = liste
+        plus = QToolButton()
+        plus.setText("+")
+        plus.setAutoRaise(True)
+        plus.setToolTip(f"Add a priority for {label}")
+        plus.clicked.connect(lambda: self.edit(slot_id, None))
+        kopf = QHBoxLayout()
+        kopf.addWidget(QLabel(label))
+        kopf.addStretch()
+        kopf.addWidget(plus)
+        spalte = QVBoxLayout(kasten)
+        spalte.setContentsMargins(0, 0, 0, 0)
+        spalte.setSpacing(2)
+        spalte.addLayout(kopf)
+        spalte.addWidget(liste)
+        liste.order_changed.connect(lambda: self._reorder(slot_id))
+        liste.remove_requested.connect(lambda: self.remove_current(slot_id))
+        liste.edit_requested.connect(lambda: self._edit_current(slot_id))
+        liste.itemDoubleClicked.connect(lambda *_: self._edit_current(slot_id))
+        liste.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        liste.customContextMenuRequested.connect(
+            lambda pos: self.menu_for(slot_id).exec(liste.viewport().mapToGlobal(pos)))
+        return kasten
+
+    # --- Anzeige ---------------------------------------------------------- #
+
+    def refresh(self, only: str | None = None) -> None:
+        """Die Listen neu füllen — alle, oder nur die zu diesem Platz
+        (bei Ringen beide)."""
+        for slot_id, liste in self.lists.items():
+            schluessel = slot_priorities.list_slot(slot_id)
+            if only is not None and schluessel != slot_priorities.list_slot(only):
+                continue
+            zeile = liste.currentRow()
+            liste.clear()
+            for wish in self.priorities.wishes(slot_id):
+                eintrag = QListWidgetItem(wish.short_text)
+                eintrag.setSizeHint(QSize(0, liste.row_height()))
+                eintrag.setData(_KEY_ROLE, wish.stat)
+                eintrag.setToolTip(self._tooltip(schluessel, slot_id, wish))
+                eintrag.setFlags(eintrag.flags() & ~Qt.ItemFlag.ItemIsDropEnabled)
+                liste.addItem(eintrag)
+            if 0 <= zeile:
+                liste.setCurrentRow(min(zeile, liste.count() - 1))
+        self.export_button.setEnabled(not self.priorities.is_empty())
+
+    def _tooltip(self, schluessel: str, slot_id: str, wish: Wish) -> str:
+        s = slot_priorities.stat(wish.stat)
+        hilfe = slot_priorities.reach_text(s, schluessel, self._level, self._knowledge(),
+                                           self._categories.get(slot_id, "")) if s else ""
+        return "\n".join(t for t in (wish.text, hilfe) if t)
+
+    def event(self, ereignis: QEvent) -> bool:
+        # Dasselbe Fenster kann zweimal offen sein: beim Zurückkehren den
+        # gemeinsamen Stand zeigen.
+        if ereignis.type() == QEvent.Type.WindowActivate:
+            self.refresh()
+        return super().event(ereignis)
+
+    # --- Ändern ----------------------------------------------------------- #
+
+    def _changed(self, slot_id: str | None) -> None:
+        self.refresh(slot_id)
+        self.changed.emit()
+
+    def _reorder(self, slot_id: str) -> None:
+        wuensche = self.priorities.wishes(slot_id)
+        nach = {w.stat: w for w in wuensche}
+        wuensche[:] = [nach[k] for k in self.lists[slot_id].keys() if k in nach]
+        self._changed(slot_id)
+
+    def _edit_current(self, slot_id: str) -> None:
+        zeile = self.lists[slot_id].currentRow()
+        if zeile >= 0:
+            self.edit(slot_id, zeile)
+
+    def edit(self, slot_id: str, index: int | None) -> None:
+        """Den Eintrag ``index`` ändern, mit ``None`` einen anlegen."""
+        wuensche = self.priorities.wishes(slot_id)
+        dialog = WishDialog(slot_priorities.list_slot(slot_id), self._level, self._knowledge(),
+                            self._categories.get(slot_id, ""),
+                            wuensche[index] if index is not None else None,
+                            frozenset(w.stat for w in wuensche), parent=self)
+        if dialog.exec() != dialog.DialogCode.Accepted or dialog.result_wish is None:
+            return
+        if index is None:
+            wuensche.append(dialog.result_wish)
+            index = len(wuensche) - 1
+        else:
+            wuensche[index] = dialog.result_wish
+        self._changed(slot_id)
+        self.lists[slot_id].setCurrentRow(index)
+
+    def remove_current(self, slot_id: str) -> None:
+        zeile = self.lists[slot_id].currentRow()
+        wuensche = self.priorities.wishes(slot_id)
+        if 0 <= zeile < len(wuensche):
+            del wuensche[zeile]
+            self._changed(slot_id)
+
+    def menu_for(self, slot_id: str) -> QMenu:
+        liste = self.lists[slot_id]
+        zeile = liste.currentRow()
+        menu = QMenu(self)
+        menu.addAction("Add…", lambda: self.edit(slot_id, None))
+        aendern = menu.addAction("Change…", lambda: self._edit_current(slot_id))
+        menu.addSeparator()
+        hoch = menu.addAction("Move up\tAlt+Up", lambda: liste.move_current(-1))
+        runter = menu.addAction("Move down\tAlt+Down", lambda: liste.move_current(1))
+        menu.addSeparator()
+        weg = menu.addAction("Remove\tDel", lambda: self.remove_current(slot_id))
+        for aktion, an in ((aendern, zeile >= 0), (weg, zeile >= 0), (hoch, zeile > 0),
+                           (runter, 0 <= zeile < liste.count() - 1)):
+            aktion.setEnabled(an)
+        return menu
+
+    # --- Export/Import ---------------------------------------------------- #
+
+    _FILTER = "Slot priorities (*.json)"
+
+    def _export(self) -> None:
+        ziel, _ = QFileDialog.getSaveFileName(self, "Export priorities",
+                                              "slot-priorities.json", self._FILTER)
+        if not ziel:
+            return
+        try:
+            slot_priorities.write_export(self.priorities, Path(ziel))
+        except OSError as exc:
+            QMessageBox.warning(self, "Export priorities",
+                                f"Could not write the file: {exc.strerror or exc}")
+
+    def _import(self) -> None:
+        quelle, _ = QFileDialog.getOpenFileName(self, "Import priorities", "", self._FILTER)
+        if not quelle:
+            return
+        try:
+            neu = slot_priorities.read_export(Path(quelle))
+        except ValueError as exc:
+            QMessageBox.warning(self, "Import priorities", f"Import failed: {exc}.")
+            return
+        if not self.priorities.is_empty() and QMessageBox.question(
+                self, "Import priorities",
+                "Replace all lists of this character with the imported ones?"
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        self.priorities.slots = neu.slots
+        self._changed(None)

@@ -1238,7 +1238,11 @@ eine ANDERE Quelle umschaltet (Baum-Klick, Charakter-Klick, Aggregat/Suche
 betreten) — nicht bei einem stillen Refresh derselben Ansicht. Filter auf
 item-eigenen Spalten (Name, Base, Value, …) bleiben davon unberührt und
 überleben einen View-Wechsel bewusst, sonst ginge der "mehrere Fächer
-vergleichen"-Workflow bei jedem Klick verloren.
+vergleichen"-Workflow bei jedem Klick verloren. Von Charakter zu
+Charakter bleiben auch Tab- und Position-Filter stehen (seit 2026-12-15,
+von Peter gemeldet: MainInventory angepinnt, denselben Charakter
+angeklickt, Filter weg) — die Plätze heißen bei jedem gleich
+(`_clear_filters_unless_on_a_character`).
 
 **Liga-weite Suche:** Tippen ins
 Suchfeld schaltet die Tabelle auf ALLE gecachten Items der aktuellen Liga
@@ -10003,8 +10007,8 @@ zählt nicht, -1 kostet einen Punkt, egal wie gerollt.
   wichtig“ — keiner. Von 30 angelegten Teilen seiner Standard-RF-
   Charaktere (Level 91–100) schlagen 2 an. Seine Grim Grip bleiben mit
   25 % darunter (nur Life ist Top; Dex rang 2, flache Regeneration 5 von
-  6) — „besser als das angelegte Teil“ ist eine andere Frage, siehe den
-  geplanten Vergleich.
+  6) — „besser als das angelegte Teil“ ist eine andere Frage, siehe
+  §4.68.
 - **Dateiformat Version 2**; Version 1 (1 = Nice, 2 = Important) wird beim
   Lesen auf 2/3 umgerechnet.
 
@@ -10048,6 +10052,194 @@ neuere Version oder die Konto-Datei selbst werden mit Grund abgelehnt.
 Tests in `tests/test_find_wishes_scale.py`; Gegenprobe 39 Sabotagen,
 alle gefangen (eine erst nach geschärftem Test: eigene Einträge im
 Maßstab — der Test lag an der Untergrenze).
+
+### 4.68 Vergleich mit dem angelegten Teil (`services/item_compare.py`)
+
+Peter, 2026-12-15: „In Abhängigkeit von der Stufe des Chars bzw. des
+dropbaren Itemlevels die maximal erreichbaren Werte für die
+verschiedenen möglichen Tiers. Dazu die aktuellen Boni der angelegten
+Items und dann in Abhängigkeit der prozentualen Verbesserung
+berechnen.“ Dazu seine „Old“-Truhenfächer: alles, was er gegen Besseres
+getauscht hat — der Prüfstein.
+
+**Anzeige:** rechts neben dem Item-Namen im Detail-Panel eine Zeile,
+z. B. „★ Upgrade +19% vs equipped Eternal Burgonet · Life +28, Fire
+Resistance +41, Chaos Resistance +34, Life Regeneration −87.7 · Int −11“.
+Urteile: ★ Upgrade, ≈ Similar, ▼ Worse, ✖ Brick. Der
+Tooltip zeigt beide Teile Mod für Mod (Wert, Anteil, Stufe, Punkte).
+Einzeilig und mit „…“ gekürzt (`ElidedLabel`): Ein Umbruch schöbe das
+Panel über seine feste Höhe, und die Zeile darf ihre Breite nicht als
+Mindestbreite festhalten (Size-Policy `Ignored`), sonst ließe sich das
+Panel nicht mehr schmaler ziehen.
+- **Gegen wen:** der angezeigte Charakter, sonst der angepinnte (§4.65) —
+  der nur, wenn er in der Liga der gezeigten Truhe spielt. Ohne beide
+  keine Zeile.
+- **Keine Uniques, weder als Kandidat noch als angelegtes Teil**
+  (`COMPARABLE_FRAMES`). Peter: „da ändern sich die Stats nicht und in
+  der Regel kaufst du das Item oder du weißt wonach du suchst und wie es
+  aussieht“. Ein angelegtes Unique misst sich zudem schlecht an der
+  Liste — seine besonderen Zeilen stehen in keiner Gruppe. Verglichen
+  werden identifizierte Magic- und Rare-Teile.
+- **Welches angelegte Teil** (`rivals`): dieselbe Kategorie, bei zwei
+  Ringen der schwächere (bei einem Unique- und einem Rare-Ring der Rare);
+  eine andere Waffenart gegen die Haupthand, Schild/Köcher gegen die
+  Nebenhand. Inventar-Items sind keine Gegner, ein angelegtes Teil wird
+  nicht mit sich selbst verglichen.
+- Ändert sich die Wunschliste (Rechtsklick oder Editor), rechnet die
+  Zeile des gezeigten Teils sofort neu.
+
+**Rechnung** (`score`): je Mod Stufe der Wunschliste × (Wert ÷ bester
+bei diesem Charakter-Level erreichbarer Wert); „lieber nicht“ −1. Anders
+als bei den guten Funden:
+- **stufenlos statt Top/fast Top.** 52 Life gegen 79 ist kein
+  Unentschieden, nur weil beide unter der obersten Sprosse liegen.
+- **Alles zählt, was das Teil trägt:** implizite Mods, Werkbank-Crafts,
+  fractured. Ein angelegtes Teil hat fast immer einen Craft.
+- **Negative Werte sind ein Minus** (Unique-Nachteile wie −23 % Fire
+  Resistance).
+- **Links zählen nicht** (Peter, 2026-12-15: „Natürlich sind sie die
+  wichtigsten Attribute, aber für den Vergleich nicht aussagekräftig, da
+  du ja im Game selbst sofort mitbekommst, wenn ein Six-Link dropt. Und
+  die Links holst du dir per Crafting.“). Eine erste Fassung ließ 5-/
+  6-Links vor den Mods entscheiden.
+- **Attribute nur als Differenz** („Dex −30“), nicht in Punkten — außer
+  die Liste gewichtet sie. Peter: „Dexterity brauchst du auf irgendeinem
+  Gegenstand“; ob ein Minus weh tut, entscheidet der ganze Charakter.
+- **Urteil:** Differenz ÷ Maßstab der Art (derselbe wie bei den guten
+  Funden, §4.67.1); ab +10 % Upgrade, ab −10 % Worse, dazwischen Similar.
+
+**Bezugswerte** (`Knowledge.best_value`): zuerst die natürliche Leiter
+der Kategorie (höchste Obergrenze bis zum Level, ohne erreichbare Sprosse
+die unterste), dann die beste Leiter einer anderen Kategorie (Implicits:
+das Chaos-Resistenz-Implicit des Amethyst Ring misst sich an der
+Ring-Leiter), zuletzt die neuen **Zusatzwerte** (`Knowledge._extra`, je
+Identität ohne Kategorie): Werkbank, enthüllte Veiled-Mods, Eldritch- und
+Corrupted-Implicits, Essenzen, Einfluss-Mods — bei Mods mit mehreren
+Werten jeder Wert einzeln, so wie das Spiel sie als Zeilen zeigt. Die
+Tier-Leitern bleiben dabei unverändert (gegen den alten Stand an den
+echten RePoE-Daten geprüft: 872 Leitern, alle gleich), Album und gute
+Funde sehen nichts davon. Zwei Funde dazu in FALLSTRICKE #111.
+
+**Gemessen an Peters Old-Fächern** (463 Magic/Rare-Teile, je Teil der
+Charakter der Liga, bei dem es am schlechtesten abschneidet), seine
+RF-Charaktere mit seiner Liste:
+
+| Rechnung | vergleichbar | richtig | ähnlich | falsch |
+|---|---|---|---|---|
+| A Top/fast Top (gute Funde) | 294 | 258 | 25 | 11 |
+| B stufenlos, nur Explicits, ohne Links | 294 | 269 | 0 | 25 |
+| erste Fassung (Links ab 5 zuerst, Uniques als Gegner) | 331 | 307 | 18 | 6 |
+| §4.68 (ohne Links, ohne Uniques) | 313 | 274 | 26 | 13 |
+
+Ohne Links stehen 9 der 13 Fehler gegen dieselbe angelegte Brustrüstung,
+einen 5-Link mit weißen Sockeln, dessen eigene Mods (additional Physical
+Damage Reduction, „taken as Fire/Lightning Damage“) in keiner Gruppe der
+Liste stehen. Mit diesen drei Mods als eigene Einträge (Essential) bleiben
+8 Fehler. Die Probe liegt nicht im Repo (echte Daten).
+
+Tests in `tests/test_item_compare.py` und `tests/test_mod_knowledge.py`;
+Gegenprobe 36 Sabotagen, alle gefangen (eine — die Size-Policy — erst
+nach geschärftem Test: Verkleinern statt nur Vergrößern); nach dem Wegfall
+der Links zwei weitere für die Uniques.
+
+### 4.69 Prioritätenlisten je Ausrüstungsplatz (`services/slot_priorities.py`, `ui/slot_priorities.py`)
+
+Peter, 2026-12-15: „Das Filterthema gefällt mir noch nicht so richtig“ —
+dazu eine Skizze des Character-Viewers: je Platz eine Liste, „sortiert
+TopDown“, mit Zielwerten wie „> 70 Life“ und „> T3 Life“ aus Pohx'
+Crafting Guide. Die Wunschliste (§4.67) kennt je Gruppe EINE Stufe für
+alle Plätze; hier sagt die Reihenfolge, was wichtiger ist, und das Ziel,
+wie viel davon.
+
+Hat ein Platz eine Liste, entscheidet sie: bei den guten Funden (§4.66),
+beim Vergleich (§4.68), in der Spalte „Prio“ und beim Rechtsklick. Für
+Plätze ohne Liste gilt weiter die Wunschliste (gespeichert oder aus dem
+Charakter abgeleitet) — wer nichts einrichtet, verliert nichts, und wer
+mit einem Platz anfängt, verliert die anderen nicht.
+
+**Vorab gemessen:** Peters Skizze an seinem Bestand (Rares, Ziel voll
+erreicht). 3 oder mehr Treffer: 40 % der angelegten RF-Teile, 9 % der
+Old-Fächer, 3 % der übrigen Truhe; ab 70 % des Ziels 57 / 13 / 5 %.
+
+**Anzeige:** zweiter Reiter „Priorities“ neben „Items“, ein Umschalter
+für das ganze Fenster statt eines Reiters je Platz — so sind alle Listen
+auf einmal zu sehen. Beide Ringe zeigen dieselbe Liste. Ziehen oder
+Alt+Pfeiltasten sortiert, Doppelklick ändert, „+“ fügt hinzu, Entf
+entfernt. Jede Änderung wird sofort gespeichert. In den Listen stehen
+Kurznamen („≥ 17% DoT Multi“), im Tooltip der volle Name und was das
+Level hergibt.
+
+**Werte:** ein Katalog (`STATS`) mit lesbaren Namen, dazu jeder Mod, der
+auf dem Platz natürlich rollt (`mod:<Identität>`). Auf welchen Plätzen es
+Einfluss-, Veiled-, Eldritch- und Corrupted-Mods gibt, steht im Katalog;
+Quelle sind die `spawn_weights` der RePoE-Daten. „Physical Damage
+Reduction / taken as“ ist EIN Wert (Peter: zusammen „ein immenser Buff“).
+**Ziele:** Zahl, Tier oder leer („Hauptsache, er ist drauf“). Tiers
+bleiben als Tier gespeichert; wo es keine natürliche Leiter gibt (Life
+Recovery, % max Life auf dem Gürtel), wird nach einer Zahl gefragt. Bei
+Waffen gilt die Leiter der angelegten Waffenart.
+
+**Datei:** `slot-priorities-<Konto>.json`. Eine unlesbare oder neuere
+Datei wird als `.unreadable.json` beiseitegelegt statt überschrieben — die
+Listen sind Handarbeit und stehen nur dort. Export/Import ohne Namen. Das
+Fenster speichert in das Konto, mit dem es geöffnet wurde.
+
+Tests in `tests/test_slot_priorities.py`; Gegenprobe 27 Sabotagen, alle
+gefangen. Nicht automatisch prüfbar ist der Zug mit der Maus selbst
+(FALLSTRICKE #112), nur das Ablegen.
+
+#### 4.69.1 Items an den Listen messen (`services/priority_score.py`, `ui/priority_column.py`)
+
+**Treffer:** mit Ziel ab 70 % davon, ohne Ziel ab einem Drittel dessen,
+was auf dem Level möglich ist (ohne diese Schwelle wurde ein Schild mit
+12 % des möglichen Life und 8 % der möglichen Fire Res grün). Ein Ziel
+sinkt auf den besten Wert, den das Charakter-Level hergibt. Implicits und
+Crafts zählen, Doppel-Resistenzen bei beiden Einträgen.
+
+**Spalte „Prio“:** Farbfeld, hinter dem Namen. Grün 2 Treffer, Blau 3,
+Weiß 4 und mehr (auf hellem Grund fast Schwarz); die Deckkraft zeigt die
+Stärke der Treffer, die Zahl steht klein dabei. Von Peter aus drei
+Entwürfen an seinen echten Items gewählt. Ein Treffer oder keiner: nur die
+Zahl, gedimmt. Sortiert wird nach Trefferzahl, dann Stärke; der Filter
+versteht „>=3“; der Tooltip nennt jeden Eintrag, auch die fehlenden.
+- Sichtbar nur, wo Listen gelten: der angezeigte Charakter, sonst der
+  angepinnte in der Liga der Truhe (`_measuring_character`, wie beim
+  Vergleich). Uniques und Unidentifiziertes bleiben leer.
+- Gemessen wird erst beim Malen oder Sortieren und dann gemerkt;
+  gemessen 2215 Teile in 0,11 s.
+- Farbabstände gerechnet (CIEDE2000): volle Töne mindestens 33
+  auseinander, die schwächsten mindestens 11, und mindestens 10 zum
+  Grund, dunkel wie hell. Die Zahl hat auf jeder Stufe mindestens 4,5:1.
+
+**Item-Feld:** die vorhandenen Balken vor den Mod-Zeilen, eingefärbt
+(Peter: „die brauchen wir dann eigentlich nur noch einfärben“). Treffer
+tragen die Farbe des Teils, Werte der Liste unter der Schwelle einen
+zurückgenommenen Ton, alles andere Grau. Die Füllung bleibt, was sie war:
+die Lage in der Tier-Leiter. Nur ein Wert der Liste ohne Leiter („+2 to
+Level of Socketed AoE Gems“) bekommt einen Balken zum Ziel hin.
+
+**Punkte für den Vergleich:** Anteil am Ziel × Gewicht; jeder Eintrag
+wiegt 0,08 weniger als der über ihm, über das Ziel hinaus zählt ein
+Viertel. Geeicht an Peters Old-Fächern (20 Kombinationen; das Ergebnis
+hängt kaum am Gewicht, aber „über dem Ziel voll“ kostet 5 Fehler):
+
+| Rechnung | richtig | ähnlich | falsch |
+|---|---|---|---|
+| Wunschliste (§4.68) | 274 | 26 | 13 |
+| Listen je Platz, Peters Skizze | 288 | 26 | 1 |
+
+**Gute Funde:** hervorheben ab 3 Treffern oder ab 2 starken (80 %),
+Orgelbass ab 4 oder ab 3 starken. An 64 Covens-Teilen 16 bzw. 2. Links
+zählen hier weiter, aber nur auf einer Rüstungs- oder Waffenart des
+Builds.
+
+**Rechtsklick auf eine Mod-Zeile:** „Add Life to Ring priorities…“ öffnet
+den Dialog für das Ziel; steht der Wert schon da, „Change …“ und „Remove
+…“. Die alten Stufen stehen nur noch im Menü, wenn der Platz keine Liste
+hat.
+
+Tests in `tests/test_priority_score.py`; Gegenprobe 34 Sabotagen, alle
+gefangen (fünf erst nach geschärften Tests).
 
 ---
 

@@ -2556,3 +2556,80 @@ den Test mit Namen fehlschlagen.
 **Lehre:** Ein Exit-Code ungleich 0 bei grünen Tests ist ein Befund,
 keine Eigenheit. Unter Git Bash den echten Code über PowerShell
 (`$LASTEXITCODE`) holen, bevor man ihn deutet.
+
+## 111. Mods ohne natürliche Leiter zählten im Vergleich nichts
+
+**Symptom:** Beim Prüfen des Vergleichs mit dem angelegten Teil (§4.68)
+an Peters Old-Fächern zählten Mods, auf die es ihm ankommt, gar nicht:
+„+19% to Fire and Chaos Resistances“ und an seinem Helm „+2 to Level of
+Socketed AoE Gems“ samt „9% increased Area of Effect“.
+
+**Ursache, und eine falsche Annahme vorweg:** Vermutet war, die
+Chaos-Doppelresistenz stehe in RePoE mit zwei Werten und falle deshalb
+aus den Leitern (die nur Mods mit einem Wert aufnehmen). Nachgesehen: Sie
+ist EIN Wert (`fire_and_chaos_damage_resistance_%`), rollt aber nie
+natürlich — es gibt sie nur von der Werkbank (Domain `crafted`) und als
+enthüllten Veiled-Mod (`unveiled`). Die Leitern kennen beides nicht. Bei
+Werkbank-Mods stehen in RePoE alle `spawn_weights` auf 0; auf welchen
+Teilen sie gehen, steht erst in den Werkbank-Rezepten. Der AoE-Helm-Mod
+ist ein Veiled-Mod mit ZWEI Werten (Area of Effect 8–10 % und +2 AoE-Gem-
+Level), den das Spiel als zwei Zeilen zeigt.
+
+**Behoben:** Eine zweite Tabelle neben den Leitern (`Knowledge._extra`),
+je Identität ohne Kategorie, nur als Bezugswert für den Vergleich:
+Werkbank, Veiled, Eldritch- und Corrupted-Implicits, Essenzen,
+Einfluss-Mods; bei mehreren Werten jeder einzeln. Nicht in die Leitern:
+Die guten Funde fragen „ist das die oberste natürliche Sprosse?“, und
+eine Werkbank-Sprosse darin hätte diese Frage verfälscht. Gegen den alten
+Stand an den echten RePoE-Daten geprüft: 872 Leitern, alle gleich.
+
+**Lehre:** Eine Vermutung über die Daten vor dem Umbau an den Daten
+nachsehen — hier hätte der geplante Umbau (Mods mit zwei Werten in die
+Leitern) das Problem nicht gelöst.
+
+## 112. Ziehen und Ablegen lässt sich offscreen nicht testen
+
+**Symptom:** Ein Test, der einen Listeneintrag mit `QTest` zieht (§4.69),
+änderte nichts. `startDrag` lief an, kehrte aber sofort zurück, noch vor
+der nächsten Mausbewegung.
+
+**Ursache:** Auf der Plattform `offscreen` bricht jedes Ziehen sofort ab.
+Ein selbst gebautes `QDropEvent` hilft nicht: Seine `source()` kommt vom
+laufenden Zug und ist dann leer, und Qts eigenes Verschieben in der Liste
+(`InternalMove`) verlangt sie.
+
+**Gelöst:** Die Liste verschiebt beim Ablegen selbst (`_WishList.
+dropEvent`, `drop_row`, `move_row`), prüfbar mit einem Ersatz-Ereignis.
+Zwei Dinge dabei: nicht `MoveAction` melden, sonst löscht Qt nach dem Zug
+die gezogene Zeile; und erst nach dem Zug verschieben (`singleShot(0)`),
+weil sich die Liste darauf neu füllt. Anfassen und Ziehen selbst bleiben
+Handprobe.
+
+**Nebenbei:** Die neuen Tests ließen ein gezeigtes Fenster offen. Im
+vollen Lauf fiel danach `test_moving_the_mouse_marks_the_bar_of_the_tooltip`
+(XP-Graph): Das Fenster lag darüber und fing die Mausbewegung ab. Tests,
+die ein Fenster mit `show()` zeigen, schließen es auch.
+
+## 113. „+21% to [PlayerItemRarity|Item Rarity]“ auf den Items
+
+**Symptom:** Mod-Zeilen zeigten interne Schlüssel in eckigen Klammern.
+
+**Ursache:** Seit Covens of Umbra (3.30) liefert die API Verweise auf
+Begriffserklärungen im Text: `[Schlüssel|Anzeige]` oder `[Anzeige]`. In
+Peters Cache rund 4700 Stellen, nicht nur Rarity: `[Blind]`,
+`[Onslaught]`, `[Thread|Threads]`, `[AtlasDropScaling|Atlas Drops]` (als
+Eigenschaft), `[Haste::21|Haste]`. RePoE schreibt sie genauso. Das
+Programm kannte bis dahin nur spitze Klammern.
+
+**Folgen über die Anzeige hinaus:** Das Mod-Album führte 188 Mods doppelt,
+einmal je Schreibweise. Und bei Schlüsseln mit Zahl (`Haste::21`) zählte
+diese als zweiter Wert der Zeile.
+
+**Behoben:** `models.strip_links`, aufgerufen in `strip_display_markup`
+(und damit auch in `markup_segments`) und `ItemProperty.display_text`, dazu beim Bau der
+Tier-Leitern. Der Cache behält GGGs Fassung. Das Album (Aufbau 10) räumt
+beim Laden auf, legt gleichnamige Einträge zusammen und behält den alten
+Stand als `.pre-v10.json`. Trockenlauf an Peters Album: 6645 → 6457
+Einträge, 268 121 Sichtungen und 63 978 Tier-Belege unverändert; die 872
+Leitern bleiben 872. Die Sperre gegen Schrumpfen gilt weiter, nur um die
+zusammengelegten Einträge gelockert. Gegenprobe: 9 Sabotagen, gefangen.

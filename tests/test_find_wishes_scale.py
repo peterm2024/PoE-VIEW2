@@ -382,14 +382,16 @@ def test_the_mod_menu_offers_each_group_and_the_single_mod(qapp, monkeypatch) ->
         zeile = "+32% to Fire and Cold Resistances"
         menu = win._show_mod_wish_menu(_ring("r1", [zeile]), zeile, None)
         assert _texte(menu) == ["Good-find wishes — WitchOfPeter",
+                                "Add Fire Resistance to Ring priorities…",
+                                "Add Cold Resistance to Ring priorities…",
                                 "Fire Resistance (all its mods)",
                                 "Cold Resistance (all its mods)",
                                 "This mod only: #% to Fire and Cold Resistances"]
         assert not menu.actions()[0].isEnabled()
-        feuer = _unter(menu, 1)
+        feuer = _unter(menu, "Fire Resistance (all its mods)")
         assert _texte(feuer) == [weight_label(w) for w in WEIGHTS]
         assert [a.text() for a in feuer.actions() if a.isChecked()] == ["+3 Essential"]
-        eigen = _unter(menu, 3)
+        eigen = _unter(menu, "This mod only: #% to Fire and Cold Resistances")
         assert not any(a.isChecked() for a in eigen.actions())
         assert "Remove this entry" not in _texte(eigen)
 
@@ -400,7 +402,8 @@ def test_the_mod_menu_offers_each_group_and_the_single_mod(qapp, monkeypatch) ->
         assert win._status_msg.text() == ("Good-find wishes for WitchOfPeter: "
                                           "#% to Fire and Cold Resistances → -2 Brick")
 
-        eigen = _unter(win._show_mod_wish_menu(_ring("r1", [zeile]), zeile, None), 3)
+        eigen = _unter(win._show_mod_wish_menu(_ring("r1", [zeile]), zeile, None),
+                       "This mod only: #% to Fire and Cold Resistances")
         assert [a.text() for a in eigen.actions() if a.isChecked()] == ["-2 Brick"]
         _aktion(eigen, "Remove this entry").trigger()
         assert find_wishes.load(find_wishes.path_for("TestAccount#1234"))[

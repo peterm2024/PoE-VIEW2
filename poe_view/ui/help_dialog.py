@@ -368,6 +368,29 @@ group (<i>Life (all its mods)</i>) or for <i>this mod only</i>, which also
 works for mods no group covers. It applies to the character shown (or the
 character viewer's, or the pinned one); otherwise you pick the character.
 Single mods appear in the editor under <i>Single mods</i>.</p>
+<p><b>Priorities per slot</b>: double-click a character and open the
+<i>Priorities</i> tab. Every equipment slot has its own list, most
+important on top. A goal can be a number (<i>70</i>), a tier (<i>T3</i>)
+or empty; a value counts from 70% of its goal, without a goal from a third
+of what your level can roll. Drag or Alt+Up/Down sorts, a double-click
+changes an entry, Del removes it, and both rings share one list.</p>
+<p><b>The Prio column</b> measures each magic or rare item against the
+list of its slot, for the character shown or the pinned one in its
+league: <b>green</b> means 2 priorities met, <b>blue</b> 3, <b>white</b> 4
+or more, and the stronger the colour, the better the rolls. Hover over it
+to see what is missing, sort by it, or filter with <i>&gt;=3</i>. In the
+item details the bars of wanted mods take the same colour, the others are
+grey. A slot with a list uses it for good finds, the comparison and the
+right-click menu; slots without one keep using the good-find wishes.</p>
+<p><b>Compared with what you wear</b>: next to a magic or rare item's
+name the item details say whether it would be an upgrade for the
+character shown, or the pinned one when you look at a stash tab of its
+league: <i>★ Upgrade</i>, <i>≈ Similar</i> or <i>▼ Worse</i>, with the
+difference in percent and the values that change. Each mod counts its priority from the list times its share of the
+best value that can roll at the character's level; crafted mods and
+implicits count too; links do not. Attributes (<i>Dex −30</i>) are
+shown but not scored. Against two rings the weaker one is compared.
+Uniques are left out, both the item and an equipped unique. Hover over the line for both items mod by mod.</p>
 <p><b>Watched stack sizes</b> fill the right-hand side of this panel,
 beside the level, the rate and the gem bars. Right-click any
 item in the table and pick <i>Watch stack size</i>; its total across every

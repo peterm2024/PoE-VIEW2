@@ -1208,7 +1208,7 @@ def test_a_version_8_file_is_recategorized_once() -> None:
     assert geladen.needs_recategorize is True and geladen.needs_rebuild is False
     geladen.recategorize([hut])
     nach = geladen.to_payload()
-    assert nach["version"] == mc.VERSION == 9
+    assert nach["version"] == mc.VERSION == 10
     assert ModCollection.from_payload(nach).needs_recategorize is False
     # Aufbau ≤ 6 wird ohnehin neu gezählt — mit den richtigen Kategorien.
     nutzlast["version"] = 6
@@ -1235,3 +1235,72 @@ def test_recategorize_leaves_evidence_an_untierable_item_never_gave() -> None:
     assert life.ledgers()["Body Armour"][45.0][0] == 1          # nur die Brust
     sammlung.recategorize([brust, unique_hut])
     assert life.ledgers() == {"Body Armour": {45.0: [1, 60, 60]}}
+
+
+# --- Aufbau 10: Verweise aus den Identitäten (FALLSTRICKE #113) ------------ #
+
+def _eintrag(identity: str, count: int, lows: list, highs: list, *, liga: str = "",
+           ledger: dict | None = None, first_seen: float = 0.0, ilvl=(10, 80)) -> dict:
+    return {"identity": identity, "kind": "explicitMods", "count": count,
+            "example": identity.replace("#", "7"), "first_seen": first_seen,
+            "spans": {liga: {"2": {"count": count, "lows": lows, "highs": highs,
+                                   "ilvl_low": ilvl[0], "ilvl_high": ilvl[1]}}},
+            "ledger": ledger or {}}
+
+
+def test_link_markup_leaves_the_identities_when_loading() -> None:
+    """Seit Covens: "+21% to [PlayerItemRarity|Item Rarity]"."""
+    s = mc.ModCollection.from_payload({"version": 9, "mods": [
+        _eintrag("#% to [PlayerItemRarity|Item Rarity]", 3, [5], [21]),
+        _eintrag("# to maximum Life", 4, [10], [90])]})
+    assert s.links_removed and s.dirty
+    eintrag = s.get("explicitMods", "+8% to Item Rarity")
+    assert (eintrag.count, eintrag.example) == (3, "7% to Item Rarity")
+    assert len(s) == 2
+
+
+def test_the_same_mod_in_both_spellings_becomes_one_entry(tmp_path) -> None:
+    """Zähler addieren sich, Spannen und Tier-Belege vereinigen sich — und
+    die Datei darf um genau diese Einträge schrumpfen."""
+    payload = {"version": 9, "mods": [
+        _eintrag("#% chance to Avoid Blind", 2, [10], [20], first_seen=500.0, ilvl=(30, 60),
+               ledger={"": {"Ring": [[10, 1, 30, 30], [20, 1, 60, 60]]}}),
+        _eintrag("#% chance to Avoid [Blind]", 3, [5], [15], first_seen=900.0, ilvl=(12, 40),
+               ledger={"": {"Ring": [[10, 2, 12, 40]], "Belt": [[5, 1, 12, 12]]}}),
+        _eintrag("#% chance to Avoid [Blind|Blind]", 1, [40], [40], liga="Covens")]}
+    pfad = tmp_path / "m.json"
+    pfad.write_text(json.dumps(payload), encoding="utf-8")
+    s = mc.load(pfad)
+    (eintrag,) = s.records()
+    assert (eintrag.count, eintrag.first_seen) == (6, 0.0)
+    spanne = eintrag.spans[""][2]
+    assert (spanne.count, spanne.lows, spanne.highs) == (5, [5], [20])
+    assert (spanne.ilvl_low, spanne.ilvl_high) == (12, 60)
+    assert eintrag.spans["Covens"][2].count == 1
+    assert eintrag.tier_ledger == {"": {"Ring": {10.0: [3, 12, 40], 20.0: [1, 60, 60]},
+                                        "Belt": {5.0: [1, 12, 12]}}}
+    assert s.save(pfad)
+    nochmal = mc.load(pfad)
+    assert len(nochmal) == 1 and not nochmal.links_removed and not nochmal.dirty
+
+
+def test_a_real_loss_is_still_refused_after_merging(tmp_path) -> None:
+    pfad = tmp_path / "m.json"
+    pfad.write_text(json.dumps({"version": 9, "mods": [
+        _eintrag("[Blind] #", 1, [1], [1]), _eintrag("Blind #", 1, [1], [1]),
+        _eintrag("# to maximum Life", 1, [1], [1])]}), encoding="utf-8")
+    s = mc.load(pfad)
+    assert len(s) == 2
+    del s._records[("explicitMods", "# to maximum Life")]
+    assert not s.save(pfad)
+
+
+def test_a_number_inside_the_link_key_drops_its_column() -> None:
+    """"Grants Level 21 [Haste::21|Haste]": Die zweite 21 steht nicht im Spiel."""
+    s = mc.ModCollection.from_payload({"version": 9, "mods": [
+        _eintrag("#% chance to use Level # [Haste::#|Haste] for # seconds", 2,
+               [5, 10, 10, 3], [8, 21, 21, 4])]})
+    (eintrag,) = s.records()
+    assert eintrag.identity == "#% chance to use Level # Haste for # seconds"
+    assert (eintrag.spans[""][2].lows, eintrag.spans[""][2].highs) == ([5, 10, 3], [8, 21, 4])
+    assert s.links_removed

@@ -367,6 +367,25 @@ the tree you are in.
   or the double-click view to set its priority right there — for its
   whole group ("Life") or for that one mod only, which also works for
   mods no group covers (rarity, maximum resistances, …).
+- **Priorities per slot**: double-click a character → *Priorities*. Each
+  equipment slot has its own list, most important on top, with goals like
+  "≥ 70 Life" or "≥ T3 Life". Drag to sort, double-click to change,
+  export and import to share. The item table then shows a *Prio* field
+  per item for the character shown (or the pinned one, in its league):
+  green for 2 priorities met, blue for 3, white for 4 or more, stronger
+  the better the rolls. Sort by it, filter it (">=3"), hover to see what
+  is missing. In the item details the bars of wanted mods take that
+  colour. Where a slot has a list, it replaces the wishes below for good
+  finds, the comparison and the right-click menu.
+- **Compared with what you wear**: next to a magic or rare item's name
+  the item details say whether it would be an upgrade for the character
+  shown (or the pinned one, in its league) — "★ Upgrade +19% vs equipped
+  Eternal Burgonet · Life +28, Fire Resistance +41 · Int −11". Each mod
+  counts its priority times its share of the best value there is at the
+  character's level; crafted mods and implicits count, links do not,
+  attributes are shown as a difference only. Two rings: the weaker one.
+  Uniques are left out, as the item and as what you wear. The tooltip
+  works through both items mod by mod.
 - **Three-hour graph**: one bar per finished area, its width the time
   spent there. Gaps are real — no experience was made in them. Leaving a
   map and coming back puts both visits on one dark block showing the

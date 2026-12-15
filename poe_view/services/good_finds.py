@@ -48,9 +48,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from poe_view.api.models import Item, item_category, req_level
+from poe_view.services import priority_score
 from poe_view.services.find_wishes import BRICK, IGNORE, Wishes, from_character
 from poe_view.services.mod_collection import (item_buckets, mod_identity, mod_values,
                                               tierable)
+from poe_view.services.slot_priorities import SlotPriorities
 
 # Was ist ein Fund wert? 0 nichts, 1 hervorheben, 2 hervorheben + Orgelbass.
 NOTHING, GOOD, GREAT = 0, 1, 2
@@ -81,6 +83,15 @@ MIN_POTENTIAL = 9
 # Standard-RF-Charaktere (Level 91–100) schlagen 2 an.
 GOOD_SHARE = 0.4
 GREAT_SHARE = 0.6
+
+# Mit einer Prioritätenliste für den Platz (§4.69) zählen Treffer statt
+# Punkte: hervorheben ab GOOD_HITS oder einem weniger, wenn alle stark
+# sind; Orgelbass einen höher. Geeicht am 2026-12-15 an 64 Covens-Teilen
+# (Charakter-Level = Item-Level) mit Peters RF-Listen: 16 hervorgehoben,
+# 2 mit Bass — etwa so viele wie mit der Wunschliste (13 und 1 von 78).
+GOOD_HITS = 3
+GREAT_HITS = 4
+STRONG = 0.8
 
 # Wie viele Sprossen mindestens erreichbar sein müssen, damit "bestes"
 # bzw. "zweitbestes" Tier etwas heißt. Die Probe an Peters Covens-Truhe
@@ -137,9 +148,11 @@ def _link_worth(links: int, char_level: int, wishes: Wishes) -> int:
     return NOTHING
 
 
-def evaluate(item: Item, char_level: int, knowledge, wishes: Wishes | None = None) -> Verdict:
+def evaluate(item: Item, char_level: int, knowledge, wishes: Wishes | None = None,
+             priorities: SlotPriorities | None = None) -> Verdict:
     """Wie gut ist dieser Fund für einen Charakter dieses Levels und
-    dieser Wünsche?"""
+    dieser Wünsche? Hat der Platz des Teils eine Prioritätenliste,
+    entscheidet sie statt der Wunschliste."""
     wuensche = wishes or DEFAULT_WISHES
     if not item.identified or item.frameType not in (1, 2):
         return Verdict()
@@ -147,7 +160,12 @@ def evaluate(item: Item, char_level: int, knowledge, wishes: Wishes | None = Non
     if anforderung and anforderung.isdigit() and int(anforderung) > char_level + LEVEL_HEADROOM:
         return Verdict()
     kategorie = item_category(item) or ""
-    if not wuensche.allows(item, kategorie):
+    erlaubt = wuensche.allows(item, kategorie)
+    rating = (priority_score.rate(item, priorities, char_level, knowledge)
+              if priorities is not None else None)
+    if rating is not None:
+        return _by_priorities(item, rating, char_level, wuensche, erlaubt)
+    if not erlaubt:
         return Verdict()
     identitaeten = [mod_identity(z) for z in item.explicit_mods]
     # Bedingungen vor allem anderen, auch vor den Links: Ein Brick-Mod
@@ -199,6 +217,31 @@ def evaluate(item: Item, char_level: int, knowledge, wishes: Wishes | None = Non
             urteil.reasons.append(_summary(top, nah, abzug, anteil))
     if urteil.worth == NOTHING:
         urteil.reasons = []
+    return urteil
+
+
+def _by_priorities(item: Item, rating: priority_score.Rating, char_level: int,
+                   wishes: Wishes, links_count: bool) -> Verdict:
+    """Das Urteil nach der Prioritätenliste (§4.69). Links zählen wie
+    gewohnt, aber nur auf einer Rüstungs- oder Waffenart des Builds —
+    Peters 6-Link mit Evasion und ES nützte seinem Charakter nichts."""
+    urteil = Verdict()
+    wert = _link_worth(item.max_links, char_level, wishes) if links_count else NOTHING
+    if wert:
+        urteil.worth = wert
+        urteil.reasons.append(f"{item.max_links}-link")
+    stark = rating.strength >= STRONG
+    if rating.hits >= GREAT_HITS or (rating.hits == GREAT_HITS - 1 and stark):
+        stufe = GREAT
+    elif rating.hits >= GOOD_HITS or (rating.hits == GOOD_HITS - 1 and stark):
+        stufe = GOOD
+    else:
+        return urteil
+    urteil.worth = max(urteil.worth, stufe)
+    namen = [priority_score.slot_priorities.stat(p.wish.stat).short
+             for p in rating.parts if p.hit]
+    urteil.reasons.append(f"{rating.hits}/{len(rating.parts)} priorities: {', '.join(namen)}"
+                          f" · {round(rating.strength * 100)}%")
     return urteil
 
 

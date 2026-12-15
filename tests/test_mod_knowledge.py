@@ -180,6 +180,16 @@ def _write_fixture(cache_dir) -> None:
             {"condition": [{"max": -1}], "format": ["#"], "index_handlers": [["negate"]],
              "string": "{0}% reduced Attribute Requirements"},
         ]},
+        # Für die Bezugswerte (§4.68): Werkbank, Veiled, Eldritch.
+        {"ids": ["fire_and_chaos_damage_resistance_%"], "English": [
+            {"condition": [{}], "format": ["+#"], "string": "{0}% to Fire and Chaos Resistances"},
+        ]},
+        {"ids": ["local_socketed_area_of_effect_gem_level_+"], "English": [
+            {"condition": [{}], "format": ["+#"], "string": "{0} to Level of Socketed AoE Gems"},
+        ]},
+        {"ids": ["base_skill_area_of_effect_+%"], "English": [
+            {"condition": [{}], "format": ["#"], "string": "{0}% increased Area of Effect"},
+        ]},
     ]
     mods = {
         "IntAmuletLow": {
@@ -250,6 +260,32 @@ def _write_fixture(cache_dir) -> None:
         "ReducedRequirements": {
             "domain": "item", "generation_type": "suffix", "required_level": 36,
             "stats": [{"id": "attribute_requirements_pct", "min": -20, "max": -15}],
+            "spawn_weights": [{"tag": "amulet", "weight": 1000}],
+        },
+        # Die Chaos-Doppelresistenz gibt es nur von der Werkbank — dort
+        # stehen in RePoE alle Gewichte auf 0.
+        "BenchFireChaosLow": {
+            "domain": "crafted", "generation_type": "suffix", "required_level": 1,
+            "stats": [{"id": "fire_and_chaos_damage_resistance_%", "min": 8, "max": 9}],
+            "spawn_weights": [{"tag": "amulet", "weight": 0}, {"tag": "default", "weight": 0}],
+        },
+        "BenchFireChaosHigh": {
+            "domain": "crafted", "generation_type": "suffix", "required_level": 75,
+            "stats": [{"id": "fire_and_chaos_damage_resistance_%", "min": 13, "max": 15}],
+            "spawn_weights": [{"tag": "default", "weight": 0}],
+        },
+        # Peters Helm: ein enthüllter Veiled-Mod, zwei Werte, zwei Zeilen.
+        "VeiledAoE": {
+            "domain": "unveiled", "generation_type": "prefix", "required_level": 60,
+            "stats": [{"id": "base_skill_area_of_effect_+%", "min": 8, "max": 10},
+                     {"id": "local_socketed_area_of_effect_gem_level_+", "min": 2, "max": 2}],
+            "spawn_weights": [{"tag": "amulet", "weight": 1500}],
+        },
+        "ExarchAoE": {
+            "domain": "item", "generation_type": "searing_exarch_implicit", "required_level": 1,
+            "stats": [{"id": "base_skill_area_of_effect_+%", "min": 11, "max": 12},
+                     {"id": "local_influence_mod_requires_unique_monster_presence",
+                      "min": 1, "max": 1}],
             "spawn_weights": [{"tag": "amulet", "weight": 1000}],
         },
         "UnknownTranslationMod": {
@@ -494,3 +530,60 @@ def test_knowledge_lists_its_identities_and_their_categories() -> None:
     assert wissen.identities() == {"# to maximum Life", "#% to Cold Resistance"}
     assert wissen.categories("# to maximum Life") == ["Belt", "Ring"]
     assert wissen.categories("unknown") == []
+
+
+# --- Bezugswerte für den Vergleich mit dem angelegten Teil (§4.68) ------- #
+
+def test_best_value_follows_the_level(tmp_path, monkeypatch) -> None:
+    """Der höchste Wert, den der Mod bei diesem Level erreichen kann — ohne
+    erreichbare Sprosse der der untersten."""
+    monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
+    _write_fixture(tmp_path / "mod-knowledge")
+    k = mk.build()
+    assert k.best_value("# to Intelligence", "Amulet", 10) == 12
+    assert k.best_value("# to Intelligence", "Amulet", 30) == 20
+    assert k.best_value("# to Intelligence", "Amulet", 90) == 35
+    assert k.best_value("# to Intelligence", "Amulet", 0) == 12
+
+
+def test_best_value_falls_back_to_another_category(tmp_path, monkeypatch) -> None:
+    """Ein Implicit ohne eigene Leiter auf der Art misst sich an der
+    besten Leiter anderswo — nicht an einem Einfluss-Mod (99) und nicht
+    an der Essenz (1)."""
+    monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
+    _write_fixture(tmp_path / "mod-knowledge")
+    k = mk.build()
+    assert k.best_value("# to Intelligence", "Ring", 90) == 35
+
+
+def test_bench_only_mods_get_a_reference_but_no_ladder(tmp_path, monkeypatch) -> None:
+    """"+#% to Fire and Chaos Resistances" rollt nie natürlich: Bezugswert
+    ja, Tier-Leiter nein — die guten Funde und das Album bleiben unberührt."""
+    monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
+    _write_fixture(tmp_path / "mod-knowledge")
+    k = mk.build()
+    ident = "#% to Fire and Chaos Resistances"
+    assert k.best_value(ident, "Amulet", 50) == 9
+    assert k.best_value(ident, "Amulet", 80) == 15
+    assert not k.categories(ident)
+    assert ident not in k.identities_on("Amulet")
+
+
+def test_each_value_of_a_two_value_mod_gets_its_own_reference(tmp_path, monkeypatch) -> None:
+    """Der Veiled-Mod mit zwei Werten steht als zwei Zeilen auf dem Item;
+    die Bedingung des Eldritch-Implicits ("requires unique monster
+    presence") hat keine Übersetzung und fällt heraus."""
+    monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
+    _write_fixture(tmp_path / "mod-knowledge")
+    k = mk.build()
+    assert k.best_value("#% increased Area of Effect", "Helmet", 90) == 12
+    assert k.best_value("# to Level of Socketed AoE Gems", "Helmet", 90) == 2
+    assert k.best_value("# to Level of Socketed AoE Gems", "Helmet", 30) == 2   # unterste
+    assert k.best_value("# to nothing at all", "Helmet", 90) is None
+
+
+def test_render_identity_drops_link_markup() -> None:
+    """RePoE und die API schreiben "[PlayerItemRarity|Item Rarity]"."""
+    tabelle = {"r": {"English": [{"condition": [{}], "format": ["+#"],
+                                  "string": "{0}% to [PlayerItemRarity|Item Rarity]"}]}}
+    assert mk.render_identity(tabelle, "r", 12) == "#% to Item Rarity"

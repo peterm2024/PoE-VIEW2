@@ -3274,7 +3274,10 @@ def test_column_toggle_persists_across_restart(qapp) -> None:
 def test_default_column_config_has_every_configurable_column_visible_except_type(qapp) -> None:
     win = MainWindow()
     config = win._default_column_config()
-    assert [name for name, _ in config] == list(CONFIGURABLE_COLUMNS)
+    namen = [name for name, _ in config]
+    assert namen[namen.index("Name") + 1] == "Prio"           # hinter dem Namen (§4.69)
+    namen.remove("Prio")
+    assert namen == [n for n in CONFIGURABLE_COLUMNS if n != "Prio"]
     assert dict(config)["Type"] is False
     assert all(visible for name, visible in config if name != "Type")
 
@@ -3348,7 +3351,7 @@ def test_column_config_appends_columns_missing_from_a_stored_config(qapp) -> Non
     win._settings().setValue("item_table/column_config", json.dumps(partial))
     config = win._load_column_config()
     names = [name for name, _ in config]
-    assert names[:2] == ["Name", "Value"]
+    assert names[:3] == ["Name", "Prio", "Value"]      # Prio gehört hinter den Namen (§4.69)
     assert set(names) == set(CONFIGURABLE_COLUMNS)
     assert dict(config)["Type"] is True  # neu angehängt, sichtbar
 
@@ -3981,6 +3984,37 @@ def test_clear_column_filters_resets_all(qapp) -> None:
 # --- View-relative Spalten-Filter (Tab/Position) beim View-Wechsel löschen
 # (Peter, 2026-08-02: "Tab->MainInventory gibt es im Stash nicht und es
 # werden deshalb keine Items angezeigt") ------------------------------- #
+
+def test_clicking_a_character_keeps_the_tab_filter(qapp, monkeypatch) -> None:
+    """Peter, 2026-12-15: "Wenn ich z.B. MainInventory anpinne und den
+    selben Char im Char-Menü klicke, verschwindet die Anpinnung." Die
+    Plätze heißen bei jedem Charakter gleich — auch beim Wechsel zu einem
+    anderen bleibt der Filter. Von der Truhe kommend fällt er."""
+    from poe_view.ui.item_table import TAB_COL
+    win = MainWindow()
+    try:
+        monkeypatch.setattr(win.worker, "submit", lambda job: None)
+        for name in ("WitchOfPeter", "Demo Ranger"):
+            win._character_items[name] = [
+                Item.model_validate({"typeLine": "Chaos Orb", "inventoryId": "MainInventory"}),
+                Item.model_validate({"typeLine": "Iron Hat", "inventoryId": "Helm"})]
+        peter, ranger = make_char("WitchOfPeter", "Standard"), make_char("Demo Ranger", "Standard")
+        win._on_character_selected(peter)
+        win._apply_column_filter(TAB_COL, "MainInventory")
+        win._on_character_selected(peter)
+        assert win.proxy.column_filter(TAB_COL) == "MainInventory"
+        win._on_character_refresh(peter)
+        win._on_character_selected(ranger)
+        assert win.proxy.column_filter(TAB_COL) == "MainInventory"
+        assert win.proxy.rowCount() == 1
+
+        win._current_character_name = None            # eine Truhe war zu sehen
+        win._on_character_selected(peter)
+        assert win.proxy.filtered_columns() == set()
+    finally:
+        win.worker.stop()
+        win.worker.wait(5000)
+
 
 def test_switching_from_character_to_stash_clears_a_stale_tab_filter(qapp, monkeypatch) -> None:
     """Der genaue von Peter gemeldete Fall: ein Tab-Spalten-Filter auf
@@ -11950,9 +11984,34 @@ def test_a_version_8_mod_collection_is_recategorized_at_start(qapp) -> None:
         assert win._mod_collection.needs_recategorize is False
         assert not win._mod_collection.new_keys()
         assert win._mod_collection.dirty               # wird als Aufbau 9 gespeichert
-        kopie = pfad.with_name(f"{pfad.stem}.pre-v9.json")
+        kopie = pfad.with_name(f"{pfad.stem}.pre-v{mc.VERSION}.json")
         assert json.loads(kopie.read_text(encoding="utf-8"))["version"] == 8
         assert pfad.exists()                           # das Original bleibt liegen
+    finally:
+        win.worker.stop()
+        win.worker.wait(5000)
+
+
+def test_an_album_with_term_links_is_copied_before_the_cleanup_at_covens_start(qapp) -> None:
+    """FALLSTRICKE #113: Aufbau 10 legt "[Blind]" und "Blind" zusammen —
+    das lässt sich nicht zurücknehmen, also bleibt der alte Stand liegen."""
+    import json
+    from poe_view.services import mod_collection as mc
+    zeile = lambda i: {"identity": i, "kind": "explicitMods", "count": 2,  # noqa: E731
+                       "example": i, "spans": {}}
+    win = MainWindow()
+    try:
+        win._account_name = "TestAccount#1234"
+        pfad = mc.path_for(win._account_name)
+        pfad.parent.mkdir(parents=True, exist_ok=True)
+        pfad.write_text(json.dumps({"version": 9, "mods": [
+            zeile("Monsters [Blind] on Hit"), zeile("Monsters Blind on Hit")]}), encoding="utf-8")
+        win._restore_mod_collection()
+        assert win._mod_collection.get("explicitMods", "Monsters Blind on Hit").count == 4
+        kopie = pfad.with_name(f"{pfad.stem}.pre-v{mc.VERSION}.json")
+        assert len(json.loads(kopie.read_text(encoding="utf-8"))["mods"]) == 2
+        win._save_mod_collection(force=True)
+        assert len(json.loads(pfad.read_text(encoding="utf-8"))["mods"]) == 1
     finally:
         win.worker.stop()
         win.worker.wait(5000)

@@ -42,8 +42,11 @@ from PySide6.QtGui import QColor
 
 from poe_view.api.models import Item, item_category
 from poe_view.services import mod_collection
-from poe_view.services.mod_collection import mod_identity, mod_values, tierable
+from poe_view.services.mod_collection import (BASE_STAT_KIND, mod_identity, mod_values,
+                                              tierable)
 from poe_view.services.mod_knowledge import tier_number
+from poe_view.services.priority_score import Rating
+from poe_view.ui.priority_column import hit_colour
 from poe_view.ui.theme import DASH_OK, DASH_WARN, blend
 
 # Zellen der Spalte. Jede Zelle ist ein geschütztes Leerzeichen mit
@@ -240,10 +243,11 @@ def _column(inhalt: str) -> str:
 
 
 def bar_html(value: float, *, own_pot: bool = True,
-             cells: int = BAR_CELLS) -> str:
-    """Die Spalte für einen bewerteten Mod."""
+             cells: int = BAR_CELLS, colour: str | None = None) -> str:
+    """Die Spalte für einen bewerteten Mod. ``colour`` ersetzt das Grün
+    (Prioritätenliste, §4.69)."""
     voll = fill_cells(value, cells)
-    farbe = COLOR_FILL if own_pot else COLOR_FILL_LEGACY
+    farbe = colour or (COLOR_FILL if own_pot else COLOR_FILL_LEGACY)
     teile = []
     if voll:
         teile.append(_span(farbe, voll))
@@ -265,8 +269,29 @@ def blank_html(cells: int = BAR_CELLS) -> str:
     return _column(CELL * cells + GAP)
 
 
+# Balken einer Zeile, die auf keiner Prioritätenliste steht, wenn der
+# Platz des Teils eine hat: zurückgenommen, damit die gewünschten Werte
+# hervortreten. Kontrast 2,6 zum Grund, 1,7 zur Spur; dunkler als der
+# halb zurückgenommene Ton eines weißen Teils (#8c8c8c).
+COLOR_UNWANTED = "#6c6c6c"
+
+
+def priority_colour(rating: Rating, line: str) -> str:
+    """Die Balkenfarbe einer Mod-Zeile nach der Prioritätenliste: Treffer
+    in der Farbe, die das Teil in der Tabelle trägt (bei einem einzigen
+    Treffer Grün), zu schwache Werte der Liste halb zurückgenommen, alles
+    andere grau. Peter: "in den Items [haben wir] ja eh schon sich füllende
+    Felder, die brauchen wir dann eigentlich nur noch einfärben"."""
+    teil = rating.part_for(line)
+    if teil is None:
+        return COLOR_UNWANTED
+    farbe = hit_colour(max(2, rating.hits)) or ""
+    return farbe if teil.hit else blend(QColor(farbe), QColor(PANEL_BG), 0.55).name()
+
+
 def mark_for(collection: mod_collection.ModCollection,
-             item: Item, knowledge=None) -> Callable[[str, str], str]:
+             item: Item, knowledge=None,
+             rating: Rating | None = None) -> Callable[[str, str], str]:
     """Die Spalten-Funktion für DIESES Item.
 
     Als Abschluss über das Item statt als Funktion mit fünf Argumenten:
@@ -289,17 +314,27 @@ def mark_for(collection: mod_collection.ModCollection,
     def spalte(kind: str, line: str) -> str:
         if collection.is_new(kind, line):
             return new_html()
+        gelistet = rating is not None and kind in ("explicitMods", "implicitMods", BASE_STAT_KIND)
+        farbe = priority_colour(rating, line) if gelistet else None
+        fertig = vergleich(kind, line, farbe)
+        if fertig == blank_html() and gelistet and (teil := rating.part_for(line)):
+            # Auf der Liste, aber nichts zum Vergleichen ("+2 to Level of
+            # Socketed AoE Gems"): Dann zeigt der Balken den Weg zum Ziel.
+            return bar_html(max(0.0, min(1.0, teil.share)), colour=farbe)
+        return fertig
+
+    def vergleich(kind: str, line: str, farbe: str | None) -> str:
         ladder = leiter(kind, line)
         if ladder:
             wert = ladder_rating(ladder, mod_values(line)[0])
             if wert is not None:
-                return bar_html(wert, own_pot=True)
+                return bar_html(wert, own_pot=True, colour=farbe)
         eintrag = collection.get(kind, line)
         if eintrag is None:
             return blank_html()
         wert, grundlage, sichtungen = eintrag.rating_detail(line, rarity, liga)
         if wert is None or sichtungen < MIN_BAR_OBSERVATIONS:
             return blank_html()
-        return bar_html(wert, own_pot=grundlage == liga)
+        return bar_html(wert, own_pot=grundlage == liga, colour=farbe)
 
     return spalte

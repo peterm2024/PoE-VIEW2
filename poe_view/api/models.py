@@ -37,6 +37,20 @@ _DISPLAY_MARKUP = re.compile(r"<[a-zA-Z][a-zA-Z0-9]*(?::[^<>{}]*)?>\{([^{}]*)\}"
 # besser als still gelöscht.
 _LEFTOVER_TAG = re.compile(r"<<[^<>]*>>")
 
+# Eine dritte, seit Covens of Umbra (3.30, 2026-11): Verweise auf
+# Begriffserklärungen. ``[PlayerItemRarity|Item Rarity]`` zeigt das Spiel
+# als "Item Rarity", ``[Blind]`` als "Blind". Davor steht ein interner
+# Schlüssel, teils mit Zahl (``[Haste::21|Haste]``). Gezählt in Peters
+# Cache: rund 4700 Stellen, jede davon ein solcher Verweis.
+LINK_MARKUP = re.compile(r"\[(?:[^\[\]|]*\|)?([^\[\]|]+)\]")
+
+
+def strip_links(text: str) -> str:
+    """``"+21% to [PlayerItemRarity|Item Rarity]"`` → ``"+21% to Item
+    Rarity"``."""
+    return LINK_MARKUP.sub(r"\1", text) if "[" in text else text
+
+
 # frameType → Rarity (Textfarbe im UI)
 FRAME_TYPE_NAMES = {
     0: "Normal", 1: "Magic", 2: "Rare", 3: "Unique", 4: "Gem",
@@ -62,7 +76,7 @@ def strip_display_markup(text: str) -> str:
     while previous != text:
         previous = text
         text = _DISPLAY_MARKUP.sub(r"\1", text)
-    text = _LEFTOVER_TAG.sub("", text)
+    text = strip_links(_LEFTOVER_TAG.sub("", text))
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
@@ -153,8 +167,9 @@ class ItemProperty(BaseModel):
         des Spiels (0 = normal, 1 = hervorgehoben) und für den reinen
         Text ohne Belang.
         """
-        if "{" in self.name:
-            text = self.name
+        name = strip_links(self.name)
+        if "{" in name:
+            text = name
             for index, entry in enumerate(self.values):
                 try:
                     text = text.replace("{%d}" % index, str(entry[0]))
@@ -162,7 +177,7 @@ class ItemProperty(BaseModel):
                     continue
             return text
         value = self.display_value
-        return f"{self.name}: {value}" if value else self.name
+        return f"{name}: {value}" if value else name
 
 
 class Socket(BaseModel):

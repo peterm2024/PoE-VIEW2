@@ -78,6 +78,8 @@ from poe_view.api.models import (Item, gem_level, gem_quality, map_tier,
                                  mod_blocks, req_attribute, req_level)
 from poe_view.ui.column_filter import expression_matches, first_number
 from poe_view.api.ninja import PriceIndex
+from poe_view.services import priority_score
+from poe_view.ui.priority_column import RATING_ROLE
 from poe_view.ui.theme import (OTHER_TYPE, RARITY_COLORS, ROW_CHANGED_COLOR,
                                ROW_FIND_COLOR, ROW_FIND_GOOD_MIX, ROW_FIND_GREAT_MIX,
                                ROW_GEM_LEVELED_COLOR, blend, dimmed_text)
@@ -91,7 +93,7 @@ def _type_key(frame_type: int) -> int:
     return frame_type if frame_type in _EXPLICIT_TYPES else OTHER_TYPE
 
 COLUMNS = ("Icon", "Tab", "Position", "Name", "Base", "Type", "Level", "Qual.", "Stack", "iLvl",
-           "Req.Lvl", "Str", "Dex", "Int", "Mods", "Value")
+           "Req.Lvl", "Str", "Dex", "Int", "Mods", "Value", "Prio")
 ICON_COL = 0
 TAB_COL = 1
 POSITION_COL = 2       # Tab-Nr. + Gitter-Koordinate — unterscheidet gleichnamige Fächer
@@ -102,6 +104,8 @@ _NUMERIC_FROM_COL = 6  # Level, Qual., Stack, iLvl, Req.Lvl, Str, Dex, Int
 MODS_COL = 14          # Mods (v. a. Maps) — linksbündig, nicht numerisch
 VALUE_COL = 15         # poe.ninja-Chaos-Wert × Stack — eigene Spalte NACH Mods,
                        # damit alle bestehenden Spalten-Indizes unverändert bleiben
+PRIORITY_COL = 16      # Treffer der Prioritätenliste (§4.69) — hinten angehängt wie
+                       # Value; gezeigt wird sie neben dem Namen (MainWindow)
 # Spalten vor dem vorgerechneten _rows-Tupel (Icon, Tab, Position) — Offset
 # für den Zugriff _rows[row][col - _ROWS_OFFSET] in display_text().
 _ROWS_OFFSET = 3
@@ -247,6 +251,13 @@ class ItemTableModel(QAbstractTableModel):
         self._leveled_ids: frozenset[str] = frozenset()
         # Gute Funde (§4.66) — Kennungen mit ihrer Stufe (1 gut, 2 sehr gut).
         self._find_worth: dict[str, int] = {}
+        # Prioritäten (§4.69): ``rater_source`` sagt bei jedem Befüllen,
+        # womit die Items zu messen sind — oder ``None``, wenn gerade für
+        # keinen Charakter Listen gelten. Gemessen wird erst, wenn die
+        # Zeile gemalt oder danach sortiert wird.
+        self.rater_source: Callable[[], Callable[[Item], object] | None] = lambda: None
+        self._rater: Callable[[Item], object] | None = None
+        self._ratings: dict[int, object] = {}
 
     # --- Daten setzen -------------------------------------------------- #
 
@@ -296,6 +307,7 @@ class ItemTableModel(QAbstractTableModel):
         self._removed_ids = removed_ids
         self._leveled_ids = leveled_ids
         self._find_worth = dict(find_worth or {})
+        self._rater, self._ratings = self.rater_source(), {}
         self._rows = [self._precompute(item) for item in items]
         # Einmal pro Ladevorgang statt bei JEDEM Tastendruck neu zusammengebaut
         # (filterAcceptsRow lief vorher pro Zeile UND pro Tastendruck über
@@ -378,6 +390,25 @@ class ItemTableModel(QAbstractTableModel):
             bottom_right = self.index(len(self._items) - 1, VALUE_COL)
             self.dataChanged.emit(top_left, bottom_right,
                                   [Qt.ItemDataRole.DisplayRole, NUMERIC_SORT_ROLE])
+
+    @property
+    def has_priorities(self) -> bool:
+        return self._rater is not None
+
+    def rating_at(self, row: int):
+        """Das Teil an der Prioritätenliste gemessen, ``None`` ohne Liste."""
+        if self._rater is None:
+            return None
+        if row not in self._ratings:
+            self._ratings[row] = self._rater(self._items[row])
+        return self._ratings[row]
+
+    def refresh_ratings(self) -> None:
+        """Listen, Level oder Charakter haben sich geändert."""
+        self._rater, self._ratings = self.rater_source(), {}
+        if self._items:
+            self.dataChanged.emit(self.index(0, PRIORITY_COL),
+                                  self.index(len(self._items) - 1, PRIORITY_COL))
 
     def set_find_worth(self, find_worth: dict[str, int]) -> None:
         """Die Fund-Färbung neu setzen, ohne die Tabelle neu aufzubauen —
@@ -483,6 +514,9 @@ class ItemTableModel(QAbstractTableModel):
         if col == VALUE_COL:
             value = self.value_at(row)
             return format_chaos_value(value, self._price_index) if value is not None else ""
+        if col == PRIORITY_COL:
+            rating = self.rating_at(row)
+            return f"{rating.hits}/{len(rating.parts)}" if rating is not None else ""
         if col > POSITION_COL:
             return self._rows[row][col - _ROWS_OFFSET]
         return ""
@@ -500,11 +534,21 @@ class ItemTableModel(QAbstractTableModel):
             if col == VALUE_COL:
                 value = self.value_at(index.row())
                 return value if value is not None else float("-inf")
+            if col == PRIORITY_COL:
+                # Erst die Trefferzahl, dann die Stärke — wie Farbe und
+                # Intensität.
+                rating = self.rating_at(index.row())
+                return (rating.hits, rating.strength) if rating is not None else (-1, 0.0)
             text = self.display_text(index.row(), col)
             if _NUMERIC_FROM_COL <= col < MODS_COL:
                 number = _first_number(text)
                 return number if number is not None else float("-inf")
             return text.lower()
+        if col == PRIORITY_COL and role in (RATING_ROLE, Qt.ItemDataRole.ToolTipRole):
+            rating = self.rating_at(index.row())
+            if role == RATING_ROLE or rating is None:
+                return rating
+            return priority_score.explain(rating)
         if role == Qt.ItemDataRole.ToolTipRole and col == MODS_COL:
             # Mods können lang werden — Tooltip zeigt sie zeilenweise komplett.
             return _mods_tooltip(item)

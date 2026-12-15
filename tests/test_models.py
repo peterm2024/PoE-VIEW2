@@ -4,8 +4,10 @@ Die JSON-Strukturen entsprechen den in docs/api-notes/ggg-api.md
 festgehaltenen Beobachtungen.
 """
 
+import pytest
+
 from poe_view.api.models import (Character, Item, ItemProperty, StashTab,
-                                 dominant_category, gem_level, gem_quality,
+                                 dominant_category, extra_mod_lines, gem_level, gem_quality,
                                  get_property_value, item_category,
                                  markup_segments, mod_blocks)
 
@@ -505,3 +507,30 @@ def test_mod_blocks_strips_the_colour_markup_of_the_extra_lists() -> None:
     })
 
     assert mod_blocks(item)[2] == [("utilityMods", "Grants Immunity to Bleeding")]
+
+
+# --- Verweise auf Begriffserklärungen (FALLSTRICKE #113) ------------------- #
+
+@pytest.mark.parametrize("roh, lesbar", [
+    ("+21% to [PlayerItemRarity|Item Rarity]", "+21% to Item Rarity"),
+    ("Gain [Onslaught] for 4 seconds", "Gain Onslaught for 4 seconds"),
+    ("Grants Level 21 [Haste::21|Haste]", "Grants Level 21 Haste"),
+    ("Allocates [arsonist338|Arsonist]", "Allocates Arsonist"),
+    ("[Blind] and [Blind|Blinded]", "Blind and Blinded"),
+    ("no markup [", "no markup [")])
+def test_term_links_show_only_their_text(roh, lesbar) -> None:
+    item = Item.model_validate({"explicitMods": [roh], "implicitMods": [roh],
+                                "enchantMods": [roh],
+                                "properties": [{"name": roh, "values": []}]})
+    assert item.explicit_mods == item.implicit_mods == [lesbar]
+    assert extra_mod_lines(item, "enchantMods") == [lesbar]
+    assert item.properties[0].display_text == lesbar
+    assert "".join(text for _, text in markup_segments(roh)) == lesbar
+    assert item.explicitMods == [roh]          # der Cache behält GGGs Fassung
+
+
+def test_a_property_with_link_and_placeholder() -> None:
+    item = Item.model_validate({"properties": [
+        {"name": "[AtlasDropScaling|Atlas Drops]: {0}", "values": [["+30%", 0]]},
+        {"name": "[Thread|Threads]", "values": [["3", 0]]}]})
+    assert [p.display_text for p in item.properties] == ["Atlas Drops: +30%", "Threads: 3"]

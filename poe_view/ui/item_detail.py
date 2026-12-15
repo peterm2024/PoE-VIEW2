@@ -24,8 +24,9 @@ from html import escape
 from typing import Callable, Sequence
 
 from PySide6.QtCore import QPoint, Qt, Signal
-from PySide6.QtGui import QContextMenuEvent, QPalette, QPixmap
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtGui import QContextMenuEvent, QPalette, QPixmap, QResizeEvent
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout,
+                               QWidget)
 
 from poe_view.api.models import (Item, item_category, mod_blocks,
                                  req_attribute, req_level)
@@ -151,6 +152,36 @@ class ModLabel(QLabel):
         self.mod_menu_requested.emit(index, event.globalPos())
 
 
+class ElidedLabel(QLabel):
+    """Einzeilig, am Ende mit "…" gekürzt, wenn der Platz nicht reicht —
+    der volle Text steht im Tooltip. Für die Vergleichszeile neben dem
+    Item-Namen (§4.68): Ein Umbruch würde das Panel über seine feste Höhe
+    schieben (§_blocks_to_html), und die Breite soll das Panel nicht
+    aufweiten."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._full = ""
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+    def full_text(self) -> str:
+        return self._full
+
+    def set_full_text(self, text: str) -> None:
+        self._full = text
+        self._elide()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 — Qt-Name
+        super().resizeEvent(event)
+        self._elide()
+
+    def _elide(self) -> None:
+        super().setText(self.fontMetrics().elidedText(
+            self._full, Qt.TextElideMode.ElideRight, max(0, self.width())))
+
+
 def _as_line(zeile: "Line | str") -> Line:
     """Ein blanker String ist eine Zeile ohne Marke. Das halten die Tests
     des Höhenbudgets lesbar, die mit ``[["Mod 1", "Mod 2"]]`` arbeiten."""
@@ -227,9 +258,14 @@ class ItemDetail(QFrame):
         self._props = ModLabel()
         self._props.setWordWrap(True)
         self._props.mod_menu_requested.connect(self._on_mod_menu)
+        # Vergleich mit dem angelegten Teil (§4.68), rechts neben dem Namen.
+        self._compare = ElidedLabel()
 
+        name_row = QHBoxLayout()
+        name_row.addWidget(self._name)
+        name_row.addWidget(self._compare, stretch=1)
         text_col = QVBoxLayout()
-        text_col.addWidget(self._name)
+        text_col.addLayout(name_row)
         text_col.addWidget(self._props)
         text_col.addStretch()
 
@@ -294,6 +330,7 @@ class ItemDetail(QFrame):
         self._name.setStyleSheet(f"font-weight:600; font-size:13px; color:{colour};")
         dunkel = self.palette().color(self.backgroundRole()).lightnessF() < 0.5
         self._props.setText(_blocks_to_html(_item_blocks(item, mark, tail, dark=dunkel)))
+        self.set_comparison("", "")
 
         if pixmap:
             self._icon.setPixmap(pixmap.scaled(
@@ -301,6 +338,18 @@ class ItemDetail(QFrame):
                 Qt.TransformationMode.SmoothTransformation))
         else:
             self._icon.clear()
+
+    def set_comparison(self, text: str, tooltip: str) -> None:
+        """Die Vergleichszeile (§4.68) — leer blendet sie aus. Nach
+        ``show_item`` aufzurufen, das sie zurücksetzt."""
+        self._compare.set_full_text(text)
+        self._compare.setToolTip(tooltip)
+
+    def comparison_text(self) -> str:
+        return self._compare.full_text()
+
+    def current_item(self) -> Item | None:
+        return self._item
 
 
 def _item_blocks(item: Item,
