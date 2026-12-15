@@ -9835,7 +9835,8 @@ also unidentifiziert UND identifiziert. Eine Spalte für die Item-Stufe
 verwarf er deshalb („geht an der Realität vorbei“).
 
 **Stufe 1 (Peters Wahl unter drei Quellen): aus Mod-Tiers und Links.**
-Was zählt, sagt seit Stufe 2 die Wunschliste des Charakters (§4.67);
+Was zählt, sagt die Prioritätenliste des Platzes (§4.69.1), ohne eine die
+Ableitung aus dem Charakter (§4.67) — für die gilt das Folgende;
 Stufe 3 wären Preise.
 
 - **Wann:** in `_on_character_items` für jedes FRISCHE Item
@@ -9846,8 +9847,7 @@ Stufe 3 wären Preise.
   Probe meldete Peters eigenen 5-Link-Brustpanzer).
 - **Bewertet** werden identifizierte Magic/Rare-Items, deren Anforderung
   höchstens Charakter-Level + 5 ist und deren Verteidigungs- bzw.
-  Waffenart die Wunschliste zulässt, die keinen Brick-Mod tragen und
-  denen kein Must-have fehlt (§4.67). Gezählt werden Explicit-Mods (nicht
+  Waffenart zum Charakter passt (§4.67). Gezählt werden Explicit-Mods (nicht
   gecraftet), über die die Liste etwas sagt.
 - **Tier relativ zum erreichbaren Tier** (`rank_for_item_level`): Rang 0
   ist die oberste Sprosse, die bis zum Bezugslevel rollen konnte. Der
@@ -9895,139 +9895,60 @@ Tests in `tests/test_good_finds.py`; Gegenprobe 23 Sabotagen, alle
 gefangen (drei erst nach geschärften Tests: Mindest-Sprossen „nahe Top“,
 Movement Speed nur auf Boots, keine Begründung ohne Fund).
 
-### 4.67 Die Wunschliste hinter den guten Funden (`services/find_wishes.py`, `ui/find_wishes_dialog.py`)
+### 4.67 Die Automatik hinter den guten Funden (`services/find_wishes.py`)
 
-Peter nach dem ersten Abend mit §4.66: „Die Items werden zwar
+Für jeden Ausrüstungsplatz OHNE Prioritätenliste (§4.69) leitet das
+Programm aus dem Charakter ab, was ein Fund haben sollte
+(`from_character`). Wer nichts einrichtet, bekommt so trotzdem gute Funde
+gemeldet; wer umrüstet, dessen Maßstab wandert mit.
+
+Anlass war Peters erster Abend mit §4.66: „Die Items werden zwar
 hervorgehoben und manchmal ertönt auch der Bass, aber sinnvoll ist das
-noch nicht wirklich. D.h. wir brauchen einen Editor für die individuellen
-Prioritäten.“ Sein Log zeigte die Ursache: Stufe 1 wertete für jeden
-Charakter dasselbe — ein Steel Circlet (Energy Shield) schlug bei seinem
-Armour-Chieftain an, jeder 4-Link bis Level 60, fast jede Boots mit
-Movement Speed.
+noch nicht wirklich.“ Stufe 1 wertete für jeden Charakter dasselbe — ein
+Steel Circlet (Energy Shield) schlug bei seinem Armour-Chieftain an.
 
-**Die Liste** (`Wishes`) je Charakter: für 30 Wertegruppen (`GROUPS`,
-drei Abschnitte) eine Stufe der Skala unten, dazu eigene Einträge
-einzelner Mods; die erlaubten
-Verteidigungsarten der Rüstungsteile Helm/Brust/Handschuhe/Stiefel
-(Schilde nicht — Pohx' RF-Guide trägt bis 60 einen Spirit Shield zur
-Armour-Rüstung); die erlaubten Waffenarten; die Level, bis zu denen 3-
-und 4-Links zählen. Leere Auswahl = keine Einschränkung. Ein Rüstungsteil
-braucht MINDESTENS EINE gewünschte Verteidigungsart (Peter zu
-Armour/Evasion-Handschuhen bei einer Armour+ES-Liste: „Die Evasion spielt
-keine Rolle“, der Armour-Wert steigt trotzdem); reines Evasion oder ES
-bleibt draußen. 4-Links zählen ohne eigene Liste bis Level 30: „Die
-Sockel zählen nur am Anfang, wenn man noch wenig oder keine Währung
-hat.“ Die Gruppen
-erkennen Mods an ihrer Identität (Zeile ohne Zahlen), geprüft an den
-häufigsten Explicit-Identitäten in Peters Mod-Sammlung.
+- **Verteidigung** aus der ANGELEGTEN Rüstung, aber nur Arten, die
+  mindestens die Hälfte der Teile tragen (ein Hybrid-Helm macht keinen
+  ES-Charakter); ohne Rüstung aus der Grundklasse (Aszendenz → Klasse,
+  Tabelle im Modul). Ein Rüstungsteil braucht MINDESTENS EINE gewünschte
+  Art (Peter zu Armour/Evasion-Handschuhen: „Die Evasion spielt keine
+  Rolle“); reines Evasion oder ES bleibt draußen. Schilde sind
+  ausgenommen — Pohx' RF-Guide trägt bis 60 einen Spirit Shield zur
+  Armour-Rüstung.
+- **Life** wichtig, bei reinem Energy Shield ES wichtig und Life nett;
+  Elementar-Resistenzen und Movement Speed wichtig, Chaos-Resistenz nett.
+- **Schaden** aus den Tags der Haupt-Gem (aktive Gem in der größten
+  Link-Gruppe) als nett; Waffenarten aus den angelegten Waffen.
+- **Links:** 3-Links zählen bis Level 20, 4-Links bis Level 30, 5- und
+  6-Links immer. Peter: „Die Sockel zählen nur am Anfang, wenn man noch
+  wenig oder keine Währung hat.“
+- **Maßstab je Teil-Art** (`Wishes.potential`): die vier höchsten Gruppen,
+  die dort rollen können (`rollable_groups`, aus den Leitern der
+  Mod-Datenbank), nie unter 9. Peter: „Handschuhe müssen anders behandelt
+  werden als Stiefel oder Ringe.“ Die Rechnung steht in §4.66.
 
-**Ohne gespeicherte Liste wird sie abgeleitet** (`from_character`) — und
-wandert damit mit, wenn der Charakter umrüstet:
-- Verteidigung aus der ANGELEGTEN Rüstung, aber nur Arten, die mindestens
-  die Hälfte der Teile tragen (ein Hybrid-Helm macht keinen
-  ES-Charakter); ohne Rüstung aus der Grundklasse (Aszendenz →
-  Klasse, Tabelle im Modul).
-- Life Essential, bei reinem Energy Shield ES Essential und Life Nice to
-  have; Elementar-Resistenzen und Movement Speed Essential,
-  Chaos-Resistenz Nice to have.
-- Schadensgruppen aus den Tags der Haupt-Gem (aktive Gem in der größten
-  Link-Gruppe) als Nice to have; Waffenarten aus den angelegten Waffen.
+Die Gruppen (`GROUPS`) erkennen Mods an ihrer Identität (Zeile ohne
+Zahlen), geprüft an den häufigsten Explicit-Identitäten in Peters
+Mod-Sammlung.
 
-**Aus einem Build-Guide** (`guide_sets`, `from_guide`): Peter: „Evtl.
-können wir auch aus einem Build-Guide mehr lesen.“ Path-of-Building-
-Builds führen Ausrüstungs-Sets je Levelabschnitt (Pohx' RF-Guide:
-„Level 1-30“ bis „Lvl 90+“). `pob_import.read_xml` liefert das ganze
-Build-XML (pobb.in-Link oder Code, wie beim Baum-Import §4.60.9).
-- Das Set fürs Level: das, dessen Spanne es enthält (bei mehreren das
-  engste), sonst das mit der höchsten Untergrenze darunter, sonst das
-  erste. Spanne aus dem Titel („41-60“; „Lvl 90 …“ = 90–100).
-- Je Gruppe gezählt, auf wie vielen Teilen sie gewürfelt steht: ab zwei
-  Essential, auf einem Nice to have. Nur gecraftet: höchstens Nice to
-  have. Movement Speed auf Boots immer Essential (Pohx craftet es nur, weil es seinen
-  Beispiel-Boots fehlt). Implizite zählen nicht (die Basis bringt sie),
-  Uniques gar nicht — weder Mods noch Basis. Verteidigung aus den
-  `…BasePercentile`-Zeilen, die PoB schreibt.
-- Basis → Kategorie über RePoE (`mod_knowledge.base_categories`); bei
-  Magic-Items steckt die Basis im Namen („Cauterising Jingling Spirit
-  Shield“), gewählt wird die längste bekannte; PoB-Varianten wie
-  „Two-Stone Ring (Fire/Cold)“ werden abgeschnitten.
-- Grenze: Guide-Items sind Beispiele. Pohx' Set 61–80 hat Cold/Lightning
-  Resistance nur als Implizit — die Liste führt sie dann als Ignore,
-  obwohl der Spieler sie braucht. Dafür ist der Editor da.
+**Bis v0.29.0 gab es dafür ein Fenster** je Charakter („Good-find
+wishes…“: 30 Gruppen mit Stufen, danach unveröffentlicht eine Skala von
+-2 Brick bis +4 Must have, eigene Einträge, Export). Peter, 2026-12-15:
+„Im Prinzip brauchen wir ja den ‚Good finds wishes...‘ nicht mehr, oder?
+Das erledigt ja jetzt die Priorities-Seite.“ Entfernt samt Brick und Must
+have. `find-wishes-<Konto>.json` bleibt liegen, wird aber nicht mehr
+gelesen. Eine allgemeine „Wanted“-Liste ohne Charakterbezug wurde
+erwogen und verworfen: Bases, Uniques und Currency zeigt der Lootfilter
+schon am Boden, das Programm sieht sie erst im Inventar.
 
-**Probe an Peters Covens-Truhe** (64 identifizierte Magic/Rare, Drop-
-Zeitpunkt nachgestellt): ohne Ausrüstung 14 markiert, aus seinem
-Chieftain abgeleitet 16, aus Pohx' Guide 9; kein Orgelbass.
+#### 4.67.1 Der Rechtsklick auf eine Mod-Zeile (`ui/item_detail.py`)
 
-**Editor:** Rechtsklick auf einen Charakter → „★ Good-find wishes…“.
-Knöpfe „Fill from character“ / „Fill from build guide…“ (Set-Auswahl
-erscheint danach, vorgewählt nach Level); die Link-Grenzen bleiben beim
-Vorbelegen stehen. „Reset to automatic“ löscht die gespeicherte Liste.
-Gespeichert in `find-wishes-<Konto>.json`; nach dem Speichern werden die
-schon markierten Funde neu bewertet (`_rejudge_good_finds`) und die
-Tabelle nur umgefärbt (`ItemTableModel.set_find_worth`), damit das
-Türkis des letzten Abrufs bleibt. Abschnittstitel mit „&“ brauchen „&&“
-— sonst ist es für Qt ein Tastenkürzel (nativ gesehen: „Life  defence“).
-
-Tests in `tests/test_find_wishes.py`; Gegenprobe 45 Sabotagen, alle
-gefangen (fünf erst nach geschärften Tests: Support-Gem und Link-Größe
-bei der Haupt-Gem, nur gecraftet höchstens nett, zwei Regeln der
-Set-Wahl).
-
-#### 4.67.1 Stufe 3: Skala, eigene Einträge, Rechtsklick, Export/Import
-
-Peter, 2026-12-13, statt Ignore/Nice/Important: „eine Prioritäten-Skala
-… -2=Brick, -1=lieber nicht, 0=nicht relevant, 1=OK, 2=Nice to have,
-3=Essential, 4=Must have“. Auslöser waren seine Grim-Grip-Handschuhe
-(Life T1, Life-Regeneration, Dexterity), die an „zwei gute Rolls, einer
-davon wichtig“ scheiterten.
-
-**Die Skala** (`WEIGHTS`, `weight_label`): +4 bis +1 bringen Punkte, 0
-zählt nicht, -1 kostet einen Punkt, egal wie gerollt.
-- **Brick (-2)** und **Must have (+4)** sind Bedingungen, keine Punkte:
-  Ein Teil mit einem Brick-Mod ist nie ein Fund (auch nicht als 6-Link),
-  eines ohne einen Must-have-Wert auch nicht. Must have aber nur dort, wo
-  der Wert rollen KANN (`Wishes.missing_musts`, `rollable_groups`): Ein
-  Zepter fällt nicht wegen „Must have Life“ heraus. Peter: „Handschuhe
-  müssen anders behandelt werden als Stiefel oder Ringe.“ Was rollen
-  kann, wissen die Leitern der Mod-Datenbank
-  (`Knowledge.identities_on`). Ohne Mod-Datenbank wird Must have nicht
-  geprüft, Brick schon (braucht keine Leiter).
-- **Maßstab je Teil-Art** (`Wishes.potential`): die vier höchsten Stufen
-  der Liste, die auf dieser Art rollen können, nie unter 9 (drei
-  Essential) — sonst wären bei einer knappen Liste zwei Rolls schon das
-  Höchste. Ein Ring wird so nicht an Movement Speed gemessen.
-- **Eine Mod-Zeile entscheidet** `Wishes.resolve`: ihr eigener Eintrag,
-  sonst ihre Gruppen — die höchste; ist keine positiv, die niedrigste
-  (ein „lieber nicht“ wird nicht von einem „nicht relevant“ verdeckt).
-- **Eichung** an Peters Bestand mit seiner gespeicherten Liste (acht Werte
-  Essential, zehn Nice to have → Maßstab 12 auf jeder Art): von 78
-  Covens-Drops ab 40 % 13, ab 60 % einer (Leather Belt mit drei
-  Top-Rolls); ab 75 % — der alten Orgelbass-Regel „drei Top-Rolls
-  wichtig“ — keiner. Von 30 angelegten Teilen seiner Standard-RF-
-  Charaktere (Level 91–100) schlagen 2 an. Seine Grim Grip bleiben mit
-  25 % darunter (nur Life ist Top; Dex rang 2, flache Regeneration 5 von
-  6) — „besser als das angelegte Teil“ ist eine andere Frage, siehe
-  §4.68.
-- **Dateiformat Version 2**; Version 1 (1 = Nice, 2 = Important) wird beim
-  Lesen auf 2/3 umgerechnet.
-
-**Eigene Einträge** (`Wishes.custom`): Mod-Identität → Stufe, auch 0 (das
-überstimmt dann die Gruppe). Für alles ohne Gruppe — Rarity, +max Res,
-Crit-Schadensreduktion — ohne für jeden Wert eine Gruppe zu erfinden.
-Grenze: ein Eintrag trifft genau diese Identität, keine Verwandten. Im
-Editor ein eigener Abschnitt „Single mods“ (Stufe ändern, entfernen);
-„Fill from …“ lässt sie stehen, keine Quelle liefert sie.
-
-**Rechtsklick auf eine Mod-Zeile** (`ui/wish_menu.py`), in allen drei
-Ansichten (Peter: „im Item-Feld unten oder im Character-Viewer-Item-Feld
-oder direkt im Doppelclick-Item-View“): je Gruppe des Mods ein Untermenü
-„Life (all its mods)“ mit den sieben Stufen, darunter „This mod only: …“,
-die aktuelle Stufe angehakt.
+In allen drei Ansichten (Peter: „im Item-Feld unten oder im Character-
+Viewer-Item-Feld oder direkt im Doppelclick-Item-View“); was das Menü
+anbietet, steht in §4.69.1.
 - **Für wen:** im Character-Viewer dessen Charakter; sonst der gerade
   angezeigte, sonst der angepinnte (§4.65); sonst Untermenüs mit den
-  Charakteren der Liga (`_wish_targets`). Eine bisher abgeleitete Liste
-  wird damit gespeichert und folgt der Ausrüstung nicht mehr.
+  Charakteren der Liga (`_menu_targets`).
 - **Welche Zeile:** `ModLabel` (in `item_detail.py`, auch von der
   Doppelklick-Ansicht benutzt) macht jede explizite Mod-Zeile zu einem
   `<a href="mod:N">`; Qt meldet beim Überfahren `linkHovered`. Eine
@@ -10039,19 +9960,8 @@ die aktuelle Stufe angehakt.
   Den Handzeiger, den Qt über Verweisen setzt, nimmt `ModLabel` zurück
   (ein Linksklick tut nichts). Außerhalb einer Mod-Zeile bleibt das
   gewohnte Kontextmenü (Kopieren in der Doppelklick-Ansicht).
-- Nach der Änderung: speichern, schon markierte Funde neu bewerten,
-  Statuszeile „Good-find wishes for …: Life → +3 Essential“.
 
-**Export/Import** (Peter: „dass ich ihn austauschen oder speichern
-kann“): Knöpfe im Editor, eine JSON-Datei je Liste
-(`write_export`/`read_export`, `kind` = „PoE-VIEW2 good-find wishes“),
-ohne Konto- und Charakternamen. Import ersetzt die Liste im Editor,
-gespeichert wird erst mit „Save“. Fremde Dateien, kaputtes JSON, eine
-neuere Version oder die Konto-Datei selbst werden mit Grund abgelehnt.
-
-Tests in `tests/test_find_wishes_scale.py`; Gegenprobe 39 Sabotagen,
-alle gefangen (eine erst nach geschärftem Test: eigene Einträge im
-Maßstab — der Test lag an der Untergrenze).
+Tests in `tests/test_find_wishes.py` und `tests/test_mod_menu.py`.
 
 ### 4.68 Vergleich mit dem angelegten Teil (`services/item_compare.py`)
 
@@ -10147,14 +10057,13 @@ der Links zwei weitere für die Uniques.
 Peter, 2026-12-15: „Das Filterthema gefällt mir noch nicht so richtig“ —
 dazu eine Skizze des Character-Viewers: je Platz eine Liste, „sortiert
 TopDown“, mit Zielwerten wie „> 70 Life“ und „> T3 Life“ aus Pohx'
-Crafting Guide. Die Wunschliste (§4.67) kennt je Gruppe EINE Stufe für
+Crafting Guide. Die frühere Wunschliste kannte je Gruppe EINE Stufe für
 alle Plätze; hier sagt die Reihenfolge, was wichtiger ist, und das Ziel,
 wie viel davon.
 
 Hat ein Platz eine Liste, entscheidet sie: bei den guten Funden (§4.66),
 beim Vergleich (§4.68), in der Spalte „Prio“ und beim Rechtsklick. Für
-Plätze ohne Liste gilt weiter die Wunschliste (gespeichert oder aus dem
-Charakter abgeleitet) — wer nichts einrichtet, verliert nichts, und wer
+Plätze ohne Liste gilt die Ableitung aus dem Charakter (§4.67) — wer nichts einrichtet, verliert nichts, und wer
 mit einem Platz anfängt, verliert die anderen nicht.
 
 **Vorab gemessen:** Peters Skizze an seinem Bestand (Rares, Ziel voll
@@ -10225,7 +10134,7 @@ hängt kaum am Gewicht, aber „über dem Ziel voll“ kostet 5 Fehler):
 
 | Rechnung | richtig | ähnlich | falsch |
 |---|---|---|---|
-| Wunschliste (§4.68) | 274 | 26 | 13 |
+| frühere Wunschliste | 274 | 26 | 13 |
 | Listen je Platz, Peters Skizze | 288 | 26 | 1 |
 
 **Gute Funde:** hervorheben ab 3 Treffern oder ab 2 starken (80 %),
@@ -10235,11 +10144,40 @@ Builds.
 
 **Rechtsklick auf eine Mod-Zeile:** „Add Life to Ring priorities…“ öffnet
 den Dialog für das Ziel; steht der Wert schon da, „Change …“ und „Remove
-…“. Die alten Stufen stehen nur noch im Menü, wenn der Platz keine Liste
-hat.
+…“. Ein Mod, der in mehrere Werte fällt („Fire and Chaos
+Resistances“), bietet jeden an; Jewels und Flasks haben keinen Platz.
+
+**Mods mit zwei Zahlen** („Adds 46 to 80 Fire Damage“) zählen mit ihrem
+Durchschnitt (`line_value`).
 
 Tests in `tests/test_priority_score.py`; Gegenprobe 34 Sabotagen, alle
 gefangen (fünf erst nach geschärften Tests).
+
+#### 4.69.2 Listen aus einem Build-Guide (`slot_priorities.from_guide`)
+
+„Fill from build guide…“ auf der Priorities-Seite: pobb.in-Link oder
+Path-of-Building-Code (`pob_import.read_xml`, wie beim Baum-Import
+§4.60.9). Builds führen Ausrüstungs-Sets je Levelabschnitt (Pohx' RF:
+„Level 1-30“ bis „Lvl 90+“); vorgewählt ist das zum Level passende: das
+engste, das es enthält, sonst das mit der höchsten Untergrenze darunter
+(`choose_set`).
+- **Je Platz, was der Guide dort auf dem Teil hat**, mit seinem Wert als
+  Ziel — bei einer Spanne das untere Ende, bei zwei Ringen der kleinere.
+  Als Treffer zählen ohnehin schon 70 % davon.
+- **Reihenfolge:** was auf den meisten Teilen steht, zuerst. Die Zeilen im
+  Guide stehen nur nach Präfix und Suffix.
+- **Nicht übernommen:** Uniques (samt ihrer festen Werte), Implizite,
+  Nachteile, Flat- und Prozent-Rüstung (zusammen ergeben sie den Wert des
+  Teils; als einzelne Ziele wären sie irreführend) und Mods ohne Gruppe
+  („increased Stun and Block Recovery“).
+- Sind schon Listen da, fragt das Programm: ersetzen oder nur leere
+  Plätze füllen.
+- Basis → Kategorie über RePoE; bei Magic-Items steckt die Basis im Namen
+  („Cauterising Jingling Spirit Shield“), gewählt wird die längste
+  bekannte; „Two-Stone Ring (Fire/Cold)“ wird abgeschnitten.
+
+Am echten Guide geprüft: neun Sets, auf Level 73 „Level 61-80“ mit zwei
+bis sechs Einträgen je Platz. Gegenprobe 17 Sabotagen, alle gefangen.
 
 ---
 

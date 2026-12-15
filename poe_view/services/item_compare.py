@@ -42,7 +42,7 @@ from dataclasses import dataclass, field
 
 from poe_view.api.models import WEAPON_CLASSES, Item, item_category, req_level
 from poe_view.services import priority_score, slot_priorities
-from poe_view.services.find_wishes import BRICK, IGNORE, Wishes
+from poe_view.services.find_wishes import IGNORE, Wishes
 from poe_view.services.good_finds import MIN_POTENTIAL, POTENTIAL_SLOTS
 from poe_view.services.mod_collection import mod_identity, mod_values
 from poe_view.services.slot_priorities import SlotPriorities
@@ -55,7 +55,7 @@ EQUIPMENT_SLOTS = frozenset({"Weapon", "Offhand", "Helm", "BodyArmour", "Gloves"
 # Teil besser sein, um als Upgrade zu gelten — darunter "ähnlich".
 UPGRADE_MARGIN = 0.10
 
-UPGRADE, SIMILAR, WORSE, BRICKED = "upgrade", "similar", "worse", "brick"
+UPGRADE, SIMILAR, WORSE = "upgrade", "similar", "worse"
 
 # Normal, Magic, Rare — was der Vergleich kennt. Uniques (3) und Relikte (9)
 # bleiben draußen, als Kandidat wie als angelegtes Teil.
@@ -81,7 +81,6 @@ class Part:
 class Score:
     points: float = 0.0
     parts: list[Part] = field(default_factory=list)
-    brick: bool = False
     attributes: dict[str, float] = field(default_factory=dict)
 
 
@@ -116,14 +115,8 @@ def score(item: Item, char_level: int, knowledge, wishes: Wishes) -> Score:
         name, stufe = wishes.resolve(identitaet, kategorie)
         if stufe == IGNORE:
             continue
-        if stufe == BRICK:
-            ergebnis.brick = True
         werte = mod_values(zeile)
         wert = werte[0] if len(werte) == 1 else None
-        if stufe < 0:
-            ergebnis.parts.append(Part(name, stufe, wert, 0.0, float(stufe)))
-            ergebnis.points += stufe
-            continue
         bezug = (knowledge.best_value(identitaet, kategorie, char_level)
                  if knowledge is not None and wert is not None else None)
         # Ohne Untergrenze: "-23% to Fire Resistance" (Unique-Nachteil)
@@ -219,9 +212,7 @@ def compare(candidate: Item, equipped: list[Item], char_level: int, knowledge,
     alt_item, alt = min(bewertet, key=lambda p: p[1].points)
     delta = (neu.points - alt.points) / massstab
 
-    if neu.brick:
-        urteil = BRICKED
-    elif delta >= UPGRADE_MARGIN:
+    if delta >= UPGRADE_MARGIN:
         urteil = UPGRADE
     elif delta <= -UPGRADE_MARGIN:
         urteil = WORSE
@@ -250,34 +241,15 @@ def _number(wert: float) -> str:
     return text.replace("-", "−")
 
 
-def _change_text(label: str, wert: float) -> str:
-    """"Life +28" für eine Gruppe; ein eigener Eintrag heißt wie sein Mod,
-    die Zahl steht an der Stelle des "#": "+1% increased Life
-    Regeneration rate"."""
-    if "#" in label:
-        return label.replace("#", _number(wert), 1)
-    return f"{label} {_number(wert)}"
-
-
-def _value_text(label: str, wert: float | None) -> str:
-    """"111 Life" bzw. "8% increased Life Regeneration rate"."""
-    if wert is None:
-        return label.replace("#", "?", 1)
-    if "#" in label:
-        return label.replace("#", f"{wert:g}", 1)
-    return f"{wert:g} {label}"
-
-
 def summary(vergleich: Comparison, limit: int = 4) -> str:
     """Eine Zeile für das Detail-Panel: "★ Upgrade +18% vs Gloves · Life +25,
     Fire Resistance −12 · Dex −30"."""
-    kopf = {UPGRADE: "★ Upgrade", SIMILAR: "≈ Similar", WORSE: "▼ Worse",
-            BRICKED: "✖ Brick"}[vergleich.verdict]
+    kopf = {UPGRADE: "★ Upgrade", SIMILAR: "≈ Similar", WORSE: "▼ Worse"}[vergleich.verdict]
     prozent = round(vergleich.delta * 100)
     teile = [f"{kopf} {prozent:+d}%".replace("-", "−")
              + f" vs equipped {vergleich.equipped.lookup_name}"]
     if vergleich.changes:
-        teile.append(", ".join(_change_text(n, d) for n, d in vergleich.changes[:limit]))
+        teile.append(", ".join(f"{n} {_number(d)}" for n, d in vergleich.changes[:limit]))
     # Was schon als Wert der Liste dasteht ("Dexterity −40"), nicht noch
     # einmal als Attribut.
     genannt = {n for n, _ in vergleich.changes[:limit]}
@@ -290,12 +262,9 @@ def summary(vergleich: Comparison, limit: int = 4) -> str:
 def _part_lines(ergebnis: Score) -> list[str]:
     zeilen = []
     for teil in ergebnis.parts:
-        text = _value_text(teil.label, teil.value)
-        if teil.weight < 0:
-            zeilen.append(f"  {text}: {teil.points:+.1f}")
-        else:
-            zeilen.append(f"  {text}: {round(teil.share * 100)}% × {teil.weight:.2g}"
-                          f" = {teil.points:.1f}")
+        wert = "" if teil.value is None else f"{teil.value:g} "
+        zeilen.append(f"  {wert}{teil.label}: {round(teil.share * 100)}% × {teil.weight:.2g}"
+                      f" = {teil.points:.1f}")
     return zeilen or ["  (nothing on your list)"]
 
 

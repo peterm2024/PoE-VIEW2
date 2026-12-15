@@ -351,7 +351,7 @@ class ItemZoomDialog(QDialog):
 
         ``links`` bekommt, falls übergeben, je Zeilennummer den Verweis
         einer expliziten Mod-Zeile (``mod:N``, N in ``explicit_mods``) —
-        für den Rechtsklick in die Wunschliste."""
+        für den Rechtsklick in die Prioritäten."""
         lines: list[list[tuple[str | None, str]]] = [
             [(None, item.rarity + (f" · {item.typeLine}" if item.name else ""))]]
 

@@ -6,7 +6,7 @@ Liste "sortiert TopDown", dazu Zielwerte wie "> 70 Life" oder "> T3 Life"
 und jeder Spieler ist froh, wenn er überhaupt Items findet die ähnliche
 Werte haben."
 
-Die Wunschliste (§4.67) kennt je Wertegruppe EINE Stufe für alle Plätze —
+Die Wunschliste bis v0.29.0 kannte je Wertegruppe EINE Stufe für alle Plätze —
 ein Ring braucht aber anderes als ein Gürtel. Hier sagt die Reihenfolge,
 was wichtiger ist, und der Zielwert, wie viel davon gewünscht ist. Ein
 Zielwert ist ein Ziel, keine Grenze.
@@ -32,6 +32,7 @@ from pathlib import Path
 from poe_view import config
 from poe_view.api.models import WEAPON_CLASSES
 from poe_view.services import atomic_json
+from poe_view.services.find_wishes import GuideSet, groups_of
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +49,16 @@ SLOT_CATEGORIES: dict[str, tuple[str, ...]] = {
     "Gloves": ("Gloves",), "Belt": ("Belt",), "Boots": ("Boots",)}
 
 _ARMOUR = ("Helm", "BodyArmour", "Offhand", "Gloves", "Boots")
+
+
+_SLOT_OF_CATEGORY = {"Helmet": "Helm", "Amulet": "Amulet", "Ring": "Ring",
+                     "Body Armour": "BodyArmour", "Shield": "Offhand", "Quiver": "Offhand",
+                     "Gloves": "Gloves", "Belt": "Belt", "Boots": "Boots"}
+
+
+def slot_of_category(category: str) -> str | None:
+    """"Helmet" → "Helm", jede Waffenart → "Weapon"."""
+    return _SLOT_OF_CATEGORY.get(category) or ("Weapon" if category in WEAPON_CLASSES else None)
 
 
 def list_slot(slot_id: str) -> str:
@@ -166,14 +177,15 @@ _SHORT = {
     "min_charges": "Min Charges", "cooldown": "Cooldown Rec", "crit_multi": "Crit Multi",
 }
 _MOD_PREFIX = "mod:"
-_MAX_IDENTITY = 300      # wie in find_wishes: Schutz gegen Unfug beim Import
+_MAX_IDENTITY = 300      # Schutz gegen Unfug beim Import
 _MAX_PER_SLOT = 50
 
 
 def _mod_label(identity: str) -> str:
     """"#% increased Rarity of Items found" → "increased Rarity of Items
     found" — das Ziel steht in der Liste davor."""
-    text = re.sub(r"^#%? (?:to )?", "", identity)
+    text = re.sub(r"^Adds # to # ", "average added ", identity)
+    text = re.sub(r"^#%? (?:to )?", "", text)
     return " ".join(text.replace("#%", "").replace("#", "").split())
 
 
@@ -199,6 +211,14 @@ def choices(slot: str, knowledge) -> tuple[list[Stat], list[Stat]]:
     bekannt = {i for s in katalog for i in s.identities}
     uebrige = [stat(_MOD_PREFIX + i) for i in rollbar - bekannt]
     return katalog, sorted((s for s in uebrige if s), key=lambda s: s.label.lower())
+
+
+def line_value(values: list[float]) -> float | None:
+    """Der Wert einer Mod-Zeile, gemessen an einem Ziel: ihre Zahl, bei
+    zweien der Durchschnitt ("Adds 46 to 80 Fire Damage" → 63). ``None``
+    bei Zeilen ohne Zahl oder mit mehr Zahlen — dort ist nicht klar,
+    welche zählt."""
+    return sum(values) / len(values) if 1 <= len(values) <= 2 else None
 
 
 def stats_for(identity: str, slot: str, knowledge) -> list[Stat]:
@@ -364,6 +384,53 @@ class SlotPriorities:
             if gesehen:
                 ergebnis.slots[slot] = list(gesehen.values())[:_MAX_PER_SLOT]
         return ergebnis
+
+
+# --- Aus einem Build-Guide ------------------------------------------------ #
+
+# Verteidigungswerte auf Rüstungsteilen: Im Guide stehen sie als Flat- und
+# Prozent-Mods, die zusammen den Wert des Teils ergeben. Als einzelne
+# Einträge wären sie irreführend ("≥ 60% increased Armour"), das Ziel
+# "Armour (total)" trägt man selbst ein.
+_LOCAL_DEFENCE = frozenset({"armour", "evasion", "energy_shield"})
+
+
+def from_guide(satz: GuideSet, knowledge) -> SlotPriorities:
+    """Listen aus einem Ausrüstungs-Set des Guides: je Platz, was dort auf
+    dem Rare steht, mit dem Wert des Guides als Ziel (bei beiden Ringen
+    dem kleineren). Uniques sagen nichts darüber, was ein Rare-Drop haben
+    soll.
+
+    Oben steht, was der Guide auf den meisten Teilen hat — die Reihenfolge
+    der Zeilen im Guide ist nur die von Präfix und Suffix."""
+    je_platz: dict[str, dict[str, float]] = {}
+    teile_mit: dict[str, int] = {}
+    for teil in satz.items:
+        slot = slot_of_category(teil.category)
+        if teil.unique or slot is None:
+            continue
+        auf_dem_teil: dict[str, float] = {}
+        for identitaet, zahlen in teil.lines:
+            wert = line_value(zahlen)
+            if wert is None or wert <= 0:
+                continue                      # nicht messbar oder ein Nachteil
+            gruppen = groups_of(identitaet, teil.category)
+            for s in stats_for(identitaet, slot, knowledge):
+                # Aus dem Katalog alles, sonst nur Mods einer bekannten
+                # Gruppe — ein Guide-Teil hat auch Füller ("increased Stun
+                # and Block Recovery").
+                if s.key not in STAT_BY_KEY and (
+                        not gruppen or _LOCAL_DEFENCE.intersection(gruppen)):
+                    continue
+                auf_dem_teil[s.key] = auf_dem_teil.get(s.key, 0.0) + wert
+        ziele = je_platz.setdefault(slot, {})
+        for key, wert in auf_dem_teil.items():
+            teile_mit[key] = teile_mit.get(key, 0) + 1
+            ziele[key] = min(wert, ziele.get(key, wert))
+    return SlotPriorities({
+        slot: [Wish(key, wert) for key, wert in
+               sorted(ziele.items(), key=lambda z: -teile_mit[z[0]])][:_MAX_PER_SLOT]
+        for slot, ziele in je_platz.items() if ziele})
 
 
 # --- Speichern, Export, Import -------------------------------------------- #

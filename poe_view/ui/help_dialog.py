@@ -339,56 +339,44 @@ sizes then count in that character's league, named above the list when it
 differs from the one selected at the top.</p>
 <p><b>Good finds</b>: when a freshly identified magic or rare item arrives
 in your inventory and is worth keeping at your level, its row turns
-magenta and the status bar names it with the reason ("top: Life, Fire
-Resistance"). A roll counts as top when it is in the best tier that could
-roll at that item level and your character level. Links count too. A
-really good find also plays a deep organ chord.</p>
-<p><b>What counts</b> is set per character: right-click it in the list and
-pick <i>Good-find wishes…</i>. Every value gets a priority:
-<i>+3 Essential</i> to <i>+1 OK</i> bring points (a top roll fully, a
-near-top roll half), <i>-1 Rather not</i> costs a point,
-<i>-2 Brick</i> means a piece with it never counts, and
-<i>+4 Must have</i> means a piece without it never counts — but only
-pieces it can roll on, so a sceptre does not need life. The points are
-measured against what that kind of item can roll from your list; from 40%
-the row lights up, from 60% the organ plays (the status bar names the
-share). Armour pieces can be limited to defence types (a piece needs at
-least one of them, so Armour/Evasion counts for Armour), weapons to the
-weapon types your build uses, and you choose up to which level 3- and
-4-links count. Without a list of its own, the character's equipment
-decides. <i>Fill from build guide…</i> takes a pobb.in link or Path of
-Building code and uses the guide's item set for your level: what several
-of its items roll is essential, what one rolls is nice to have. Guide items
-are examples, so check the result — a resistance the guide gets elsewhere
-may come out as <i>Not relevant</i>. <i>Export…</i> and <i>Import…</i>
-save the list to a file and read it back.</p>
-<p><b>Right-click a mod line</b> in the item details, the character
-viewer or the double-click view to set its priority there: for its whole
-group (<i>Life (all its mods)</i>) or for <i>this mod only</i>, which also
-works for mods no group covers. It applies to the character shown (or the
-character viewer's, or the pinned one); otherwise you pick the character.
-Single mods appear in the editor under <i>Single mods</i>.</p>
-<p><b>Priorities per slot</b>: double-click a character and open the
-<i>Priorities</i> tab. Every equipment slot has its own list, most
+magenta and the status bar names it with the reason. With a priority list
+for its slot (see below) it needs 3 priorities met, or 2 with strong
+rolls; one more plays a deep organ chord. For slots without a list
+PoE-VIEW2 works out what counts from what the character wears: life and
+resistances, the defence type of its armour, the damage type of its main
+skill and its weapon types. Links count too: 3-links up to level 20,
+4-links up to level 30, 5- and 6-links always.</p>
+<p><b>Priorities per slot</b>: right-click a character and pick
+<i>Priorities…</i>, or double-click it and open the <i>Priorities</i> tab. Every equipment slot has its own list, most
 important on top. A goal can be a number (<i>70</i>), a tier (<i>T3</i>)
 or empty; a value counts from 70% of its goal, without a goal from a third
 of what your level can roll. Drag or Alt+Up/Down sorts, a double-click
-changes an entry, Del removes it, and both rings share one list.</p>
+changes an entry, Del removes it, and both rings share one list.
+<i>Fill from build guide…</i> takes a pobb.in link or Path of Building
+code and fills each slot with what the guide's rare or magic item has
+there, its values as goals. Guide items are examples, so check the result.
+<i>Export…</i> and <i>Import…</i> save the lists to a file and read them
+back.</p>
+<p><b>Right-click a mod line</b> in the item details, the character viewer
+or the double-click view to add it to the priorities of that slot, or to
+change or remove it there. It applies to the character shown (or the
+character viewer's, or the pinned one); otherwise you pick the
+character.</p>
 <p><b>The Prio column</b> measures each magic or rare item against the
 list of its slot, for the character shown or the pinned one in its
 league: <b>green</b> means 2 priorities met, <b>blue</b> 3, <b>white</b> 4
 or more, and the stronger the colour, the better the rolls. Hover over it
 to see what is missing, sort by it, or filter with <i>&gt;=3</i>. In the
 item details the bars of wanted mods take the same colour, the others are
-grey. A slot with a list uses it for good finds, the comparison and the
-right-click menu; slots without one keep using the good-find wishes.</p>
+grey.</p>
 <p><b>Compared with what you wear</b>: next to a magic or rare item's
 name the item details say whether it would be an upgrade for the
 character shown, or the pinned one when you look at a stash tab of its
 league: <i>★ Upgrade</i>, <i>≈ Similar</i> or <i>▼ Worse</i>, with the
-difference in percent and the values that change. Each mod counts its priority from the list times its share of the
-best value that can roll at the character's level; crafted mods and
-implicits count too; links do not. Attributes (<i>Dex −30</i>) are
+difference in percent and the values that change. Each priority counts
+with its share of the goal, the top of the list weighing most; without a
+list, each wanted mod counts with its share of the best value that can
+roll at the character's level. Crafted mods and implicits count too; links do not. Attributes (<i>Dex −30</i>) are
 shown but not scored. Against two rings the weaker one is compared.
 Uniques are left out, both the item and an equipped unique. Hover over the line for both items mod by mod.</p>
 <p><b>Watched stack sizes</b> fill the right-hand side of this panel,

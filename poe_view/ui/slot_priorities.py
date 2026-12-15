@@ -9,18 +9,22 @@ Hauptfenster, dass es speichern soll.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QDragLeaveEvent, QKeyEvent
+from PySide6.QtGui import QDragLeaveEvent, QGuiApplication, QKeyEvent
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QFileDialog,
-                               QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                               QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+                               QListWidget,
                                QListWidgetItem, QMenu, QMessageBox, QPushButton, QToolButton,
                                QVBoxLayout, QWidget)
 
-from poe_view.services import slot_priorities
+from poe_view.services import find_wishes, slot_priorities
 from poe_view.services.slot_priorities import SLOTS, SlotPriorities, Wish
+
+log = logging.getLogger(__name__)
 
 _KEY_ROLE = Qt.ItemDataRole.UserRole
 _LIST_WIDTH = 150
@@ -223,12 +227,14 @@ class PriorityGrid(QWidget):
 
     def __init__(self, priorities: SlotPriorities, doll_slots, level: int,
                  knowledge: Callable[[], object], categories: dict[str, str] | None = None,
-                 parent: QWidget | None = None) -> None:
+                 parent: QWidget | None = None,
+                 load_guide: Callable[[str], list[find_wishes.GuideSet]] | None = None) -> None:
         super().__init__(parent)
         self.priorities = priorities
         self._level = level
         self._knowledge = knowledge
         self._categories = categories or {}
+        self._load_guide = load_guide
         self.lists: dict[str, _WishList] = {}
 
         raster = QGridLayout()
@@ -242,14 +248,21 @@ class PriorityGrid(QWidget):
         hinweis = QLabel("Most important on top: drag to sort, double-click to change. "
                          "Both rings share one list.")
         hinweis.setWordWrap(True)
+        self.guide_button = QPushButton("Fill from build guide…")
+        self.guide_button.setToolTip(
+            "Paste a pobb.in link or a Path of Building code. Each slot gets what the "
+            "guide's rare item has there, with its values as goals.")
+        self.guide_button.clicked.connect(self._ask_guide)
+        self.guide_button.setVisible(load_guide is not None)
         self.export_button = QPushButton("Export…")
         self.export_button.clicked.connect(self._export)
         self.import_button = QPushButton("Import…")
         self.import_button.clicked.connect(self._import)
-        for knopf in (self.export_button, self.import_button):
+        for knopf in (self.guide_button, self.export_button, self.import_button):
             knopf.setAutoDefault(False)       # Enter gehört der Liste
         unten = QHBoxLayout()
         unten.addWidget(hinweis, stretch=1)
+        unten.addWidget(self.guide_button)
         unten.addWidget(self.export_button)
         unten.addWidget(self.import_button)
 
@@ -376,6 +389,69 @@ class PriorityGrid(QWidget):
                            (runter, 0 <= zeile < liste.count() - 1)):
             aktion.setEnabled(an)
         return menu
+
+    # --- Build-Guide ------------------------------------------------------ #
+
+    def _ask_guide(self) -> None:
+        text, ok = QInputDialog.getText(self, "Fill from build guide",
+                                        "pobb.in link or Path of Building code:")
+        if ok and text.strip():
+            self.fill_from_guide(text.strip())
+
+    def fill_from_guide(self, text: str) -> None:
+        QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            saetze = self._load_guide(text)
+        except Exception as exc:  # noqa: BLE001 — jede Ursache wird dem Nutzer gemeldet
+            log.warning("Prioritaeten: Guide nicht lesbar: %s", exc)
+            saetze, fehler = [], str(exc)
+        else:
+            fehler = "the build has no item sets"
+        finally:
+            QGuiApplication.restoreOverrideCursor()
+        if not saetze:
+            QMessageBox.warning(self, "Fill from build guide",
+                                f"Could not read the build: {fehler}.")
+            return
+        satz = self._choose_set(saetze)
+        if satz is None:
+            return
+        neu = slot_priorities.from_guide(satz, self._knowledge())
+        if neu.is_empty():
+            QMessageBox.information(self, "Fill from build guide",
+                                    f"“{satz.title}” has no rare or magic items to read "
+                                    "priorities from.")
+            return
+        ersetzen = self.priorities.is_empty() or self._ask_replace()
+        if ersetzen is None:
+            return
+        for slot, liste in neu.slots.items():
+            if ersetzen or not self.priorities.wishes(slot):
+                self.priorities.wishes(slot)[:] = liste
+        self._changed(None)
+
+    def _choose_set(self, saetze: list[find_wishes.GuideSet]) -> find_wishes.GuideSet | None:
+        """Welches Ausrüstungs-Set — vorgewählt das zum Level passende."""
+        passend = find_wishes.choose_set(saetze, self._level)
+        if len(saetze) == 1:
+            return passend
+        namen = [f"{i}. {satz.title}" for i, satz in enumerate(saetze, 1)]
+        name, ok = QInputDialog.getItem(self, "Fill from build guide",
+                                        f"Item set (your level: {self._level}):", namen,
+                                        saetze.index(passend), False)
+        return saetze[namen.index(name)] if ok else None
+
+    def _ask_replace(self) -> bool | None:
+        """Volle Listen ersetzen (``True``), nur leere Plätze füllen
+        (``False``) oder abbrechen (``None``)."""
+        frage = QMessageBox(QMessageBox.Icon.Question, "Fill from build guide",
+                            "Some slots already have a list.", parent=self)
+        alle = frage.addButton("Replace them", QMessageBox.ButtonRole.DestructiveRole)
+        leere = frage.addButton("Fill empty slots only", QMessageBox.ButtonRole.AcceptRole)
+        frage.addButton(QMessageBox.StandardButton.Cancel)
+        frage.setDefaultButton(leere)
+        frage.exec()
+        return {alle: True, leere: False}.get(frage.clickedButton())
 
     # --- Export/Import ---------------------------------------------------- #
 

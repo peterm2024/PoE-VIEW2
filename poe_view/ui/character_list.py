@@ -22,7 +22,7 @@ class CharacterList(QListWidget):
     character_tree_requested = Signal(object)      # Character — Rechtsklick "Passive tree…" (§4.60.1)
     export_visible_requested = Signal()            # Rechtsklick-Kontextmenü, wie StashTree
     character_pin_requested = Signal(object)       # Character — Rechtsklick "Pin"/"Unpin" (§4.65)
-    character_wishes_requested = Signal(object)    # Character — Rechtsklick "Good-find wishes…" (§4.67)
+    character_priorities_requested = Signal(object)  # Character — Rechtsklick "Priorities…" (§4.69)
 
     def __init__(self) -> None:
         super().__init__()
@@ -107,8 +107,8 @@ class CharacterList(QListWidget):
                         else "📌 Pin for leveling panel")
             menu.addAction(pin_text).triggered.connect(
                 lambda: self.character_pin_requested.emit(char))
-            menu.addAction("★ Good-find wishes…").triggered.connect(
-                lambda: self.character_wishes_requested.emit(char))
+            menu.addAction("★ Priorities…").triggered.connect(
+                lambda: self.character_priorities_requested.emit(char))
             menu.addSeparator()
         menu.addAction("💾 Export visible items").triggered.connect(
             self.export_visible_requested.emit)

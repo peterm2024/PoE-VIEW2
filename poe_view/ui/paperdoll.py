@@ -187,7 +187,8 @@ class PaperdollDialog(QDialog):
                 tail_for: Callable[[Item], Callable[[str, str], str]] | None = None,
                 priorities: SlotPriorities | None = None,
                 knowledge: Callable[[], object] = lambda: None,
-                level: int | None = None) -> None:
+                level: int | None = None,
+                load_guide: Callable[[str], list] | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"{char.name} — {char.class_} {char.level}")
         self._pixmap_for = pixmap_for
@@ -278,11 +279,16 @@ class PaperdollDialog(QDialog):
             self.priority_grid = PriorityGrid(
                 priorities, DOLL_SLOTS, level or char.level or 1, knowledge,
                 {slot_id: item_category(by_slot[slot_id][0]) or ""
-                 for _, _, slot_id, _ in DOLL_SLOTS if by_slot.get(slot_id)})
+                 for _, _, slot_id, _ in DOLL_SLOTS if by_slot.get(slot_id)},
+                load_guide=load_guide)
             self.tabs.addTab(self.priority_grid, "Priorities")
 
         outer = QVBoxLayout(self)
         outer.addWidget(self.tabs)
+
+    def show_priorities(self) -> None:
+        if self.priority_grid is not None:
+            self.tabs.setCurrentWidget(self.priority_grid)
 
     def _show_detail(self, item: Item) -> None:
         extras = {}

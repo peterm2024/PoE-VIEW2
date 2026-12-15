@@ -417,3 +417,15 @@ def test_find_rows_are_tinted_and_win_over_changed(qapp) -> None:
     farbe = [modell.data(modell.index(z, 0), Qt.ItemDataRole.BackgroundRole).color().name()
              for z in range(3)]
     assert len(set(farbe)) == 3                     # gut, sehr gut, nur geändert
+
+
+def test_each_kind_of_piece_is_measured_against_what_it_can_roll() -> None:
+    """Movement Speed rollt nur auf Boots: Boots werden an vier Werten
+    gemessen (12), ein Ring an dreien (9). Dieselben zwei Top-Rolls sind
+    auf dem Ring ein Orgelbass, auf Boots nur hervorgehoben."""
+    liste = Wishes(weights={k: ESSENTIAL for k in ("life", "fire_res", "cold_res", "movement")})
+    assert liste.potential("Boots", WISSEN, 4) == 12
+    assert liste.potential("Ring", WISSEN, 4) == 9
+    zwei = ["+45 to maximum Life", "+32% to Fire Resistance"]
+    assert evaluate(_item(zwei), 50, WISSEN, liste).worth == GREAT
+    assert evaluate(_item(zwei, base="Leather Boots"), 50, WISSEN, liste).worth == GOOD

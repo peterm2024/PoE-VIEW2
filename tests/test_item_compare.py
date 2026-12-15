@@ -12,8 +12,8 @@ import pytest
 
 from poe_view.api.models import Character, Item, ItemProperty, Socket
 from poe_view.services import item_compare
-from poe_view.services.find_wishes import AVOID, BRICK, ESSENTIAL, NICE, Wishes
-from poe_view.services.item_compare import (BRICKED, SIMILAR, UPGRADE, WORSE,
+from poe_view.services.find_wishes import ESSENTIAL, Wishes
+from poe_view.services.item_compare import (SIMILAR, UPGRADE, WORSE,
                                             attributes, compare, details, score, summary)
 from poe_view.services.mod_knowledge import Knowledge, TierStep
 from poe_view.ui.item_detail import ItemDetail
@@ -87,15 +87,6 @@ def test_a_bench_only_mod_is_measured_against_the_bench() -> None:
 def test_a_negative_value_is_a_minus() -> None:
     ergebnis = score(_item(["-23% to Fire Resistance"]), 90, WISSEN, LISTE)
     assert ergebnis.points == pytest.approx(3 * -23 / 45)
-
-
-def test_rather_not_costs_a_point_and_brick_is_marked() -> None:
-    liste = Wishes(weights={"life": ESSENTIAL}, custom={"#% reduced Mana Cost": AVOID,
-                                                       "#% increased Mana Cost": BRICK})
-    ergebnis = score(_item(["+79 to maximum Life", "5% reduced Mana Cost"]), 90, WISSEN, liste)
-    assert ergebnis.points == pytest.approx(3 - 1)
-    assert not ergebnis.brick
-    assert score(_item(["5% increased Mana Cost"]), 90, WISSEN, liste).brick
 
 
 def test_attributes_are_summed_all_attributes_on_each() -> None:
@@ -177,13 +168,6 @@ def test_an_equipped_unique_is_no_rival() -> None:
     vergleich = compare(_item(["+60 to maximum Life"]), [unique, rare], 90, WISSEN, LISTE)
     assert vergleich.equipped is rare
     assert compare(_item(["+60 to maximum Life"]), [unique], 90, WISSEN, LISTE) is None
-
-
-def test_a_brick_mod_is_never_an_upgrade() -> None:
-    liste = Wishes(weights={"life": ESSENTIAL}, custom={"#% increased Mana Cost": BRICK})
-    alt = _item(["+20 to maximum Life"], slot="Ring", kennung="r1")
-    neu = _item(["+79 to maximum Life", "5% increased Mana Cost"])
-    assert compare(neu, [alt], 90, WISSEN, liste).verdict == BRICKED
 
 
 def test_nothing_to_compare_without_an_equipped_item_of_the_kind() -> None:
@@ -299,8 +283,7 @@ def _fenster(monkeypatch, liga_der_truhe: str = "Standard", pinned: str | None =
     win._current_character_name = current
     win._character_items["WitchOfPeter"] = [
         _item(["+45 to maximum Life"], slot="Ring", kennung="r1")]
-    win._find_wishes = {"WitchOfPeter": LISTE}
-    win._find_wishes_account = "TestAccount#1234"
+    monkeypatch.setattr(win, "_wishes_for", lambda name, items=None: LISTE)
     return win
 
 
@@ -341,22 +324,6 @@ def test_uniques_and_unidentified_items_are_not_compared(qapp, monkeypatch) -> N
         _zu(win)
 
 
-def test_a_changed_wish_list_recalculates_the_shown_comparison(qapp, monkeypatch) -> None:
-    """Rechtsklick → Fire Resistance auf "Not relevant": Die Zeile des
-    gezeigten Teils rechnet sofort neu."""
-    win = _fenster(monkeypatch)
-    monkeypatch.setattr(win, "_save_find_wishes", lambda: True)
-    try:
-        neu = _item(["+45 to maximum Life", "+40% to Fire Resistance"])
-        win.detail.show_item(neu, None)
-        win.detail.set_comparison(*win._comparison_texts(neu))
-        assert win.detail.comparison_text().startswith("★ Upgrade")
-        win._apply_mod_wish("WitchOfPeter", "group", "fire_res", 0)
-        assert win.detail.comparison_text().startswith("≈ Similar")
-    finally:
-        _zu(win)
-
-
 def test_selecting_a_row_fills_the_comparison(qapp, monkeypatch) -> None:
     win = _fenster(monkeypatch)
     try:
@@ -366,19 +333,3 @@ def test_selecting_a_row_fills_the_comparison(qapp, monkeypatch) -> None:
         assert win.detail.comparison_text().startswith("★ Upgrade")
     finally:
         _zu(win)
-
-
-def test_a_custom_entry_reads_like_its_mod() -> None:
-    """Eigene Einträge heißen wie ihr Mod — die Zahl steht anstelle des
-    "#", nicht davor ("8 #% increased …")."""
-    regen = "#% increased Life Regeneration rate"
-    liste = Wishes(weights={"life": ESSENTIAL}, custom={regen: NICE})
-    wissen = Knowledge({**LEITERN, (regen, "Ring"): [TierStep(1, 10, 20)]})
-    alt = _item(["+60 to maximum Life", "8% increased Life Regeneration rate"],
-                slot="Ring", kennung="r1")
-    neu = _item(["+60 to maximum Life", "17% increased Life Regeneration rate"])
-    vergleich = compare(neu, [alt], 90, wissen, liste)
-    assert "+9% increased Life Regeneration rate" in summary(vergleich)
-    tipp = details(vergleich, "WitchOfPeter", 90)
-    assert "  17% increased Life Regeneration rate: 85% × 2 = 1.7" in tipp
-    assert "#" not in tipp

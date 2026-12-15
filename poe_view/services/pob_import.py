@@ -111,7 +111,7 @@ def clean_notes(text: str) -> str:
 
 def decode_xml(code: str) -> ElementTree.Element:
     """Das Build-XML eines PoB-Codes (Wurzel ``PathOfBuilding``). Die
-    Ausrüstungs-Sets für die Wunschliste der guten Funde (§4.67) stehen
+    Ausrüstungs-Sets für die Prioritätenlisten (§4.69.2) stehen
     darin neben den Bäumen."""
     roh = "".join(code.split())
     try:

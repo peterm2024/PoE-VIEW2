@@ -343,7 +343,7 @@ class Knowledge:
         self._categories = {identity: sorted(kats)
                             for identity, kats in kategorien.items()}
         # Umgekehrt je Kategorie ihre Identitäten — was auf Handschuhen
-        # überhaupt rollen kann (Must have der Wunschliste, §4.67).
+        # überhaupt rollen kann (Maßstab der guten Funde, §4.67).
         je_kategorie: dict[str, set[str]] = {}
         for identity, category in ladders:
             je_kategorie.setdefault(category, set()).add(identity)

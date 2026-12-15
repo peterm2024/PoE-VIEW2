@@ -80,6 +80,16 @@ def test_double_resistances_implicits_and_negative_values_add_up() -> None:
     assert [p.value for p in r.parts] == [0, 18, 17, 0]
 
 
+def test_added_damage_counts_with_its_average() -> None:
+    """"Adds 46 to 80 Fire Damage" ließ sich auf die Liste setzen, konnte
+    aber nie ein Treffer sein."""
+    wish = Wish("mod:Adds # to # Fire Damage to Attacks", 60)
+    assert wish.text == "≥ 60 average added Fire Damage to Attacks"
+    teil = ps.rate(_item(["Adds 46 to 80 Fire Damage to Attacks"]),
+                   SlotPriorities({"Ring": [wish]}), 90, WISSEN).parts[0]
+    assert (teil.value, teil.hit) == (63, True)
+
+
 def test_properties_count_as_values() -> None:
     listen = SlotPriorities({"BodyArmour": [Wish("armour", 1000)]})
     plate = _item([], base="Astral Plate",
@@ -346,7 +356,7 @@ def test_editing_a_list_updates_table_finds_and_details_at_once(win, monkeypatch
 def test_the_menu_adds_changes_and_removes_priorities(win, monkeypatch) -> None:
     win._current_character_name = "WitchOfPeter"
     zeile = "+30% to Cold and Chaos Resistances"
-    texte = lambda: [a.text() for a in win._show_mod_wish_menu(  # noqa: E731
+    texte = lambda: [a.text() for a in win._show_mod_menu(  # noqa: E731
         _item([zeile]), zeile, None).actions()]
     # Der Platz hat eine Liste: Nur sie gilt, die alten Stufen fehlen.
     assert texte() == ["Priorities — WitchOfPeter", "Add Cold Resistance to Ring priorities…",

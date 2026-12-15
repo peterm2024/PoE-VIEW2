@@ -9,7 +9,7 @@ import json
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialogButtonBox, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialogButtonBox, QFileDialog, QInputDialog, QMessageBox
 
 from poe_view.api.models import Character, Item
 from poe_view.services import slot_priorities as sp
@@ -406,3 +406,105 @@ def test_the_list_boxes_show_seven_rows_like_the_sketch(qapp) -> None:
     assert liste.minimumHeight() >= 7 * liste.item(0).sizeHint().height()
     assert liste.sizeHint() == liste.minimumSize()
     assert ui._VISIBLE_ROWS == 7
+
+
+# --- Aus einem Build-Guide, und der Weg auf die Seite -----------------------------------
+
+def _guide(*saetze):
+    from poe_view.services.find_wishes import GuideItem, GuideSet
+    return [GuideSet(t, lo, hi, [GuideItem("x", "x", k, [("# to maximum Life", [w])])
+                                 for k, w in teile]) for t, lo, hi, teile in saetze]
+
+
+LEVELING = ("Level 41-80", 41, 80, (("Ring", 50.0), ("Belt", 60.0)))
+ENDGAME = ("Lvl 90", 90, 100, (("Ring", 90.0),))
+
+
+def _mit_guide(saetze, p: SlotPriorities) -> tuple[PriorityGrid, list[int]]:
+    grid = PriorityGrid(p, DOLL_SLOTS, 73, lambda: WISSEN, load_guide=lambda text: saetze)
+    meldungen: list[int] = []
+    grid.changed.connect(lambda: meldungen.append(1))
+    return grid, meldungen
+
+
+def test_the_guide_fills_the_lists_with_the_set_for_the_level(qapp, monkeypatch) -> None:
+    grid, meldungen = _mit_guide(_guide(ENDGAME, LEVELING), SlotPriorities())
+    gefragt = []
+
+    def waehle(eltern, titel, text, namen, vorgabe, editierbar):
+        gefragt.append((namen, vorgabe))
+        return namen[vorgabe], True
+    monkeypatch.setattr(QInputDialog, "getItem", waehle)
+    grid.fill_from_guide("https://pobb.in/x")
+    assert gefragt == [(["1. Lvl 90", "2. Level 41-80"], 1)]
+    assert grid.priorities.to_payload() == {"Ring": [{"stat": "life", "value": 50}],
+                                            "Belt": [{"stat": "life", "value": 60}]}
+    assert meldungen == [1]
+    monkeypatch.setattr(QInputDialog, "getItem", lambda *a: ("", False))      # abgebrochen
+    grid.fill_from_guide("https://pobb.in/x")
+    assert meldungen == [1]
+
+
+@pytest.mark.parametrize("antwort, ring", [(True, 50), (False, 80), (None, 80)])
+def test_existing_lists_are_only_replaced_when_asked(qapp, monkeypatch, antwort, ring) -> None:
+    grid, meldungen = _mit_guide(_guide(LEVELING), SlotPriorities({"Ring": [Wish("life", 80)]}))
+    monkeypatch.setattr(PriorityGrid, "_ask_replace", lambda self: antwort)
+    grid.fill_from_guide("x")
+    assert grid.priorities.wishes("Ring") == [Wish("life", ring)]
+    assert grid.priorities.wishes("Belt") == ([] if antwort is None else [Wish("life", 60)])
+    assert meldungen == ([] if antwort is None else [1])
+
+
+def test_an_unreadable_guide_is_reported(qapp, monkeypatch) -> None:
+    warnungen = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a: warnungen.append(a[2]))
+
+    def kaputt(text):
+        raise ValueError("no such paste")
+    for laden in (kaputt, lambda text: []):
+        grid = PriorityGrid(_skizze(), DOLL_SLOTS, 73, lambda: WISSEN, load_guide=laden)
+        grid.fill_from_guide("x")
+        assert grid.priorities.to_payload() == _skizze().to_payload()
+    assert warnungen == ["Could not read the build: no such paste.",
+                         "Could not read the build: the build has no item sets."]
+
+
+def test_the_guide_button_only_shows_with_a_loader(qapp) -> None:
+    assert _grid()[0].guide_button.isHidden()
+    assert not _mit_guide([], SlotPriorities())[0].guide_button.isHidden()
+
+
+def test_the_character_menu_opens_the_priorities(qapp, monkeypatch) -> None:
+    """"Priorities…" öffnet den Viewer gleich auf dem Reiter — und holt die
+    Ausrüstung selbst, wenn sie noch fehlt: Dem Rechtsklick geht anders als
+    dem Doppelklick keine Auswahl voraus."""
+    from poe_view.ui import character_list as modul
+    from tests.test_character_list import _FakeMenu
+    liste = modul.CharacterList()
+    liste.set_characters([_char()])
+    monkeypatch.setattr(modul, "QMenu", _FakeMenu)
+    angefragt = []
+    liste.character_priorities_requested.connect(angefragt.append)
+    liste._on_context_menu(liste.visualItemRect(liste.item(0)).center())
+    assert [c.name for c in angefragt] == ["WitchOfPeter"]
+    liste.close()
+
+    win = MainWindow()
+    auftraege = []
+    monkeypatch.setattr(win.worker, "submit", auftraege.append)
+    try:
+        win._account_name = "TestAccount#1234"
+        win._all_characters = [_char()]
+        win._open_priorities(_char())
+        assert [j.name for j in auftraege] == ["WitchOfPeter"]
+        win._on_character_items("WitchOfPeter", [], False)
+        viewer = win._paperdoll_dialog
+        assert viewer.tabs.currentWidget() is viewer.priority_grid
+        win._open_paperdoll("WitchOfPeter", [])            # Doppelklick: wieder "Items"
+        assert win._paperdoll_dialog.tabs.currentIndex() == 0
+        win._open_priorities(_char())                      # jetzt aus dem Cache
+        assert win._paperdoll_dialog.tabs.currentIndex() == 1
+        assert len([j for j in auftraege if type(j).__name__ == "FetchCharacterItemsJob"]) == 1
+    finally:
+        win.worker.stop()
+        win.worker.wait(5000)

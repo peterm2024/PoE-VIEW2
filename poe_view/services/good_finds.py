@@ -23,21 +23,15 @@ Top-Fund für seinen Level-54-Charakter — für Item-Level 7 stimmt das, für
 ihn ist das Ding wertlos ("Gute Drops mit Stufe 5 sind andere als mit
 Stufe 90").
 
-**Stufe 2 (§4.67): Was zählt, sagt die Wunschliste des Charakters**
-(``find_wishes``) — Gewichte je Wertegruppe, Verteidigungs- und
-Waffenarten, Link-Grenzen. Ohne gespeicherte Liste wird sie aus dem
-Charakter abgeleitet. Stufe 1 wertete für jeden Charakter dasselbe, und
-Peters erster Abend damit zeigte die Folgen (ES-Circlet für einen
-Life-Chieftain, jeder 4-Link bis Level 60).
-
-**Stufe 3 (§4.67): Punkte statt Zählen.** Peter, 2026-12-13, schlug die
-Skala -2..4 vor (Brick … Must have); seine Handschuhe mit Life T1,
-Life-Regeneration und Dexterity scheiterten an "zwei gute Rolls, einer
-davon wichtig". Jetzt bringt jeder gewünschte Mod Stufe × Güte (Top-Roll
-voll, zweitbester halb), "lieber nicht" kostet einen Punkt. Gemessen wird
-die Summe an dem, was diese ART Teil von der Liste tragen kann (Peter:
-"Handschuhe müssen anders behandelt werden als Stiefel oder Ringe"):
-den ``POTENTIAL_SLOTS`` höchsten Stufen, die dort rollen können.
+**Was zählt:** die Prioritätenliste des Platzes (§4.69,
+``priority_score``) — dann zählen erfüllte Prioritäten. Für Plätze ohne
+Liste die Ableitung aus dem Charakter (§4.67, ``find_wishes``): Jeder
+gewünschte Mod bringt Gewicht × Güte (Top-Roll voll, zweitbester halb),
+gemessen an dem, was diese ART Teil davon tragen kann (Peter: "Handschuhe
+müssen anders behandelt werden als Stiefel oder Ringe") — den
+``POTENTIAL_SLOTS`` höchsten Gewichten, die dort rollen können. Vorher
+wertete jeder Charakter dasselbe, und Peters erster Abend damit zeigte die
+Folgen (ES-Circlet für einen Life-Chieftain, jeder 4-Link bis Level 60).
 
 Reine Funktionen ohne Qt — prüfbar ohne Fenster und über Peters echten
 Bestand laufen zu lassen, bevor eine Schwelle festgeschrieben wird.
@@ -49,7 +43,7 @@ from dataclasses import dataclass, field
 
 from poe_view.api.models import Item, item_category, req_level
 from poe_view.services import priority_score
-from poe_view.services.find_wishes import BRICK, IGNORE, Wishes, from_character
+from poe_view.services.find_wishes import IGNORE, Wishes, from_character
 from poe_view.services.mod_collection import (item_buckets, mod_identity, mod_values,
                                               tierable)
 from poe_view.services.slot_priorities import SlotPriorities
@@ -152,7 +146,7 @@ def evaluate(item: Item, char_level: int, knowledge, wishes: Wishes | None = Non
              priorities: SlotPriorities | None = None) -> Verdict:
     """Wie gut ist dieser Fund für einen Charakter dieses Levels und
     dieser Wünsche? Hat der Platz des Teils eine Prioritätenliste,
-    entscheidet sie statt der Wunschliste."""
+    entscheidet sie statt der Ableitung aus dem Charakter."""
     wuensche = wishes or DEFAULT_WISHES
     if not item.identified or item.frameType not in (1, 2):
         return Verdict()
@@ -168,13 +162,6 @@ def evaluate(item: Item, char_level: int, knowledge, wishes: Wishes | None = Non
     if not erlaubt:
         return Verdict()
     identitaeten = [mod_identity(z) for z in item.explicit_mods]
-    # Bedingungen vor allem anderen, auch vor den Links: Ein Brick-Mod
-    # macht das Teil wertlos, ein fehlendes Must have ebenso.
-    if any(wuensche.mod_weight(i, kategorie) == BRICK for i in identitaeten):
-        return Verdict()
-    if knowledge is not None and kategorie \
-            and wuensche.missing_musts(identitaeten, kategorie, knowledge):
-        return Verdict()
     urteil = Verdict()
 
     links = item.max_links
@@ -190,16 +177,11 @@ def evaluate(item: Item, char_level: int, knowledge, wishes: Wishes | None = Non
         punkte = 0.0
         top: list[str] = []
         nah: list[str] = []
-        abzug: list[str] = []
         for i, zeile in enumerate(item.explicit_mods):
             if i < len(gecraftet) and gecraftet[i]:
                 continue
             name, stufe = wuensche.resolve(identitaeten[i], kategorie)
             if stufe == IGNORE:
-                continue
-            if stufe < 0:                     # "lieber nicht": egal wie gerollt
-                punkte += stufe
-                abzug.append(name)
                 continue
             guete = _roll_share(zeile, identitaeten[i], kategorie, knowledge,
                                 max(ilvl, char_level))
@@ -214,7 +196,7 @@ def evaluate(item: Item, char_level: int, knowledge, wishes: Wishes | None = Non
         elif anteil >= GOOD_SHARE:
             urteil.worth = max(urteil.worth, GOOD)
         if anteil >= GOOD_SHARE:
-            urteil.reasons.append(_summary(top, nah, abzug, anteil))
+            urteil.reasons.append(_summary(top, nah, anteil))
     if urteil.worth == NOTHING:
         urteil.reasons = []
     return urteil
@@ -266,7 +248,7 @@ def _roll_share(zeile: str, identitaet: str, kategorie: str, knowledge, bezug: i
     return 0.0
 
 
-def _summary(top: list[str], nah: list[str], abzug: list[str], anteil: float) -> str:
+def _summary(top: list[str], nah: list[str], anteil: float) -> str:
     """"top: Life, Fire Resistance · near top: Cold Resistance · 55%" —
     kurz für die Statusleiste, jeder Wert beim Namen. Der Anteil ist der
     an dem, was diese Art Teil von der Liste tragen kann."""
@@ -275,7 +257,5 @@ def _summary(top: list[str], nah: list[str], abzug: list[str], anteil: float) ->
         teile.append(f"top: {', '.join(top)}")
     if nah:
         teile.append(f"near top: {', '.join(nah)}")
-    if abzug:
-        teile.append(f"minus: {', '.join(abzug)}")
     teile.append(f"{round(anteil * 100)}%")
     return " · ".join(teile)

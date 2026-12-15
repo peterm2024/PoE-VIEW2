@@ -243,7 +243,7 @@ _NAME_LINE_UNITS = 1
 class ItemDetail(QFrame):
     # Rechtsklick auf eine explizite Mod-Zeile: Item, die Zeile, globale
     # Position — das Menü baut das Hauptfenster (es kennt die Charaktere
-    # und ihre Wunschlisten).
+    # und ihre Prioritätenlisten).
     mod_menu_requested = Signal(object, str, QPoint)
 
     def __init__(self) -> None:

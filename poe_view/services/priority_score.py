@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from poe_view.api.models import WEAPON_CLASSES, Item, get_property_value, item_category
+from poe_view.api.models import Item, get_property_value, item_category
 from poe_view.services import slot_priorities
 from poe_view.services.mod_collection import mod_identity, mod_values
 from poe_view.services.slot_priorities import SlotPriorities, Stat, Wish
@@ -38,16 +38,9 @@ RANK_STEP = 0.08
 MIN_WEIGHT = 0.3
 BEYOND_GOAL = 0.25
 
-_SLOT_OF_CATEGORY = {"Helmet": "Helm", "Amulet": "Amulet", "Ring": "Ring",
-                     "Body Armour": "BodyArmour", "Shield": "Offhand", "Quiver": "Offhand",
-                     "Gloves": "Gloves", "Belt": "Belt", "Boots": "Boots"}
-
-
 def slot_of(item: Item) -> str | None:
     """Auf welchen Platz (Listenschlüssel) dieses Teil gehört."""
-    kategorie = item_category(item) or ""
-    return _SLOT_OF_CATEGORY.get(kategorie) or (
-        "Weapon" if kategorie in WEAPON_CLASSES else None)
+    return slot_priorities.slot_of_category(item_category(item) or "")
 
 
 def rank_weight(index: int) -> float:
@@ -113,8 +106,9 @@ def _value(item: Item, s: Stat) -> float:
         text = (get_property_value(item, s.item_property) or "").replace(",", "")
         werte = mod_values(text)
         return werte[0] if werte else 0.0
-    return sum(werte[0] for zeile in (*item.implicit_mods, *item.explicit_mods)
-               if mod_identity(zeile) in s.identities and len(werte := mod_values(zeile)) == 1)
+    return sum(slot_priorities.line_value(mod_values(zeile)) or 0.0
+               for zeile in (*item.implicit_mods, *item.explicit_mods)
+               if mod_identity(zeile) in s.identities)
 
 
 def _best(s: Stat, category: str, level: int, knowledge) -> float | None:

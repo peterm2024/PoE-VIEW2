@@ -1,86 +1,36 @@
-"""Was ein Charakter von einem Fund will — die Wunschliste hinter den
-guten Funden (ARCHITEKTUR §4.67).
+"""Was ein Charakter von einem Fund will, aus ihm selbst abgeleitet — die
+Automatik hinter den guten Funden (ARCHITEKTUR §4.67).
 
-Peter, 2026-12-13, nach dem ersten Abend mit Stufe 1 (§4.66): "Die Items
-werden zwar hervorgehoben und manchmal ertönt auch der Bass, aber sinnvoll
-ist das noch nicht wirklich. D.h. wir brauchen einen Editor für die
-individuellen Prioritäten." Der Log zeigte, woran es lag: Stufe 1 wertet
-für jeden Charakter dasselbe — ein Steel Circlet mit Energy Shield schlug
-bei seinem Life-basierten Chieftain an, jeder 4-Link bis Level 60, fast
-jede Boots mit Movement Speed.
+Gilt für jeden Ausrüstungsplatz OHNE eigene Prioritätenliste (§4.69): Life
+und Resistenzen, die Verteidigungsart der angelegten Rüstung, die
+Schadensart der Haupt-Gem, die angelegten Waffenarten. So meldet das
+Programm auch dann gute Funde, wenn niemand etwas eingestellt hat.
 
-Jeder Charakter bekommt deshalb eine Wunschliste: je Wertegruppe (Life,
-Fire Resistance, Spell Damage, …) eine Stufe, dazu die Verteidigungsarten
-der Rüstungsteile, die Waffenarten und die Level, bis zu denen 3- und
-4-Links zählen.
+Bis v0.29.0 ließ sich das je Charakter in einem eigenen Fenster
+überschreiben (Skala, Brick, Must have, einzelne Mods, Export). Peter,
+2026-12-15: "Im Prinzip brauchen wir ja den 'Good finds wishes...' nicht
+mehr, oder? Das erledigt ja jetzt die Priorities-Seite." Die Dateien
+``find-wishes-<Konto>.json`` bleiben liegen, gelesen werden sie nicht mehr.
 
-**Die Stufen** (Peter, 2026-12-13, statt der ersten drei Ignore/Nice/
-Important): -2 Brick, -1 lieber nicht, 0 nicht relevant, 1 OK, 2 Nice to
-have, 3 Essential, 4 Must have. Brick und Must have sind keine Punkte,
-sondern Bedingungen: Ein Teil mit einem Brick-Mod ist nie ein Fund, eines
-ohne einen Must-have-Wert auch nicht — aber nur auf Teilen, auf denen der
-Wert überhaupt rollen kann (Peter: "Handschuhe müssen anders behandelt
-werden als Stiefel oder Ringe"). Die Rechnung steht in ``good_finds``.
-
-**Eigene Einträge** (``custom``): ein einzelner Mod, an seiner Identität
-("#% increased Rarity of Items found"), für alles, was in keine Gruppe
-passt — angelegt per Rechtsklick auf die Mod-Zeile eines Items. Ein
-eigener Eintrag geht der Gruppe vor, in die derselbe Mod fiele.
-
-**Vorbelegung, damit niemand bei null anfängt:**
-
-* aus dem Charakter selbst (``from_character``): Verteidigung aus der
-  angelegten Rüstung, Schadensart aus den Tags der Haupt-Gem, Waffenarten
-  aus den angelegten Waffen. Das gilt auch ohne gespeicherte Liste.
-* aus einem Build-Guide (``from_guide``): Path-of-Building-Builds wie
-  Pohx' RF-Guide führen Ausrüstungs-Sets je Levelabschnitt ("Level 41-60",
-  "Level 61-80"). Was auf mehreren Teilen des passenden Sets steht, ist
-  wichtig, was auf einem steht, nett. Peter: "Evtl. können wir auch aus
-  einem Build-Guide mehr lesen."
-
-poe.ninja bleibt außen vor (Peters Entscheidung): Die Build-Schnittstelle
-dort ist nicht dokumentiert und zeigt fast nur Endgame-Charaktere.
+Außerdem hier: das Einlesen der Ausrüstungs-Sets eines Path-of-Building-
+Builds (``guide_sets``), aus denen ``slot_priorities.from_guide`` Listen
+macht.
 
 Reine Funktionen ohne Qt, wie ``good_finds``.
 """
 
 from __future__ import annotations
 
-import json
-import logging
 import re
 import weakref
 from dataclasses import dataclass, field
-from pathlib import Path
 from xml.etree import ElementTree
 
-from poe_view import config
 from poe_view.api.models import WEAPON_CLASSES, Item, item_category
-from poe_view.services import atomic_json
-from poe_view.services.mod_collection import mod_identity
+from poe_view.services.mod_collection import mod_identity, mod_values
 
-log = logging.getLogger(__name__)
-
-BRICK, AVOID, IGNORE, OK, NICE, ESSENTIAL, MUST = -2, -1, 0, 1, 2, 3, 4
-# Reihenfolge in Editor und Menü: das Wichtigste oben.
-WEIGHTS = (MUST, ESSENTIAL, NICE, OK, IGNORE, AVOID, BRICK)
-_WEIGHT_NAMES = {MUST: "Must have", ESSENTIAL: "Essential", NICE: "Nice to have",
-                 OK: "OK", IGNORE: "Not relevant", AVOID: "Rather not", BRICK: "Brick"}
-
-
-def weight_label(weight: int) -> str:
-    """"+3 Essential", "0 Not relevant", "-2 Brick"."""
-    zahl = f"+{weight}" if weight > 0 else str(weight)
-    return f"{zahl} {_WEIGHT_NAMES[weight]}"
-
-
-# Version 2: die Skala -2..4. Version 1 kannte nur 1 (Nice) und 2
-# (Important) — beim Lesen umgerechnet.
-FILE_VERSION = 2
-_FROM_V1 = {1: NICE, 2: ESSENTIAL}
-# Längste Identität, die ein eigener Eintrag tragen darf — Schutz gegen
-# eine Import-Datei mit Unfug, kein echter Mod kommt in die Nähe.
-_MAX_IDENTITY = 300
+# Wie wichtig eine Gruppe ist: gar nicht, nett, wichtig.
+IGNORE, NICE, ESSENTIAL = 0, 2, 3
 
 
 @dataclass(frozen=True)
@@ -89,20 +39,17 @@ class StatGroup:
     Identität, also der Zeile ohne Zahlen) und wo sie zählt."""
     key: str
     label: str
-    section: str
     pattern: re.Pattern
     # Nur auf diesen Kategorien (``None`` = überall). Movement Speed zählt
     # nur auf Boots — auf anderen Teilen ist es ein Nebenwert.
     categories: frozenset[str] | None = None
 
 
-def _g(key: str, label: str, section: str, *muster: str,
+def _g(key: str, label: str, *muster: str,
        categories: tuple[str, ...] | None = None) -> StatGroup:
-    return StatGroup(key, label, section, re.compile("|".join(f"(?:^{m}$)" for m in muster)),
+    return StatGroup(key, label, re.compile("|".join(f"(?:^{m}$)" for m in muster)),
                      frozenset(categories) if categories else None)
 
-
-DEFENCE, RESIST, OFFENCE = "Life & defence", "Resistances & attributes", "Damage & other"
 
 # Die Muster wurden an den Identitäten in Peters Mod-Sammlung geprüft
 # (5585 Explicit-Identitäten, die häufigsten 260 von Hand durchgesehen).
@@ -110,80 +57,78 @@ DEFENCE, RESIST, OFFENCE = "Life & defence", "Resistances & attributes", "Damage
 # "Armour and Energy Shield", "all Attributes") — er zählt dann mit dem
 # höchsten Gewicht seiner Gruppen.
 GROUPS: tuple[StatGroup, ...] = (
-    _g("life", "Life", DEFENCE, r"# to maximum Life", r"#% increased maximum Life"),
-    _g("life_regen", "Life Regeneration", DEFENCE, r"Regenerate # Life per second",
+    _g("life", "Life", r"# to maximum Life", r"#% increased maximum Life"),
+    _g("life_regen", "Life Regeneration", r"Regenerate # Life per second",
        r"#% increased Life Regeneration rate", r"Regenerate #% of Life per second"),
-    _g("energy_shield", "Energy Shield", DEFENCE, r"# to maximum Energy Shield",
+    _g("energy_shield", "Energy Shield", r"# to maximum Energy Shield",
        r"#% increased (?:maximum )?Energy Shield",
        r"#% increased (?:Armour|Evasion) and Energy Shield",
        r"#% increased Armour, Evasion and Energy Shield"),
-    _g("armour", "Armour", DEFENCE, r"# to Armour", r"#% increased Armour",
+    _g("armour", "Armour", r"# to Armour", r"#% increased Armour",
        r"#% increased Armour and (?:Evasion|Energy Shield)",
        r"#% increased Armour, Evasion and Energy Shield"),
-    _g("evasion", "Evasion", DEFENCE, r"# to Evasion Rating", r"#% increased Evasion Rating",
+    _g("evasion", "Evasion", r"# to Evasion Rating", r"#% increased Evasion Rating",
        r"#% increased (?:Armour and Evasion|Evasion and Energy Shield)",
        r"#% increased Armour, Evasion and Energy Shield"),
-    _g("mana", "Mana", DEFENCE, r"# to maximum Mana", r"#% increased maximum Mana",
+    _g("mana", "Mana", r"# to maximum Mana", r"#% increased maximum Mana",
        r"#% increased Mana Regeneration Rate", r"Regenerate # Mana per second"),
-    _g("block", "Block", DEFENCE, r"#% Chance to Block.*", r"#% increased Chance to Block",
+    _g("block", "Block", r"#% Chance to Block.*", r"#% increased Chance to Block",
        r"#% to Chance to Block.*"),
-    _g("suppress", "Spell Suppression", DEFENCE, r"#% chance to Suppress Spell Damage"),
-    _g("movement", "Movement Speed (boots)", DEFENCE, r"#% increased Movement Speed",
+    _g("suppress", "Spell Suppression", r"#% chance to Suppress Spell Damage"),
+    _g("movement", "Movement Speed (boots)", r"#% increased Movement Speed",
        categories=("Boots",)),
 
-    _g("fire_res", "Fire Resistance", RESIST, r"#% to Fire Resistance",
+    _g("fire_res", "Fire Resistance", r"#% to Fire Resistance",
        r"#% to Fire and (?:Cold|Lightning|Chaos) Resistances",
        r"#% to all Elemental Resistances"),
-    _g("cold_res", "Cold Resistance", RESIST, r"#% to Cold Resistance",
+    _g("cold_res", "Cold Resistance", r"#% to Cold Resistance",
        r"#% to (?:Fire and Cold|Cold and Lightning|Cold and Chaos) Resistances",
        r"#% to all Elemental Resistances"),
-    _g("lightning_res", "Lightning Resistance", RESIST, r"#% to Lightning Resistance",
+    _g("lightning_res", "Lightning Resistance", r"#% to Lightning Resistance",
        r"#% to (?:Fire and Lightning|Cold and Lightning|Lightning and Chaos) Resistances",
        r"#% to all Elemental Resistances"),
-    _g("chaos_res", "Chaos Resistance", RESIST, r"#% to Chaos Resistance",
+    _g("chaos_res", "Chaos Resistance", r"#% to Chaos Resistance",
        r"#% to (?:Fire|Cold|Lightning) and Chaos Resistances"),
-    _g("strength", "Strength", RESIST, r"# to Strength",
+    _g("strength", "Strength", r"# to Strength",
        r"# to Strength and (?:Dexterity|Intelligence)", r"# to all Attributes"),
-    _g("dexterity", "Dexterity", RESIST, r"# to Dexterity",
+    _g("dexterity", "Dexterity", r"# to Dexterity",
        r"# to (?:Strength and Dexterity|Dexterity and Intelligence)", r"# to all Attributes"),
-    _g("intelligence", "Intelligence", RESIST, r"# to Intelligence",
+    _g("intelligence", "Intelligence", r"# to Intelligence",
        r"# to (?:Strength|Dexterity) and Intelligence", r"# to all Attributes"),
 
-    _g("physical", "Physical Damage", OFFENCE, r"#% increased (?:Global )?Physical Damage",
+    _g("physical", "Physical Damage", r"#% increased (?:Global )?Physical Damage",
        r"Adds # to # Physical Damage(?: to Attacks)?"),
-    _g("fire", "Fire Damage", OFFENCE, r"#% increased Fire Damage",
+    _g("fire", "Fire Damage", r"#% increased Fire Damage",
        r"Adds # to # Fire Damage(?: to Attacks| to Spells)?", r"#% increased Burning Damage"),
-    _g("cold", "Cold Damage", OFFENCE, r"#% increased Cold Damage",
+    _g("cold", "Cold Damage", r"#% increased Cold Damage",
        r"Adds # to # Cold Damage(?: to Attacks| to Spells)?"),
-    _g("lightning", "Lightning Damage", OFFENCE, r"#% increased Lightning Damage",
+    _g("lightning", "Lightning Damage", r"#% increased Lightning Damage",
        r"Adds # to # Lightning Damage(?: to Attacks| to Spells)?"),
-    _g("chaos", "Chaos Damage", OFFENCE, r"#% increased Chaos Damage",
+    _g("chaos", "Chaos Damage", r"#% increased Chaos Damage",
        r"Adds # to # Chaos Damage(?: to Attacks| to Spells)?"),
-    _g("elemental", "Elemental Damage", OFFENCE, r"#% increased Elemental Damage",
+    _g("elemental", "Elemental Damage", r"#% increased Elemental Damage",
        r"#% increased Elemental Damage with Attack Skills"),
-    _g("dot", "Damage over Time", OFFENCE, r"#% increased Damage over Time",
+    _g("dot", "Damage over Time", r"#% increased Damage over Time",
        r"#% to (?:Fire |Cold |Physical |Chaos )?Damage over Time Multiplier"),
-    _g("spell", "Spell Damage", OFFENCE, r"#% increased Spell Damage",
+    _g("spell", "Spell Damage", r"#% increased Spell Damage",
        r"Adds # to # (?:Fire|Cold|Lightning|Chaos|Physical) Damage to Spells"),
-    _g("attack_speed", "Attack Speed", OFFENCE, r"#% increased Attack Speed",
+    _g("attack_speed", "Attack Speed", r"#% increased Attack Speed",
        r"#% increased Attack and Cast Speed"),
-    _g("cast_speed", "Cast Speed", OFFENCE, r"#% increased Cast Speed",
+    _g("cast_speed", "Cast Speed", r"#% increased Cast Speed",
        r"#% increased Attack and Cast Speed"),
-    _g("crit", "Critical Strike", OFFENCE, r"#% increased (?:Global |Spell )?Critical Strike Chance",
+    _g("crit", "Critical Strike", r"#% increased (?:Global |Spell )?Critical Strike Chance",
        r"#% to Global Critical Strike Multiplier"),
-    _g("area", "Area of Effect", OFFENCE, r"#% increased Area of Effect", r"#% increased Area Damage"),
-    _g("gem_level", "+ Gem levels", OFFENCE, r"# to Level of (?:all |Socketed ).*Gems"),
-    _g("minion", "Minions", OFFENCE, r"Minions .*"),
+    _g("area", "Area of Effect", r"#% increased Area of Effect", r"#% increased Area Damage"),
+    _g("gem_level", "+ Gem levels", r"# to Level of (?:all |Socketed ).*Gems"),
+    _g("minion", "Minions", r"Minions .*"),
 )
 GROUP_BY_KEY = {g.key: g for g in GROUPS}
-SECTIONS = (DEFENCE, RESIST, OFFENCE)
 
-DEFENCES = ("Armour", "Evasion", "Energy Shield")
 # Wo die Verteidigungsart eine Wahl ist. Schilde bleiben draußen: Pohx'
 # RF-Guide trägt bis 60 einen Spirit Shield (Energy Shield) zur
 # Armour-Rüstung, danach einen Tower Shield.
 ARMOUR_SLOTS = frozenset({"Helmet", "Body Armour", "Gloves", "Boots"})
-# Was in die Waffenhand passt; die Auswahl im Editor.
+# Was in die Waffenhand passt.
 WEAPON_CHOICES = tuple(sorted(WEAPON_CLASSES - {"Fishing Rod"})) + ("Shield", "Quiver")
 
 # Die Property-Namen, an denen die API die Verteidigung einer Rüstung zeigt.
@@ -221,9 +166,6 @@ def item_defences(item: Item) -> frozenset[str]:
 @dataclass
 class Wishes:
     weights: dict[str, int] = field(default_factory=dict)
-    # Eigene Einträge: Mod-Identität → Stufe (auch 0, das überstimmt dann
-    # eine Gruppe).
-    custom: dict[str, int] = field(default_factory=dict)
     # Leere Menge = keine Einschränkung.
     defences: set[str] = field(default_factory=set)
     weapons: set[str] = field(default_factory=set)
@@ -235,60 +177,25 @@ class Wishes:
     # 6-Links zählen immer.
     three_link_until: int = 20
     four_link_until: int = 30
-    # Woher die Liste stammt, für den Editor ("character", "guide").
-    source: str = "character"
-    # Bei einer Guide-Vorbelegung: Link/Code und der Name des Sets, damit
-    # "neu einlesen" ohne Suchen geht.
-    guide: str = ""
-    guide_set: str = ""
 
     def weight(self, key: str) -> int:
         return self.weights.get(key, IGNORE)
 
     def resolve(self, identity: str, category: str) -> tuple[str, int]:
         """Was über einen Mod auf dieser Kategorie entscheidet: Name und
-        Stufe. Sein eigener Eintrag, sonst seine Gruppen; fällt er in
-        mehrere ("Fire and Cold Resistances"), die höchste — und nur wenn
-        keine positiv ist, die niedrigste, damit ein "lieber nicht" nicht
-        von einem "nicht relevant" verdeckt wird. ``("", 0)`` für einen Mod,
-        über den nichts gesagt ist."""
-        if identity in self.custom:
-            return identity, self.custom[identity]
+        Gewicht der höchsten seiner Gruppen ("Fire and Cold Resistances"
+        fällt in zwei). ``("", 0)`` für einen Mod ohne Gruppe."""
         gruppen = groups_of(identity, category)
         if not gruppen:
             return "", IGNORE
         hoechste = max(gruppen, key=self.weight)
-        if self.weight(hoechste) <= 0:
-            hoechste = min(gruppen, key=self.weight)
         return GROUP_BY_KEY[hoechste].label, self.weight(hoechste)
 
-    def mod_weight(self, identity: str, category: str) -> int:
-        return self.resolve(identity, category)[1]
-
-    def missing_musts(self, identities: list[str], category: str, knowledge) -> list[str]:
-        """Die Must-have-Einträge, die dem Teil fehlen — nur die, die auf
-        dieser Kategorie überhaupt rollen können (ein Zepter fällt nicht
-        wegen "Must have Life" heraus). Die Namen, für das Log."""
-        fehlend = []
-        moeglich = rollable_groups(knowledge, category)
-        for schluessel, stufe in self.weights.items():
-            if stufe != MUST or schluessel not in moeglich:
-                continue
-            if not any(schluessel in groups_of(i, category) for i in identities):
-                fehlend.append(GROUP_BY_KEY[schluessel].label)
-        for identitaet, stufe in self.custom.items():
-            if stufe == MUST and knowledge.has(identitaet, category) \
-                    and identitaet not in identities:
-                fehlend.append(identitaet)
-        return fehlend
-
     def potential(self, category: str, knowledge, slots: int) -> int:
-        """Die Punkte der ``slots`` höchsten positiven Einträge, die auf
-        dieser Kategorie rollen können — woran ein Teil gemessen wird.
-        Ein Ring wird so nicht an Movement Speed gemessen."""
-        moeglich = rollable_groups(knowledge, category)
-        stufen = [self.weight(g) for g in moeglich if self.weight(g) > 0]
-        stufen += [w for i, w in self.custom.items() if w > 0 and knowledge.has(i, category)]
+        """Die Punkte der ``slots`` höchsten Gruppen, die auf dieser
+        Kategorie rollen können — woran ein Teil gemessen wird. Ein Ring
+        wird so nicht an Movement Speed gemessen."""
+        stufen = [self.weight(g) for g in rollable_groups(knowledge, category)]
         return sum(sorted(stufen, reverse=True)[:slots])
 
     def allows(self, item: Item, category: str) -> bool:
@@ -309,112 +216,8 @@ class Wishes:
             return False
         return True
 
-    def to_payload(self) -> dict:
-        return {"weights": {k: v for k, v in self.weights.items() if v},
-                "custom": dict(sorted(self.custom.items())),
-                "defences": sorted(self.defences), "weapons": sorted(self.weapons),
-                "three_link_until": self.three_link_until,
-                "four_link_until": self.four_link_until,
-                "source": self.source, "guide": self.guide, "guide_set": self.guide_set}
 
-    @classmethod
-    def from_payload(cls, roh: object, version: int = FILE_VERSION) -> Wishes | None:
-        if not isinstance(roh, dict):
-            return None
-        gewichte = roh.get("weights")
-        gewichte = gewichte if isinstance(gewichte, dict) else {}
-        if version < 2:
-            gewichte = {k: _FROM_V1.get(v) for k, v in gewichte.items()}
-        eigene = roh.get("custom")
-        eigene = eigene if isinstance(eigene, dict) else {}
-        return cls(
-            weights={k: v for k, v in gewichte.items()
-                     if k in GROUP_BY_KEY and _is_weight(v) and v != IGNORE},
-            custom={k: v for k, v in eigene.items()
-                    if isinstance(k, str) and 0 < len(k) <= _MAX_IDENTITY and _is_weight(v)},
-            defences={d for d in roh.get("defences") or [] if d in DEFENCES},
-            weapons={w for w in roh.get("weapons") or [] if w in WEAPON_CHOICES},
-            three_link_until=_int(roh.get("three_link_until"), 20),
-            four_link_until=_int(roh.get("four_link_until"), 30),
-            source=str(roh.get("source") or "character"),
-            guide=str(roh.get("guide") or ""),
-            guide_set=str(roh.get("guide_set") or ""))
-
-
-def _is_weight(wert: object) -> bool:
-    return isinstance(wert, int) and not isinstance(wert, bool) and wert in WEIGHTS
-
-
-def _int(wert: object, ersatz: int) -> int:
-    return wert if isinstance(wert, int) and not isinstance(wert, bool) and 0 <= wert <= 100 \
-        else ersatz
-
-
-# --- Speichern ------------------------------------------------------------ #
-
-def path_for(account_name: str) -> Path:
-    """Eine Datei je Konto. Als Funktion, damit die Testfixture greift
-    (CLAUDE.md, "Tests")."""
-    sicher = re.sub(r"[^A-Za-z0-9#_-]", "_", account_name or "unknown")
-    return config.APP_DATA_DIR / f"find-wishes-{sicher}.json"
-
-
-def load(path: Path) -> dict[str, Wishes]:
-    try:
-        roh = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    if not isinstance(roh, dict) or not isinstance(roh.get("characters"), dict):
-        return {}
-    version = roh.get("version") if isinstance(roh.get("version"), int) else 1
-    ergebnis = {}
-    for name, eintrag in roh["characters"].items():
-        wuensche = Wishes.from_payload(eintrag, version)
-        if wuensche is not None:
-            ergebnis[str(name)] = wuensche
-    return ergebnis
-
-
-def save(wishes: dict[str, Wishes], path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_json.write_json(path, {"version": FILE_VERSION, "characters": {
-        name: w.to_payload() for name, w in sorted(wishes.items())}})
-
-
-# --- Export/Import einer einzelnen Liste ---------------------------------- #
-# Peter, 2026-12-13: "man sollte den Filter exportieren und importieren
-# können, dass ich ihn austauschen oder speichern kann." Eine Datei je
-# Liste, OHNE Konto- und Charakternamen — sie soll sich weitergeben lassen.
-
-EXPORT_KIND = "PoE-VIEW2 good-find wishes"
-
-
-def write_export(wishes: Wishes, path: Path) -> None:
-    atomic_json.write_json(path, {"kind": EXPORT_KIND, "version": FILE_VERSION,
-                                  "wishes": wishes.to_payload()})
-
-
-def read_export(path: Path) -> Wishes:
-    """Eine exportierte Liste. ``ValueError`` mit einem Satz für den
-    Nutzer, wenn die Datei keine ist."""
-    try:
-        roh = json.loads(path.read_text(encoding="utf-8"))
-    except OSError as exc:
-        raise ValueError(f"the file could not be read ({exc.strerror or exc})") from exc
-    except ValueError as exc:
-        raise ValueError("the file is not valid JSON") from exc
-    if not isinstance(roh, dict) or roh.get("kind") != EXPORT_KIND:
-        raise ValueError("the file is not a PoE-VIEW2 good-find wish list")
-    version = roh.get("version") if isinstance(roh.get("version"), int) else 1
-    if version > FILE_VERSION:
-        raise ValueError("the file comes from a newer PoE-VIEW2 — please update")
-    wuensche = Wishes.from_payload(roh.get("wishes"), version)
-    if wuensche is None:
-        raise ValueError("the file contains no wish list")
-    return wuensche
-
-
-# --- Vorbelegung aus dem Charakter ---------------------------------------- #
+# --- Ableitung aus dem Charakter ---------------------------------------- #
 
 # Aszendenz → Grundklasse. Die API nennt bei einem aufgestiegenen
 # Charakter nur die Aszendenz ("Chieftain").
@@ -470,7 +273,7 @@ def _main_skill_tags(equipped: list[Item]) -> list[str]:
 
 
 def from_character(char_class: str, items: list[Item]) -> Wishes:
-    """Eine Wunschliste aus dem, was der Charakter trägt.
+    """Was zählt, aus dem, was der Charakter trägt.
 
     Verteidigung aus der angelegten Rüstung (sonst aus der Klasse), Life
     wichtig außer bei reinem Energy Shield, die drei Elementar-Resistenzen
@@ -510,18 +313,18 @@ def from_character(char_class: str, items: list[Item]) -> Wishes:
     for tag in _main_skill_tags(angelegt):
         for schluessel in _TAG_GROUPS.get(tag, ()):
             gewichte.setdefault(schluessel, NICE)
-    return Wishes(weights=gewichte, defences=verteidigung, weapons=waffen, source="character")
+    return Wishes(weights=gewichte, defences=verteidigung, weapons=waffen)
 
 
-# --- Vorbelegung aus einem Build-Guide ------------------------------------ #
+# --- Ausrüstungs-Sets eines Build-Guides ------------------------------------ #
 
 @dataclass
 class GuideItem:
     slot: str
     base: str
     category: str
-    lines: list[tuple[str, bool]]            # (Identität, gecraftet)
-    defences: frozenset[str]
+    # (Identität, Zahlen) — bei einer Spanne ihr unteres Ende.
+    lines: list[tuple[str, list[float]]]
     unique: bool = False
 
 
@@ -533,8 +336,6 @@ class GuideSet:
     items: list[GuideItem]
 
 
-_PERCENTILE = {"ArmourBasePercentile": "Armour", "EvasionBasePercentile": "Evasion",
-               "EnergyShieldBasePercentile": "Energy Shield"}
 _PREFIX = re.compile(r"^(?:\{[^}]*\})+")
 _SPANNE = re.compile(r"\((-?[\d.]+)-(-?[\d.]+)\)")
 _FARBE = re.compile(r"\^(?:x[0-9A-Fa-f]{6}|[0-9])")
@@ -586,10 +387,8 @@ def _guide_item(slot: str, text: str, base_categories: dict[str, str]) -> GuideI
     while rest and ":" not in rest[0] and not rest[0].startswith("{") and len(kopf) < 2:
         kopf.append(rest.pop(0))
     base = _resolve_base(kopf, rarity, base_categories)
-    verteidigung = frozenset(_PERCENTILE[z.split(":", 1)[0]] for z in rest
-                             if z.split(":", 1)[0] in _PERCENTILE)
     implizit = 0
-    mods: list[tuple[str, bool]] = []
+    mods: list[tuple[str, list[float]]] = []
     for zeile in rest:
         if zeile.startswith("Implicits:"):
             try:
@@ -602,13 +401,11 @@ def _guide_item(slot: str, text: str, base_categories: dict[str, str]) -> GuideI
         if implizit > 0:                      # Implizite hängen an der Basis
             implizit -= 1
             continue
-        praefix = _PREFIX.match(zeile)
-        gecraftet = bool(praefix and "{crafted}" in praefix.group(0))
         sauber = _FARBE.sub("", _PREFIX.sub("", zeile))
         sauber = _SPANNE.sub(lambda m: m.group(1), sauber)
-        mods.append((mod_identity(sauber), gecraftet))
+        mods.append((mod_identity(sauber), mod_values(sauber)))
     return GuideItem(slot, base, _guide_slot_category(slot, base, base_categories),
-                     mods, verteidigung, unique=rarity == "UNIQUE")
+                     mods, unique=rarity == "UNIQUE")
 
 
 def _level_range(titel: str) -> tuple[int, int]:
@@ -671,43 +468,3 @@ def choose_set(saetze: list[GuideSet], level: int) -> GuideSet | None:
     if darunter:
         return max(darunter, key=lambda s: s.low)
     return saetze[0]
-
-
-def from_guide(satz: GuideSet, guide: str = "") -> Wishes:
-    """Eine Wunschliste aus einem Ausrüstungs-Set.
-
-    Je Gruppe gezählt, auf wie vielen Teilen sie gewürfelt steht: ab
-    zwei Teilen Essential, auf einem Nice to have. Gecraftete Zeilen zählen höchstens
-    als nett — der Guide craftet sie, ein Drop mit ihnen ist ein Bonus.
-    Ausnahme Movement Speed auf Boots: Peter: "Movement Speed ist
-    natürlich am Anfang auch wichtig", und Pohx craftet es nur, weil es
-    auf seinen Beispiel-Boots fehlt."""
-    teile_je_gruppe: dict[str, int] = {}
-    nur_gecraftet: dict[str, bool] = {}
-    verteidigung: set[str] = set()
-    waffen: set[str] = set()
-    for teil in satz.items:
-        if teil.slot.startswith("Weapon") and teil.category in WEAPON_CHOICES:
-            waffen.add(teil.category)
-        # Uniques sagen nichts darüber, was ein Rare-Drop haben soll —
-        # weder ihre festen Mods noch ihre Basis (Pohx' "Scholar's Robe"
-        # ab Level 90 ist ein Unique auf Energy-Shield-Basis).
-        if teil.unique:
-            continue
-        if teil.category in ARMOUR_SLOTS:
-            verteidigung |= teil.defences
-        gesehen: dict[str, bool] = {}
-        for identitaet, gecraftet in teil.lines:
-            for schluessel in groups_of(identitaet, teil.category):
-                gesehen[schluessel] = gesehen.get(schluessel, True) and gecraftet
-        for schluessel, gecraftet in gesehen.items():
-            teile_je_gruppe[schluessel] = teile_je_gruppe.get(schluessel, 0) + 1
-            nur_gecraftet[schluessel] = nur_gecraftet.get(schluessel, True) and gecraftet
-    gewichte = {}
-    for schluessel, anzahl in teile_je_gruppe.items():
-        if schluessel == "movement" or (anzahl >= 2 and not nur_gecraftet[schluessel]):
-            gewichte[schluessel] = ESSENTIAL
-        else:
-            gewichte[schluessel] = NICE
-    return Wishes(weights=gewichte, defences=verteidigung, weapons=waffen,
-                  source="guide", guide=guide, guide_set=satz.title)

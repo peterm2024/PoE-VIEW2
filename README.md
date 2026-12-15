@@ -344,45 +344,31 @@ the tree you are in.
   top, its name stands above the list.
 - **Good finds**: when a freshly identified magic or rare item lands in
   your inventory and is worth keeping at your level, its row turns
-  magenta and the status bar says "★ Good find" with the reason. Each
-  roll is judged against the best tier that could roll at that item level
-  and your character level, and scores its priority (a top roll fully, a
-  near-top one half); the sum is measured against what that kind of item
-  can roll from your list — a ring is not measured by movement speed.
-  Links count too (an early 3- or 4-link, any 5- or 6-link). A really
-  good find also plays a deep organ chord.
-- **What counts as a good find** is set per character: right-click it →
-  *Good-find wishes…*. Every value (life, each resistance, spell damage,
-  …) gets a priority from *-2 Brick* (a piece with it never counts) over
-  *0 Not relevant* to *+4 Must have* (a piece it can roll on needs it).
-  Armour pieces and weapons can be limited to the defence types (a piece
-  needs at least one of them) and weapon types the build uses. Without a
-  list of its own a character's equipment decides (its armour, its main
-  skill's tags, its weapons). *Fill from build guide…* reads a pobb.in
-  link or Path of Building code and takes the guide's item set for the
-  character's level: what several of its items roll counts as essential,
-  what one rolls as nice to have. *Export…* and *Import…* save a list to
-  a file and read it back, to keep it or share it.
-- **Right-click a mod line** in the item details, the character viewer
-  or the double-click view to set its priority right there — for its
-  whole group ("Life") or for that one mod only, which also works for
-  mods no group covers (rarity, maximum resistances, …).
+  magenta and the status bar says "★ Good find" with the reason. What
+  counts comes from the priorities of its slot (below); for slots without
+  a list PoE-VIEW2 works it out from what the character wears: life and
+  resistances, the defence type of its armour, the damage type of its main
+  skill, its weapon types. Links count too (an early 3- or 4-link, any 5-
+  or 6-link). A really good find also plays a deep organ chord.
 - **Priorities per slot**: double-click a character → *Priorities*. Each
   equipment slot has its own list, most important on top, with goals like
   "≥ 70 Life" or "≥ T3 Life". Drag to sort, double-click to change,
-  export and import to share. The item table then shows a *Prio* field
+  right-click a mod line on any item to add it, export and import to
+  share. *Fill from build guide…* reads a pobb.in link or Path of Building
+  code and takes the item set for your level, with the guide's values as
+  goals. The item table then shows a *Prio* field
   per item for the character shown (or the pinned one, in its league):
   green for 2 priorities met, blue for 3, white for 4 or more, stronger
   the better the rolls. Sort by it, filter it (">=3"), hover to see what
   is missing. In the item details the bars of wanted mods take that
-  colour. Where a slot has a list, it replaces the wishes below for good
-  finds, the comparison and the right-click menu.
+  colour.
 - **Compared with what you wear**: next to a magic or rare item's name
   the item details say whether it would be an upgrade for the character
   shown (or the pinned one, in its league) — "★ Upgrade +19% vs equipped
-  Eternal Burgonet · Life +28, Fire Resistance +41 · Int −11". Each mod
-  counts its priority times its share of the best value there is at the
-  character's level; crafted mods and implicits count, links do not,
+  Eternal Burgonet · Life +28, Fire Resistance +41 · Int −11". Each
+  priority counts its share of the goal, weighted by its place in the
+  list; without a list, each wanted mod counts its share of the best value
+  there is at the character's level. Crafted mods and implicits count, links do not,
   attributes are shown as a difference only. Two rings: the weaker one.
   Uniques are left out, as the item and as what you wear. The tooltip
   works through both items mod by mod.

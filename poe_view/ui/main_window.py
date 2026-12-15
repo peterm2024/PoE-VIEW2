@@ -67,8 +67,6 @@ from poe_view.ui.item_detail import ItemDetail
 from poe_view.ui.favourites import favourite_rows
 from poe_view.ui.gem_progress import gem_progress_of
 from poe_view.ui import good_find_sound
-from poe_view.ui.find_wishes_dialog import FindWishesDialog
-from poe_view.ui.wish_menu import fill_wish_menu
 from poe_view.ui.leveling_panel import LevelingPanel
 from poe_view.ui.mod_album import ModAlbumDialog
 from poe_view.ui.xp_graph import GRAPH_SPAN_S, XpPoint, pace_for_next_level
@@ -670,14 +668,11 @@ class MainWindow(QMainWindow):
         # Prioritätenlisten je Platz (§4.69), je Konto beim ersten Bedarf.
         self._slot_priorities: dict[str, slot_priorities.SlotPriorities] = {}
         self._slot_priorities_account: str | None = None
-        # Gespeicherte Wunschlisten (§4.67), erst beim ersten Bedarf für das
-        # aktive Konto geladen; ``None`` = noch für kein Konto geladen.
-        self._find_wishes: dict[str, find_wishes.Wishes] = {}
-        self._find_wishes_account: str | None = None
         # Doppelklick auf einen Char ohne Cache-Treffer: die Paperdoll öffnet
         # sich erst, sobald FetchCharacterItemsJob (vom vorangehenden
         # Einzelklick ausgelöst, siehe _on_character_selected) fertig ist.
         self._paperdoll_pending_char: str | None = None
+        self._priorities_pending_char: str | None = None
         # Divination-Card-Artwork, das noch über FetchIconJob unterwegs ist
         # (URL, Ziel-ItemZoomDialog) — siehe _request_card_art/_on_icon.
         self._pending_card_art: tuple[str, ItemZoomDialog] | None = None
@@ -1562,7 +1557,7 @@ class MainWindow(QMainWindow):
             self._on_character_tree_requested)
         self.character_list.export_visible_requested.connect(self._export_csv)
         self.character_list.character_pin_requested.connect(self._toggle_pinned_character)
-        self.character_list.character_wishes_requested.connect(self._open_find_wishes)
+        self.character_list.character_priorities_requested.connect(self._open_priorities)
         self.character_list.setMaximumHeight(220)
 
         stash_label = QLabel("Stash")
@@ -1697,7 +1692,7 @@ class MainWindow(QMainWindow):
         self.history_table.doubleClicked.connect(self._on_history_row_double_clicked)
 
         self.detail = ItemDetail()
-        self.detail.mod_menu_requested.connect(self._show_mod_wish_menu)
+        self.detail.mod_menu_requested.connect(self._show_mod_menu)
         right = QWidget()
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
@@ -5268,6 +5263,17 @@ class MainWindow(QMainWindow):
         else:
             self._paperdoll_pending_char = char.name
 
+    def _open_priorities(self, char: Character) -> None:
+        """Rechtsklick → "Priorities…": der Character-Viewer, gleich auf
+        dem Reiter mit den Listen (§4.69). Anders als dem Doppelklick geht
+        dem Rechtsklick keine Auswahl voraus — fehlen die Items noch, holt
+        er sie selbst."""
+        self._priorities_pending_char = char.name
+        self._on_character_paperdoll_requested(char)
+        if self._paperdoll_pending_char == char.name:
+            self._status_msg.setText(f"Loading equipment: {char.name}…")
+            self.worker.submit(FetchCharacterItemsJob(char.name))
+
     def _open_paperdoll(self, name: str, items: list[Item]) -> None:
         char = next((c for c in self._all_characters if c.name == name), None)
         if char is None:
@@ -5279,7 +5285,11 @@ class MainWindow(QMainWindow):
                                                  priorities=self._priorities_for(name),
                                                  knowledge=lambda: self._mod_knowledge,
                                                  level=self._level_of(name),
+                                                 load_guide=self._load_guide_sets,
                                                  parent=self)
+        if name == self._priorities_pending_char:
+            self._priorities_pending_char = None
+            self._paperdoll_dialog.show_priorities()
         # Listen und Konto festhalten: Das Fenster kann einen Kontowechsel
         # überleben und speichert dann weiter beim richtigen.
         self._paperdoll_dialog.priority_grid.changed.connect(
@@ -5287,7 +5297,7 @@ class MainWindow(QMainWindow):
             self._on_priorities_changed(name, listen, konto))
         # Im Character-Viewer gehört das Item diesem Charakter.
         self._paperdoll_dialog.detail.mod_menu_requested.connect(
-            lambda item, line, pos, n=name: self._show_mod_wish_menu(item, line, pos, n))
+            lambda item, line, pos, n=name: self._show_mod_menu(item, line, pos, n))
         self._paperdoll_dialog.show()
 
     def _on_character_sheet_requested(self, char: Character) -> None:
@@ -5780,23 +5790,12 @@ class MainWindow(QMainWindow):
                 bester = (item, urteil)
         return bester
 
-    # --- Wunschliste der guten Funde (§4.67) ------------------------------ #
-
-    def _stored_find_wishes(self) -> dict[str, find_wishes.Wishes]:
-        """Die gespeicherten Listen des aktiven Kontos, beim ersten Bedarf
-        geladen (und neu, wenn das Konto wechselt)."""
-        if self._find_wishes_account != self._account_name:
-            self._find_wishes = (find_wishes.load(find_wishes.path_for(self._account_name))
-                                 if self._account_name else {})
-            self._find_wishes_account = self._account_name
-        return self._find_wishes
+    # --- Was bei guten Funden zählt (§4.67, §4.69) ------------------------------ #
 
     def _wishes_for(self, name: str, items: list[Item] | None = None) -> find_wishes.Wishes:
-        """Die gespeicherte Liste — sonst aus dem abgeleitet, was der
-        Charakter gerade trägt (und damit mitwandernd, wenn er umrüstet)."""
-        gespeichert = self._stored_find_wishes().get(name)
-        if gespeichert is not None:
-            return gespeichert
+        """Was zählt, wo keine Prioritätenliste angelegt ist (§4.67): aus
+        dem abgeleitet, was der Charakter gerade trägt — wandert also mit,
+        wenn er umrüstet."""
         char = next((c for c in self._all_characters if c.name == name), None)
         return find_wishes.from_character(
             char.class_ if char else "",
@@ -5806,28 +5805,6 @@ class MainWindow(QMainWindow):
     def _load_guide_sets(text: str) -> list[find_wishes.GuideSet]:
         """Die Ausrüstungs-Sets eines Builds (pobb.in-Link oder PoB-Code)."""
         return find_wishes.guide_sets(pob_import.read_xml(text), mod_knowledge.base_categories())
-
-    def _open_find_wishes(self, char: Character) -> None:
-        """Rechtsklick → "Good-find wishes…" (§4.67)."""
-        name = char.name
-        dialog = FindWishesDialog(
-            name, self._level_of(name), self._wishes_for(name),
-            from_character=lambda: find_wishes.from_character(
-                char.class_, self._character_items.get(name, [])),
-            load_guide=self._load_guide_sets, parent=self)
-        if dialog.exec() != dialog.DialogCode.Accepted:
-            return
-        gespeichert = self._stored_find_wishes()
-        if dialog.result_wishes is None:
-            gespeichert.pop(name, None)
-            log.info("Wunschliste fuer %s zurueckgesetzt (wieder aus der Ausruestung)", name)
-        else:
-            gespeichert[name] = dialog.result_wishes
-            log.info("Wunschliste fuer %s gespeichert (Quelle %s %s)", name,
-                     dialog.result_wishes.source, dialog.result_wishes.guide_set)
-        self._save_find_wishes()
-        self._rejudge_good_finds(name)
-        self._refresh_comparison()
 
     def _priorities_for(self, name: str) -> slot_priorities.SlotPriorities:
         """Die Listen dieses Charakters (§4.69) — dasselbe Objekt für jedes
@@ -5849,19 +5826,7 @@ class MainWindow(QMainWindow):
             log.warning("Prioritaetenlisten nicht gespeichert", exc_info=True)
             self._on_status("Could not save the slot priorities.")
 
-    def _save_find_wishes(self) -> bool:
-        if not self._account_name:
-            return False
-        try:
-            find_wishes.save(self._stored_find_wishes(),
-                             find_wishes.path_for(self._account_name))
-        except OSError:
-            log.warning("Wunschliste nicht gespeichert", exc_info=True)
-            self._on_status("Could not save the good-find wishes.")
-            return False
-        return True
-
-    def _wish_targets(self, owner: str | None) -> list[str]:
+    def _menu_targets(self, owner: str | None) -> list[str]:
         """Für wen ein Rechtsklick auf eine Mod-Zeile gilt: den Besitzer
         (Character-Viewer), sonst den gerade angezeigten Charakter, sonst
         den angepinnten — sonst stehen die Charaktere der Liga zur Wahl."""
@@ -5871,70 +5836,34 @@ class MainWindow(QMainWindow):
         liga = [c.name for c in self._all_characters if c.league == self._current_league]
         return liga or [c.name for c in self._all_characters]
 
-    def _show_mod_wish_menu(self, item: Item, line: str, pos, owner: str | None = None,
+    def _show_mod_menu(self, item: Item, line: str, pos, owner: str | None = None,
                             ) -> QMenu | None:
-        """Rechtsklick auf eine explizite Mod-Zeile (§4.67): den Mod in die
-        Wunschliste aufnehmen. Gibt das Menü zurück (für Tests), gezeigt
-        wird es nur mit Position."""
-        namen = self._wish_targets(owner)
+        """Rechtsklick auf eine explizite Mod-Zeile (§4.69): den Mod in die
+        Prioritäten des Platzes aufnehmen. Gibt das Menü zurück (für
+        Tests), gezeigt wird es nur mit Position."""
+        namen = self._menu_targets(owner)
         if not namen:
             return None
         identitaet = mod_collection.mod_identity(line)
-        kategorie = item_category(item) or ""
         menu = QMenu(self)
-        if len(namen) == 1:
-            kopf = menu.addAction(f"Good-find wishes — {namen[0]}".replace("&", "&&"))
-            kopf.setEnabled(False)
-            if self._fill_priority_menu(menu, namen[0], item, identitaet):
-                kopf.setText(f"Priorities — {namen[0]}".replace("&", "&&"))
-            else:
-                menu.addSeparator()
-                fill_wish_menu(menu, identitaet, kategorie, self._wishes_for(namen[0]),
-                               lambda art, schluessel, stufe, n=namen[0]:
-                               self._apply_mod_wish(n, art, schluessel, stufe))
+        if priority_score.slot_of(item) is None:
+            # Jewels, Flasks, Maps: Für sie gibt es keinen Platz im Viewer.
+            menu.addAction("No priorities for this kind of item").setEnabled(False)
+        elif len(namen) == 1:
+            menu.addAction(f"Priorities — {namen[0]}".replace("&", "&&")).setEnabled(False)
+            self._fill_priority_menu(menu, namen[0], item, identitaet)
         else:
-            kopf = menu.addAction("Good-find wishes for")
-            kopf.setEnabled(False)
+            menu.addAction("Priorities for").setEnabled(False)
             for name in namen:
-                unter = menu.addMenu(name.replace("&", "&&"))
-                if not self._fill_priority_menu(unter, name, item, identitaet):
-                    unter.addSeparator()
-                    fill_wish_menu(unter, identitaet, kategorie, self._wishes_for(name),
-                                   lambda art, schluessel, stufe, n=name:
-                                   self._apply_mod_wish(n, art, schluessel, stufe))
+                self._fill_priority_menu(menu.addMenu(name.replace("&", "&&")), name, item,
+                                         identitaet)
         if pos is not None:
             menu.exec(pos)
         return menu
 
-    def _apply_mod_wish(self, name: str, kind: str, key: str, weight: int | None) -> None:
-        """Eine Stufe aus dem Rechtsklick-Menü übernehmen und speichern.
-        War die Liste bisher abgeleitet, wird sie damit eine gespeicherte —
-        und folgt der Ausrüstung nicht mehr (wie nach "Save" im Editor)."""
-        gespeichert = self._stored_find_wishes()
-        wuensche = self._wishes_for(name)
-        if kind == "group":
-            if weight:
-                wuensche.weights[key] = weight
-            else:
-                wuensche.weights.pop(key, None)
-            titel = find_wishes.GROUP_BY_KEY[key].label
-        else:
-            if weight is None:
-                wuensche.custom.pop(key, None)
-            else:
-                wuensche.custom[key] = weight
-            titel = key
-        gespeichert[name] = wuensche
-        stufe = find_wishes.weight_label(weight) if weight is not None else "removed"
-        log.info("Wunschliste fuer %s per Rechtsklick: %s -> %s", name, titel, stufe)
-        if self._save_find_wishes():
-            self._on_status(f"Good-find wishes for {name}: {titel} → {stufe}")
-        self._rejudge_good_finds(name)
-        self._refresh_comparison()
-
     def _refresh_comparison(self) -> None:
         """Die Vergleichszeile des gezeigten Items neu rechnen — nach
-        einer Änderung der Wunschliste."""
+        einer Änderung der Prioritäten."""
         item = self.detail.current_item()
         if item is not None:
             self.detail.set_comparison(*self._comparison_texts(item))
@@ -6022,12 +5951,9 @@ class MainWindow(QMainWindow):
             dialog.priority_grid.refresh()
         self._on_status(f"{slot_priorities.SLOTS[slot]} priorities for {name}: {was}")
 
-    def _fill_priority_menu(self, menu: QMenu, name: str, item: Item, identity: str) -> bool:
-        """Die Einträge "Add Life to Ring priorities…" — ``True``, wenn der
-        Platz schon eine Liste hat (dann gilt nur sie, §4.69)."""
+    def _fill_priority_menu(self, menu: QMenu, name: str, item: Item, identity: str) -> None:
+        """Die Einträge "Add Life to Ring priorities…"."""
         slot = priority_score.slot_of(item)
-        if slot is None:
-            return False
         wuensche = self._priorities_for(name).wishes(slot)
         titel = slot_priorities.SLOTS[slot]
         kategorie = item_category(item) or ""
@@ -6041,13 +5967,12 @@ class MainWindow(QMainWindow):
                 menu.addAction(f"Remove {s.label} from {titel} priorities".replace("&", "&&")) \
                     .triggered.connect(lambda _=False, k=s.key:
                                        self._remove_priority(name, slot, k))
-        return bool(wuensche)
 
     def _comparison_texts(self, item: Item) -> tuple[str, str]:
         """Zeile und Tooltip "gegen das angelegte Teil" (§4.68) — leer,
         wenn es nichts zu vergleichen gibt.
 
-        Gegen wen: wie beim Rechtsklick in die Wunschliste den gezeigten
+        Gegen wen: wie beim Rechtsklick auf eine Mod-Zeile den gezeigten
         Charakter, sonst den angepinnten; der nur, wenn er in der Liga der
         gezeigten Truhe spielt (ein Standard-Teil kommt nicht nach Covens).
         Nur Magic und Rare (Peter: Uniques kauft man oder weiß, wonach man
@@ -6457,7 +6382,7 @@ class MainWindow(QMainWindow):
             return
         self._item_zoom_dialog = ItemZoomDialog(item, self.table_model.pixmap_for(item),
                                                 parent=self)
-        self._item_zoom_dialog.mod_menu_requested.connect(self._show_mod_wish_menu)
+        self._item_zoom_dialog.mod_menu_requested.connect(self._show_mod_menu)
         self._item_zoom_dialog.show()
         if item.frameType == 6:  # Divination Card — echtes Artwork nachladen
             self._request_card_art(item, self._item_zoom_dialog)
@@ -6609,7 +6534,7 @@ class MainWindow(QMainWindow):
         item = entry.item
         self._item_zoom_dialog = ItemZoomDialog(item, self.history_model.pixmap_for(item),
                                                 parent=self)
-        self._item_zoom_dialog.mod_menu_requested.connect(self._show_mod_wish_menu)
+        self._item_zoom_dialog.mod_menu_requested.connect(self._show_mod_menu)
         self._item_zoom_dialog.show()
         if item.frameType == 6:
             self._request_card_art(item, self._item_zoom_dialog)

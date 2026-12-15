@@ -412,7 +412,7 @@ class ItemTableModel(QAbstractTableModel):
 
     def set_find_worth(self, find_worth: dict[str, int]) -> None:
         """Die Fund-Färbung neu setzen, ohne die Tabelle neu aufzubauen —
-        nach dem Speichern einer Wunschliste (§4.67). Ein Neuaufbau ginge
+        nach einer Änderung der Prioritäten (§4.69). Ein Neuaufbau ginge
         über ``set_items`` und verlöre die Türkis-Markierung des letzten
         Abrufs."""
         self._find_worth = dict(find_worth)

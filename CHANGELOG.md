@@ -8,23 +8,17 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Neu
 
-- **Mods per Rechtsklick in die Wunschliste:** Rechtsklick auf eine
-  Mod-Zeile im Item-Feld unten, im Character-Viewer oder in der
-  Doppelklick-Ansicht → je Gruppe des Mods („Life (all its mods)“) die
-  Stufe, oder „This mod only“ als eigener Eintrag nur für genau diese
-  Zeile — auch für Mods ohne Gruppe (Rarity, +max Res, …). Es gilt für
-  den Charakter des Character-Viewers, sonst den angezeigten, sonst den
-  angepinnten, sonst stehen die Charaktere der Liga zur Wahl. Eigene
-  Einträge stehen im Editor unter „Single mods“ (Peters Idee).
-- **Wunschliste exportieren/importieren:** zwei Knöpfe im Editor, eine
-  Datei je Liste, ohne Konto- und Charakternamen — zum Sichern oder
-  Weitergeben (Peters Wunsch).
 - **Prioritätenlisten je Ausrüstungsplatz:** Der
   Character-Viewer hat einen zweiten Reiter „Priorities“ mit einer Liste
   je Platz, das Wichtigste oben, mit Zielwerten („≥ 70 Life“, „≥ T3
   Life“) — nach Peters Skizze. Ziehen sortiert, Doppelklick ändert;
-  Export und Import je Charakter. Hat ein Platz eine Liste, gilt sie
-  statt der Wunschliste für gute Funde, Vergleich und Rechtsklick.
+  Export und Import je Charakter. Hat ein Platz eine Liste, gilt sie für
+  gute Funde und Vergleich; ohne Liste leitet das Programm weiter aus dem
+  Charakter ab, was zählt. „Fill from build guide…“ füllt die Listen aus
+  einem pobb.in-Link, mit den Werten des Guides als Zielen.
+- **Mods per Rechtsklick auf die Liste:** Rechtsklick auf eine Mod-Zeile
+  im Item-Feld, im Character-Viewer oder in der Doppelklick-Ansicht →
+  „Add Life to Ring priorities…“ (Peters Idee).
 - **Spalte „Prio“ in der Item-Tabelle:** ein Farbfeld je Teil — Grün 2
   erfüllte Prioritäten, Blau 3, Weiß 4 und mehr, kräftiger je besser die
   Werte. Sortierbar, filterbar („>=3“), der Tooltip nennt, was fehlt. Im
@@ -37,24 +31,17 @@ nach [SemVer](https://semver.org/lang/de/).
   Resistance +41 … · Int −11“, der Tooltip rechnet beide Teile Mod für
   Mod vor. Verglichen wird mit dem angezeigten Charakter, sonst dem
   angepinnten (nur in seiner Liga); bei zwei Ringen mit dem schwächeren.
-  Jeder Mod zählt mit seiner Stufe auf der Wunschliste mal dem Anteil am
-  besten Wert, den es bei diesem Level gibt; Crafts und Implicits zählen
-  mit, Attribute stehen nur als Differenz da. Links zählen nicht, Uniques
+  Gemessen wird an der Prioritätenliste des Platzes; Crafts und
+  Implicits zählen mit, Attribute stehen nur als Differenz da. Links zählen nicht, Uniques
   werden nicht verglichen und sind auch kein Gegner (Peters Idee und
-  Vorgaben; an seinen Old-Fächern geprüft: 274 von 313 richtig, 13
-  falsch, davon 9 gegen eine 5-Link-Rüstung mit Mods ohne Gruppe).
+  Vorgaben).
 
-### Geändert
+### Entfernt
 
-- **Skala -2 bis +4 statt Ignore/Nice/Important:** -2 Brick, -1 Rather
-  not, 0 Not relevant, +1 OK, +2 Nice to have, +3 Essential, +4 Must have
-  (Peters Vorschlag). Brick schließt ein Teil aus, Must have verlangt den
-  Wert — aber nur auf Teilen, auf denen er rollen kann (Peter:
-  „Handschuhe müssen anders behandelt werden als Stiefel oder Ringe“).
-  Ein Fund wird jetzt mit Punkten bewertet: Stufe mal Roll-Güte, gemessen
-  an dem, was diese Art Teil von der Liste tragen kann; hervorheben ab
-  40 %, Orgelbass ab 60 % (die Statusleiste nennt den Anteil). Gespeicherte
-  Listen werden umgerechnet: Nice wird +2, Important +3.
+- **Das Fenster „Good-find wishes…“ aus v0.29.0:** ersetzt durch die
+  Priorities-Seite, die je Platz statt für alle Teile gleich gilt
+  (Peters Vorschlag). Dort gespeicherte Listen werden nicht mehr benutzt,
+  die Datei `find-wishes-<Konto>.json` bleibt liegen.
 
 ### Behoben
 
