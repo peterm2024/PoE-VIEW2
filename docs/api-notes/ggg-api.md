@@ -296,6 +296,12 @@ Mehrere Felder verhalten sich anders, als die Doku nahelegt:
 - **`explicitMods`/`implicitMods`** enthalten überwiegend Strings, bei
   manchen Items aber Objekte der Form `{"description": "..."}`, siehe
   FALLSTRICKE_UND_WORKAROUNDS.md #25.
+- **Verweise im Text** (seit 3.30.0, gesehen 2026-12-15): Mod-Zeilen und
+  Eigenschaftsnamen enthalten `[Schlüssel|Anzeige]` oder `[Anzeige]` —
+  `+21% to [PlayerItemRarity|Item Rarity]`, `[Blind]`,
+  `[Haste::21|Haste]`. Das Spiel zeigt nur den Teil hinter dem Strich.
+  Entfernt in `models.strip_links`, siehe FALLSTRICKE_UND_WORKAROUNDS.md
+  #113.
 - **`x`/`y`** geben die Gitterposition innerhalb des Tabs an.
 - **`inventoryId`** nennt bei Charakter-Items den Ausrüstungsslot
   (`Weapon`, `BodyArmour`, `MainInventory`, …).

@@ -67,6 +67,7 @@ data_cache._CACHE_FILE = _TMP / "unused.json"
 token_store.load_token = lambda: None  # kein echtes Konto, kein echter Login
 
 from poe_view.services.mod_knowledge import Knowledge, TierStep  # noqa: E402
+from poe_view.services.slot_priorities import Wish  # noqa: E402
 from poe_view.services.zone_catalog import (  # noqa: E402
     DELVE, LABYRINTH, LeagueStats, LevelStats, MAP, REST, SIDE_AREA,
     STORY, ZoneRecord)
@@ -126,11 +127,28 @@ _MAPS = [("Toxic Grove Map", 14), ("Sandy Seabed Map", 11)]
 # und ohne Netzzugriff, und GGGs Icon-URLs sind undurchsichtige
 # CDN-Token, die sich aus einem Item-Namen nicht bauen lassen. Eine
 # eingeschaltete, aber immer leere Spalte sieht nach Defekt aus.
-_COLUMN_CONFIG = [(name, name in ("Position", "Name", "Base", "Stack",
+_COLUMN_CONFIG = [(name, name in ("Position", "Name", "Prio", "Base", "Stack",
                                   "iLvl", "Mods", "Value"))
-                  for name in ("Icon", "Position", "Name", "Base", "Type", "Level",
+                  for name in ("Icon", "Position", "Name", "Prio", "Base", "Type", "Level",
                                "Qual.", "Stack", "iLvl", "Req.Lvl", "Str", "Dex",
                                "Int", "Mods", "Value")]
+
+# Prioritätenlisten des Demo-Rangers (§4.69) — so gewählt, dass die
+# Prio-Spalte alle drei Farben zeigt.
+_PRIORITIES = {
+    "Helm": [Wish("life", 80), Wish("cold_res", 30), Wish("fire_res", 30), Wish("mana")],
+    "Amulet": [Wish("dexterity", 30), Wish("fire_res", 25), Wish("attack_speed", 8),
+               Wish("life", 60), Wish("strength", 20)],
+    "Weapon": [Wish("attack_speed", 20), Wish("crit_multi", 25)],
+    "Ring": [Wish("life", 50), Wish("chaos_res", 20), Wish("dexterity", 30),
+             Wish("attack_speed", 5)],
+    "BodyArmour": [Wish("life", None, 3), Wish("flat_es", 60), Wish("fire_res"),
+                   Wish("cold_res"), Wish("suppress", 15)],
+    "Gloves": [Wish("life", 75), Wish("fire_res", 30), Wish("cold_res", 30),
+               Wish("chaos_res", 20), Wish("attack_speed", 12)],
+    "Belt": [Wish("life", None, 2), Wish("chaos_res", 20), Wish("strength", 40)],
+    "Boots": [Wish("movement", 25), Wish("life", 50), Wish("chaos_res"), Wish("cold_res", 30)],
+}
 
 _PRICES = {"Chaos Orb": 1.0, "Divine Orb": 171.2, "Orb of Alchemy": 0.08,
            "Orb of Scouring": 0.26, "Orb of Chance": 0.06, "Vaal Orb": 0.37,
@@ -271,8 +289,11 @@ def _character_items(before: bool) -> list[Item]:
         _rare("Dread Veil", "Lion Pelt", 84, ["+96 to maximum Life"], 0, 0),
         _rare("Vaal Regalia", "Vaal Regalia", 81, ["+112 to maximum Energy Shield"], 0, 0),
         _rare("Beast Coil", "Amethyst Ring", 86, ["+38 to maximum Life"], 0, 0),
+        # Damit das Item-Feld etwas zum Vergleichen hat (§4.68).
+        _rare("Plague Fist", "Titan Gauntlets", 75,
+              ["+61 to maximum Life", "+18% to Fire Resistance"], 0, 0),
     ]
-    for item, slot in zip(worn, ("Helm", "BodyArmour", "Ring")):
+    for item, slot in zip(worn, ("Helm", "BodyArmour", "Ring", "Gloves")):
         item.inventoryId = slot
     worn[1].socketedItems = [_socketed_gem(19 if before else 20)]
     # Die Gem-Balken im Leveling-Feld (§4.42) speisen sich aus den
@@ -390,6 +411,8 @@ def _build_window() -> MainWindow:
     }
     win._all_characters = _characters()
     win._character_items = {"Demo Ranger": _character_items(before=False)}
+    win._priorities_for("Demo Ranger").slots = {k: list(v) for k, v in _PRIORITIES.items()}
+    win._pinned_character = "Demo Ranger"
 
     win._league_combo.blockSignals(True)
     win._league_combo.clear()
@@ -498,6 +521,19 @@ def _item_details(win: MainWindow) -> None:
     win._on_row_selected(win.proxy.index(zeile, 0), None)
     win._note_view_updated()
     _shot(win, "item-details.png")
+
+
+def _priorities(win: MainWindow) -> None:
+    """Die Prioritätenlisten im Character-Viewer (§4.69)."""
+    app = QApplication.instance()
+    win._open_priorities(win._all_characters[0])
+    dlg = win._paperdoll_dialog
+    for _ in range(3):
+        app.processEvents()
+    path = OUT / "priorities.png"
+    assert dlg.grab().save(str(path)), "priorities.png ließ sich nicht schreiben"
+    print(f"  {path.relative_to(OUT.parent.parent)}  ({path.stat().st_size // 1024} KB)")
+    dlg.close()
 
 
 def _mod_album(win: MainWindow) -> None:
@@ -618,7 +654,7 @@ def _character_history(win: MainWindow) -> None:
     win.history_model.set_entries([
         HistoryEntry(now - timedelta(seconds=8), "added", "Demo Ranger", after[-1]),
         HistoryEntry(now - timedelta(seconds=8), "added", "Demo Ranger", after[-2]),
-        HistoryEntry(now - timedelta(seconds=8), "changed", "Demo Ranger", after[3], 5),
+        HistoryEntry(now - timedelta(seconds=8), "changed", "Demo Ranger", after[4], 5),
         HistoryEntry(now - timedelta(seconds=8), "removed", "Demo Ranger", before[-1]),
         HistoryEntry(now - timedelta(minutes=4), "added", "Demo Witch",
                      _currency("Divine Orb", 1, 0, 0)),
@@ -833,6 +869,7 @@ def main() -> None:
     print("Screenshots aus erfundenen Daten:")
     _overview(win)
     _item_details(win)
+    _priorities(win)
     _mod_album(win)
     _character_history(win)
     _zone_table(win)

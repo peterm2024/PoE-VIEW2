@@ -33,7 +33,8 @@ League-wide search with `*`: stash tabs and characters appear together
 in one table, with the Tab column showing where each item came from.
 Type filters are above, the rate-limit dashboard below. The Value column
 holds the poe.ninja price; the table starts sorted by it, cheapest
-first.
+first. The Prio column rates magic and rare items against your own
+priority lists (shown further below).
 
 ![League-wide search across tabs and characters](docs/screenshots/uebersicht.png)
 
@@ -41,12 +42,23 @@ A single stash tab with an item selected; its mods are shown in the
 detail panel below. The bar in front of each line shows where that roll
 sits on the real tier ladder (or, without a known ladder, between the
 worst and best roll you have ever seen), and the tier stands behind the
-line. Crafted, fractured and other marked mods carry their tag behind
+line. With a priority list for the slot, the bars of wanted mods take the
+colour of the Prio field and the others turn grey. Beside the name stands
+how the item compares with what the character wears. Crafted, fractured
+and other marked mods carry their tag behind
 the line, coloured as in the game; an unidentified item shows its tier
 ("Tier 3, Unidentified", and "(T3)" behind its name in the table), a
 doubly corrupted one says "Double corrupted".
 
 ![Single tab with a selected item and its mods](docs/screenshots/item-details.png)
+
+What you want on each slot, most important on top: your own priorities,
+typed in, added with a right-click on a mod line, or read from a build
+guide. They colour the Prio column — green for 2 priorities met, blue for
+3, white for 4 or more, stronger the better the rolls — and decide what
+counts as a good find.
+
+![The character viewer with one priority list per equipment slot](docs/screenshots/priorities.png)
 
 A character inventory right after a refresh: rows that are new or
 changed are highlighted, items that disappeared stay visible for one

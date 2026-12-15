@@ -14,7 +14,7 @@ Versionsstand in `CHANGELOG.md` und in `poe_view/__init__.py`
    umbenennen, neuen leeren `[Unveröffentlicht]`-Abschnitt darüber anlegen.
 3. Tests ausführen (`pytest`). Nur bei vollständig grüner Suite weitermachen.
 4. Hat sich die Oberfläche seit dem letzten Release sichtbar geändert:
-   `python tools/make_screenshots.py`. Das Skript erzeugt die sechs
+   `python tools/make_screenshots.py`. Das Skript erzeugt die sieben
    README-Bilder neu (das Baum-Bild lädt dafür GGGs Baumdaten, braucht
    also Netz), aus erfundenen Daten und ohne Zugriff auf den
    echten Cache — von Hand aufgenommene Bilder sind dagegen genau der

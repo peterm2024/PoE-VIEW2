@@ -6,6 +6,8 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [0.30.0] - 2026-12-16
+
 ### Neu
 
 - **Prioritätenlisten je Ausrüstungsplatz:** Der
