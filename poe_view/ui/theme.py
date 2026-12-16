@@ -19,6 +19,19 @@ def blend(colour: QColor, towards: QColor, factor: float) -> QColor:
     )
 
 
+def luminance(colour: QColor) -> float:
+    """Relative Leuchtdichte nach WCAG."""
+    kanal = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+             for v in (colour.redF(), colour.greenF(), colour.blueF())]
+    return 0.2126 * kanal[0] + 0.7152 * kanal[1] + 0.0722 * kanal[2]
+
+
+def contrast(a: QColor, b: QColor) -> float:
+    """Kontrast nach WCAG, 1 (gleich) bis 21 (Schwarz auf Weiß)."""
+    dunkel, hell = sorted((luminance(a), luminance(b)))
+    return (hell + 0.05) / (dunkel + 0.05)
+
+
 RARITY_COLORS = {
     0: "#e8e6e3",  # Normal
     1: "#8888ff",  # Magic
@@ -49,6 +62,13 @@ MOD_FLAG_OTHER = {True: "#b0b0b0", False: "#5f5f5f"}
 # nativ gemessenen Fenstergrund #1e1e1e ΔE 20,2 (hell gegen #f0f0f0
 # 13,8) — fällt auf.
 FILTER_BAR_COLORS = {True: ("#4d3d12", "#f5e6b8"), False: ("#fff3cd", "#664d03")}
+
+# Der Eintrag, dessen Items rechts stehen (Grund, Balken am linken Rand),
+# für dunkle und helle Palette (ARCHITEKTUR §4.70). Dunkel gegen den nativ
+# gemalten Listengrund #2d2d2d ΔE 22,9, gegen Qts Auswahlgrau #393939 21,2;
+# Weiß darauf 8,0:1, das Türkis frisch geladener Fächer 4,9:1, der Balken
+# 3,5:1. Hell gegen Weiß ΔE 17,9, Schwarz darauf 14,1:1, Balken 3,2:1.
+SHOWN_COLORS = {True: ("#1c5288", "#5fb0ff"), False: ("#b8d6ff", "#1f6fe0")}
 
 DASH_OK = "#6fae5c"
 DASH_WARN = "#d3a94e"

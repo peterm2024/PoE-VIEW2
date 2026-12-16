@@ -202,7 +202,7 @@ def test_the_number_stays_readable_on_every_shade() -> None:
             for staerke in (0, .4, .6, .8, 1):
                 feld = pc.blend(QColor(pc.hit_colour(hits, dunkel)), QColor(grund),
                                 1 - pc.ink(staerke))
-                a, b = sorted((pc._luminance(feld), pc._luminance(pc.text_colour(feld))))
+                a, b = sorted((pc.luminance(feld), pc.luminance(pc.text_colour(feld))))
                 assert (b + .05) / (a + .05) >= 4.5, (hits, staerke, feld.name())
 
 

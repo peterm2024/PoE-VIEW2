@@ -16,7 +16,7 @@ from PySide6.QtGui import QColor, QPainter, QPalette
 from PySide6.QtWidgets import QStyledItemDelegate, QStyleOptionViewItem
 
 from poe_view.services.priority_score import Rating
-from poe_view.ui.theme import blend, dimmed_text
+from poe_view.ui.theme import blend, dimmed_text, luminance
 
 RATING_ROLE = Qt.ItemDataRole.UserRole + 1
 
@@ -48,15 +48,9 @@ def field_colour(rating: Rating, base: QColor) -> QColor | None:
     return blend(QColor(farbe), base, 1 - ink(rating.strength)) if farbe else None
 
 
-def _luminance(c: QColor) -> float:
-    kanal = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
-             for v in (c.redF(), c.greenF(), c.blueF())]
-    return 0.2126 * kanal[0] + 0.7152 * kanal[1] + 0.0722 * kanal[2]
-
-
 def text_colour(ground: QColor) -> QColor:
     """Schwarz oder Weiß — was auf diesem Grund den höheren Kontrast hat."""
-    hell = _luminance(ground)
+    hell = luminance(ground)
     return QColor("#000000") if (hell + 0.05) / 0.05 >= 1.05 / (hell + 0.05) else QColor("#ffffff")
 
 

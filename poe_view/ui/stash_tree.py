@@ -109,6 +109,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QMenu, QToolButto
                                QTreeWidget, QTreeWidgetItem)
 
 from poe_view.api.models import StashTab
+from poe_view.ui.shown_marker import ShownDelegate, paint_ground
 from poe_view.ui.theme import blend as _blend
 
 _DATA_ROLE = Qt.ItemDataRole.UserRole
@@ -250,6 +251,10 @@ class StashTree(QTreeWidget):
         self._offline = False  # GGG nicht erreichbar (MainWindow.set_offline)
         self._last_updated_id: str | None = None  # zuletzt per mark_loaded aktualisiertes Fach
         self._hide_empty = False  # nur Anzeige, §set_hide_empty
+        # Fächer, deren Items die Tabelle zeigt (§4.70) — bei einer
+        # Mehrfachauswahl oder einem Ordner mehrere.
+        self._shown: frozenset[str] = frozenset()
+        self.setItemDelegate(ShownDelegate(self._is_shown, self))
         self.itemClicked.connect(self._on_click)
 
     def set_offline(self, offline: bool) -> None:
@@ -617,6 +622,30 @@ class StashTree(QTreeWidget):
         leaf_ids = self._collect_leaf_ids(selected)
         if leaf_ids:
             self.selection_changed.emit(leaf_ids)
+
+    def set_shown(self, stash_ids) -> None:
+        """Die Fächer markieren, deren Items die Tabelle zeigt."""
+        self._shown = frozenset(stash_ids)
+        self.viewport().update()
+
+    def _is_shown(self, index) -> bool:
+        stash = index.siblingAtColumn(0).data(_DATA_ROLE)
+        return stash is not None and stash.id in self._shown
+
+    def drawBranches(self, painter, rect, index) -> None:  # noqa: N802
+        """Auch die Einrückung vor dem Namen einfärben, mit dem Balken
+        ganz links — sonst begänne die Markierung je Ebene woanders."""
+        if self._is_shown(index):
+            paint_ground(painter, rect, self.palette(), bar=True)
+        super().drawBranches(painter, rect, index)
+
+    def select_only(self, stash_id: str) -> None:
+        """Qts Auswahl auf dieses eine Fach setzen, falls sie woanders
+        steht (Refresh-Knopf eines nicht angewählten Fachs, Rückkehr aus
+        der Suche)."""
+        node = self._stash_nodes.get(stash_id)
+        if node is not None and not node.isSelected():
+            self.highlight_stash(stash_id)
 
     def highlight_stash(self, stash_id: str) -> None:
         """Hebt den Knoten eines Fachs hervor (Klick auf ein

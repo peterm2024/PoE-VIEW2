@@ -470,7 +470,9 @@ the tree you are in.
   rest of the stash, *Single* focuses only on the current selection,
   *Stash* cycles continuously through the whole league, and *Pause*
   stops all background requests. Auto additionally keeps a small reserve
-  free so a manual click never waits.
+  free so a manual click never waits. The character or tab whose items
+  are on the right is marked in blue, and the status bar names what is
+  being kept up to date.
 - **Change highlighting** in the character view: rows that appeared or
   changed since the last refresh are highlighted, and items that
   disappeared stay visible for one cycle in grey and struck through. An

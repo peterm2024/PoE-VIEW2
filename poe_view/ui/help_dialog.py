@@ -235,6 +235,9 @@ non-empty tabs first.</li>
 <li><b>Pause</b> — no background requests at all. Clicks and
 "Load All Tabs" still work and get the full budget.</li>
 </ul>
+<p>The character or tab marked in <b>blue</b> is the one whose items you
+see on the right. Auto and Single keep that one up to date, and the
+status bar names it.</p>
 <p>Above the tree, <b>Hide empty</b> takes tabs that are known to hold
 no items out of the list. Tabs that were never loaded stay — an empty
 count column means unknown, not empty. This only changes the view: every

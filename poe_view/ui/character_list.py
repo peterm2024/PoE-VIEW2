@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QListWidget, QListWidgetItem, QMenu
 
 from poe_view.api.models import Character
+from poe_view.ui.shown_marker import ShownDelegate
 
 _DATA_ROLE = Qt.ItemDataRole.UserRole
 
@@ -29,6 +30,10 @@ class CharacterList(QListWidget):
         # Der fürs Leveling-Feld angepinnte Charakter (§4.65) — trägt ein
         # 📌 vor dem Namen, auch über jeden Neuaufbau der Liste hinweg.
         self._pinned: str | None = None
+        # Wessen Items die Tabelle zeigt (§4.70), None: keiner von hier.
+        self._shown: str | None = None
+        self.setItemDelegate(ShownDelegate(
+            lambda index: index.data(_DATA_ROLE).name == self._shown, self, bar=True))
         self.itemClicked.connect(self._on_click)
         self.itemDoubleClicked.connect(self._on_double_click)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -43,8 +48,11 @@ class CharacterList(QListWidget):
         character_snapshot) wäre sie sonst mitten im Spielen plötzlich
         abgewählt. ``setCurrentItem`` löst dabei kein ``itemClicked`` aus,
         die Wiederherstellung kann also keinen Abruf nach sich ziehen."""
-        vorher = self.currentItem()
-        ausgewaehlt = vorher.data(_DATA_ROLE).name if vorher is not None else None
+        # ``selectedItems``, nicht ``currentItem``: Das bleibt auch nach
+        # ``clearSelection`` stehen und wählte den Charakter hier wieder
+        # an, obwohl die Tabelle längst ein Fach zeigt (§4.70).
+        vorher = self.selectedItems()
+        ausgewaehlt = vorher[0].data(_DATA_ROLE).name if vorher else None
         self.clear()
         for char in sorted(characters, key=lambda c: (-c.level, c.name)):
             item = QListWidgetItem(self._label(char))
@@ -63,6 +71,11 @@ class CharacterList(QListWidget):
         for row in range(self.count()):
             item = self.item(row)
             item.setText(self._label(item.data(_DATA_ROLE)))
+
+    def set_shown(self, name: str | None) -> None:
+        """Den Charakter markieren, dessen Items die Tabelle zeigt."""
+        self._shown = name
+        self.viewport().update()
 
     def select_name(self, name: str):
         """Markiert den Charakter dieses Namens, ohne ``itemClicked`` —

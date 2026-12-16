@@ -646,6 +646,9 @@ class MainWindow(QMainWindow):
         self._large_search_items: tuple[list[Item], list[str],
                                         list[int | None], list[str | None]] | None = None
         self._current_stash_id: str | None = None  # zuletzt gewähltes Fach (Rückkehrziel)
+        # Was die Tabelle gerade zeigt, für die Markierung in beiden Listen
+        # (§_mark_shown): Fach-IDs und Charaktername.
+        self._shown_view: tuple[tuple[str, ...], str | None] = ((), None)
         # Mehrfachauswahl im Stash-Baum (Peter, 2026-08-02): Liste der
         # ausgewählten Blatt-Fach-IDs, solange diese Ansicht aktiv ist, sonst
         # None. BEWUSST getrennt von `_current_stash_id`/`_current_tab_name`
@@ -3037,6 +3040,7 @@ class MainWindow(QMainWindow):
         self._filter_edit.clear()
         self.tree.set_stashes([])
         self.character_list.set_characters([])
+        self._mark_shown()
         self.table_model.set_items([])
         self.history_model.set_entries([])
 
@@ -3108,6 +3112,7 @@ class MainWindow(QMainWindow):
         # Itemliste gehoerte zur vorigen Liga (Fach/Charakter dort ausgewaehlt) —
         # ohne dieses Leeren blieb sie nach einem Liga-Wechsel sichtbar stehen,
         # obwohl keine Auswahl mehr dazu passt (Peter, 2026-08-03).
+        self._mark_shown()
         self.table_model.set_items([])
         self.history_model.set_entries([])
         self._status_msg.setText(f"{league}: select a tab or character to view items")
@@ -3425,7 +3430,32 @@ class MainWindow(QMainWindow):
         if self._current_character_name is None:
             self._clear_view_relative_column_filters()
 
+    def _mark_shown(self, stash_ids=(), character: str | None = None) -> None:
+        """In Charakterliste und Fach-Baum markieren, wessen Items die
+        Tabelle zeigt (§4.70). Ohne Angabe: nichts Einzelnes (Suche,
+        "All Tabs", leere Tabelle). Jede Stelle, die die Tabelle für eine
+        andere Ansicht füllt, ruft das hier.
+
+        Qts eigene Auswahl zieht nur beim WECHSEL nach: Die Ansicht wird
+        beim Aktualisieren alle paar Sekunden neu gesetzt, und ein gerade
+        angeklicktes, noch ladendes Fach verlöre dabei sein Grau."""
+        self.tree.set_shown(stash_ids)
+        self.character_list.set_shown(character)
+        neu = (tuple(stash_ids), character)
+        if neu == self._shown_view:
+            return
+        self._shown_view = neu
+        if character is None:
+            self.character_list.clearSelection()
+        else:
+            self.character_list.select_name(character)
+        if not stash_ids:
+            self.tree.clearSelection()
+        elif self._current_stash_selection is None:
+            self.tree.select_only(stash_ids[0])
+
     def _on_stash_selected(self, stash_id: str, name: str) -> None:
+        self.character_list.clearSelection()
         self._remember_view("stash", stash_id)
         self._clear_view_relative_column_filters()
         self._showing_aggregate = False
@@ -3743,6 +3773,7 @@ class MainWindow(QMainWindow):
         self._current_stash_id = stash_id  # Rückkehrziel nach liga-weiter Suche
         self._current_character_name = None
         self._current_stash_selection = None
+        self._mark_shown((stash_id,))
         tab_index = self._tab_positions().get(stash_id)
         self.table.setColumnHidden(TAB_COL, True)  # redundant bei Einzelfach
         self.table_model.set_items(items, [name] * len(items), [tab_index] * len(items),
@@ -3764,6 +3795,7 @@ class MainWindow(QMainWindow):
         self._current_stash_id = stash.id  # Rückkehrziel nach liga-weiter Suche
         self._current_character_name = None
         self._current_stash_selection = None
+        self._mark_shown((stash.id,))
         league_items = self._items.get(self._current_league, {})
         positions = self._tab_positions()
         items: list[Item] = []
@@ -3819,6 +3851,7 @@ class MainWindow(QMainWindow):
         self._search_all_active = False
         self._large_search_items = None
         self._current_stash_selection = stash_ids
+        self._mark_shown(stash_ids)
         self._clear_search_field_on_selection()
         league_items = self._items.get(self._current_league, {})
         positions = self._tab_positions()
@@ -4092,6 +4125,7 @@ class MainWindow(QMainWindow):
         self._current_stash_id = None  # Rückkehr aus der Suche landet wieder hier
         self._current_character_name = None
         self._current_stash_selection = None
+        self._mark_shown()
         items, sources, tab_indices, stash_ids = self._league_wide_items()
         self.table.setColumnHidden(TAB_COL, False)  # Aggregat: Herkunft zeigen
         self.table_model.set_items(items, sources, tab_indices, stash_ids,
@@ -4165,6 +4199,7 @@ class MainWindow(QMainWindow):
         self._search_all_active = True
         self._showing_aggregate = True  # späte Einzel-Ergebnisse nicht reinfunken lassen
         self._current_character_name = None
+        self._mark_shown()
         items, sources, tab_indices, stash_ids = self._league_wide_items()
         self.table.setColumnHidden(TAB_COL, False)  # Herkunft ist Teil der Antwort
         if len(items) > self.LIVE_SEARCH_ITEM_LIMIT:
@@ -4361,6 +4396,7 @@ class MainWindow(QMainWindow):
         einmalig nachgeladen (kein automatisches Neuladen bei jedem Klick,
         Doku §4.4/§5)."""
         self._remember_view("character", char.name)
+        self.tree.clearSelection()
         self._clear_filters_unless_on_a_character()
         self._search_all_active = False  # Charakter-Klick beendet die liga-weite Suchansicht
         self._large_search_items = None
@@ -5244,7 +5280,10 @@ class MainWindow(QMainWindow):
             # weitergesprungen ist.
             self._paperdoll_pending_char = None
             self._open_paperdoll(name, items)
-        if name == self._current_character_name:
+        # Während einer Mehrfachauswahl von Fächern läuft das Aktualisieren
+        # des Charakters weiter (§_show_stash_selection), die Ansicht bleibt
+        # aber bei den Fächern — vorher sprang sie beim nächsten Abruf um.
+        if name == self._current_character_name and self._current_stash_selection is None:
             self._show_character_items(name, items,
                                        None if stale_baseline else previous_items)
         # NACH der Anzeige: Die setzt ihre eigene Statuszeile und überschriebe
@@ -5728,6 +5767,7 @@ class MainWindow(QMainWindow):
         self._large_search_items = None
         self._current_stash_id = None
         self._current_stash_selection = None
+        self._mark_shown(character=name)
         self.table.setColumnHidden(TAB_COL, False)
         added_ids, changed_ids, removed_items = self._diff_character_items(previous_items, items)
         leveled_ids = self._gem_leveled_ids(previous_items, items)
@@ -7552,7 +7592,19 @@ class MainWindow(QMainWindow):
             return idle
         mode_name = self._refresh_mode_combo.currentText()
         seconds = max(0, round(self._refresh_mode_next_due - time.monotonic()))
-        return f"{mode_name} — next update in {seconds}s"
+        ziel = self._refresh_target_text()
+        return f"{mode_name} — {ziel}next update in {seconds}s"
+
+    def _refresh_target_text(self) -> str:
+        """Was der Takt aktuell hält, für die Statuszeile (§4.70) — der
+        Stash-Modus geht reihum durch alle Fächer und hat kein festes."""
+        ziel = self._pick_single_target()
+        if ziel is None or self._refresh_mode not in ("single", "auto"):
+            return ""
+        name = ziel[1] if ziel[0] == "character" else f'tab "{self._current_tab_name}"'
+        if len(name) > 30:
+            name = name[:29] + "…"
+        return f"{name} + other tabs — " if self._refresh_mode == "auto" else f"{name} — "
 
     def _update_refresh_status(self) -> None:
         """Zustand und Sweep-Zähler in EINER Anzeige (Peter, 2026-08-04:

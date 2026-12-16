@@ -19,6 +19,18 @@ nach [SemVer](https://semver.org/lang/de/).
   `Jeweller's+Orb` (Suchen). Bestehende Einträge behalten den Unterstrich
   (Peters Wunsch).
 
+- **Man sieht, was gerade angezeigt wird:** Der Charakter oder das
+  Truhenfach, dessen Items rechts stehen, ist kräftig blau markiert, mit
+  einem Balken am linken Rand — immer nur in einer der beiden Listen.
+  Vorher blieb der Charakter genauso markiert, wenn längst ein Fach offen
+  war. Die Statuszeile nennt, was der Refresh-Modus „Single“ oder „Auto“
+  aktuell hält (von Peter bemerkt).
+
+### Behoben
+
+- **Mehrere Fächer ausgewählt:** War vorher ein Charakter offen, sprang
+  die Tabelle beim nächsten Aktualisieren zu ihm zurück.
+
 ### Geändert
 
 - **Priorities-Seite:** „Import…“ und „Export…“ heißen jetzt „Load…“ und

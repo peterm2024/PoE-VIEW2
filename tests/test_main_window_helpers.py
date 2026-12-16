@@ -4872,9 +4872,10 @@ def test_single_tab_selection_highlights_its_own_tab(qapp) -> None:
     win._leaf_stashes = [tab]
     win._activate_stash_tree([tab])
 
+    win._show_items("t1", [Item.model_validate({"typeLine": "Chaos Orb"})], "Currency 1")
+    # Erst ab hier zählen: Schon das Anzeigen setzt die Baum-Auswahl (§4.70).
     highlighted = []
     win.tree.highlight_stash = lambda sid: highlighted.append(sid)
-    win._show_items("t1", [Item.model_validate({"typeLine": "Chaos Orb"})], "Currency 1")
     win._on_row_selected(win.proxy.index(0, 0), win.proxy.index(0, 0))
 
     assert highlighted == ["t1"]

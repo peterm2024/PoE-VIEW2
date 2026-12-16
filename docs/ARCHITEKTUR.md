@@ -10207,6 +10207,43 @@ engste, das es enthält, sonst das mit der höchsten Untergrenze darunter
 Am echten Guide geprüft: neun Sets, auf Level 73 „Level 61-80“ mit zwei
 bis sechs Einträgen je Platz. Gegenprobe 17 Sabotagen, alle gefangen.
 
+### 4.70 Markierung des angezeigten Eintrags (`ui/shown_marker.py`)
+
+Peter, 2026-12-16: „Mir ist gerade aufgefallen, dass ich aus Versehen mein
+Truhenfach markiert hatte und mich gewundert habe, warum sich mein
+Inventar nicht aktualisiert.“ Charakterliste und Truhenbaum hatten jede
+ihre eigene Qt-Auswahl, beide im selben Grau (#393939 auf #2d2d2d, 1,19:1),
+unabhängig vom Fokus. Nach einem Klick auf ein Fach sah der Charakter
+weiter aktiv aus.
+
+- **Zwei getrennte Dinge:** Qts Auswahl (grau) folgt dem Klick, auch wenn
+  das Fach noch lädt, und im Baum dem Herkunfts-Fach der gewählten Zeile.
+  Die blaue Markierung folgt allein der Tabelle. `MainWindow._mark_shown`
+  setzt sie; jede Stelle, die die Tabelle für eine andere Ansicht füllt,
+  ruft es.
+- **Immer nur eine Liste:** Beim Wechsel verliert die andere auch ihr
+  Grau. Suche und „All Tabs“ markieren nichts, eine Mehrfachauswahl alle
+  ihre Fächer.
+- Qts Auswahl zieht nur beim Wechsel der Ansicht nach, nicht bei jedem
+  Aktualisieren — sonst verlöre ein angeklicktes, noch ladendes Fach
+  alle paar Sekunden sein Grau.
+- `CharacterList.set_characters` merkt sich `selectedItems()` statt
+  `currentItem()`: Das bleibt nach `clearSelection()` stehen und wählte
+  den Charakter beim nächsten Neuaufbau wieder an.
+- **Kein eigener Tastatur-Fokus:** Er entscheidet nicht, was aktualisiert
+  wird; eine zweite Markierung wäre wieder missverständlich.
+- **Farben** (`theme.SHOWN_COLORS`, gerechnet): #1c5288 gegen den
+  Listengrund ΔE 22,9, Weiß darauf 8,0:1. Abgeblendete Namen (§4.7.2)
+  werden auf dem Blau zur normalen Textfarbe, sobald sie unter 4,5:1
+  fielen; das Türkis frisch geladener Fächer (4,9:1) bleibt.
+- **Statuszeile:** „Single — WitchOfPeter — next update in 8s“, bei Auto
+  „… + other tabs“. Der Stash-Modus hat kein festes Ziel und nennt keins.
+
+Dabei gefunden: Bei einer Mehrfachauswahl läuft das Aktualisieren des
+zuvor offenen Charakters absichtlich weiter, `_on_character_items` setzte
+dabei aber auch die Tabelle auf ihn zurück. Gegenprobe: 17 Sabotagen, alle
+gefangen.
+
 ---
 
 ## 8. Entwicklungsstand
