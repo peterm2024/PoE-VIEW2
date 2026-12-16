@@ -365,9 +365,10 @@ the tree you are in.
 - **Priorities per slot**: double-click a character → *Priorities*. Each
   equipment slot has its own list, most important on top, with goals like
   "≥ 70 Life" or "≥ T3 Life". Drag to sort, double-click to change,
-  right-click a mod line on any item to add it, export and import to
-  share or to switch between your own templates: the page shows the name
-  of the file, with a * once you change something. *Fill from build guide…* reads a pobb.in link or Path of Building
+  right-click a mod line on any item to add it. Save the lists to a file
+  and load them again, to share them or to switch between your own
+  templates: the page shows the name of the file, with a * once you
+  change something. *Fill from build guide…* reads a pobb.in link or Path of Building
   code and takes the item set for your level, with the guide's values as
   goals. The item table then shows a *Prio* field
   per item for the character shown (or the pinned one, in its league):

@@ -11,7 +11,12 @@ nach [SemVer](https://semver.org/lang/de/).
 - **Name der Prioritätenliste:** Die Priorities-Seite zeigt, aus welcher
   Datei die Listen stammen, mit einem * nach einer Änderung. So lassen
   sich eigene Vorlagen als Dateien anlegen und wechseln; gefragt wird beim
-  Import nur noch, wenn Änderungen verloren gingen (Peters Idee).
+  Laden nur noch, wenn Änderungen verloren gingen (Peters Idee).
+
+### Geändert
+
+- **Priorities-Seite:** „Import…“ und „Export…“ heißen jetzt „Load…“ und
+  „Save as…“.
 
 ## [0.30.0] - 2026-12-16
 

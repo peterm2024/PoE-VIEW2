@@ -10090,8 +10090,10 @@ Waffen gilt die Leiter der angelegten Waffenart.
 
 **Datei:** `slot-priorities-<Konto>.json`. Eine unlesbare oder neuere
 Datei wird als `.unreadable.json` beiseitegelegt statt überschrieben — die
-Listen sind Handarbeit und stehen nur dort. Export/Import ohne Konto- und
-Charakternamen.
+Listen sind Handarbeit und stehen nur dort. Als Datei gespeichert ohne
+Konto- und Charakternamen; die Knöpfe heißen „Load…“ und „Save as…“ (bis
+v0.30.0 „Import…“/„Export…“) — „as“, weil jede Änderung beim Charakter
+ohnehin sofort gespeichert ist.
 
 **Name der Liste** (Peter, 2026-12-16: „den Namen der Liste, falls sie
 importiert wurde, und einen *, falls Änderungen stattgefunden haben. Dann
@@ -10099,7 +10101,7 @@ kann man sich selber Templates anlegen“): oben links der Dateiname. Jeder
 Charakter merkt sich dazu einen Abdruck des Standes in der Datei
 (`SlotPriorities.belongs_to_file`, `changed`) statt eines Schalters — so
 zählt jede Änderung, auch per Rechtsklick, und wer sie zurücknimmt, ist
-den Stern wieder los. Export gilt als „Speichern unter“. Beim Import fragt
+den Stern wieder los. Beim Laden fragt
 das Programm nur, wenn etwas verloren ginge: nicht bei einer unveränderten
 Liste aus einer Datei. Ein Guide, der die Listen ersetzt, löst den Namen.
 Mitgelieferte Vorlagen im Programm wurden gebaut und wieder verworfen; ein

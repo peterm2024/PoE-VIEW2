@@ -355,8 +355,9 @@ changes an entry, Del removes it, and both rings share one list.
 <i>Fill from build guide…</i> takes a pobb.in link or Path of Building
 code and fills each slot with what the guide's rare or magic item has
 there, its values as goals. Guide items are examples, so check the result.
-<i>Export…</i> and <i>Import…</i> save the lists to a file and read them
-back, so you can keep your own templates and switch between them. The name
+<i>Save as…</i> writes the lists to a file and <i>Load…</i> reads them
+back, so you can keep your own templates and switch between them. Your
+changes are kept for the character either way. The name
 of the file stands at the top left, with a <b>*</b> once the lists differ
 from it.</p>
 <p><b>Right-click a mod line</b> in the item details, the character viewer

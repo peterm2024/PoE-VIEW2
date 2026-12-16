@@ -308,17 +308,17 @@ def test_import_replaces_after_asking_and_reports_errors(qapp, monkeypatch, tmp_
     sp.write_export(SlotPriorities({"Boots": [Wish("movement", 20)]}), datei)
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(datei), ""))
     monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.No)
-    grid._import()
+    grid._load()
     assert _texte(grid, "Ring") and meldungen == []
     monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Yes)
-    grid._import()
+    grid._load()
     assert _texte(grid, "Ring") == [] and _texte(grid, "Boots") == ["≥ 20% Movement"]
     assert meldungen == [1]
     warnungen = []
     monkeypatch.setattr(QMessageBox, "warning", lambda *a: warnungen.append(a[2]))
     datei.write_text("{", encoding="utf-8")
-    grid._import()
-    assert warnungen == ["Import failed: the file is not valid JSON."]
+    grid._load()
+    assert warnungen == ["Could not load the lists: the file is not valid JSON."]
     assert meldungen == [1]
 
 
@@ -524,7 +524,7 @@ def test_an_imported_list_shows_its_name_and_a_star_once_changed(
         qapp, monkeypatch, tmp_path) -> None:
     grid, _ = _mit_datei(monkeypatch, tmp_path)
     assert grid.name_label.full_text() == ""
-    grid._import()
+    grid._load()
     assert grid.name_label.full_text() == "RF-Leveling"
     grid.lists["Ring"].setCurrentRow(0)
     grid.lists["Ring"].move_current(1)
@@ -559,7 +559,7 @@ def test_name_and_star_survive_a_restart(tmp_path) -> None:
 
 def test_the_export_is_a_save_as_and_carries_no_name_inside(qapp, monkeypatch, tmp_path) -> None:
     grid, meldungen = _mit_datei(monkeypatch, tmp_path)
-    grid._import()
+    grid._load()
     grid.lists["Ring"].setCurrentRow(0)
     grid.remove_current("Ring")
     vorschlag = []
@@ -568,7 +568,7 @@ def test_the_export_is_a_save_as_and_carries_no_name_inside(qapp, monkeypatch, t
         vorschlag.append(name)
         return str(tmp_path / "Meine Liste.json"), ""
     monkeypatch.setattr(QFileDialog, "getSaveFileName", speichern)
-    grid._export()
+    grid._save_as()
     assert vorschlag == ["RF-Leveling.json"]
     assert grid.name_label.full_text() == "Meine Liste"
     assert "RF-Leveling" not in (tmp_path / "Meine Liste.json").read_text(encoding="utf-8")
@@ -581,15 +581,15 @@ def test_switching_between_files_only_asks_when_something_would_be_lost(
     monkeypatch.setattr(QMessageBox, "question", lambda *a: (
         fragen.append(1), QMessageBox.StandardButton.Yes)[1])
     grid, _ = _mit_datei(monkeypatch, tmp_path)
-    grid._import()
-    grid._import()
+    grid._load()
+    grid._load()
     assert fragen == []                                     # unverändert aus einer Datei
     grid.lists["Ring"].setCurrentRow(0)
     grid.remove_current("Ring")
-    grid._import()
+    grid._load()
     assert fragen == [1] and not grid.priorities.changed
     von_hand, _ = _mit_datei(monkeypatch, tmp_path, SlotPriorities({"Belt": [Wish("life")]}))
-    von_hand._import()
+    von_hand._load()
     assert fragen == [1, 1]
 
 
@@ -608,3 +608,11 @@ def test_a_long_name_does_not_widen_the_window(qapp) -> None:
     grid.priorities.belongs_to_file("x" * 300)
     grid.refresh()
     assert grid.minimumSizeHint().width() == breite
+
+
+def test_the_buttons_are_called_like_what_they_do(qapp) -> None:
+    """"Save as…", nicht "Save": Beim Charakter wird ohnehin sofort
+    gespeichert."""
+    grid, _ = _grid()
+    assert (grid.load_button.text(), grid.save_button.text()) == ("Load…", "Save as…")
+    assert grid.save_button.isEnabled() and not _grid(SlotPriorities())[0].save_button.isEnabled()

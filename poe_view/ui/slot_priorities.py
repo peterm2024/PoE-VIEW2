@@ -55,7 +55,7 @@ class WishDialog(QDialog):
 
         katalog, uebrige = slot_priorities.choices(slot, knowledge)
         if wish and all(s.key != wish.stat for s in katalog + uebrige):
-            eigen = slot_priorities.stat(wish.stat)      # z. B. aus einem Import
+            eigen = slot_priorities.stat(wish.stat)      # z. B. aus einer Datei
             katalog = katalog + ([eigen] if eigen else [])
         for s in katalog + uebrige:
             if s.key in taken and (wish is None or s.key != wish.stat):
@@ -260,17 +260,22 @@ class PriorityGrid(QWidget):
             "guide's rare item has there, with its values as goals.")
         self.guide_button.clicked.connect(self._ask_guide)
         self.guide_button.setVisible(load_guide is not None)
-        self.export_button = QPushButton("Export…")
-        self.export_button.clicked.connect(self._export)
-        self.import_button = QPushButton("Import…")
-        self.import_button.clicked.connect(self._import)
-        for knopf in (self.guide_button, self.export_button, self.import_button):
+        self.save_button = QPushButton("Save as…")
+        # "as", weil jede Änderung beim Charakter sofort gespeichert wird —
+        # ein bloßes "Save" klänge, als ginge sie sonst verloren.
+        self.save_button.setToolTip("Save these lists to a file, as a template or to share them. "
+                                    "For this character they are kept anyway.")
+        self.save_button.clicked.connect(self._save_as)
+        self.load_button = QPushButton("Load…")
+        self.load_button.setToolTip("Replace the lists with those from a file.")
+        self.load_button.clicked.connect(self._load)
+        for knopf in (self.guide_button, self.load_button, self.save_button):
             knopf.setAutoDefault(False)       # Enter gehört der Liste
         unten = QHBoxLayout()
         unten.addWidget(hinweis, stretch=1)
         unten.addWidget(self.guide_button)
-        unten.addWidget(self.export_button)
-        unten.addWidget(self.import_button)
+        unten.addWidget(self.load_button)
+        unten.addWidget(self.save_button)
 
         outer = QVBoxLayout(self)
         outer.addLayout(raster, stretch=1)
@@ -324,7 +329,7 @@ class PriorityGrid(QWidget):
                 liste.addItem(eintrag)
             if 0 <= zeile:
                 liste.setCurrentRow(min(zeile, liste.count() - 1))
-        self.export_button.setEnabled(not self.priorities.is_empty())
+        self.save_button.setEnabled(not self.priorities.is_empty())
         self._show_name()
 
     def _show_name(self) -> None:
@@ -334,8 +339,8 @@ class PriorityGrid(QWidget):
         self.name_label.set_full_text(
             f"{p.file_name}{' *' if p.changed else ''}" if zeigen else "")
         self.name_label.setToolTip(
-            f"{p.file_name}.json" + ("\nChanged since it was imported or exported. "
-                                     "Export… saves the changes to a file." if p.changed else "")
+            f"{p.file_name}.json" + ("\nChanged since it was loaded or saved. "
+                                     "Save as… writes the changes to a file." if p.changed else "")
             if zeigen else "")
 
     def _tooltip(self, schluessel: str, slot_id: str, wish: Wish) -> str:
@@ -473,40 +478,40 @@ class PriorityGrid(QWidget):
         frage.exec()
         return {alle: True, leere: False}.get(frage.clickedButton())
 
-    # --- Export/Import ---------------------------------------------------- #
+    # --- Laden und Speichern als Datei ---------------------------------------------------- #
 
     _FILTER = "Slot priorities (*.json)"
 
-    def _export(self) -> None:
+    def _save_as(self) -> None:
         ziel, _ = QFileDialog.getSaveFileName(
-            self, "Export priorities", f"{self.priorities.file_name or 'slot-priorities'}.json",
+            self, "Save priorities", f"{self.priorities.file_name or 'slot-priorities'}.json",
             self._FILTER)
         if not ziel:
             return
         try:
             slot_priorities.write_export(self.priorities, Path(ziel))
         except OSError as exc:
-            QMessageBox.warning(self, "Export priorities",
+            QMessageBox.warning(self, "Save priorities",
                                 f"Could not write the file: {exc.strerror or exc}")
             return
         self._changed(None)                  # Name und Stern merken
 
-    def _import(self) -> None:
-        quelle, _ = QFileDialog.getOpenFileName(self, "Import priorities", "", self._FILTER)
+    def _load(self) -> None:
+        quelle, _ = QFileDialog.getOpenFileName(self, "Load priorities", "", self._FILTER)
         if not quelle:
             return
         try:
             neu = slot_priorities.read_export(Path(quelle))
         except ValueError as exc:
-            QMessageBox.warning(self, "Import priorities", f"Import failed: {exc}.")
+            QMessageBox.warning(self, "Load priorities", f"Could not load the lists: {exc}.")
             return
         # Nur fragen, wenn etwas verloren ginge: Eine unveränderte Liste aus
         # einer Datei lässt sich jederzeit wieder laden.
         p = self.priorities
         sicher = p.is_empty() or (p.file_name and not p.changed)
         if not sicher and QMessageBox.question(
-                self, "Import priorities",
-                "Replace all lists of this character with the imported ones?"
+                self, "Load priorities",
+                "Replace all lists of this character with the loaded ones?"
         ) != QMessageBox.StandardButton.Yes:
             return
         self.priorities.slots = neu.slots
