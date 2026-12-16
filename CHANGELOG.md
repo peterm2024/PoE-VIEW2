@@ -6,6 +6,13 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Neu
+
+- **Name der Prioritätenliste:** Die Priorities-Seite zeigt, aus welcher
+  Datei die Listen stammen, mit einem * nach einer Änderung. So lassen
+  sich eigene Vorlagen als Dateien anlegen und wechseln; gefragt wird beim
+  Import nur noch, wenn Änderungen verloren gingen (Peters Idee).
+
 ## [0.30.0] - 2026-12-16
 
 ### Neu

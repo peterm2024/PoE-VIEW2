@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QFi
 
 from poe_view.services import find_wishes, slot_priorities
 from poe_view.services.slot_priorities import SLOTS, SlotPriorities, Wish
+from poe_view.ui.item_detail import ElidedLabel
 
 log = logging.getLogger(__name__)
 
@@ -238,6 +239,11 @@ class PriorityGrid(QWidget):
         self.lists: dict[str, _WishList] = {}
 
         raster = QGridLayout()
+        # Welche Liste das ist — in der Ecke, die die Anordnung frei lässt.
+        self.name_label = ElidedLabel()
+        self.name_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.name_label.setStyleSheet("font-weight: 600;")
+        raster.addWidget(self.name_label, 0, 0, 1, 2, Qt.AlignmentFlag.AlignTop)
         for row, col, slot_id, label in doll_slots:
             raster.addWidget(self._box(slot_id, label), row, col)
         for i in range(raster.columnCount()):
@@ -319,6 +325,18 @@ class PriorityGrid(QWidget):
             if 0 <= zeile:
                 liste.setCurrentRow(min(zeile, liste.count() - 1))
         self.export_button.setEnabled(not self.priorities.is_empty())
+        self._show_name()
+
+    def _show_name(self) -> None:
+        """"RF-priorities_Leveling", mit Stern nach einer Änderung."""
+        p = self.priorities
+        zeigen = bool(p.file_name) and not p.is_empty()
+        self.name_label.set_full_text(
+            f"{p.file_name}{' *' if p.changed else ''}" if zeigen else "")
+        self.name_label.setToolTip(
+            f"{p.file_name}.json" + ("\nChanged since it was imported or exported. "
+                                     "Export… saves the changes to a file." if p.changed else "")
+            if zeigen else "")
 
     def _tooltip(self, schluessel: str, slot_id: str, wish: Wish) -> str:
         s = slot_priorities.stat(wish.stat)
@@ -428,6 +446,8 @@ class PriorityGrid(QWidget):
         for slot, liste in neu.slots.items():
             if ersetzen or not self.priorities.wishes(slot):
                 self.priorities.wishes(slot)[:] = liste
+        if ersetzen:
+            self.priorities.belongs_to_file("")       # nicht mehr die Liste von vorher
         self._changed(None)
 
     def _choose_set(self, saetze: list[find_wishes.GuideSet]) -> find_wishes.GuideSet | None:
@@ -458,8 +478,9 @@ class PriorityGrid(QWidget):
     _FILTER = "Slot priorities (*.json)"
 
     def _export(self) -> None:
-        ziel, _ = QFileDialog.getSaveFileName(self, "Export priorities",
-                                              "slot-priorities.json", self._FILTER)
+        ziel, _ = QFileDialog.getSaveFileName(
+            self, "Export priorities", f"{self.priorities.file_name or 'slot-priorities'}.json",
+            self._FILTER)
         if not ziel:
             return
         try:
@@ -467,6 +488,8 @@ class PriorityGrid(QWidget):
         except OSError as exc:
             QMessageBox.warning(self, "Export priorities",
                                 f"Could not write the file: {exc.strerror or exc}")
+            return
+        self._changed(None)                  # Name und Stern merken
 
     def _import(self) -> None:
         quelle, _ = QFileDialog.getOpenFileName(self, "Import priorities", "", self._FILTER)
@@ -477,10 +500,15 @@ class PriorityGrid(QWidget):
         except ValueError as exc:
             QMessageBox.warning(self, "Import priorities", f"Import failed: {exc}.")
             return
-        if not self.priorities.is_empty() and QMessageBox.question(
+        # Nur fragen, wenn etwas verloren ginge: Eine unveränderte Liste aus
+        # einer Datei lässt sich jederzeit wieder laden.
+        p = self.priorities
+        sicher = p.is_empty() or (p.file_name and not p.changed)
+        if not sicher and QMessageBox.question(
                 self, "Import priorities",
                 "Replace all lists of this character with the imported ones?"
         ) != QMessageBox.StandardButton.Yes:
             return
         self.priorities.slots = neu.slots
+        self.priorities.belongs_to_file(neu.file_name)
         self._changed(None)

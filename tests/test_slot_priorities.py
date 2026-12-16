@@ -508,3 +508,103 @@ def test_the_character_menu_opens_the_priorities(qapp, monkeypatch) -> None:
     finally:
         win.worker.stop()
         win.worker.wait(5000)
+
+
+# --- Name der Liste, mit Stern nach einer Änderung (Peter, 2026-12-16) -------------------
+
+def _mit_datei(monkeypatch, tmp_path, p: SlotPriorities | None = None):
+    datei = tmp_path / "RF-Leveling.json"
+    sp.write_export(_skizze(), datei)
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(datei), ""))
+    grid, meldungen = _grid(p if p is not None else SlotPriorities())
+    return grid, meldungen
+
+
+def test_an_imported_list_shows_its_name_and_a_star_once_changed(
+        qapp, monkeypatch, tmp_path) -> None:
+    grid, _ = _mit_datei(monkeypatch, tmp_path)
+    assert grid.name_label.full_text() == ""
+    grid._import()
+    assert grid.name_label.full_text() == "RF-Leveling"
+    grid.lists["Ring"].setCurrentRow(0)
+    grid.lists["Ring"].move_current(1)
+    assert grid.name_label.full_text() == "RF-Leveling *"
+    assert "Changed since" in grid.name_label.toolTip()
+    # Zurückgenommen ist es wieder die Liste aus der Datei.
+    grid.lists["Ring"].move_current(-1)
+    assert grid.name_label.full_text() == "RF-Leveling"
+
+
+def test_a_changed_goal_is_a_change_too() -> None:
+    p = _skizze()
+    p.belongs_to_file("x")
+    p.wishes("Boots")                       # ein leerer Platz ist keine Änderung
+    assert not p.changed
+    p.wishes("Ring")[0] = Wish("life", 81)
+    assert p.changed
+
+
+def test_name_and_star_survive_a_restart(tmp_path) -> None:
+    pfad = tmp_path / "p.json"
+    gleich, geaendert = _skizze(), _skizze()
+    for p in (gleich, geaendert):
+        p.belongs_to_file("RF-Leveling")
+    del geaendert.wishes("Ring")[0]
+    sp.save({"WitchOfPeter": gleich, "Demo Ranger": geaendert, "PeterM": _skizze()}, pfad)
+    neu = sp.load(pfad)
+    assert [(n, p.file_name, p.changed) for n, p in sorted(neu.items())] == [
+        ("Demo Ranger", "RF-Leveling", True), ("PeterM", "", False),
+        ("WitchOfPeter", "RF-Leveling", False)]
+
+
+def test_the_export_is_a_save_as_and_carries_no_name_inside(qapp, monkeypatch, tmp_path) -> None:
+    grid, meldungen = _mit_datei(monkeypatch, tmp_path)
+    grid._import()
+    grid.lists["Ring"].setCurrentRow(0)
+    grid.remove_current("Ring")
+    vorschlag = []
+
+    def speichern(eltern, titel, name, filter_):
+        vorschlag.append(name)
+        return str(tmp_path / "Meine Liste.json"), ""
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", speichern)
+    grid._export()
+    assert vorschlag == ["RF-Leveling.json"]
+    assert grid.name_label.full_text() == "Meine Liste"
+    assert "RF-Leveling" not in (tmp_path / "Meine Liste.json").read_text(encoding="utf-8")
+    assert len(meldungen) == 3                              # der neue Name wird gespeichert
+
+
+def test_switching_between_files_only_asks_when_something_would_be_lost(
+        qapp, monkeypatch, tmp_path) -> None:
+    fragen = []
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: (
+        fragen.append(1), QMessageBox.StandardButton.Yes)[1])
+    grid, _ = _mit_datei(monkeypatch, tmp_path)
+    grid._import()
+    grid._import()
+    assert fragen == []                                     # unverändert aus einer Datei
+    grid.lists["Ring"].setCurrentRow(0)
+    grid.remove_current("Ring")
+    grid._import()
+    assert fragen == [1] and not grid.priorities.changed
+    von_hand, _ = _mit_datei(monkeypatch, tmp_path, SlotPriorities({"Belt": [Wish("life")]}))
+    von_hand._import()
+    assert fragen == [1, 1]
+
+
+def test_filling_from_a_guide_ends_the_link_to_the_file(qapp, monkeypatch, tmp_path) -> None:
+    p = _skizze()
+    p.belongs_to_file("RF-Leveling")
+    grid, _ = _mit_guide(_guide(LEVELING), p)
+    monkeypatch.setattr(PriorityGrid, "_ask_replace", lambda self: True)
+    grid.fill_from_guide("x")
+    assert grid.name_label.full_text() == ""
+
+
+def test_a_long_name_does_not_widen_the_window(qapp) -> None:
+    grid, _ = _grid()
+    breite = grid.minimumSizeHint().width()
+    grid.priorities.belongs_to_file("x" * 300)
+    grid.refresh()
+    assert grid.minimumSizeHint().width() == breite

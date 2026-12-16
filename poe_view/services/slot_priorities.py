@@ -23,6 +23,7 @@ Reine Funktionen ohne Qt.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -343,15 +344,45 @@ def reach_text(s: Stat, slot: str, level: int, knowledge, category: str = "") ->
 
 # --- Die Listen eines Charakters ------------------------------------------ #
 
+# Unter diesem Schlüssel steht neben den Plätzen, aus welcher Datei die
+# Listen stammen. v0.30.0 übergeht ihn beim Lesen (kein bekannter Platz).
+_FILE_KEY = "_file"
+
+
 @dataclass
 class SlotPriorities:
+    """Alle Listen eines Charakters, dazu die Datei, aus der sie stammen.
+
+    Peter, 2026-12-16: "den Namen der Liste, falls sie importiert wurde,
+    und einen *, falls Änderungen stattgefunden haben. Dann kann man sich
+    selber Templates anlegen". Gemerkt wird ein Abdruck des Standes in der
+    Datei statt eines Schalters "geändert": So zählt jede Änderung, egal
+    von wo, und wer sie zurücknimmt, hat wieder die Liste aus der Datei."""
     slots: dict[str, list[Wish]] = field(default_factory=dict)
+    file_name: str = field(default="", compare=False)
+    _file_mark: str = field(default="", compare=False, repr=False)
 
     def wishes(self, slot: str) -> list[Wish]:
         return self.slots.setdefault(list_slot(slot), [])
 
     def is_empty(self) -> bool:
         return not any(self.slots.values())
+
+    def _mark(self) -> str:
+        stand = [(slot, [(w.stat, w.goal_text) for w in self.slots[slot]])
+                 for slot in sorted(self.slots) if self.slots[slot]]
+        return hashlib.sha1(repr(stand).encode("utf-8")).hexdigest()
+
+    def belongs_to_file(self, name: str) -> None:
+        """Der jetzige Stand ist der in dieser Datei (Import, Export).
+        Ein leerer Name löst die Verbindung."""
+        self.file_name = name
+        self._file_mark = self._mark() if name else ""
+
+    @property
+    def changed(self) -> bool:
+        """Weicht der Stand von der Datei ab? Ohne Datei: nein."""
+        return bool(self.file_name) and self._mark() != self._file_mark
 
     def to_payload(self) -> dict:
         return {slot: [{"stat": w.stat}
@@ -383,6 +414,10 @@ class SlotPriorities:
                 gesehen.setdefault(e["stat"], Wish(e["stat"], None if tier else wert, tier))
             if gesehen:
                 ergebnis.slots[slot] = list(gesehen.values())[:_MAX_PER_SLOT]
+        datei = roh.get(_FILE_KEY)
+        if isinstance(datei, dict) and isinstance(datei.get("name"), str) \
+                and isinstance(datei.get("mark"), str):
+            ergebnis.file_name, ergebnis._file_mark = datei["name"], datei["mark"]
         return ergebnis
 
 
@@ -486,13 +521,17 @@ def _set_aside(path: Path) -> dict[str, SlotPriorities]:
 def save(priorities: dict[str, SlotPriorities], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_json.write_json(path, {"version": FILE_VERSION, "characters": {
-        name: p.to_payload() for name, p in sorted(priorities.items()) if not p.is_empty()}})
+        name: p.to_payload() | ({_FILE_KEY: {"name": p.file_name, "mark": p._file_mark}}
+                                if p.file_name else {})
+        for name, p in sorted(priorities.items()) if not p.is_empty()}})
 
 
 def write_export(priorities: SlotPriorities, path: Path) -> None:
-    """Ohne Konto- und Charakternamen, zum Weitergeben."""
+    """Ohne Konto- und Charakternamen, zum Weitergeben. Danach gehören die
+    Listen zu dieser Datei, wie nach "Speichern unter"."""
     atomic_json.write_json(path, {"kind": EXPORT_KIND, "version": FILE_VERSION,
                                   "slots": priorities.to_payload()})
+    priorities.belongs_to_file(path.stem)
 
 
 def read_export(path: Path) -> SlotPriorities:
@@ -511,4 +550,5 @@ def read_export(path: Path) -> SlotPriorities:
     ergebnis = SlotPriorities.from_payload(roh.get("slots"))
     if ergebnis is None or ergebnis.is_empty():
         raise ValueError("the file contains no priorities")
+    ergebnis.belongs_to_file(path.stem)
     return ergebnis

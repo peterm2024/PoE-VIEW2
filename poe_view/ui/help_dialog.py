@@ -356,7 +356,9 @@ changes an entry, Del removes it, and both rings share one list.
 code and fills each slot with what the guide's rare or magic item has
 there, its values as goals. Guide items are examples, so check the result.
 <i>Export…</i> and <i>Import…</i> save the lists to a file and read them
-back.</p>
+back, so you can keep your own templates and switch between them. The name
+of the file stands at the top left, with a <b>*</b> once the lists differ
+from it.</p>
 <p><b>Right-click a mod line</b> in the item details, the character viewer
 or the double-click view to add it to the priorities of that slot, or to
 change or remove it there. It applies to the character shown (or the
