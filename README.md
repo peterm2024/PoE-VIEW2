@@ -292,8 +292,9 @@ the tree you are in.
   Aimed at stash items in particular — PoB imports characters by itself,
   but cannot reach your stash.
 - **Configurable item lookups**: right-clicking an item can open it in
-  reference sites you define yourself (name plus a URL template with a
-  `{slug}` placeholder). Nothing is preconfigured — see
+  reference sites you define yourself (name, a URL template with a
+  `{slug}` placeholder, and how the site writes names: `Chaos_Orb`,
+  `chaos-orb` or `Chaos+Orb`). Nothing is preconfigured — see
   [Data sources](#data-sources).
 
 ### Mod collection

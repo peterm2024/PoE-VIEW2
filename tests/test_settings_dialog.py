@@ -53,6 +53,23 @@ def test_editing_name_and_template_cells_is_reflected_in_the_result(qapp) -> Non
     assert result[0].url_template == "https://new.test/{slug}"
 
 
+def test_the_separator_column_shows_an_example_and_returns_the_choice(qapp) -> None:
+    """Peter, 2026-12-16: "das Trennzeichen ist hier kein "_" sondern ein
+    "-" bzw. "+" bei der Suche ... eine Spalte mit Trennzeichen"."""
+    dialog = _dialog(entries=[ToolEntry("Wiki", "https://a.example.test/{slug}"),
+                              ToolEntry("Preise", "https://b.example.test/{slug}",
+                                        separator="-")])
+    wiki, preise = (dialog._table.cellWidget(z, 3) for z in (0, 1))
+    assert [wiki.itemText(i) for i in range(wiki.count())] == [
+        "_   Jeweller's_Orb", "-   jewellers-orb", "+   Jeweller's+Orb"]
+    assert (wiki.currentData(), preise.currentData()) == ("_", "-")
+    wiki.setCurrentIndex(2)
+    assert [e.separator for e in dialog.result_entries()] == ["+", "-"]
+    dialog._table.selectRow(0)
+    dialog._remove_selected_row()
+    assert [(e.name, e.separator) for e in dialog.result_entries()] == [("Preise", "-")]
+
+
 # --- Reiter "Columns": Sichtbarkeit + Reihenfolge (Peter, 2026-08-01) ---
 
 def test_loads_the_given_column_config_into_the_list(qapp) -> None:

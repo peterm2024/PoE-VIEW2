@@ -1898,9 +1898,10 @@ Entscheidung bewusst selbst. Zeigt das Menü dadurch gar keinen Eintrag,
 steht dort statt eines leeren Popups (sähe wie ein Fehler aus) ein
 deaktivierter Hinweis auf den Settings-Dialog.
 
-Jeder Menüeintrag ist ein `ToolEntry(name, url_template, enabled)`;
+Jeder Menüeintrag ist ein `ToolEntry(name, url_template, enabled,
+separator)`;
 `url_template` enthält genau einen Platzhalter `{slug}`, den `build_url()`
-mit Leerzeichen→Unterstrich ersetzt (MediaWiki-Konvention,
+in der Vorgabe mit Leerzeichen→Unterstrich ersetzt (MediaWiki-Konvention,
 Original-Schreibweise inkl. Apostrophe bleibt erhalten). Persistiert wird
 als JSON-Array (`tools_to_json`/`tools_from_json`) unter
 `external_tools/entries` in derselben `ui-settings.ini` wie die übrigen
@@ -1917,12 +1918,22 @@ Ohne den Test verrutscht die Grenze beim nächsten neuen Feld wieder —
 genau so ist sie ja entstanden.
 
 UI-Einstellungen (§ *_settings()*). Der Toolbar-Button "⚙ Settings" öffnet
-`SettingsDialog` (Tabelle mit "Active"/"Name"/"URL template"-Spalten,
+`SettingsDialog` (Tabelle mit "Active"/"Name"/"URL template"/"Separator"-Spalten,
 "Add"/"Remove"-Buttons) — bei OK schreibt
 `MainWindow._open_settings_dialog()` die bearbeitete Liste zurück, bei
 Abbrechen bleibt der alte Stand unangetastet. Eine bewusst geleerte Liste
 wird als `"[]"` gespeichert und bleibt leer; nur ein fehlender oder
 kaputter Wert fällt auf `DEFAULT_TOOLS` zurück.
+
+**Trennzeichen je Eintrag** (`SEPARATORS`, Peter 2026-12-16: „das
+Trennzeichen ist hier kein "_" sondern ein "-" bzw. "+" bei der Suche“).
+Jedes bringt die Schreibweise mit, die auf solchen Seiten dazugehört: `_`
+wie bisher (Wikis); `-` klein und nur Buchstaben, Ziffern, Bindestriche
+(`jewellers-orb`) — gegen poe.ninjas eigene Kennungen geprüft, alle 171
+Currencies und Fragments stimmen, Uniques nicht (dort hängt die Basis
+dran: `stranglegasp-onyx-amulet`); `+` für Suchen hinter dem `?`, mit
+kodiertem `&` und `'`. Im Dialog steht je Auswahl ein Beispiel statt nur
+des Zeichens. Einträge ohne Angabe behalten `_`.
 
 **Welcher Name für `{slug}` eingesetzt wird, hängt von der Rarity ab**
 (`_lookup_name()`, Peter 2026-08-01: "Hier sollten wir nach dem Base

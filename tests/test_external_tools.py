@@ -6,6 +6,8 @@ Die Tests nutzen durchweg einen neutralen Beispiel-Host: PoE-VIEW2 bringt
 ab Werk keine Seite mehr mit (Peter, 2026-08-02), die Slug-Regeln gelten
 unabhängig vom konkreten Ziel."""
 
+import pytest
+
 from poe_view.api.models import Item
 from poe_view.ui import external_tools
 from poe_view.ui.external_tools import ToolEntry
@@ -81,6 +83,33 @@ def test_no_tools_are_preconfigured_out_of_the_box() -> None:
     kontaktiert PoE-VIEW2 von sich aus keine Drittanbieter-Seite; wer
     einen Eintrag anlegt, entscheidet das bewusst selbst."""
     assert external_tools.DEFAULT_TOOLS == ()
+
+
+# --- Trennzeichen (Peter, 2026-12-16: poe.ninja will "-", seine Suche "+") ---
+
+@pytest.mark.parametrize("trenner, name, erwartet", [
+    ("_", "Jeweller's Orb", "Jeweller's_Orb"),
+    ("-", "Chaos Orb", "chaos-orb"),
+    ("-", "Jeweller's Orb", "jewellers-orb"),           # auch klein, ohne Apostroph
+    ("-", "Two-Toned Boots", "two-toned-boots"),
+    ("-", "Maelström Staff", "maelstrom-staff"),
+    ("-", "Map (Tier 16)", "map-tier-16"),
+    ("+", "Chaos Orb", "Chaos+Orb"),
+    ("+", "Song & Dance's End", "Song+%26+Dance%27s+End"),
+    ("?", "Chaos Orb", "Chaos_Orb")])                   # unbekannt: wie bisher
+def test_the_separator_decides_how_the_name_is_written(trenner, name, erwartet) -> None:
+    eintrag = ToolEntry("Example", _TEMPLATE, separator=trenner)
+    item = _item(typeLine=name, baseType=name, frameType=5)
+    assert external_tools.build_url(eintrag, item) == f"https://example.test/wiki/{erwartet}"
+
+
+def test_the_separator_is_stored_and_old_entries_keep_the_underscore() -> None:
+    eintrag = ToolEntry("N", "https://example.test/{slug}", True, "-")
+    assert external_tools.tools_from_json(external_tools.tools_to_json([eintrag])) == [eintrag]
+    alt = '[{"name": "Wiki", "url_template": "https://example.test/{slug}", "enabled": true}]'
+    assert external_tools.tools_from_json(alt)[0].separator == "_"
+    assert external_tools.tools_from_json(alt.replace("true", 'true, "separator": "#"')
+                                          )[0].separator == "_"
 
 
 # --- tools_to_json / tools_from_json: Persistenz über QSettings ---

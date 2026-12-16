@@ -6504,7 +6504,7 @@ class MainWindow(QMainWindow):
             if not entry.enabled:
                 continue
             url = external_tools.build_url(entry, item)
-            menu.addAction(f"{entry.name} öffnen",
+            menu.addAction(f"Open in {entry.name}".replace("&", "&&"),
                            lambda checked=False, u=url: QDesktopServices.openUrl(QUrl(u)))
             added = True
         if not added:

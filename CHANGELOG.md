@@ -13,10 +13,18 @@ nach [SemVer](https://semver.org/lang/de/).
   sich eigene Vorlagen als Dateien anlegen und wechseln; gefragt wird beim
   Laden nur noch, wenn Änderungen verloren gingen (Peters Idee).
 
+- **Trennzeichen für eigene Nachschlageseiten:** In den Settings unter
+  „External Tools“ lässt sich je Seite wählen, wie sie Namen schreibt:
+  `Jeweller's_Orb` (Wikis), `jewellers-orb` (z. B. poe.ninja) oder
+  `Jeweller's+Orb` (Suchen). Bestehende Einträge behalten den Unterstrich
+  (Peters Wunsch).
+
 ### Geändert
 
 - **Priorities-Seite:** „Import…“ und „Export…“ heißen jetzt „Load…“ und
   „Save as…“.
+- **Rechtsklick auf ein Item:** „Open in <Name>“ statt des deutschen
+  „<Name> öffnen“.
 
 ## [0.30.0] - 2026-12-16
 

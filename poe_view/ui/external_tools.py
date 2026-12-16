@@ -33,7 +33,12 @@ dort).
 from __future__ import annotations
 
 import json
+import re
+import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
+
+from urllib.parse import quote_plus
 
 from poe_view.api.models import (ENCHANT_MOD_FIELD, FRAME_TYPE_NAMES,
                                  WEAPON_CLASSES, Item, all_extra_mod_lines,
@@ -50,11 +55,13 @@ _DIVINATION_CARD_ART_BASE = "https://web.poecdn.com/image/divination-card"
 class ToolEntry:
     """Ein konfigurierbarer Rechtsklick-Menüeintrag. ``url_template``
     enthält genau einen Platzhalter ``{slug}``, der durch den Item-Namen
-    ersetzt wird (siehe ``build_url``)."""
+    ersetzt wird (siehe ``build_url``). ``separator`` sagt, in welcher
+    Schreibweise (``SEPARATORS``)."""
 
     name: str
     url_template: str
     enabled: bool = True
+    separator: str = "_"
 
 
 # Bewusst LEER: PoE-VIEW2 bringt keine Seite ab Werk mit (siehe
@@ -75,9 +82,31 @@ def _underscore_name(text: str) -> str:
     return slug.replace("(", "%28").replace(")", "%29")
 
 
+def _hyphen_name(text: str) -> str:
+    """Der übliche "Slug": klein, Bindestriche, sonst nur Buchstaben und
+    Ziffern — "Jeweller's Orb" → "jewellers-orb". Nur das Leerzeichen zu
+    tauschen hätte nicht gereicht. Gegen poe.ninjas eigene Kennungen
+    (``detailsId``) geprüft am 2026-12-16: alle 171 Currencies und
+    Fragments stimmen."""
+    ohne_akzente = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^a-z0-9-]", "", re.sub(r"\s+", "-", ohne_akzente.strip().lower()))
+
+
+# Trennzeichen → Schreibweise des Namens. Jedes bringt mit, was auf Seiten
+# dieser Art sonst noch dazugehört: "_" für Wikis, "-" für Seitennamen im
+# Pfad, "+" für Suchanfragen hinter dem "?" (dort müssen auch & und '
+# kodiert sein, sonst endet die Anfrage mitten im Namen).
+SEPARATORS: dict[str, Callable[[str], str]] = {
+    "_": _underscore_name,
+    "-": _hyphen_name,
+    "+": lambda text: quote_plus(text.strip()),
+}
+
+
 def build_url(entry: ToolEntry, item: Item) -> str:
     """``{slug}`` in der Vorlage durch den (nach Rarity passenden, siehe
-    ``Item.lookup_name``) Item-Namen ersetzen (Leerzeichen -> Unterstrich).
+    ``Item.lookup_name``) Item-Namen ersetzen, in der Schreibweise des
+    Eintrags (``SEPARATORS``).
     Weitere Platzhalter gibt es bewusst nicht — das deckt Ein-Wert-Schemas
     ab, wie sie MediaWiki-artige Seiten nutzen, siehe Modul-Docstring.
 
@@ -86,12 +115,14 @@ def build_url(entry: ToolEntry, item: Item) -> str:
     gewürfelten Fantasienamen nicht), steht aber seit 2026-08-06 im Modell
     — die Paperdoll beschriftet ihre Ausrüstungsplätze nach derselben
     Überlegung."""
-    return entry.url_template.replace("{slug}", _underscore_name(item.lookup_name))
+    schreibweise = SEPARATORS.get(entry.separator, _underscore_name)
+    return entry.url_template.replace("{slug}", schreibweise(item.lookup_name))
 
 
 def tools_to_json(entries: list[ToolEntry]) -> str:
     return json.dumps([
-        {"name": e.name, "url_template": e.url_template, "enabled": e.enabled}
+        {"name": e.name, "url_template": e.url_template, "enabled": e.enabled,
+         "separator": e.separator}
         for e in entries
     ])
 
@@ -107,7 +138,9 @@ def tools_from_json(text: str | None) -> list[ToolEntry]:
     except (ValueError, TypeError):
         return [ToolEntry(e.name, e.url_template, e.enabled) for e in DEFAULT_TOOLS]
     return [
-        ToolEntry(str(d.get("name", "")), str(d.get("url_template", "")), bool(d.get("enabled", True)))
+        ToolEntry(str(d.get("name", "")), str(d.get("url_template", "")),
+                  bool(d.get("enabled", True)),
+                  d["separator"] if d.get("separator") in SEPARATORS else "_")
         for d in raw
     ]
 

@@ -5761,7 +5761,7 @@ def test_item_tools_menu_uses_a_custom_configured_entry(qapp) -> None:
     actions = [a for a in win._build_item_tools_menu(item).actions()
                if a.text() and "Copy item text" not in a.text()]
     assert len(actions) == 1
-    assert actions[0].text() == "Mein Wiki öffnen"
+    assert actions[0].text() == "Open in Mein Wiki"
 
     win.worker.stop()
     win.worker.wait(5000)

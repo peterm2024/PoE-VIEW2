@@ -29,8 +29,10 @@ verrutscht sie beim nächsten neuen Feld wieder."""
 
 from __future__ import annotations
 
+from urllib.parse import unquote
+
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QDialogButtonBox, QFileDialog, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QPushButton, QTableWidget,
@@ -38,9 +40,14 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog,
                                QWidget)
 
 from poe_view.services.zone_watcher import resolve_client_log_path
-from poe_view.ui.external_tools import ToolEntry
+from poe_view.ui.external_tools import SEPARATORS, ToolEntry
 
-_COL_ENABLED, _COL_NAME, _COL_TEMPLATE = range(3)
+_COL_ENABLED, _COL_NAME, _COL_TEMPLATE, _COL_SEPARATOR = range(4)
+
+
+def _separator_example(schreibweise) -> str:
+    """"Jeweller's Orb", lesbar (ohne %27 aus der Suchform)."""
+    return unquote(schreibweise("Jeweller's Orb"))
 
 
 class SettingsDialog(QDialog):
@@ -50,7 +57,7 @@ class SettingsDialog(QDialog):
                 kills_reminder_enabled: bool = False) -> None:
         super().__init__(parent)
         self.setWindowTitle("PoE-VIEW2 — Settings")
-        self.resize(560, 400)
+        self.resize(720, 420)
 
         layout = QVBoxLayout(self)
         tabs = QTabWidget()
@@ -78,9 +85,11 @@ class SettingsDialog(QDialog):
             "here.\nThe list is empty out of the box: PoE-VIEW2 "
             "deliberately ships without any third-party site."))
 
-        self._table = QTableWidget(0, 3)
-        self._table.setHorizontalHeaderLabels(["Active", "Name", "URL template"])
+        self._table = QTableWidget(0, 4)
+        self._table.setHorizontalHeaderLabels(["Active", "Name", "URL template", "Separator"])
         self._table.horizontalHeader().setSectionResizeMode(_COL_TEMPLATE, QHeaderView.ResizeMode.Stretch)
+        self._table.setColumnWidth(_COL_ENABLED, 50)
+        self._table.setColumnWidth(_COL_SEPARATOR, 170)
         self._table.verticalHeader().setVisible(False)
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         for entry in entries:
@@ -88,9 +97,10 @@ class SettingsDialog(QDialog):
         layout.addWidget(self._table)
 
         layout.addWidget(QLabel(
-            "The {slug} placeholder is replaced with the item name "
-            "(spaces become underscores),\nfor example "
-            "https://<your-site>/wiki/{slug}"))
+            "The {slug} placeholder is replaced with the item name, for example "
+            "https://<your-site>/wiki/{slug}\n"
+            "Separator: how the site writes names. _ for wikis, - for page names "
+            "in an address, + for searches."))
 
         row_buttons = QHBoxLayout()
         add_button = QPushButton("Add")
@@ -114,6 +124,13 @@ class SettingsDialog(QDialog):
         self._table.setItem(row, _COL_ENABLED, checkbox_item)
         self._table.setItem(row, _COL_NAME, QTableWidgetItem(entry.name))
         self._table.setItem(row, _COL_TEMPLATE, QTableWidgetItem(entry.url_template))
+        # Mit Beispiel statt nur des Zeichens: Man sieht, dass "-" auch
+        # klein schreibt und den Apostroph weglässt.
+        auswahl = QComboBox()
+        for zeichen, schreibweise in SEPARATORS.items():
+            auswahl.addItem(f"{zeichen}   {_separator_example(schreibweise)}", zeichen)
+        auswahl.setCurrentIndex(max(0, auswahl.findData(entry.separator)))
+        self._table.setCellWidget(row, _COL_SEPARATOR, auswahl)
 
     def _remove_selected_row(self) -> None:
         rows = {index.row() for index in self._table.selectedIndexes()}
@@ -132,7 +149,8 @@ class SettingsDialog(QDialog):
             if not name or not template:
                 continue
             enabled = self._table.item(row, _COL_ENABLED).checkState() == Qt.CheckState.Checked
-            entries.append(ToolEntry(name, template, enabled))
+            separator = self._table.cellWidget(row, _COL_SEPARATOR).currentData()
+            entries.append(ToolEntry(name, template, enabled, separator))
         return entries
 
     # --- Reiter "Columns" ---------------------------------------------- #
