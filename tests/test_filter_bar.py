@@ -41,7 +41,7 @@ def test_a_filter_kept_from_the_last_session_is_announced(qapp) -> None:
     try:
         neu.table_model.set_items(_items())    # der Cache bzw. ein Abruf
         assert not neu._filter_bar.isHidden()
-        text = neu._filter_bar_label.text()
+        text = neu._filter_bar.label.text()
         assert "from your last session" in text
         assert "Name “=Chaos Orb”" in text
         assert "1 of 3 items shown" in text
@@ -54,7 +54,7 @@ def test_a_filter_set_now_is_not_called_last_session(qapp) -> None:
     try:
         win.table_model.set_items(_items())
         win._apply_column_filter(NAME_COL, "Orb")
-        text = win._filter_bar_label.text()
+        text = win._filter_bar.label.text()
         assert not win._filter_bar.isHidden()
         assert text.startswith("Column filters active:")
         assert "3 of 3 items shown" in text
@@ -71,8 +71,8 @@ def test_touching_a_kept_filter_ends_the_last_session_wording(qapp) -> None:
     try:
         neu.table_model.set_items(_items())
         neu._apply_column_filter(NAME_COL, "Exalted")
-        assert neu._filter_bar_label.text().startswith("Column filters active:")
-        assert "1 of 3 items shown" in neu._filter_bar_label.text()
+        assert neu._filter_bar.label.text().startswith("Column filters active:")
+        assert "1 of 3 items shown" in neu._filter_bar.label.text()
     finally:
         _schliessen(neu)
 
@@ -102,7 +102,7 @@ def test_the_counts_follow_a_new_fetch(qapp) -> None:
         win._apply_column_filter(NAME_COL, "=Chaos Orb")
         win.table_model.set_items(_items() + [Item.model_validate(
             {"typeLine": "Chaos Orb", "baseType": "Chaos Orb"})])
-        assert "2 of 4 items shown" in win._filter_bar_label.text()
+        assert "2 of 4 items shown" in win._filter_bar.label.text()
     finally:
         _schliessen(win)
 
@@ -128,10 +128,28 @@ def test_a_pinned_tab_filter_restored_with_the_view_stays_last_session(qapp) -> 
             for n in ("PeterM", "WitchOfPeter")])
         assert win._current_character_name == "WitchOfPeter"
         assert not win._filter_bar.isHidden()
-        assert "from your last session" in win._filter_bar_label.text()
-        assert "Tab \u201c=MainInventory\u201d" in win._filter_bar_label.text()
+        assert "from your last session" in win._filter_bar.label.text()
+        assert "Tab \u201c=MainInventory\u201d" in win._filter_bar.label.text()
     finally:
         _schliessen(win)
+
+
+def test_the_bar_is_really_painted_in_its_colour(qapp) -> None:
+    """Das gemalte Pixel — ohne Farbe wäre die Leiste so leicht zu
+    übersehen wie das Filterfeld selbst."""
+    from PySide6.QtGui import QPalette
+
+    from poe_view.ui.column_filter import FilterBar
+    from poe_view.ui.theme import FILTER_BAR_COLORS
+    bar = FilterBar("zones")
+    bar.resize(600, 30)
+    bar.update_filters([("Tier", "1")], 4, 206)
+    try:
+        dunkel = bar.palette().color(QPalette.ColorRole.Window).lightnessF() < 0.5
+        bild = bar.grab().toImage()
+        assert bild.pixelColor(3, bild.height() // 2).name() == FILTER_BAR_COLORS[dunkel][0]
+    finally:
+        bar.close()
 
 
 def _vorab_einstellen(**werte) -> None:

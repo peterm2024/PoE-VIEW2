@@ -48,7 +48,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFileDialog, QH
                                QVBoxLayout, QWidget)
 
 from poe_view.services.csv_export import sanitize_filename
-from poe_view.ui.column_filter import (PLACEHOLDER, FilterHeader,
+from poe_view.ui.column_filter import (PLACEHOLDER, FilterBar, FilterHeader,
                                        expression_matches)
 from poe_view.services.experience import experience_multiplier
 from poe_view.services.league_log import UNKNOWN
@@ -773,7 +773,14 @@ class ZoneTableDialog(QDialog):
 
         aufbau = QVBoxLayout(self)
         aufbau.addLayout(kopf)
-        aufbau.addWidget(self._view)
+        # Dieselbe Leiste wie über der Item-Liste (Peter, 2026-12-17: "Den
+        # Filter habe ich mal wieder übersehen"): Filter werden hier
+        # gemerkt, und das Feld im Spaltenkopf allein fällt nicht auf.
+        self._filter_bar = FilterBar("zones")
+        self._filter_bar.clear_requested.connect(self._clear_column_filters)
+        self._filters_kept = False
+        aufbau.addWidget(self._filter_bar)
+        aufbau.addWidget(self._view, 1)
         self._update_count()
         self._fit_to_columns()
 
@@ -820,6 +827,7 @@ class ZoneTableDialog(QDialog):
         if self._filter_header.filter_text(col) != (expr or "").strip():
             self._filter_header.set_filter_text(col, expr)
             return  # das Feld meldet sich über filter_changed zurück
+        self._filters_kept = False
         self._proxy.set_column_filter(col, expr)
         self._update_count()
 
@@ -886,6 +894,8 @@ class ZoneTableDialog(QDialog):
             for name, text in filter_.items():
                 if name in COLUMNS and isinstance(text, str):
                     self._filter_header.set_filter_text(COLUMNS.index(name), text)
+            self._filters_kept = bool(self._proxy.filtered_columns())
+            self._update_count()
         sortierung = state.get("sort")
         if (isinstance(sortierung, list) and len(sortierung) == 2
                 and sortierung[0] in COLUMNS):
@@ -1028,6 +1038,12 @@ class ZoneTableDialog(QDialog):
         self._count_label.setText(
             f"{sichtbar} zones" if sichtbar == gesamt
             else f"{sichtbar} of {gesamt} zones")
+        # "last time", nicht "last session": Gemerkt wird auch, wenn nur
+        # dieses Fenster zu- und wieder aufging.
+        self._filter_bar.update_filters(
+            [(COLUMNS[c], self._proxy.column_filter(c))
+             for c in sorted(self._proxy.filtered_columns())],
+            sichtbar, gesamt, "last time" if self._filters_kept else "")
 
     def visible_records(self) -> list[ZoneRecord]:
         """Was gerade in der Tabelle steht, in der Reihenfolge der

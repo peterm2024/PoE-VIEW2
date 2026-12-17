@@ -171,7 +171,7 @@ or Tab to take the suggestion. The filters are kept when you close the
 program; while any is active, a bar above the list says so and shows
 how many items are visible — <b>Clear filters</b> there removes them all.
 The ✕ in a field clears just that one, and right-clicking a column name
-also offers to clear them all.</p>
+also offers to clear them all. The zone table works the same way.</p>
 <p><b>📌 Pin</b> is the quick way to the same thing: right-click an item
 and pick it to filter that column down to exactly the value you clicked
 on. Right-clicking <code>MainInventory</code> in the Tab column leaves

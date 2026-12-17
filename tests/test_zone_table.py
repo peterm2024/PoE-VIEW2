@@ -918,6 +918,62 @@ def test_the_view_state_carries_group_filters_sort_and_open_areas(qapp) -> None:
         neu.deleteLater()
 
 
+def test_a_kept_filter_is_announced_above_the_zones(qapp) -> None:
+    """Peter, 2026-12-17: "Den Filter habe ich mal wieder übersehen." Das
+    Fenster ging mit einem gemerkten Filter auf und wirkte halb leer —
+    jetzt steht dieselbe Leiste da wie über der Item-Liste (§4.62)."""
+    alt, neu = _dialog_mit(beispiel()), _dialog_mit(beispiel())
+    try:
+        assert alt._filter_bar.isHidden()
+        gesamt = alt._proxy.rowCount()
+        alt.apply_column_filter(_GROUP_COL, "=Map")
+        assert alt._filter_bar.label.text().startswith("Column filters active: Group “=Map”")
+
+        neu.apply_view_state(alt.view_state())
+        assert not neu._filter_bar.isHidden()
+        assert neu._filter_bar.label.text() == (
+            f"Column filters from last time are active: Group “=Map” "
+            f"— {neu._proxy.rowCount()} of {gesamt} zones shown")
+
+        # Wer ihn anfasst, weiß von ihm.
+        neu._filter_header.filter_edit(_NAME_COL).setText("a")
+        assert neu._filter_bar.label.text().startswith("Column filters active:")
+
+        neu._filter_bar.button.click()
+        assert neu._filter_bar.isHidden()
+        assert neu._proxy.rowCount() == gesamt
+        assert neu._filter_header.filter_text(_GROUP_COL) == ""
+    finally:
+        alt.deleteLater()
+        neu.deleteLater()
+
+
+def test_the_filter_bar_counts_follow_new_records_and_the_league(qapp) -> None:
+    dialog = _dialog_mit(beispiel())
+    try:
+        dialog.apply_column_filter(_GROUP_COL, "=Map")
+        vorher = dialog._filter_bar.label.text()
+        dialog.set_records(beispiel() + [_bazaar()])
+        assert dialog._filter_bar.label.text() != vorher
+        assert f"{dialog._proxy.rowCount()} of " in dialog._filter_bar.label.text()
+        dialog._league_combo.setCurrentIndex(
+            (dialog._league_combo.currentIndex() + 1) % dialog._league_combo.count())
+        assert f"{dialog._proxy.rowCount()} of " in dialog._filter_bar.label.text()
+    finally:
+        dialog.deleteLater()
+
+
+def test_enter_in_a_filter_field_does_not_press_clear_filters(qapp) -> None:
+    """In einem Dialog löst Enter sonst den nächsten Knopf aus."""
+    dialog = _dialog_mit(beispiel())
+    try:
+        dialog.apply_column_filter(_GROUP_COL, "=Map")
+        assert not dialog._filter_bar.button.autoDefault()
+        assert not dialog._filter_bar.button.isDefault()
+    finally:
+        dialog.deleteLater()
+
+
 def test_the_view_state_does_not_carry_the_league(qapp) -> None:
     """Die Liga richtet sich nach der zuletzt gespielten — eine gemerkte
     stünde nach dem Start einer neuen Liga auf der alten."""

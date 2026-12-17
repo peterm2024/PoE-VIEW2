@@ -22,7 +22,7 @@ from PySide6.QtCore import QByteArray, QSettings, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (QAction, QDesktopServices, QGuiApplication,
                            QKeySequence, QMouseEvent, QPixmap, QShortcut)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QCompleter,
-                               QDialog, QFileDialog, QFrame, QHBoxLayout,
+                               QDialog, QFileDialog, QHBoxLayout,
                                QLabel, QLineEdit, QPushButton,
                                QMainWindow, QMenu, QMessageBox, QProgressBar,
                                QProgressDialog, QSizePolicy, QSplitter,
@@ -72,7 +72,7 @@ from poe_view.ui.mod_album import ModAlbumDialog
 from poe_view.ui.xp_graph import GRAPH_SPAN_S, XpPoint, pace_for_next_level
 from poe_view.ui import kills_reminder
 from poe_view.ui.zone_table import ZoneTableDialog
-from poe_view.ui.column_filter import PLACEHOLDER, FilterHeader
+from poe_view.ui.column_filter import PLACEHOLDER, FilterBar, FilterHeader
 from poe_view.ui.item_table import (COLUMNS, CONFIGURABLE_COLUMNS, ICON_COL,
                                     MODS_COL, POSITION_COL, PRIORITY_COL, TAB_COL,
                                     VALUE_COL, ItemFilterProxy, ItemTableModel,
@@ -98,7 +98,7 @@ from poe_view.ui.rate_limit_dashboard import RateLimitDashboard
 from poe_view.ui.raw_data_viewer import RawDataViewer
 from poe_view.ui.slot_priorities import WishDialog
 from poe_view.ui.stash_tree import StashTree
-from poe_view.ui.theme import (FILTER_BAR_COLORS, LED_OFFLINE, LED_ONLINE,
+from poe_view.ui.theme import (LED_OFFLINE, LED_ONLINE,
                                LED_UNKNOWN, OTHER_TYPE, RARITY_COLORS,
                                TYPE_FILTER_COLOR)
 
@@ -2722,7 +2722,7 @@ class MainWindow(QMainWindow):
             f"All column filters cleared — {self.table_model.rowCount()} items")
         self._update_summaries()
 
-    def _build_filter_bar(self) -> QFrame:
+    def _build_filter_bar(self) -> FilterBar:
         """Leiste über der Item-Liste, solange ein Spaltenfilter greift
         (Peter, 2026-12-11: "sonst nicht alle Items angezeigt werden bzw.
         unbewusst ausgeblendet worden sein könnten"). Die Filter bleiben
@@ -2730,42 +2730,18 @@ class MainWindow(QMainWindow):
         Feld im Spaltenkopf allein ist zu leicht zu übersehen. Bewusst kein
         Nachfrage-Fenster beim Start (Peters Wahl): Die Leiste stört nicht
         und verschwindet mit dem letzten Filter (ARCHITEKTUR §4.62)."""
-        bar = QFrame()
-        bar.setObjectName("columnFilterBar")
-        layout = QHBoxLayout(bar)
-        layout.setContentsMargins(8, 3, 4, 3)
-        self._filter_bar_label = QLabel()
-        self._filter_bar_label.setTextFormat(Qt.TextFormat.PlainText)
-        self._filter_bar_label.setWordWrap(True)
-        layout.addWidget(self._filter_bar_label, stretch=1)
-        knopf = QPushButton("Clear filters")
-        knopf.setToolTip("Remove all column filters — show every item again")
-        knopf.clicked.connect(self._clear_column_filters)
-        layout.addWidget(knopf)
-        bar.hide()
-        self._filter_bar = bar
-        return bar
+        self._filter_bar = FilterBar("items")
+        self._filter_bar.clear_requested.connect(self._clear_column_filters)
+        return self._filter_bar
 
     def _update_filter_bar(self) -> None:
         """Text und Sichtbarkeit der Leiste — mit den Summen aufgerufen,
         also nach jedem Neuaufbau und jeder Filteränderung."""
-        spalten = sorted(self.proxy.filtered_columns())
-        if not spalten:
-            self._filter_bar.hide()
-            return
-        filter_text = ", ".join(f"{COLUMNS[c]} \u201c{self.proxy.column_filter(c)}\u201d"
-                                for c in spalten)
-        herkunft = ("Column filters from your last session are active"
-                    if self._filters_from_last_session else "Column filters active")
-        shown, total = self.proxy.rowCount(), self.table_model.rowCount()
-        self._filter_bar_label.setText(
-            f"{herkunft}: {filter_text} \u2014 {shown} of {total} items shown")
-        dunkel = self.palette().color(self.backgroundRole()).lightnessF() < 0.5
-        grund, schrift = FILTER_BAR_COLORS[dunkel]
-        self._filter_bar.setStyleSheet(
-            f"QFrame#columnFilterBar {{ background: {grund}; border-radius: 3px; }}"
-            f"QFrame#columnFilterBar QLabel {{ color: {schrift}; }}")
-        self._filter_bar.show()
+        self._filter_bar.update_filters(
+            [(COLUMNS[c], self.proxy.column_filter(c))
+             for c in sorted(self.proxy.filtered_columns())],
+            self.proxy.rowCount(), self.table_model.rowCount(),
+            "your last session" if self._filters_from_last_session else "")
 
     def _connect_worker(self) -> None:
         w = self.worker

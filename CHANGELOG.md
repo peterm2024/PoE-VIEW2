@@ -26,6 +26,11 @@ nach [SemVer](https://semver.org/lang/de/).
   war. Die Statuszeile nennt, was der Refresh-Modus „Single“ oder „Auto“
   aktuell hält (von Peter bemerkt).
 
+- **Zonen-Tabelle zeigt aktive Filter an:** Solange ein Spaltenfilter
+  greift, steht darüber dieselbe auffällige Leiste wie über der
+  Item-Liste, mit „Clear filters“ (Peters Wunsch; ein gemerkter Filter war
+  leicht zu übersehen).
+
 ### Behoben
 
 - **Mehrere Fächer ausgewählt:** War vorher ein Charakter offen, sprang

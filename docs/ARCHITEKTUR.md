@@ -9637,6 +9637,15 @@ das Zurücksetzen beim Start (nähme das Merken wieder weg).
 Tests in `tests/test_filter_bar.py`; Gegenprobe 8 Sabotagen, alle
 gefangen.
 
+**Auch über der Zonen-Tabelle** (Peter, 2026-12-17, vor vier statt 206
+Zonen: „Den Filter habe ich mal wieder übersehen. Da sollten wir das
+gleiche machen wie in der Item-Liste“). Seitdem ist die Leiste ein
+eigenes Widget, `column_filter.FilterBar`, für beide Fenster. Dort heißt
+es „from last time“ statt „from your last session“: Gemerkt wird auch,
+wenn nur das Fenster zu- und wieder aufging. `autoDefault` ist aus, sonst
+drückte Enter im Filterfeld des Dialogs den Knopf. Gruppe und Suche stehen
+nicht in der Leiste, sie sind oben in ihren Feldern sichtbar.
+
 ### 4.63 Was die nächste Gem-Stufe bringt (`services/gem_knowledge.py`)
 
 Peter, 2026-12-12: „Hast du eine Idee, ob und wie wir Infos zu den

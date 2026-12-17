@@ -22,7 +22,11 @@ from __future__ import annotations
 import re
 
 from PySide6.QtCore import QEvent, QRect, Qt, QTimer, Signal
-from PySide6.QtWidgets import QCompleter, QHeaderView, QLineEdit, QWidget
+from PySide6.QtGui import QPalette
+from PySide6.QtWidgets import (QCompleter, QFrame, QHBoxLayout, QHeaderView,
+                               QLabel, QLineEdit, QPushButton, QWidget)
+
+from poe_view.ui.theme import FILTER_BAR_COLORS
 
 _NUM_RE = re.compile(r"-?\d+(?:[.,]\d+)?")
 
@@ -61,6 +65,52 @@ def expression_matches(expr: str, cell_text: str) -> bool:
         return False
     return {"<": cell_num < operand_num, "<=": cell_num <= operand_num,
             ">": cell_num > operand_num, ">=": cell_num >= operand_num}[op]
+
+
+class FilterBar(QFrame):
+    """Leiste "Spaltenfilter aktiv" über einer Tabelle (ARCHITEKTUR §4.62),
+    gemeinsam für Item-Liste und Zonen-Tabelle. Ohne Filter unsichtbar."""
+
+    clear_requested = Signal()
+
+    def __init__(self, what: str, parent: QWidget | None = None) -> None:
+        """``what``: was in den Zeilen steht ("items", "zones")."""
+        super().__init__(parent)
+        self._what = what
+        self.setObjectName("columnFilterBar")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(8, 3, 4, 3)
+        self.label = QLabel()
+        self.label.setTextFormat(Qt.TextFormat.PlainText)
+        self.label.setWordWrap(True)
+        layout.addWidget(self.label, stretch=1)
+        self.button = QPushButton("Clear filters")
+        # In einem QDialog würde der Knopf sonst auf Enter reagieren —
+        # auch auf das Enter im Filterfeld.
+        self.button.setAutoDefault(False)
+        self.button.setToolTip(f"Remove all column filters — show all {what} again")
+        self.button.clicked.connect(self.clear_requested)
+        layout.addWidget(self.button)
+        self.hide()
+
+    def update_filters(self, filters: list[tuple[str, str]], shown: int, total: int,
+                       kept_from: str = "") -> None:
+        """``filters``: (Spaltenname, Ausdruck). ``kept_from``: woher
+        gemerkte Filter stammen, die seither niemand angefasst hat."""
+        if not filters:
+            self.hide()
+            return
+        herkunft = (f"Column filters from {kept_from} are active" if kept_from
+                    else "Column filters active")
+        text = ", ".join(f"{name} \u201c{expr}\u201d" for name, expr in filters)
+        self.label.setText(
+            f"{herkunft}: {text} \u2014 {shown} of {total} {self._what} shown")
+        dunkel = self.palette().color(QPalette.ColorRole.Window).lightnessF() < 0.5
+        grund, schrift = FILTER_BAR_COLORS[dunkel]
+        self.setStyleSheet(
+            f"QFrame#columnFilterBar {{ background: {grund}; border-radius: 3px; }}"
+            f"QFrame#columnFilterBar QLabel {{ color: {schrift}; }}")
+        self.show()
 
 
 class InlineCompleteLineEdit(QLineEdit):
