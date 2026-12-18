@@ -406,6 +406,36 @@ Differing **levels of progress** between gems come purely from history:
 "waiting for the click", and until then the experience is frozen. That
 is how you deliberately keep gems at level 1.
 
+### The Divine Font: a flat amount on one gem, visible after the lab
+
+[wiki] The Divine Font at the end of the Labyrinth can add a fixed amount
+of experience to one gem; the amounts per difficulty are listed on
+[poedb](https://poedb.tw/us/Divine_Font) (Merciless: 15/30/50/75 million).
+Measured over three Merciless runs on 2026-12-18 (character level 84,
+26 socketed gems, an external watcher on the data cache), our numbers
+add three things:
+
+- **The amount arrives exactly and outside the 10 % rule.** In the
+  publication after the run, every gem gained 13,331 XP of ordinary
+  combat experience, and one gained 15,013,331. The difference is
+  exactly 15,000,000. Because all other gems gain the same amount, font
+  experience can be separated without any threshold: one gem's gain
+  minus the common gain.
+- **It shows with the first publication after leaving the lab.** The
+  font stands in Izaro's room, and no publication happened there. The
+  next one came with the zone change out of the lab, 39 s after Izaro
+  died, and it already carried the jump.
+- **The quality option gave +4 % each time** (two runs, 10 → 14 % and
+  4 → 8 %), with no change to the gem's experience.
+
+What it means for rates: at about 10 % of the character's experience
+(above), a gem in unpenalised maps gains in the order of 10 million per
+hour. A six-minute run with the smallest Merciless amount is therefore
+worth roughly 130 million per hour, but **to one gem only**. All other
+gems gained about 0.9 million each over the whole run. Not measured: how
+often the font offers which amount, and the Facetor's Lens (no corrupted
+level-20 gem to sacrifice yet).
+
 **Fields of a socketed gem** (raw, no Pydantic model of its own):
 
 - `additionalProperties` → an `Experience` entry with
