@@ -35,7 +35,7 @@ from poe_view.api.models import (Character, Item, StashTab,
 from poe_view.api.ninja import PriceIndex
 from poe_view.services import (cache_backup, cache_writer, data_cache, gem_xp_log,
                                icon_cache, mod_collection, mod_knowledge,
-                               league_log, poe2_probe, price_cache,
+                               lab_runs, league_log, poe2_probe, price_cache,
                                season_log, xp_history, zone_catalog)
 from poe_view.services.experience import (experience_multiplier, penalty_caption,
                                           time_to_next_level)
@@ -70,7 +70,7 @@ from poe_view.ui import good_find_sound
 from poe_view.ui.leveling_panel import LevelingPanel
 from poe_view.ui.mod_album import ModAlbumDialog
 from poe_view.ui.xp_graph import GRAPH_SPAN_S, XpPoint, pace_for_next_level
-from poe_view.ui import kills_reminder
+from poe_view.ui import kills_reminder, lab_board
 from poe_view.ui.zone_table import ZoneTableDialog
 from poe_view.ui.column_filter import PLACEHOLDER, FilterBar, FilterHeader
 from poe_view.ui.item_table import (COLUMNS, CONFIGURABLE_COLUMNS, ICON_COL,
@@ -772,6 +772,17 @@ class MainWindow(QMainWindow):
         self._kills_zones: list[str] = []
         self._kills_last_seed = ""
         self._kills_popup = None
+        # Speedruns (§_maybe_remind_kills): die Serie der letzten Kampfzone
+        # bzw. des letzten Startpunkts, und je Serie das Häkchen im
+        # Erinnerungsfenster — gemerkt, solange das Programm läuft.
+        self._kills_series: str | None = None
+        self._kills_speedrun: dict[str, bool] = {}
+        # Labyrinth (§lab_board): Fenster am Ende, Stoppuhr, und die
+        # Kennung der vorigen Zone — ein Run beginnt beim Schritt aus der
+        # Plaza in eine Kammer.
+        self._lab_board = None
+        self._lab_stopwatch = None
+        self._lab_previous_area = ""
         # Wann hat GGG fuer diesen Charakter zuletzt etwas
         # veroeffentlicht? Der Anfang des Abschnitts, den die naechste
         # Zeile der Beute-Mitschrift abdeckt (§zone_loot_log.Row.interval).
@@ -1433,6 +1444,13 @@ class MainWindow(QMainWindow):
             "story, maps, special areas; exportable as CSV")
         self._zones_action.triggered.connect(self._open_zone_table)
         toolbar.addAction(self._zones_action)
+
+        self._lab_action = QAction("🏆 Lab", self)
+        self._lab_action.setToolTip(
+            "Labyrinth best times: your last 10 runs and the fastest three, "
+            "per difficulty, from the game log")
+        self._lab_action.triggered.connect(self._open_lab_board)
+        toolbar.addAction(self._lab_action)
 
         self._help_action = QAction("❓ Help", self)
         self._help_action.setToolTip("What the columns, filters and modes mean")
@@ -6232,22 +6250,67 @@ class MainWindow(QMainWindow):
         in dieselbe Map zurückkehrt, bekommt keinen zweiten Gong — der Seed
         bleibt dabei gleich, die Instanz-Kennung nicht (FALLSTRICKE #90).
         Vorgemerkt wird auch bei ausgeschalteter Erinnerung: Liest jemand
-        von sich aus ab, sollen die Zonen dazwischen trotzdem stimmen."""
+        von sich aus ab, sollen die Zonen dazwischen trotzdem stimmen.
+
+        **Speedruns** (§zone_catalog.series_of): Am Startpunkt einer Serie
+        — Aspirants' Plaza, Basis des Bergwerks — gongt es einmal, mit dem
+        Häkchen "Speedrun". Ist es gesetzt, bleibt es in den Kammern bzw.
+        Knoten still, und erst die erste Kampfzone außerhalb der Serie
+        gongt wieder. Die Ablesungen davor und danach verteilt der
+        Katalog auf die Runs (§zone_catalog._attribute_series)."""
         beobachter = self._zone_watcher
-        if beobachter is None or is_rest_area(beobachter.last_area_id,
-                                              beobachter.last_area_level):
+        if beobachter is None:
+            return
+        area_id, level = beobachter.last_area_id, beobachter.last_area_level
+        serie = zone_catalog.series_of(area_id, level)
+        if zone_catalog.is_series_start(area_id, level):
+            self._remind_kills_at_series_start(zone_name, serie)
+            return
+        if is_rest_area(area_id, level):
             return
         seed = beobachter.last_area_seed
         if seed and seed == getattr(self, "_kills_last_seed", ""):
             return
         self._kills_last_seed = seed
         self._kills_zones.append(zone_name)
+        vorige_serie = getattr(self, "_kills_series", None)
+        self._kills_series = serie
+        if (serie is not None and serie == vorige_serie
+                and self._speedrun_on(serie)):
+            return
         if not self._load_kills_reminder_enabled():
             return
+        kills_reminder.play_gong()
+        self._kills_reminder_popup().pop(zone_name, kills_reminder.target_screen(self.screen()))
+
+    def _kills_reminder_popup(self):
         if getattr(self, "_kills_popup", None) is None:
             self._kills_popup = kills_reminder.KillsReminder()
+            self._kills_popup.speedrun_toggled.connect(self._on_speedrun_toggled)
+        return self._kills_popup
+
+    def _on_speedrun_toggled(self, serie: str, an: bool) -> None:
+        if getattr(self, "_kills_speedrun", None) is None:
+            self._kills_speedrun = {}
+        self._kills_speedrun[serie] = an
+
+    def _speedrun_on(self, serie: str) -> bool:
+        """Vorbelegt mit "an" — dafür war das Ganze gedacht."""
+        return (getattr(self, "_kills_speedrun", None) or {}).get(serie, True)
+
+    def _remind_kills_at_series_start(self, zone_name: str, serie: str) -> None:
+        """Einmal je Serie: Wer zwischen zwei Lab-Runs übers Hideout zurück
+        in die Plaza kommt oder zum Verkaufen in die Basis, bleibt in
+        derselben Serie und hört keinen zweiten Gong."""
+        if getattr(self, "_kills_series", None) == serie:
+            return
+        self._kills_series = serie
+        if not self._load_kills_reminder_enabled():
+            return
         kills_reminder.play_gong()
-        self._kills_popup.pop(zone_name, kills_reminder.target_screen(self.screen()))
+        self._kills_reminder_popup().pop(zone_name, kills_reminder.target_screen(self.screen()),
+                                         series=serie,
+                                         speedrun=self._speedrun_on(serie))
 
     def _remind_kills_at_start(self, log_path: Path) -> None:
         """Steht der Charakter beim Programmstart schon in einer Kampfzone:
@@ -6283,13 +6346,100 @@ class MainWindow(QMainWindow):
             return
         self._kills_last_seed = letzter.seed
         self._kills_zones.append(letzter.name)
+        self._kills_series = zone_catalog.series_of(letzter.area_id, letzter.level)
         if not self._load_kills_reminder_enabled():
             return
-        if getattr(self, "_kills_popup", None) is None:
-            self._kills_popup = kills_reminder.KillsReminder()
         kills_reminder.play_gong()
-        self._kills_popup.pop(letzter.name, kills_reminder.target_screen(self.screen()),
-                              late=True)
+        self._kills_reminder_popup().pop(letzter.name,
+                                         kills_reminder.target_screen(self.screen()),
+                                         late=True)
+
+    # --- Labyrinth: Bestenliste und Stoppuhr (§lab_runs, §lab_board) ---- #
+
+    _LAB_BOARD_KEY = "lab/board"
+    _LAB_STOPWATCH_KEY = "lab/stopwatch"
+    # Die Bestenliste ist an, bis man sie abschaltet (Peters Wunsch), die
+    # Stoppuhr aus, bis man sie will ("evtl. optional").
+    _LAB_DEFAULTS = {_LAB_BOARD_KEY: True, _LAB_STOPWATCH_KEY: False}
+
+    def _load_lab_setting(self, key: str) -> bool:
+        wert = str(self._settings().value(key, "")).lower()
+        if wert in ("true", "1"):
+            return True
+        if wert in ("false", "0"):
+            return False
+        return self._LAB_DEFAULTS[key]
+
+    def _save_lab_setting(self, key: str, enabled: bool) -> None:
+        self._settings().setValue(key, "true" if enabled else "false")
+        if key == self._LAB_STOPWATCH_KEY and not enabled \
+                and getattr(self, "_lab_stopwatch", None) is not None:
+            self._lab_stopwatch.cancel()
+
+    def _track_lab_run(self) -> None:
+        """Stoppuhr starten beim Schritt aus der Plaza in eine Kammer,
+        wegnehmen, sobald man das Labyrinth verlässt."""
+        beobachter = self._zone_watcher
+        if beobachter is None:
+            return
+        area_id = beobachter.last_area_id or ""
+        vorher = getattr(self, "_lab_previous_area", "")
+        # Nach einem Programmstart in der Plaza ist der eigene Merker leer;
+        # der Zonen-Verlauf kennt sie trotzdem — die laufende Zone wird
+        # beim Start aus der Client.txt nachgetragen (§_seed_running_stay).
+        # Peter, 2026-12-18: "Die Stopwatch war nicht sichtbar" — Neustart
+        # um 14:59:09 in der Plaza, Kammer um 14:59:16.
+        verlauf = getattr(self, "_zone_stays", [])
+        if not vorher and len(verlauf) >= 2:
+            vorher = verlauf[-2].area_id or ""
+        self._lab_previous_area = area_id
+        uhr = getattr(self, "_lab_stopwatch", None)
+        if lab_runs.difficulty_of(area_id) is not None:
+            if vorher.strip().lower() == "labyrinth_airlock" \
+                    and self._load_lab_setting(self._LAB_STOPWATCH_KEY):
+                if uhr is None:
+                    uhr = self._lab_stopwatch = lab_board.LabStopwatch()
+                uhr.start(datetime.now(), kills_reminder.target_screen(self.screen()))
+            return
+        if uhr is not None and uhr.running:
+            uhr.cancel()
+
+    def _on_izaro_defeated(self, at: datetime) -> None:
+        """Izaro ist gefallen: Stoppuhr anhalten, Bestenliste zeigen. Die
+        Liste kommt aus der Client.txt (0,1 s), nicht aus der Stoppuhr —
+        die weiß nur, was seit dem Programmstart lief."""
+        uhr = getattr(self, "_lab_stopwatch", None)
+        if uhr is not None and uhr.running:
+            uhr.stop(at)
+        pfad = self._client_log_path
+        if pfad is None or not self._load_lab_setting(self._LAB_BOARD_KEY):
+            return
+        runs = lab_runs.refresh(pfad, self._account_name or "")
+        run = next((r for r in reversed(runs) if r.ended == at), None)
+        if run is None:
+            return
+        if getattr(self, "_lab_board", None) is None:
+            self._lab_board = lab_board.LabBoard()
+        self._lab_board.show_run(runs, run, kills_reminder.target_screen(self.screen()))
+        # Beide stehen jetzt links; die Endzeit steht groß in der Liste,
+        # die angehaltene Stoppuhr darunter wäre doppelt.
+        if uhr is not None:
+            uhr.cancel()
+
+    def _open_lab_board(self) -> None:
+        pfad = self._client_log_path
+        if pfad is None:
+            QMessageBox.information(
+                self, "Labyrinth Best Times",
+                "The best times are read from Path of Exile's Client.txt, "
+                "and the zone watcher is currently off.\n\n"
+                "Turn it on under Settings > Zone Refresh; the list then "
+                "fills itself from your game log, including every run you "
+                "played before.")
+            return
+        runs = lab_runs.refresh(pfad, self._account_name or "")
+        self._lab_board_dialog = lab_board.LabBoardDialog(runs, self)
+        self._lab_board_dialog.show()
 
     def _active_character_name(self) -> str:
         """Wie ``_active_character_level``: der Charakter mit der jüngsten
@@ -6624,6 +6774,7 @@ class MainWindow(QMainWindow):
         self._zone_watcher.inventory_event.connect(self._on_inventory_event)
         self._zone_watcher.death_seen.connect(self._on_death_seen)
         self._zone_watcher.kills_reported.connect(self._on_kills_reported)
+        self._zone_watcher.izaro_defeated.connect(self._on_izaro_defeated)
         self._zone_watcher.level_up.connect(self._on_level_up)
         # Dreimal wird hier die Client.txt gelesen — im Startfenster (§4.64)
         # je ein Drittel des Balkens.
@@ -6762,6 +6913,7 @@ class MainWindow(QMainWindow):
         self._last_zone_name = zone_name
         self._note_zone_stay(zone_name, jetzt)
         self._maybe_remind_kills(zone_name)
+        self._track_lab_run()
         if self._event_refresh_blocked() or self._trigger_budget_spent():
             return
         if self._refresh_current_view():
@@ -6925,7 +7077,9 @@ class MainWindow(QMainWindow):
         dialog = SettingsDialog(self._load_tool_entries(), self._load_column_config(),
                                 *self._load_zone_watcher_config(), self,
                                 update_check_enabled=self._load_update_check_enabled(),
-                                kills_reminder_enabled=self._load_kills_reminder_enabled())
+                                kills_reminder_enabled=self._load_kills_reminder_enabled(),
+                                lab_board_enabled=self._load_lab_setting(self._LAB_BOARD_KEY),
+                                lab_stopwatch_enabled=self._load_lab_setting(self._LAB_STOPWATCH_KEY))
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._save_tool_entries(dialog.result_entries())
             column_config = dialog.result_column_config()
@@ -6936,6 +7090,9 @@ class MainWindow(QMainWindow):
             self._apply_zone_watcher_config(zone_enabled, zone_path)
             self._save_update_check_enabled(dialog.result_update_check_enabled())
             self._save_kills_reminder_enabled(dialog.result_kills_reminder_enabled())
+            self._save_lab_setting(self._LAB_BOARD_KEY, dialog.result_lab_board_enabled())
+            self._save_lab_setting(self._LAB_STOPWATCH_KEY,
+                                   dialog.result_lab_stopwatch_enabled())
 
     def _on_status(self, text: str) -> None:
         """Reiner Verlaufstext — Busy-Zustand kommt separat über busy_changed

@@ -31,6 +31,27 @@ nach [SemVer](https://semver.org/lang/de/).
   Item-Liste, mit „Clear filters“ (Peters Wunsch; ein gemerkter Filter war
   leicht zu übersehen).
 
+- **/kills bei Lab- und Delve-Speedruns:** In der Aspirants' Plaza und in
+  der Basis des Azurite Mine erinnert das Fenster einmal, mit einem
+  Häkchen „Speedrun“ (vorbelegt, gemerkt bis zum Programmende). Ist es
+  gesetzt, bleibt es in den Kammern bzw. Knoten still; erst die erste
+  Zone danach gongt wieder. Die Kills dazwischen verteilt die
+  Zonen-Tabelle auf die Lab-Runs (eigene Zeile „Labyrinth runs“, je
+  Lab-Stufe getrennt) bzw. gleichmäßig auf die Delve-Knoten (Zeile der
+  jeweiligen Tiefe). Ein Tod im Lab zählt als
+  eigener Run. Der CSV-Export hat zwei neue Spalten „Runs counted“ und
+  „Kills per run“ (Peters Idee).
+
+- **Labyrinth-Bestenliste:** Fällt Izaro, zeigt ein Fenster oben links
+  über dem Spiel die Zeit des Runs, die letzten 10 Runs (nach Zeit
+  sortiert) und die drei schnellsten
+  dieser Lab-Stufe, dazu groß die Uhrzeit. Ein Run zählt vom Verlassen der
+  Aspirants' Plaza bis zu Izaros Tod. Gelesen aus der Client.txt, also mit
+  allen früheren Runs, und gespeichert, falls die Datei geleert wird. Der
+  Knopf „🏆 Lab“ öffnet die Liste jederzeit. Auf Wunsch läuft während des
+  Runs eine Stoppuhr am linken Bildschirmrand (Settings > Zone Refresh;
+  Peters Idee).
+
 ### Behoben
 
 - **Mehrere Fächer ausgewählt:** War vorher ein Charakter offen, sprang

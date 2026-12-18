@@ -8281,7 +8281,50 @@ dahinter schreibt, ist keine Ablesung. Der `ZoneWatcher` meldet sie als
 `is_rest_area`) mit einem anderen Seed als die vorige Kampfzone. Der
 Seed bleibt bei der Rückkehr durch ein Portal gleich (FALLSTRICKE #90),
 dafür hält der Beobachter jetzt `last_area_seed`. Delve lädt jeden
-Knoten mit neuem Seed und erinnert deshalb je Knoten.
+Knoten mit neuem Seed und erinnert deshalb je Knoten — seit 2026-12-18
+nur noch ohne das Häkchen "Speedrun" (nächster Absatz).
+
+**Speedruns durch Labyrinth und Delve (2026-12-18):** Peter: "Bei
+Speed-Runs durchs Labyrinth stört der Kills-Prompter" — sechs Gongs je
+Lab-Run, im Bergwerk einer je Knoten (am 16.12. etwa alle anderthalb
+Minuten). Sein Vorschlag: "den Aspirant's Plaza als Lab-Starter benutzen,
+genauso wie das Mine Encampment … Dort einmal den /kills starten lassen
+und sobald eine andere Gegner-Instanz geöffnet wird, den /kills wieder
+normalisieren und die kills auf die Anzahl der Lab-Runs aufteilen. Die
+einzelnen Kammern ignorieren wir dabei." Und dazu: "eine
+Speedrun-Checkbox im /kills-prompter …, welche nur in der jeweiligen
+Start-Area erscheint."
+
+- *Erkennung* (`zone_catalog.series_of`, `is_series_start`): Serie
+  `Labyrinth` = `Labyrinth_Airlock` plus alle Lab-Kampfzonen, Serie
+  `Delve` = `Delve_Main` jeder Tiefe; Startpunkt ist die jeweilige
+  Ruhezone (Plaza, Basis auf Stufe 34). Heist bleibt außen vor: Ein
+  Contract ist eine Instanz wie eine Map, und Peter hat noch keinen
+  gespielt ("Um Heist kümmern wir uns, wenn ich das anfange zu laufen").
+- *Erinnerung* (`MainWindow._maybe_remind_kills`): `_kills_series` hält
+  die Serie der letzten Kampfzone bzw. des letzten Startpunkts. Am
+  Startpunkt gongt es nur, wenn die Serie wechselt — zurück übers Hideout
+  in die Plaza oder zum Verkaufen in die Basis bleibt still. In der Serie
+  gongt es nur, wenn das Häkchen aus ist. Das Häkchen
+  (`KillsReminder.speedrun_check`, Signal `speedrun_toggled`) ist
+  vorbelegt und gilt bis zum Programmende (`_kills_speedrun`), nicht
+  dauerhaft: Peter wollte entscheiden, "ob man in dieser Session gegongt
+  werden will". Ein Klick darauf schließt das Fenster nicht — das
+  Häkchen nimmt den Klick selbst an.
+- *Zuordnung* (`zone_catalog._attribute_series`): Ein Abschnitt mit
+  mehreren Kampfzonen fiel bisher weg. Gehören alle zu EINER Serie, zählt
+  er jetzt: im Lab an der eigenen Zeile `LAB_RUNS_ID` ("Labyrinth runs")
+  bei der Stufe der Kammern — nicht an der Plaza, die bei jeder Lab-Stufe
+  auf 33 steht und Merciless und Eternal vermischt hätte (Peters erster
+  Run am 2026-12-18 landete dort). `runs` = Plaza-Aufenthalte, die im
+  Abschnitt enden und auf die eine Lab-Kammer folgt (ein Tod schickt in
+  die Plaza zurück und ist ein eigener Run); im Bergwerk zu gleichen
+  Teilen an jeden Knoten (Tiefe + Seed) bei seiner Tiefe. Gespeichert in
+  `LevelStats.run_kills`/`runs` ohne Versionssprung (fehlen sie, sind sie
+  0). Die Spalte "Monsters" nimmt `monsters_estimate`: ganze Durchgänge
+  vor der Hochrechnung aus dem Tempo. Die Zuordnung hängt nur an der
+  Client.txt, nicht am Häkchen — wer ohne Häkchen in jeder Kammer
+  abliest, bekommt wie bisher Werte je Kammer.
 
 **Welche Zonen eine Zeile abdeckt:** Wer der Erinnerung folgt, liest am
 Anfang der neuen Map ab. Der Unterschied zur vorigen Ablesung gehört
@@ -10252,6 +10295,78 @@ Dabei gefunden: Bei einer Mehrfachauswahl läuft das Aktualisieren des
 zuvor offenen Charakters absichtlich weiter, `_on_character_items` setzte
 dabei aber auch die Tabelle auf ihn zurück. Gegenprobe: 17 Sabotagen, alle
 gefangen.
+
+### 4.71 Labyrinth-Bestenliste und Stoppuhr (`services/lab_runs.py`, `ui/lab_board.py`)
+
+Peter, 2026-12-18, nach dem ersten Speedrun mit dem Häkchen (§4.59):
+"wenn wir schon einen Speedrun machen, können wir uns ja auch eine
+Tabelle mit den Top-Zeiten machen. Top 10 der letzten Läufe und eine
+All-Time-TopTen oder TopThree … am Ende des Labs die Gesamt-Tabelle. Und
+bitte mit gut sichtbarer Uhrzeit, weil die Zeit vergeht hier bei solchen
+runs sehr schnell." Gemeint ist die echte Uhrzeit; "eine laufende
+Stoppuhr ist eine gute Idee, evtl. optional".
+
+**Der Run aus der Client.txt** (`lab_runs.runs_from_stays`): Beginn =
+Eintritt in die erste Kammer nach der Plaza, Ende = Izaros Todeszeile im
+Endraum (`_end` in der Kennung). Die Schatzkammer danach zählt nicht.
+Ohne Todeszeile ist der Run abgebrochen (ein Tod schickt in die Plaza)
+und fehlt in jeder Liste. Die Lab-Stufe kommt aus dem Präfix der
+Kammer-Kennung (`1_`/`2_`/`3_Labyrinth`, `EndGame_Labyrinth`), nicht aus
+dem Level der Plaza (immer 33). Je Kammer ein Split (Name, Sekunden) —
+gespeichert für die geplante Anzeige beim Kammerwechsel, noch nicht
+angezeigt.
+
+**Die Todeszeilen sind ausgezählt:** poewiki.net sperrt automatische
+Abrufe (Anubis). In Peters Log: 52 Endräume, 48-mal der Kampfbeginn "An
+aspirant can afford to be promising …", danach genau sieben verschiedene
+Schlusszeilen mit zusammen 48 Treffern, keine je außerhalb eines
+Endraums (`zone_watcher.DEATH_LINES`). Sie stehen beim Beobachter, weil
+er sie live meldet (`izaro_defeated`); `lab_runs` importiert sie von
+dort, umgekehrt wäre es ein Ring-Import. An Peters Log: 54 Runs, 48
+beendet (Merciless 35, Normal 5, Cruel 5, Eternal 3).
+
+**Ablage** `lab-runs-<Konto>.json`, nur beendete Runs: Die Client.txt
+gehört dem Spiel, wer sie leert, behält seine Zeiten. `refresh` legt
+Gespeichertes und frisch Gelesenes zusammen (Schlüssel: Beginn + Stufe).
+Gelesen wird die ganze Datei bei Izaros Tod: 0,1 s für 14 MB.
+
+**Fenster** (`LabBoard`): gebaut wie die /kills-Erinnerung — ohne
+Rahmen, oben, ohne Fokus, oben links auf dem Bildschirm des Spiels
+(zuerst oben mittig; Peter: "das stört es momentan beim Loot
+einsammeln" — die Beute liegt nach Izaros Tod in der Raummitte). Die
+letzten zehn stehen nach Zeit sortiert, die schnellste oben. Ist die
+Liste an, verschwindet die Stoppuhr bei Izaros Tod sofort (beide stehen
+links, die Endzeit steht ohnehin groß in der Liste);
+schließt nach 20 s, bei einem Klick oder mit "Close". Die Uhrzeit
+dreifach groß oben rechts, darunter Zeit und Platz ("New best time!" /
+"#4 of 35"), links die letzten zehn, rechts die besten drei, der Run in
+beiden hervorgehoben. Rahmen gold bei neuer Bestzeit, sonst blau.
+Gerechnet gegen den Grund #1e1e1e: Blau #5fb0ff 7,3:1, Gold #fbc02d
+10,1:1. **Falle:** Beim zweiten Anzeigen lagen die alten Zeilen sichtbar
+unter den neuen — `deleteLater` wirkt erst in der nächsten
+Ereignisrunde; die alten Labels werden jetzt sofort versteckt und
+abgehängt.
+
+**Stoppuhr** (`LabStopwatch`, standardmäßig aus): startet beim Schritt
+aus der Plaza in eine Kammer (`MainWindow._track_lab_run`; nicht bei
+einem Programmstart mitten im Lab), steht links im oberen Drittel (oben
+mittig liegt im Kampf Izaros Lebensleiste, oben links die Buffs, oben
+rechts die Minikarte), hält bei Izaros Tod gold an und verschwindet nach
+20 s oder beim Verlassen des Labs — mit eingeschalteter Liste sofort. **Falle
+(Peter: "Die Stopwatch war nicht sichtbar"):** Er hatte PoE-VIEW2 in der
+Plaza neu gestartet; der eigene Merker der vorigen Zone war leer, und
+"aus der Plaza" galt nicht. Jetzt springt der Zonen-Verlauf ein, in den
+`_seed_running_stay` die laufende Zone beim Start nachträgt. Die Bestenliste kommt trotzdem aus dem
+Log, nicht aus der Stoppuhr. Einstellungen `lab/board` (an) und
+`lab/stopwatch` (aus) im Reiter "Zone Refresh"; das normale Fenster
+`LabBoardDialog` hinter dem Knopf "🏆 Lab" startet auf der Stufe des
+jüngsten Runs.
+
+Gegenprobe: 22 Sabotagen, alle gefangen. Vier rutschten zunächst durch
+(Hervorhebung nur in einer Liste, Vorwahl der Stufe, Start ohne Plaza,
+Fenster trotz abgeschalteter Liste), eine weitere, weil der Test seine
+Fälle aus der sabotierten Liste selbst ableitete; die Tests sind
+nachgezogen.
 
 ---
 

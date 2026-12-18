@@ -741,3 +741,158 @@ def test_experience_adds_up_over_all_leagues() -> None:
         "Allflame": zk.LeagueStats(by_level={70: zk.LevelStats(xp_base=200, xp_seconds=120)})})
     gesamt = eintrag.stats(None).by_level[70]
     assert (gesamt.xp_base, gesamt.xp_seconds) == (300, 180)
+
+
+# --- Speedruns: Labyrinth und Delve als Serie (§_attribute_series) ------ #
+
+def _ort(area_id: str, von: int, bis: int, level: int, seed: str = "1",
+         von_s: int = 0, bis_s: int = 0) -> ZoneStay:
+    return ZoneStay(entered=_zeit(von, von_s), left=_zeit(bis, bis_s), name=area_id,
+                    area_id=area_id, instance="1", level=level, seed=seed)
+
+
+_PLAZA = "Labyrinth_Airlock"
+_KAMMER_A = "3_Labyrinth_C_branch_bottleneck_2"
+_KAMMER_B = "3_Labyrinth_OH_branch_door"
+_IZARO = "3_Labyrinth_boss_2"
+
+
+def test_series_of_knows_the_lab_the_mine_and_their_start() -> None:
+    assert zk.series_of(_PLAZA, 83) == zk.LABYRINTH
+    assert zk.series_of(_KAMMER_A, 83) == zk.LABYRINTH
+    assert zk.series_of("Delve_Main", 34) == zk.DELVE
+    assert zk.series_of("Delve_Main", 65) == zk.DELVE
+    assert zk.series_of("MapWorldsAtoll", 77) is None
+    assert zk.series_of("HideoutSlum", 60) is None
+    assert zk.is_series_start(_PLAZA, 83)
+    assert zk.is_series_start("Delve_Main", 34)
+    assert not zk.is_series_start("Delve_Main", 65)
+    assert not zk.is_series_start(_KAMMER_A, 83)
+    assert not zk.is_series_start("HideoutSlum", 60)
+
+
+def test_a_lab_speedrun_counts_per_run_on_its_own_row_and_leaves_the_chambers_empty() -> None:
+    """Peter: "Dort einmal den /kills starten lassen und sobald eine andere
+    Gegner-Instanz geöffnet wird … die kills auf die Anzahl der Lab-Runs
+    aufteilen. Die einzelnen Kammern ignorieren wir dabei." Zwei Runs,
+    abgelesen in der Plaza und in den ersten Sekunden der Map danach."""
+    stays = [_ort(_PLAZA, 0, 1, 83),
+             _ort(_KAMMER_A, 1, 3, 83, "a"), _ort(_KAMMER_B, 3, 5, 83, "b"),
+             _ort(_IZARO, 5, 7, 83, "c"), _hideout(7, 8),
+             _ort(_PLAZA, 8, 9, 83),
+             _ort(_KAMMER_A, 9, 11, 83, "d"), _ort(_IZARO, 11, 13, 83, "e"),
+             _hideout(13, 14), _karte("MapWorldsAtoll", 14, 20, "222")]
+    records = _katalog(stays)
+    zk.attribute_kills(records, stays, [_ablesung(0, 1000, sekunde=20),
+                                        _ablesung(14, 1500, sekunde=10)])
+    assert records[_PLAZA].stats(UNKNOWN).runs == 0
+    lab = records[zk.LAB_RUNS_ID]
+    assert (lab.name, lab.category) == ("Labyrinth runs", zk.LABYRINTH)
+    stufe = lab.stats(UNKNOWN).by_level[83]
+    assert (stufe.runs, stufe.run_kills, stufe.visits) == (2, 500, 2)
+    assert stufe.monsters_estimate == 250
+    assert stufe.last_seen == "2026-09-26T12:09:00"     # Verlassen der zweiten Plaza
+    for kammer in (_KAMMER_A, _KAMMER_B, _IZARO):
+        assert not records[kammer].stats(UNKNOWN).monsters_measured
+    assert records["MapWorldsAtoll"].stats(UNKNOWN).kills == 0
+
+
+def test_a_death_in_the_lab_back_to_the_plaza_is_a_run_of_its_own() -> None:
+    stays = [_ort(_PLAZA, 0, 1, 83), _ort(_KAMMER_A, 1, 3, 83, "a"),
+             _ort(_PLAZA, 3, 4, 83),
+             _ort(_KAMMER_A, 4, 6, 83, "b"), _ort(_IZARO, 6, 8, 83, "c"),
+             _karte("MapWorldsAtoll", 8, 20, "222")]
+    records = _katalog(stays)
+    zk.attribute_kills(records, stays, [_ablesung(0, 0, sekunde=20),
+                                        _ablesung(8, 300, sekunde=10)])
+    assert records[zk.LAB_RUNS_ID].stats(UNKNOWN).runs == 2
+
+
+def test_delve_nodes_share_the_kills_evenly_at_their_depth() -> None:
+    stays = [_ort("Delve_Main", 0, 1, 34, "base1"),
+             _ort("Delve_Main", 1, 3, 64, "n1"), _ort("Delve_Main", 3, 5, 65, "n2"),
+             _ort("Delve_Main", 5, 6, 34, "base2"),
+             _ort("Delve_Main", 6, 8, 65, "n3"),
+             _hideout(8, 9), _karte("MapWorldsAtoll", 9, 20, "222")]
+    records = _katalog(stays)
+    zk.attribute_kills(records, stays, [_ablesung(0, 0, sekunde=20),
+                                        _ablesung(9, 900, sekunde=10)])
+    tiefen = records["Delve_Main"].stats(UNKNOWN).by_level
+    assert (tiefen[64].runs, tiefen[64].run_kills) == (1, 300)
+    assert (tiefen[65].runs, tiefen[65].run_kills) == (2, 600)
+    assert tiefen[34].runs == 0
+    assert records["Delve_Main"].stats(UNKNOWN).monsters_estimate == 300
+
+
+def test_lab_and_a_map_in_one_reading_still_count_for_nothing() -> None:
+    """Ohne Ablesung in der Plaza steckt die vorige Map mit drin — wie
+    bisher lässt sich das nicht aufteilen."""
+    stays = [_karte("MapWorldsAtoll", 0, 5, "222"), _ort(_PLAZA, 5, 6, 83),
+             _ort(_KAMMER_A, 6, 8, 83, "a"), _ort(_IZARO, 8, 10, 83, "b"),
+             _karte("MapWorldsCells", 10, 20, "333", level=68)]
+    records = _katalog(stays)
+    zk.attribute_kills(records, stays, [_ablesung(0, 0, sekunde=20),
+                                        _ablesung(10, 900, sekunde=10)])
+    assert zk.LAB_RUNS_ID not in records
+    assert records["MapWorldsAtoll"].stats(UNKNOWN).kills == 0
+
+
+def test_lab_and_delve_in_one_reading_are_no_series() -> None:
+    stays = [_ort(_PLAZA, 0, 1, 83), _ort(_KAMMER_A, 1, 3, 83, "a"),
+             _ort(_IZARO, 3, 5, 83, "b"), _ort("Delve_Main", 5, 6, 34, "base"),
+             _ort("Delve_Main", 6, 8, 64, "n1"), _karte("MapWorldsAtoll", 8, 20, "222")]
+    records = _katalog(stays)
+    zk.attribute_kills(records, stays, [_ablesung(0, 0, sekunde=20),
+                                        _ablesung(8, 900, sekunde=10)])
+    assert zk.LAB_RUNS_ID not in records
+    assert records["Delve_Main"].stats(UNKNOWN).runs == 0
+
+
+def test_runs_survive_saving_and_loading(tmp_path) -> None:
+    records = {"Delve_Main": zk.ZoneRecord("Delve_Main", "Azurite Mine", zk.DELVE)}
+    stufe = records["Delve_Main"].leagues.setdefault("Covens", zk.LeagueStats()).at(65)
+    stufe.run_kills, stufe.runs = 450.5, 3
+    pfad = tmp_path / "zones.json"
+    zk.save(pfad, records)
+    wieder = zk.load(pfad)["Delve_Main"].stats("Covens").by_level[65]
+    assert (wieder.run_kills, wieder.runs) == (450.5, 3)
+    assert zk.load(pfad)["Delve_Main"].stats(None).runs == 3
+
+
+def test_whole_runs_win_over_the_pace_estimate() -> None:
+    stufe = zk.LevelStats(seconds=600, timed_visits=1, kills=600, kill_seconds=600,
+                          run_kills=900, runs=3)
+    assert stufe.monsters_per_visit == 600
+    assert stufe.monsters_estimate == 300
+    assert zk.LevelStats().monsters_measured is False
+    assert zk.LevelStats(runs=1).monsters_measured is True
+
+
+def test_merciless_and_eternal_runs_stay_apart_though_the_plaza_is_33_for_both() -> None:
+    """Die Plaza steht bei jeder Lab-Stufe auf 33 (an Peters Log: April
+    Eternal, Dezember Merciless). Gezählt wird bei der Stufe der Kammern."""
+    stays = [_ort(_PLAZA, 0, 1, 33), _ort(_KAMMER_A, 1, 3, 68, "a"),
+             _ort(_IZARO, 3, 5, 68, "b"), _hideout(5, 6),
+             _karte("MapWorldsAtoll", 6, 10, "222"),
+             _ort(_PLAZA, 10, 11, 33), _ort("EndGame_Labyrinth_OH_straight", 11, 13, 75, "c"),
+             _ort("EndGame_Labyrinth_boss_2_end", 13, 15, 75, "d"),
+             _karte("MapWorldsCells", 15, 20, "333", level=68)]
+    records = _katalog(stays)
+    zk.attribute_kills(records, stays, [_ablesung(0, 0, sekunde=20),
+                                        _ablesung(6, 300, sekunde=10),
+                                        _ablesung(10, 700, sekunde=20),
+                                        _ablesung(15, 1500, sekunde=10)])
+    stufen = records[zk.LAB_RUNS_ID].stats(UNKNOWN).by_level
+    assert {lv: (w.runs, w.run_kills) for lv, w in stufen.items()} == {68: (1, 300), 75: (1, 800)}
+
+
+def test_the_lab_runs_row_survives_loading_with_its_group(tmp_path) -> None:
+    stays = [_ort(_PLAZA, 0, 1, 33), _ort(_KAMMER_A, 1, 3, 68, "a"),
+             _ort(_IZARO, 3, 5, 68, "b"), _karte("MapWorldsAtoll", 5, 10, "222")]
+    records = _katalog(stays)
+    zk.attribute_kills(records, stays, [_ablesung(0, 0, sekunde=20), _ablesung(5, 300, sekunde=10)])
+    pfad = tmp_path / "zones.json"
+    zk.save(pfad, records)
+    wieder = zk.load(pfad)[zk.LAB_RUNS_ID]
+    assert wieder.category == zk.LABYRINTH
+    assert wieder.stats(None).runs == 1

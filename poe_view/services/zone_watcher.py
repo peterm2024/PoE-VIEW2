@@ -202,6 +202,29 @@ _INVENTORY_LINES = (
 # +1,9 Mio. XP). Die Client.txt ist die einzige verlässliche Quelle.
 _DEATH_LINE = re.compile(r": (.+) has been slain\.\s*$")
 
+# Izaros Tod im Endkampf des Labyrinths — Ende eines Runs für die
+# Bestenliste (§lab_runs, dort auch, wie die Zeilen ausgezählt sind).
+DEATH_LINES = frozenset({
+    "I die for the Empire!",
+    "Triumphant at last!",
+    "You are free!",
+    "Your destination is more dangerous than the journey, ascendant.",
+    "The trap of tyranny is inescapable.",
+    "Delight in your gilded dungeon, ascendant.",
+    "Before your emperor, you are worthy. Before the Goddess of Justice, you "
+    "are worthy. Receive our blessings. Embrace our gifts. And rise, "
+    "ascendant, for this is the ending that we all deserve.",
+})
+_IZARO_LINE = re.compile(r"\] Izaro: (.+?)\s*$")
+
+
+def is_death_line(line: str) -> bool:
+    """Eine Client.txt-Zeile mit Izaros Tod im Endkampf?"""
+    if "Izaro: " not in line:
+        return False
+    treffer = _IZARO_LINE.search(line)
+    return bool(treffer) and treffer.group(1) in DEATH_LINES
+
 # Levelaufstieg (§4.60.14, Leveling-Plan): "… ] : WitchOfPeter
 # (Chieftain) is now level 83" — dasselbe Format, das ``league_log``
 # rückblickend liest. Auch Mitspieler stehen so im Log; der Plan gilt nur
@@ -428,6 +451,8 @@ class ZoneWatcher(QObject):
     death_seen = Signal(str, object)
     # Ablesung von "/kills": (Zähler, Zeitpunkt aus der Zeile) — §kills_log.
     kills_reported = Signal(int, object)
+    # Izaro ist im Endkampf gefallen (§lab_runs): Zeitpunkt aus der Zeile.
+    izaro_defeated = Signal(object)
     # Levelaufstieg: (Name, neuer Level) — §_LEVEL_LINE.
     level_up = Signal(str, int)
 
@@ -530,6 +555,11 @@ class ZoneWatcher(QObject):
                 zeit = _line_time(line) or datetime.now()
                 log.info("Tod erkannt: %s (%s)", match.group(1), zeit)
                 self.death_seen.emit(match.group(1), zeit)
+                continue
+            if is_death_line(line):
+                zeit = _line_time(line) or datetime.now()
+                log.info("Izaro besiegt (%s)", zeit)
+                self.izaro_defeated.emit(zeit)
                 continue
             kills = parse_kills(line)
             if kills is not None:

@@ -225,3 +225,28 @@ def test_the_closing_hint_is_readable(qapp) -> None:
         assert f"color: {text.name()}" in fenster._hinweis.styleSheet()
     finally:
         fenster.close()
+
+
+def test_the_speedrun_tick_shows_only_at_a_series_start_and_survives_a_click(qapp) -> None:
+    """Peter: "…eine Speedrun-Checkbox im /kills-prompter …, welche nur in
+    der jeweiligen Start-Area erscheint." Ein Klick aufs Häkchen darf das
+    Fenster nicht schließen (sonst schlösse jeder Klick, §mousePressEvent)."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    fenster = kills_reminder.KillsReminder()
+    gemeldet = []
+    fenster.speedrun_toggled.connect(lambda serie, an: gemeldet.append((serie, an)))
+    try:
+        fenster.pop("Atoll")
+        assert fenster.speedrun_check.isHidden()
+        fenster.pop("Aspirants' Plaza", series="Labyrinth", speedrun=True)
+        assert not fenster.speedrun_check.isHidden()
+        assert fenster.speedrun_check.isChecked()
+        assert gemeldet == []                     # das Vorbelegen meldet nichts
+        QTest.mouseClick(fenster.speedrun_check, Qt.MouseButton.LeftButton)
+        assert fenster.isVisible()
+        assert gemeldet == [("Labyrinth", False)]
+        fenster.pop("Atoll")
+        assert fenster.speedrun_check.isHidden()
+    finally:
+        fenster.close()

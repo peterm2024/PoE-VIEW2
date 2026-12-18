@@ -265,6 +265,27 @@ leaves the game its focus. The answers, with the difference to the previous one,
 <code>kills-log.csv</code> in the log folder. Started while already in
 a map, you get the same gong with a yellow frame that disappears after
 three seconds.</p>
+<p><b>Labyrinth and Delve speedruns:</b> in the Aspirants' Plaza and at
+the base of the Azurite Mine the reminder comes once, with a
+<b>Speedrun</b> tick. While it is ticked, the chambers and nodes stay
+quiet, also between runs; the first zone outside rings again. Type
+<code>/kills</code> at both reminders: the Zones window splits the kills
+in between over your Labyrinth runs (row <i>Labyrinth runs</i>, one
+line per Labyrinth difficulty) or
+over the Delve nodes (on each depth's row). A death in the Labyrinth
+counts as a run of its own. Untick it to be reminded in every chamber
+or node; the choice holds until you close PoE-VIEW2.</p>
+<p><b>Labyrinth best times:</b> when Izaro falls, a window at the top
+left shows your time, your last 10 runs (fastest first) and your three
+fastest ever for that difficulty, with
+the time of day in large print. A run counts from leaving the
+Aspirants' Plaza to Izaro's death; the treasure room afterwards does not.
+Runs you did not finish are left out. The list is read from the game
+log, so it includes every run you played before installing PoE-VIEW2,
+and it is kept even if the log is cleared. The <b>🏆 Lab</b> button in
+the toolbar opens it at any time. An optional stopwatch on the left
+edge of the screen shows the running time of the current run; both are
+switched on and off on the same tab of the Settings.</p>
 <p>After a character refresh the table marks what moved:</p>
 {_REFRESH_LEGEND}
 <p>An item that left the inventory stays visible for one more cycle,

@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from PySide6.QtCore import QItemSelectionModel
-from PySide6.QtWidgets import QMenu
+from PySide6.QtWidgets import QLabel, QMenu
 
 from poe_view.api.models import Character, Item, StashTab
 from poe_view.api.ninja import PriceIndex
@@ -5820,7 +5820,8 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
     class _FakeDialog:
         def __init__(self, entries, column_config, zone_watcher_enabled, zone_watcher_path,
                      parent=None, *, update_check_enabled=True,
-                     kills_reminder_enabled=False):
+                     kills_reminder_enabled=False, lab_board_enabled=True,
+                     lab_stopwatch_enabled=False):
             pass
 
         def exec(self):
@@ -5841,6 +5842,12 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
         def result_kills_reminder_enabled(self):
             return True
 
+        def result_lab_board_enabled(self):
+            return False
+
+        def result_lab_stopwatch_enabled(self):
+            return True
+
     monkeypatch.setattr("poe_view.ui.main_window.SettingsDialog", _FakeDialog)
     win._open_settings_dialog()
     assert win._load_tool_entries() == new_entries
@@ -5850,6 +5857,9 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
     assert win._load_update_check_enabled() is False
     # Die Kill-Erinnerung: standardmäßig aus, nach OK wie gewählt.
     assert win._load_kills_reminder_enabled() is True
+    # Labyrinth: Bestenliste standardmäßig an, Stoppuhr aus — nach OK wie gewählt.
+    assert win._load_lab_setting(win._LAB_BOARD_KEY) is False
+    assert win._load_lab_setting(win._LAB_STOPWATCH_KEY) is True
 
     win.worker.stop()
     win.worker.wait(5000)
@@ -5866,7 +5876,8 @@ def test_settings_dialog_does_not_save_when_cancelled(qapp, monkeypatch) -> None
     class _FakeDialog:
         def __init__(self, entries, column_config, zone_watcher_enabled, zone_watcher_path,
                      parent=None, *, update_check_enabled=True,
-                     kills_reminder_enabled=False):
+                     kills_reminder_enabled=False, lab_board_enabled=True,
+                     lab_stopwatch_enabled=False):
             pass
 
         def exec(self):
@@ -11555,6 +11566,194 @@ def test_the_reminder_is_off_by_default(qapp) -> None:
     win = MainWindow()
     try:
         assert win._load_kills_reminder_enabled() is False
+    finally:
+        _schliessen(win)
+
+
+# Speedruns (§MainWindow._maybe_remind_kills, Peter 2026-12-18): ein Gong
+# am Startpunkt mit dem Häkchen "Speedrun", still in Kammern und Knoten,
+# wieder ein Gong in der ersten Zone außerhalb.
+_PLAZA = ("Aspirants' Plaza", "Labyrinth_Airlock", 83, "1")
+
+
+def _lab_run(win, seeds) -> None:
+    _betritt_mit_seed(win, *_PLAZA)
+    for seed in seeds:
+        _betritt_mit_seed(win, "Estate Walkways", "3_Labyrinth_OH_branch_door", 83, seed)
+    _betritt_mit_seed(win, "Backstreet Hideout", "HideoutSlum", 60, "1")
+
+
+def test_a_lab_speedrun_rings_at_the_plaza_and_again_after_the_lab(qapp, monkeypatch) -> None:
+    win, gongs = _kill_fenster(qapp, monkeypatch, erinnern=True)
+    try:
+        _betritt_mit_seed(win, *_PLAZA)
+        assert gongs == [1]
+        haken = win._kills_popup.speedrun_check
+        assert not haken.isHidden() and haken.isChecked()
+        assert "Labyrinth" in haken.text()
+        for seed in ("a", "b", "c"):
+            _betritt_mit_seed(win, "Estate Walkways", "3_Labyrinth_OH_branch_door", 83, seed)
+        _betritt_mit_seed(win, "Backstreet Hideout", "HideoutSlum", 60, "1")
+        _lab_run(win, ("d", "e"))                 # zweiter Run: keine Plaza-Erinnerung
+        assert gongs == [1]
+        _betritt_mit_seed(win, "Atoll", "MapWorldsAtoll", 77, "222")
+        assert gongs == [1, 1]
+        assert win._kills_popup.speedrun_check.isHidden()
+        _lab_run(win, ("f",))                     # neue Serie nach der Map
+        assert gongs == [1, 1, 1]
+    finally:
+        win._kills_popup and win._kills_popup.close()
+        _schliessen(win)
+
+
+def test_without_the_speedrun_tick_every_chamber_rings(qapp, monkeypatch) -> None:
+    win, gongs = _kill_fenster(qapp, monkeypatch, erinnern=True)
+    try:
+        _betritt_mit_seed(win, *_PLAZA)
+        win._kills_popup.speedrun_check.setChecked(False)
+        for seed in ("a", "b"):
+            _betritt_mit_seed(win, "Estate Walkways", "3_Labyrinth_OH_branch_door", 83, seed)
+        assert gongs == [1, 1, 1]
+        # Gemerkt, solange das Programm läuft: die nächste Plaza bietet es aus an.
+        _betritt_mit_seed(win, "Atoll", "MapWorldsAtoll", 77, "222")
+        _betritt_mit_seed(win, *_PLAZA)
+        assert not win._kills_popup.speedrun_check.isChecked()
+    finally:
+        win._kills_popup and win._kills_popup.close()
+        _schliessen(win)
+
+
+def test_delve_nodes_stay_quiet_after_the_mine_base(qapp, monkeypatch) -> None:
+    win, gongs = _kill_fenster(qapp, monkeypatch, erinnern=True)
+    try:
+        _betritt_mit_seed(win, "Azurite Mine", "Delve_Main", 34, "base1")
+        assert gongs == [1]
+        assert "Azurite Mine" in win._kills_popup.speedrun_check.text()
+        _betritt_mit_seed(win, "Azurite Mine", "Delve_Main", 64, "n1")
+        _betritt_mit_seed(win, "Azurite Mine", "Delve_Main", 65, "n2")
+        _betritt_mit_seed(win, "Azurite Mine", "Delve_Main", 34, "base2")   # verkaufen
+        _betritt_mit_seed(win, "Azurite Mine", "Delve_Main", 65, "n3")
+        assert gongs == [1]
+        assert win._kills_zones == ["Azurite Mine"] * 3   # vorgemerkt wird weiter
+        _betritt_mit_seed(win, "Atoll", "MapWorldsAtoll", 77, "222")
+        assert gongs == [1, 1]
+    finally:
+        win._kills_popup and win._kills_popup.close()
+        _schliessen(win)
+
+
+# Labyrinth: Stoppuhr und Bestenliste (§MainWindow._track_lab_run,
+# §_on_izaro_defeated).
+
+def test_the_stopwatch_starts_on_leaving_the_plaza_and_goes_on_leaving_the_lab(qapp, monkeypatch) -> None:
+    win, _gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
+    try:
+        win._save_lab_setting(win._LAB_STOPWATCH_KEY, True)
+        _betritt_mit_seed(win, *_PLAZA)
+        assert win._lab_stopwatch is None
+        _betritt_mit_seed(win, "Estate Walkways", "3_Labyrinth_OH_branch_door", 68, "a")
+        assert win._lab_stopwatch.running
+        _betritt_mit_seed(win, "Aspirant's Trial", "3_Labyrinth_boss_2", 68, "b")
+        assert win._lab_stopwatch.running
+        _betritt_mit_seed(win, "Karui Shores", "2_11_endgame_town", 69, "1")
+        assert not win._lab_stopwatch.running
+        assert not win._lab_stopwatch.isVisible()
+        # Ohne die Plaza davor kein neuer Start (Programmstart mitten im Lab).
+        _betritt_mit_seed(win, "Estate Walkways", "3_Labyrinth_OH_branch_door", 68, "c")
+        assert not win._lab_stopwatch.running
+    finally:
+        win._lab_stopwatch and win._lab_stopwatch.close()
+        _schliessen(win)
+
+
+def test_the_stopwatch_starts_after_a_program_start_in_the_plaza(qapp, monkeypatch, tmp_path) -> None:
+    """Peter, 2026-12-18: "Die Stopwatch war nicht sichtbar" — PoE-VIEW2
+    startete um 14:59:09 in der Plaza, die erste Kammer kam 14:59:16. Die
+    vorige Zone kennt dann nur der beim Start nachgetragene Verlauf."""
+    win, _gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
+    try:
+        win._save_lab_setting(win._LAB_STOPWATCH_KEY, True)
+        log = tmp_path / "Client.txt"
+        vorhin = (datetime.now() - timedelta(seconds=40)).strftime("%Y/%m/%d %H:%M:%S")
+        log.write_text(
+            f'{vorhin} 1 c [DEBUG Client 1] Generating level 33 area "Labyrinth_Airlock" with seed 9\n'
+            f"{vorhin} 1 c [INFO Client 1] : You have entered Aspirants' Plaza.\n", encoding="utf-8")
+        win._zone_stays.clear()
+        win._seed_running_stay(log)
+        assert win._lab_previous_area == ""
+        _betritt_mit_seed(win, "Estate Path", "3_Labyrinth_OH_straight", 68, "a")
+        assert win._lab_stopwatch is not None and win._lab_stopwatch.running
+    finally:
+        win._lab_stopwatch and win._lab_stopwatch.close()
+        _schliessen(win)
+
+
+def test_the_stopwatch_is_off_by_default_and_the_board_on(qapp, monkeypatch) -> None:
+    win, _gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
+    try:
+        assert win._load_lab_setting(win._LAB_STOPWATCH_KEY) is False
+        assert win._load_lab_setting(win._LAB_BOARD_KEY) is True
+        _betritt_mit_seed(win, *_PLAZA)
+        _betritt_mit_seed(win, "Estate Walkways", "3_Labyrinth_OH_branch_door", 68, "a")
+        assert win._lab_stopwatch is None
+    finally:
+        _schliessen(win)
+
+
+def _lab_log(pfad) -> None:
+    pfad.write_text("\n".join([
+        '2026/12/18 00:44:18 1 c [DEBUG Client 1] Generating level 33 area "Labyrinth_Airlock" with seed 9',
+        "2026/12/18 00:44:18 1 c [INFO Client 1] : You have entered Aspirants' Plaza.",
+        '2026/12/18 00:44:41 1 c [DEBUG Client 1] Generating level 68 area "3_Labyrinth_boss_2_end_#" with seed 2',
+        "2026/12/18 00:44:42 1 c [INFO Client 1] : You have entered Aspirant's Trial.",
+        "2026/12/18 00:49:23 1 c [INFO Client 1] Izaro: I die for the Empire!",
+    ]) + "\n", encoding="utf-8")
+
+
+def test_izaros_death_shows_the_board_with_that_run(qapp, monkeypatch, tmp_path) -> None:
+    win, _gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
+    try:
+        log = tmp_path / "Client.txt"
+        _lab_log(log)
+        win._client_log_path = log
+        win._save_lab_setting(win._LAB_STOPWATCH_KEY, True)
+        _betritt_mit_seed(win, *_PLAZA)
+        _betritt_mit_seed(win, "Aspirant's Trial", "3_Labyrinth_boss_2_end_#", 68, "a")
+        win._on_izaro_defeated(datetime(2026, 12, 18, 0, 49, 23))
+        assert win._lab_board.isVisible()
+        assert "4:41" in [l.text() for l in win._lab_board.findChildren(QLabel)]
+        # Beide stehen links — die Stoppuhr geht, die Liste zeigt die Zeit.
+        assert not win._lab_stopwatch.isVisible()
+    finally:
+        win._lab_board and win._lab_board.close()
+        win._lab_stopwatch and win._lab_stopwatch.close()
+        _schliessen(win)
+
+
+def test_izaro_stops_the_stopwatch_and_the_board_can_be_switched_off(qapp, monkeypatch, tmp_path) -> None:
+    win, _gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
+    try:
+        log = tmp_path / "Client.txt"
+        _lab_log(log)
+        win._client_log_path = log
+        win._save_lab_setting(win._LAB_BOARD_KEY, False)
+        win._save_lab_setting(win._LAB_STOPWATCH_KEY, True)
+        _betritt_mit_seed(win, *_PLAZA)
+        _betritt_mit_seed(win, "Aspirant's Trial", "3_Labyrinth_boss_2_end_#", 68, "a")
+        win._on_izaro_defeated(datetime(2026, 12, 18, 0, 49, 23))   # der Run im Log
+        assert not win._lab_stopwatch.running
+        assert win._lab_board is None
+    finally:
+        win._lab_stopwatch and win._lab_stopwatch.close()
+        _schliessen(win)
+
+
+def test_the_start_area_stays_silent_with_the_reminder_switched_off(qapp, monkeypatch) -> None:
+    win, gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
+    try:
+        _lab_run(win, ("a",))
+        assert gongs == []
+        assert win._kills_popup is None
     finally:
         _schliessen(win)
 

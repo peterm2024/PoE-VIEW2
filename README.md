@@ -131,7 +131,7 @@ the tree you are in.
   **Monsters** is the number killed per visit, worked out from
   the game's own `/kills` answers in that log: the pace between two
   readings with exactly one map in between, times the average time per
-  visit. It fills in as you use `/kills` — including any readings you
+  visit; for Labyrinth and Delve speedruns, the kills per run or node. It fills in as you use `/kills` — including any readings you
   took before installing PoE-VIEW2.
   **XP/h** is what your character would earn there *now*: the pace
   measured before the level penalty, times today's penalty, so it stays
@@ -512,6 +512,18 @@ the tree you are in.
   If you start PoE-VIEW2 while already inside a map, you get the same
   gong with a yellow frame that disappears after three seconds — your
   call whether to take a reading for that run.
+  **Labyrinth and Delve speedruns:** in the Aspirants' Plaza and at the
+  base of the Azurite Mine the window comes once, with a **Speedrun**
+  tick. Ticked, the chambers and nodes stay quiet until you leave; the
+  kills in between are split over your Labyrinth runs (a row of their
+  own, per difficulty) or Delve nodes in the Zones window. Untick it to
+  be reminded in every chamber or node.
+- **Labyrinth best times**: when Izaro falls, a window shows your time,
+  your last 10 runs and your three fastest for that difficulty, with the
+  time of day in large print — these runs go by fast. Read from
+  `Client.txt`, so your earlier runs are already in it; the **🏆 Lab**
+  button opens the list at any time. An optional stopwatch shows the
+  running time during a run (*Settings > Zone Refresh*).
 - **Offline mode**: during GGG maintenance or a lost connection, the
   app shows the last known state from the cache, clearly marked as such
   (📴). A dot in the status bar carries the same information at a

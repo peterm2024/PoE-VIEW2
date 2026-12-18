@@ -138,6 +138,47 @@ def categorise(area_id: str) -> str:
     return SPECIAL
 
 
+# --- Speedruns: Labyrinth und Delve als Serie (§attribute_kills) -------- #
+#
+# Peter, 2026-12-18: "Wir könnten zusätzlich den Aspirant's Plaza als
+# Lab-Starter benutzen, genauso wie das Mine Encampment … Dort einmal den
+# /kills starten lassen und sobald eine andere Gegner-Instanz geöffnet
+# wird, den /kills wieder normalisieren und die kills auf die Anzahl der
+# Lab-Runs aufteilen. Die einzelnen Kammern ignorieren wir dabei."
+#
+# Eine Serie hat einen Startpunkt (eine Ruhezone) und Kampfzonen, die zu
+# ihr gehören. Die Plaza und die Minen-Basis sind die einzigen Wege
+# hinein: Ins Lab kommt man nur über die Plaza, in einen Delve-Knoten
+# nur über die Karte in der Basis (§zone_watcher._DELVE_BASE_LEVEL).
+_LAB_START_ID = "labyrinth_airlock"
+
+# Wohin die Lab-Runs gehen: eine eigene Zeile, nicht die Plaza. Die Plaza
+# steht bei JEDER Lab-Stufe auf Gebietslevel 33 (an Peters Log: das
+# Eternal Lab vom April und das Merciless Lab vom Dezember beide 33) —
+# an ihr gezählt, liefen Merciless- und Eternal-Runs in einer Zahl
+# zusammen. Diese Zeile führt die Runs bei der Stufe ihrer Kammern
+# (68, 75 …), jede Stufe als eigene Unterzeile. Die Kennung gibt es im
+# Spiel nicht; "Labyrinth" darin legt die Gruppe fest (§categorise).
+LAB_RUNS_ID = "Labyrinth_Runs"
+LAB_RUNS_NAME = "Labyrinth runs"
+
+
+def series_of(area_id: str, level: int = 0) -> str | None:
+    """``LABYRINTH`` oder ``DELVE`` für den Startpunkt UND die Kampfzonen
+    einer Serie, sonst ``None``."""
+    kennung = (area_id or "").strip()
+    if kennung.lower() == _LAB_START_ID:
+        return LABYRINTH
+    gruppe = categorise(kennung)
+    return gruppe if gruppe in (LABYRINTH, DELVE) else None
+
+
+def is_series_start(area_id: str, level: int = 0) -> bool:
+    """Aspirants' Plaza oder die Basis des Bergwerks (Tiefe 0)."""
+    kennung = (area_id or "").strip()
+    return series_of(kennung, level) is not None and is_rest_area(kennung, level)
+
+
 # Ab wann ist eine Verweildauer keine Spielzeit mehr, sondern ein
 # Feierabend in der offenen Instanz? Die Client.txt schreibt beim
 # Beenden nichts; der Aufenthalt endet erst beim nächsten Start.
@@ -235,6 +276,12 @@ class LevelStats:
     # eine Ablesung mitten in der Map deckt nur einen Teil davon ab.
     kills: int = 0
     kill_seconds: float = 0.0
+    # Speedruns (§attribute_kills, §series_of): Kills, die über ganze
+    # Durchgänge gezählt sind, und deren Zahl — bei der Aspirants' Plaza
+    # die Lab-Runs, bei einer Delve-Tiefe die Knoten. Ein Kommawert, weil
+    # eine Ablesung über mehrere Knoten gleichmäßig verteilt wird.
+    run_kills: float = 0.0
+    runs: int = 0
     # Erfahrung VOR der Level-Strafe und die Zeit, in der sie fiel
     # (§add_experience). Vor der Strafe, damit die Zahl über Stufen des
     # Charakters hinweg gilt: Was er JETZT bekäme, rechnet die Tabelle mit
@@ -258,6 +305,19 @@ class LevelStats:
         """Hochgerechnet: Tempo × durchschnittliche Dauer eines Besuchs.
         0, wenn eins von beiden fehlt."""
         return self.kills_per_minute * self.average_seconds / 60
+
+    @property
+    def monsters_measured(self) -> bool:
+        return bool(self.kill_seconds or self.runs)
+
+    @property
+    def monsters_estimate(self) -> float:
+        """Was die Spalte "Monsters" zeigt: über ganze Durchgänge gezählt,
+        wenn es solche gibt — das ist genauer als die Hochrechnung aus
+        dem Tempo (§monsters_per_visit), weil nichts geschätzt wird."""
+        if self.runs:
+            return self.run_kills / self.runs
+        return self.monsters_per_visit
 
     @property
     def base_xp_per_hour(self) -> float:
@@ -334,6 +394,18 @@ class LeagueStats:
     def monsters_per_visit(self) -> float:
         return self.kills_per_minute * self.average_seconds / 60
 
+    @property
+    def run_kills(self) -> float:
+        return sum(w.run_kills for w in self.by_level.values())
+
+    @property
+    def runs(self) -> int:
+        return sum(w.runs for w in self.by_level.values())
+
+    # Dieselben Regeln wie eine Stufe (§LevelStats.monsters_estimate).
+    monsters_measured = LevelStats.monsters_measured
+    monsters_estimate = LevelStats.monsters_estimate
+
 
 @dataclass
 class ZoneRecord:
@@ -367,6 +439,8 @@ class ZoneRecord:
                 ziel.timed_visits += werte.timed_visits
                 ziel.kills += werte.kills
                 ziel.kill_seconds += werte.kill_seconds
+                ziel.run_kills += werte.run_kills
+                ziel.runs += werte.runs
                 ziel.xp_base += werte.xp_base
                 ziel.xp_seconds += werte.xp_seconds
                 ziel.last_seen = max(ziel.last_seen, werte.last_seen)
@@ -521,6 +595,8 @@ def load(path: Path) -> dict[str, ZoneRecord]:
                             last_seed_timed=bool(w.get("last_seed_timed")),
                             kills=int(w.get("kills") or 0),
                             kill_seconds=float(w.get("kill_seconds") or 0.0),
+                            run_kills=float(w.get("run_kills") or 0.0),
+                            runs=int(w.get("runs") or 0),
                             xp_base=float(w.get("xp_base") or 0.0),
                             xp_seconds=float(w.get("xp_seconds") or 0.0))
                         for level, w in (werte.get("levels") or {}).items()})
@@ -556,6 +632,8 @@ def save(path: Path, records: dict[str, ZoneRecord], kills_until: str = "") -> N
                                   "last_seed_timed": w.last_seed_timed,
                                   "kills": w.kills,
                                   "kill_seconds": round(w.kill_seconds, 1),
+                                  "run_kills": round(w.run_kills, 1),
+                                  "runs": w.runs,
                                   "xp_base": round(w.xp_base),
                                   "xp_seconds": round(w.xp_seconds, 1)}
                      for level, w in sorted(werte.by_level.items())}}
@@ -568,7 +646,8 @@ def save(path: Path, records: dict[str, ZoneRecord], kills_until: str = "") -> N
 def _fingerabdruck(records: dict[str, ZoneRecord]) -> str:
     return json.dumps([(r.area_id, sorted(r.leagues), r.stats(None).visits,
                         r.stats(None).entries, r.stats(None).deaths,
-                        r.stats(None).kills, sorted(r.stats(None).levels))
+                        r.stats(None).kills, r.stats(None).runs,
+                        sorted(r.stats(None).levels))
                        for r in sorted(records.values(), key=lambda r: r.area_id)])
 
 
@@ -672,6 +751,10 @@ def attribute_kills(records: dict[str, ZoneRecord], stays, readings,
             eintrag = anteile.setdefault(schluessel, [0.0, stay])
             eintrag[0] += dauer
         karten = {k: v for k, v in anteile.items() if v[0] >= _KILL_GRACE_S}
+        if len(karten) > 1:
+            _attribute_series(records, stays, vorher.at, nachher.at, karten,
+                              unterschied, league_of)
+            continue
         if len(karten) != 1:
             continue
         # Ein Aufenthalt über ``_MAX_DWELL_S`` ist eine Pause, kein Spiel —
@@ -691,6 +774,72 @@ def attribute_kills(records: dict[str, ZoneRecord], stays, readings,
         stufe.kills += unterschied
         stufe.kill_seconds += sekunden
     return letzte
+
+
+def _attribute_series(records: dict[str, ZoneRecord], stays, beginn: datetime,
+                      ende: datetime, karten: dict, unterschied: int,
+                      league_of=None) -> None:
+    """Ein Abschnitt mit MEHREREN Kampfzonen zählt doch — wenn sie alle zu
+    einer Serie gehören (§series_of): ein Speedrun durchs Labyrinth oder
+    eine Folge von Delve-Knoten, abgelesen am Startpunkt und wieder in der
+    ersten Zone danach (§MainWindow._maybe_remind_kills). Bei einer Mischung
+    bleibt es dabei, dass der Abschnitt wegfällt.
+
+    - **Labyrinth:** Die Kammern bleiben leer (Peter: "Die einzelnen
+      Kammern ignorieren wir dabei"). Die Kills gehen an die Zeile
+      ``LAB_RUNS_ID``, bei der Stufe der Kammern; die Zahl der Runs ist
+      die Zahl der Plaza-Aufenthalte, nach denen es ins Lab ging. Ein Tod
+      schickt zurück in die Plaza; der nächste Versuch ist dann ein
+      eigener Run.
+    - **Delve:** Jeder Knoten (Tiefe und Seed) bekommt den gleichen Anteil,
+      bei seiner Tiefe."""
+    arten = {series_of(area_id, level) for area_id, level, _seed in karten}
+    if len(arten) != 1 or None in arten:
+        return
+    if any(stay.seconds > _MAX_DWELL_S for stay in stays
+           if stay.left is not None and stay.entered < ende and stay.left > beginn
+           and (stay.area_id, stay.level, getattr(stay, "seed", "")) in karten):
+        return
+    art = arten.pop()
+    if art == DELVE:
+        anteil = unterschied / len(karten)
+        for (area_id, level, _seed), (_sekunden, stay) in karten.items():
+            eintrag = records.get(area_id)
+            if eintrag is None:
+                continue
+            liga = (league_of(stay.entered) if league_of else UNKNOWN) or UNKNOWN
+            stufe = eintrag.leagues.setdefault(liga, LeagueStats()).at(level or NO_LEVEL)
+            stufe.run_kills += anteil
+            stufe.runs += 1
+        return
+    # Labyrinth: Plaza-Aufenthalte, die im Abschnitt enden und auf die
+    # eine Lab-Kammer folgt. Der erste begann VOR der Ablesung (man liest
+    # in der Plaza ab) — gezählt wird deshalb am Verlassen.
+    starts = [stay for stay, danach in zip(stays, stays[1:])
+              if is_series_start(stay.area_id, stay.level)
+              and series_of(stay.area_id, stay.level) == LABYRINTH
+              and stay.left is not None and beginn < stay.left <= ende
+              and not is_rest_area(danach.area_id, danach.level)
+              and series_of(danach.area_id, danach.level) == LABYRINTH]
+    if not starts:
+        return
+    # Die Stufe der Kammern; mischt ein Abschnitt zwei (kommt praktisch
+    # nicht vor), die höhere.
+    level = max(level for _area_id, level, _seed in karten) or NO_LEVEL
+    eintrag = records.setdefault(LAB_RUNS_ID, ZoneRecord(
+        area_id=LAB_RUNS_ID, name=LAB_RUNS_NAME, category=categorise(LAB_RUNS_ID)))
+    liga = (league_of(starts[0].entered) if league_of else UNKNOWN) or UNKNOWN
+    stufe = eintrag.leagues.setdefault(liga, LeagueStats()).at(level)
+    stufe.run_kills += unterschied
+    stufe.runs += len(starts)
+    # Besuche = Runs, damit die Zeile wie jede andere lesbar ist. "Zuletzt
+    # gesehen" ist das Verlassen der letzten Plaza: ein Zeitpunkt, den der
+    # Katalog schon eingearbeitet hat — ``_newest`` liest daraus, ab wann
+    # er Aufenthalte nachträgt, und darf nicht über die Daten hinauslaufen.
+    stufe.visits += len(starts)
+    stufe.entries += len(starts)
+    stufe.last_seen = max(stufe.last_seen,
+                          starts[-1].left.isoformat(timespec="seconds"))
 
 
 def add_experience(account_name: str, league: str, area_id: str, name: str,

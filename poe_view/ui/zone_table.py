@@ -54,7 +54,7 @@ from poe_view.services.experience import experience_multiplier
 from poe_view.services.league_log import UNKNOWN
 from poe_view.ui.taskbar import show_in_taskbar
 from poe_view.ui.theme import DASH_BAD, DASH_OK, DASH_WARN, blend
-from poe_view.services.zone_catalog import (CATEGORIES, NO_LEVEL, REST,
+from poe_view.services.zone_catalog import (CATEGORIES, DELVE, LABYRINTH, NO_LEVEL, REST,
                                             TIER_CATEGORIES, ZoneRecord,
                                             map_tier_from_level)
 
@@ -162,9 +162,12 @@ def _xp_text(rate: float, sekunden: float) -> str:
 
 def _monster_text(zahlen) -> str:
     """"884" — oder leer, solange nichts gemessen ist (§zone_catalog.
-    attribute_kills). Ohne Durchschnittszeit lässt sich nicht je Besuch
-    hochrechnen; dann steht das Tempo da, damit die Messung nicht
-    verschwindet."""
+    attribute_kills). Über ganze Durchgänge gezählt (Lab-Runs, Delve-
+    Knoten, §zone_catalog.series_of) geht vor. Ohne Durchschnittszeit
+    lässt sich nicht je Besuch hochrechnen; dann steht das Tempo da,
+    damit die Messung nicht verschwindet."""
+    if zahlen.runs:
+        return str(round(zahlen.monsters_estimate))
     if not zahlen.kill_seconds:
         return ""
     if zahlen.average_seconds:
@@ -172,12 +175,20 @@ def _monster_text(zahlen) -> str:
     return f"{zahlen.kills_per_minute:.0f}/min"
 
 
-def _monster_tooltip(zahlen) -> str | None:
-    if not zahlen.kill_seconds:
-        return None
-    return (f"{zahlen.kills_per_minute:.1f} kills per minute, measured over "
-            f"{_dauer_text(zahlen.kill_seconds) or '0 s'} ({zahlen.kills} kills)."
-            "\nPer visit = this pace × the average time per visit.")
+def _monster_tooltip(zahlen, category: str = "") -> str | None:
+    teile = []
+    if zahlen.runs:
+        was = ("Labyrinth runs" if category == LABYRINTH
+               else "Delve nodes" if category == DELVE else "runs")
+        teile.append(f"{zahlen.monsters_estimate:.0f} kills on average over "
+                     f"{zahlen.runs} {was} ({round(zahlen.run_kills)} kills), "
+                     "counted with one /kills before and one after.")
+    if zahlen.kill_seconds:
+        teile.append(f"{zahlen.kills_per_minute:.1f} kills per minute, measured over "
+                     f"{_dauer_text(zahlen.kill_seconds) or '0 s'} ({zahlen.kills} kills)."
+                     + ("" if zahlen.runs else
+                        "\nPer visit = this pace × the average time per visit."))
+    return "\n".join(teile) or None
 
 # Sortierrolle wie in der Item-Tabelle: "70–77" ist als Text sinnlos
 # sortierbar, als Zahl (höchster gesehener Level) nicht.
@@ -357,7 +368,7 @@ class ZoneTreeModel(QAbstractItemModel):
             if col == _DEATHS_COL:
                 return zahlen.deaths
             if col == _MONSTERS_COL:
-                return zahlen.monsters_per_visit if zahlen.kill_seconds else -1
+                return zahlen.monsters_estimate if zahlen.monsters_measured else -1
             if col == _XP_COL:
                 rate, sekunden = _xp_now(zahlen.by_level, self._character_level)
                 return rate if sekunden else -1
@@ -368,7 +379,7 @@ class ZoneTreeModel(QAbstractItemModel):
         if role == Qt.ItemDataRole.ToolTipRole and col == _LEVEL_COL:
             return self._level_tooltip(record)
         if role == Qt.ItemDataRole.ToolTipRole and col == _MONSTERS_COL:
-            return _monster_tooltip(zahlen)
+            return _monster_tooltip(zahlen, record.category)
         if role == Qt.ItemDataRole.ToolTipRole and col == _XP_COL:
             return self._xp_tooltip(zahlen.by_level)
         if role == Qt.ItemDataRole.BackgroundRole and col == _LEVEL_COL:
@@ -430,7 +441,7 @@ class ZoneTreeModel(QAbstractItemModel):
             if col == _DEATHS_COL:
                 return zahlen.deaths
             if col == _MONSTERS_COL:
-                return zahlen.monsters_per_visit if zahlen.kill_seconds else -1
+                return zahlen.monsters_estimate if zahlen.monsters_measured else -1
             if col == _XP_COL:
                 rate, sekunden = _xp_now({level: zahlen}, self._character_level)
                 return rate if sekunden else -1
@@ -442,7 +453,7 @@ class ZoneTreeModel(QAbstractItemModel):
                     f"{_dauer_text(zahlen.seconds) or '0 s'} in total"
                     if zahlen.seconds else None)
         if role == Qt.ItemDataRole.ToolTipRole and col == _MONSTERS_COL:
-            return _monster_tooltip(zahlen)
+            return _monster_tooltip(zahlen, record.category)
         if role == Qt.ItemDataRole.ToolTipRole and col == _XP_COL:
             return self._xp_tooltip({level: zahlen})
         if role == Qt.ItemDataRole.BackgroundRole and col == _LEVEL_COL:
@@ -629,7 +640,7 @@ def export_zones(path: str, records: list[ZoneRecord],
                             "Total seconds", "Average seconds", "Last seen",
                             "Kills counted", "Kill seconds", "Kills per minute",
                             "Monsters per visit", "Base XP per hour",
-                            "XP seconds"])
+                            "XP seconds", "Runs counted", "Kills per run"])
         for record in records:
             namen = [league] if league is not None else sorted(record.leagues)
             for name in namen:
@@ -650,6 +661,8 @@ def export_zones(path: str, records: list[ZoneRecord],
                         and w.average_seconds else "",
                         round(w.base_xp_per_hour) if w.xp_seconds else "",
                         round(w.xp_seconds) if w.xp_seconds else "",
+                        w.runs or "",
+                        round(w.run_kills / w.runs) if w.runs else "",
                     ])
 
 

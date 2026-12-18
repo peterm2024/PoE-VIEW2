@@ -54,7 +54,8 @@ class SettingsDialog(QDialog):
     def __init__(self, entries: list[ToolEntry], column_config: list[tuple[str, bool]],
                 zone_watcher_enabled: bool, zone_watcher_path: str,
                 parent=None, *, update_check_enabled: bool = True,
-                kills_reminder_enabled: bool = False) -> None:
+                kills_reminder_enabled: bool = False, lab_board_enabled: bool = True,
+                lab_stopwatch_enabled: bool = False) -> None:
         super().__init__(parent)
         self.setWindowTitle("PoE-VIEW2 — Settings")
         self.resize(720, 420)
@@ -64,7 +65,8 @@ class SettingsDialog(QDialog):
         tabs.addTab(self._build_tools_tab(entries), "External Tools")
         tabs.addTab(self._build_columns_tab(column_config), "Columns")
         tabs.addTab(self._build_zone_refresh_tab(zone_watcher_enabled, zone_watcher_path,
-                                                 kills_reminder_enabled),
+                                                 kills_reminder_enabled, lab_board_enabled,
+                                                 lab_stopwatch_enabled),
                     "Zone Refresh")
         tabs.addTab(self._build_updates_tab(update_check_enabled), "Updates")
         layout.addWidget(tabs)
@@ -182,7 +184,8 @@ class SettingsDialog(QDialog):
 
     # --- Reiter "Zone Refresh" ------------------------------------------ #
 
-    def _build_zone_refresh_tab(self, enabled: bool, path: str, kills_reminder: bool = False) -> QWidget:
+    def _build_zone_refresh_tab(self, enabled: bool, path: str, kills_reminder: bool = False,
+                                lab_board: bool = True, lab_stopwatch: bool = False) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
         layout.addWidget(QLabel(
@@ -225,6 +228,16 @@ class SettingsDialog(QDialog):
         self._kills_reminder_check.setChecked(kills_reminder)
         layout.addWidget(self._kills_reminder_check)
 
+        # Labyrinth (§lab_board): hängt ebenfalls an der Client.txt.
+        self._lab_board_check = QCheckBox(
+            "Show the Labyrinth best times when Izaro falls")
+        self._lab_board_check.setChecked(lab_board)
+        layout.addWidget(self._lab_board_check)
+        self._lab_stopwatch_check = QCheckBox(
+            "Show a stopwatch during Labyrinth runs")
+        self._lab_stopwatch_check.setChecked(lab_stopwatch)
+        layout.addWidget(self._lab_stopwatch_check)
+
         layout.addStretch(1)
         return tab
 
@@ -246,6 +259,12 @@ class SettingsDialog(QDialog):
 
     def result_kills_reminder_enabled(self) -> bool:
         return self._kills_reminder_check.isChecked()
+
+    def result_lab_board_enabled(self) -> bool:
+        return self._lab_board_check.isChecked()
+
+    def result_lab_stopwatch_enabled(self) -> bool:
+        return self._lab_stopwatch_check.isChecked()
 
     def result_zone_watcher_config(self) -> tuple[bool, str]:
         return self._zone_enabled_check.isChecked(), self._zone_path_edit.text().strip()

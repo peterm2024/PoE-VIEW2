@@ -33,10 +33,10 @@ import sys
 import wave
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QRect, Qt, QTimer
+from PySide6.QtCore import QPoint, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QPalette, QScreen
-from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPushButton,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QHBoxLayout, QLabel,
+                               QPushButton, QVBoxLayout, QWidget)
 
 from poe_view import config
 from poe_view.ui.theme import blend
@@ -68,6 +68,14 @@ SPAET_FARBE_HELL = "#b8860b"
 ZEILE_GROESSE = 1.3
 # Wie weit der Hinweistext zum Fenstergrund hin gedämpft ist (§_hinweis_farbe).
 _HINWEIS_DIM = 0.3
+# Das Häkchen am Startpunkt einer Serie (§KillsReminder.pop, ``series``).
+# Peter, 2026-12-18: "Evtl. sollten wir das mit dem Lab/Delve über eine
+# Speedrun-Checkbox im /kills-prompter lösen, welche nur in der jeweiligen
+# Start-Area erscheint. Dann kann man individuell entscheiden, ob man in
+# dieser Session gegongt werden will oder nicht."
+SERIEN_ORT = {"Labyrinth": "the Labyrinth", "Delve": "the Azurite Mine"}
+SERIEN_EINHEIT = {"Labyrinth": "Labyrinth runs", "Delve": "Delve nodes"}
+
 # Abstand vom oberen Bildschirmrand als Anteil der Höhe (§KillsReminder.pop).
 _OBEN_ANTEIL = 0.12
 
@@ -164,6 +172,9 @@ def target_screen(fallback: QScreen | None) -> QScreen | None:
 class KillsReminder(QWidget):
     """Das kleine Fenster oben mittig auf dem Bildschirm des Spiels."""
 
+    # (Serie, an/aus) — das Häkchen "Speedrun" wurde umgestellt.
+    speedrun_toggled = Signal(str, bool)
+
     def __init__(self) -> None:
         # WindowDoesNotAcceptFocus: Ein Klick auf "Skip" schließt das
         # Fenster, ohne dem Spiel den Fokus zu nehmen (unter Windows
@@ -210,6 +221,16 @@ class KillsReminder(QWidget):
         self.skip_button.setToolTip("Close this reminder now — a quick visit, "
                                     "or you entered by mistake")
         self.skip_button.clicked.connect(self.hide)
+        # Nur am Startpunkt einer Serie sichtbar (§pop). Ein Klick darauf
+        # schließt das Fenster nicht — das Häkchen nimmt den Klick selbst
+        # an, bis zu ``mousePressEvent`` kommt er nicht.
+        self.speedrun_check = QCheckBox()
+        self.speedrun_check.setFont(zeile_schrift)
+        self.speedrun_check.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.speedrun_check.toggled.connect(self._on_speedrun_toggled)
+        self.speedrun_check.hide()
+        self._serie: str | None = None
+        aufbau.addWidget(self.speedrun_check)
         zeile = QHBoxLayout()
         zeile.setContentsMargins(0, 6 * GROESSE, 0, 0)
         zeile.addWidget(self._hinweis, stretch=1)
@@ -232,8 +253,13 @@ class KillsReminder(QWidget):
         self.style().polish(self)
         self.update()
 
+    def _on_speedrun_toggled(self, an: bool) -> None:
+        if self._serie is not None:
+            self.speedrun_toggled.emit(self._serie, an)
+
     def pop(self, zone_name: str, screen: QScreen | None = None,
-            late: bool = False) -> None:
+            late: bool = False, series: str | None = None,
+            speedrun: bool = True) -> None:
         """Oben mittig, etwas unter dem oberen Rand: Unten rechts liegen im
         Spiel Skill-Leiste und Mana-Kugel, ganz oben die Lebensleiste eines
         Bosses — knapp darunter verdeckt das Fenster am wenigsten.
@@ -242,7 +268,23 @@ class KillsReminder(QWidget):
         Ablesung jetzt zählt trotzdem richtig (die Zuordnung rechnet ein
         Tempo über die Zeit ab der Ablesung, §zone_catalog.attribute_kills),
         aber der Spieler steckt womöglich mitten im Kampf — also nur ein
-        kurzer, gelber Hinweis statt der roten Aufforderung."""
+        kurzer, gelber Hinweis statt der roten Aufforderung.
+
+        ``series``: Der Startpunkt eines Labyrinths oder des Bergwerks
+        (§zone_catalog.series_of). Dann steht das Häkchen "Speedrun" da,
+        vorbelegt mit ``speedrun``."""
+        self._serie = None
+        if series is not None:
+            self.speedrun_check.setChecked(speedrun)
+            self.speedrun_check.setText(
+                f"Speedrun: no reminders until I leave {SERIEN_ORT.get(series, series)}")
+            self.speedrun_check.setToolTip(
+                "Type /kills here and once more in the first zone after "
+                f"{SERIEN_ORT.get(series, series)}.\nThe kills in between are "
+                f"split over your {SERIEN_EINHEIT.get(series, 'runs')} "
+                "(Zones window, column Monsters).")
+        self.speedrun_check.setVisible(series is not None)
+        self._serie = series
         if late:
             dunkel = self.palette().color(QPalette.ColorRole.Window).lightnessF() < 0.5
             self._rahmen(SPAET_FARBE_DUNKEL if dunkel else SPAET_FARBE_HELL)

@@ -211,3 +211,16 @@ def test_the_kills_reminder_box_shows_and_returns_the_choice(qapp) -> None:
     finally:
         aus.deleteLater()
         an.deleteLater()
+
+
+def test_the_lab_boxes_show_and_return_the_choice(qapp) -> None:
+    from poe_view.ui.settings_dialog import SettingsDialog
+    vorgabe = SettingsDialog([], [], False, "")
+    anders = SettingsDialog([], [], False, "", lab_board_enabled=False,
+                            lab_stopwatch_enabled=True)
+    try:
+        assert (vorgabe.result_lab_board_enabled(), vorgabe.result_lab_stopwatch_enabled()) == (True, False)
+        assert (anders.result_lab_board_enabled(), anders.result_lab_stopwatch_enabled()) == (False, True)
+    finally:
+        vorgabe.deleteLater()
+        anders.deleteLater()

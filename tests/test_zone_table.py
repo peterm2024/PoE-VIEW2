@@ -1121,3 +1121,39 @@ def test_a_collapsed_zone_shows_its_best_level(qapp) -> None:
         60: LevelStats(visits=1), 80: LevelStats(visits=1)}})
     model = ZoneTreeModel([siege], character_level=80, league=ALLFLAME)
     assert _farbe(model, 0) == zt._ampel_brush(1.0).color().name()
+
+
+# --- Speedruns: Kills je Lab-Run bzw. Delve-Knoten (§_attribute_series) - #
+
+def test_the_lab_runs_row_shows_kills_per_run(qapp) -> None:
+    plaza = ZoneRecord("Labyrinth_Runs", "Labyrinth runs", "Labyrinth", leagues={
+        ALLFLAME: LeagueStats(by_level={68: LevelStats(visits=4, entries=4,
+                                                       run_kills=1000.0, runs=4)})})
+    model = ZoneTreeModel([plaza], league=ALLFLAME)
+    zelle = model.index(0, _MONSTERS_COL)
+    assert zelle.data() == "250"
+    assert zelle.data(NUMERIC_SORT_ROLE) == 250
+    assert "4 Labyrinth runs" in zelle.data(Qt.ItemDataRole.ToolTipRole)
+
+
+def test_delve_depths_show_kills_per_node_and_the_mine_row_combines_them(qapp) -> None:
+    from poe_view.services.zone_catalog import DELVE
+    mine = ZoneRecord("Delve_Main", "Azurite Mine", DELVE, leagues={
+        ALLFLAME: LeagueStats(by_level={64: LevelStats(visits=1, run_kills=300.0, runs=1),
+                                        65: LevelStats(visits=2, run_kills=500.0, runs=2)})})
+    model = ZoneTreeModel([mine], league=ALLFLAME)
+    eltern = model.index(0, 0)
+    werte = {model.index(r, _LEVEL_COL, eltern).data(): model.index(r, _MONSTERS_COL, eltern).data()
+             for r in range(model.rowCount(eltern))}
+    assert werte == {"64": "300", "65": "250"}
+    assert model.index(0, _MONSTERS_COL).data() == "267"          # 800 / 3
+    assert "3 Delve nodes" in model.index(0, _MONSTERS_COL).data(Qt.ItemDataRole.ToolTipRole)
+
+
+def test_the_csv_carries_the_runs(tmp_path) -> None:
+    plaza = ZoneRecord("Labyrinth_Runs", "Labyrinth runs", "Labyrinth", leagues={
+        ALLFLAME: LeagueStats(by_level={68: LevelStats(visits=4, run_kills=1000.0, runs=4)})})
+    pfad = tmp_path / "zonen.csv"
+    export_zones(str(pfad), [plaza], league=ALLFLAME)
+    zeilen = list(csv.DictReader(pfad.open(encoding="utf-8-sig"), delimiter=";"))
+    assert (zeilen[0]["Runs counted"], zeilen[0]["Kills per run"]) == ("4", "250")
