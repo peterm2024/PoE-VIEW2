@@ -256,6 +256,91 @@ class LabBoard(_Overlay):
         super().mousePressEvent(event)
 
 
+SPLIT_MS = 6_000
+
+
+def _abstand(sekunden: float) -> str:
+    """"+0:11" / "−0:05" — mit echtem Minuszeichen, wie eine Stoppuhr."""
+    vorzeichen = "−" if sekunden < 0 else "+"
+    return vorzeichen + lr.format_duration(abs(sekunden))
+
+
+class ChamberSplit(_Overlay):
+    """Beim Wechsel in die nächste Kammer: wie lange die letzte gedauert
+    hat, gegen die eigene Bestzeit in genau dieser Kammer (§lab_runs.
+    chamber_times). Peter, 2026-12-18: "Die Tabelle jeweils für die
+    jeweilige Zone, beim wechsle kurz einblenden".
+
+    Oben links wie die Bestenliste (die Mitte gehört dem Kampf und der
+    Beute), schmal genug, um über der Stoppuhr zu enden. Nach
+    ``SPLIT_MS`` oder bei einem Klick wieder weg."""
+
+    def __init__(self) -> None:
+        super().__init__("chamberSplit")
+        self._titel = QLabel()
+        self._titel.setFont(_schrift(self, TITEL_GROESSE, fett=True))
+        self.zeit = QLabel()
+        self.zeit.setFont(_schrift(self, ZEIT_GROESSE, fett=True))
+        self.vergleich = QLabel()
+        self.vergleich.setFont(_schrift(self, TITEL_GROESSE))
+        self.platz = QLabel()
+        self.platz.setFont(_schrift(self, LISTE_GROESSE))
+        zeile = QHBoxLayout()
+        zeile.addWidget(self.zeit)
+        zeile.addSpacing(14)
+        zeile.addWidget(self.vergleich, stretch=1)
+        aufbau = QVBoxLayout(self)
+        aufbau.setContentsMargins(20, 10, 20, 10)
+        aufbau.setSpacing(2)
+        aufbau.addWidget(self._titel)
+        aufbau.addLayout(zeile)
+        aufbau.addWidget(self.platz)
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(SPLIT_MS)
+        self._timer.timeout.connect(self.hide)
+
+    def show_split(self, name: str, seconds: float, times: list[float],
+                   screen: QScreen | None = None) -> None:
+        """``times``: alle Zeiten dieser Kammer auf dieser Stufe, DIESE
+        eingeschlossen (sie steht schon in der Client.txt)."""
+        andere = list(times)
+        if seconds in andere:
+            andere.remove(seconds)
+        dunkel = _dunkel(self)
+        self._titel.setText(name)
+        self.zeit.setText(lr.format_duration(seconds))
+        if not andere:
+            self.vergleich.setText("first time here")
+            self.vergleich.setStyleSheet("")
+            self._rahmen(BLAU[dunkel])
+        elif seconds < min(andere):
+            self.vergleich.setText(f"New best! {_abstand(seconds - min(andere))}")
+            self.vergleich.setStyleSheet(f"color: {GOLD[dunkel]};")
+            self._rahmen(GOLD[dunkel])
+        else:
+            self.vergleich.setText(f"best {lr.format_duration(min(andere))} · "
+                                   f"{_abstand(seconds - min(andere))}")
+            self.vergleich.setStyleSheet("")
+            self._rahmen(BLAU[dunkel])
+        platz = 1 + sum(1 for t in andere if t < seconds)
+        self.platz.setText(f"#{platz} of {len(andere) + 1} times in this chamber")
+        self.platz.setStyleSheet(f"color: {_gedimmt(self)};")
+        self.adjustSize()
+        bildschirm = screen or QGuiApplication.primaryScreen()
+        if bildschirm is not None:
+            flaeche = bildschirm.geometry()
+            self.move(flaeche.x() + int(flaeche.width() * 0.01),
+                      flaeche.y() + int(flaeche.height() * 0.12))
+        self.show()
+        self.raise_()
+        self._timer.start()
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt-API)
+        self.hide()
+        super().mousePressEvent(event)
+
+
 class LabStopwatch(_Overlay):
     """Die mitlaufende Zeit des Runs, darunter die Uhrzeit.
 

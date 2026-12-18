@@ -10362,6 +10362,41 @@ Log, nicht aus der Stoppuhr. Einstellungen `lab/board` (an) und
 `LabBoardDialog` hinter dem Knopf "🏆 Lab" startet auf der Stufe des
 jüngsten Runs.
 
+**Kammer-Zeiten** (`ChamberSplit`, Einstellung `lab/splits`, an):
+"Die Tabelle jeweils für die jeweilige Zone, beim wechsle kurz
+einblenden". Beim Schritt von Kammer zu Kammer derselben Stufe (nicht aus
+der Plaza) liest `_show_chamber_split` die Runs aus der Client.txt — der
+Wechsel steht dort schon, die verlassene Kammer ist damit der letzte
+Split des laufenden Runs (`lab_runs.current_split`). Verglichen wird mit
+`chamber_times`: alle Durchgänge dieser Kammer-KENNUNG auf dieser Stufe,
+aus beendeten und abgebrochenen Runs, ohne Endräume (dort endet der
+Split mit Izaros Tod). Die Kennung statt des Namens, weil "Estate Path"
+in Peters Log zwei Kammern heißen (`OH_straight`,
+`OH_straight_bottleneck`); `Split` trägt sie deshalb seit diesem Schritt
+mit, Runs aus der ersten Fassung (nur Name, Sekunden) laden mit leerer
+Kennung. Oben links, 253×111 Pixel nativ, endet damit über der Stoppuhr;
+nach 6 s oder bei Klick weg, beim Erscheinen der Bestenliste sofort. An
+Peters Log: 28 Durchgänge allein für `3_Labyrinth_OH_straight`. 15
+Sabotagen, eine rutschte zunächst durch (Selbstschließen nur am
+laufenden Timer geprüft).
+
+**Falsche Türen** (Peters Log: sieben Kammern mit 2–5 s, als Bestzeit
+unschlagbar; die Kammer davor zerfiel in zwei zu kurze Teile): Eine
+Kammer-Instanz ist (Kennung, Seed) — der Seed bleibt bei der Rückkehr
+gleich. Sie zählt als Split erst, wenn man aus ihr in eine noch nicht
+besuchte Instanz weitergeht, mit der Summe aller Besuche; Reihenfolge
+nach erstem Betreten. Das fängt auch das Hin und Her A → B → A → B ab.
+`LabRun.last_split` ist die Instanz, die der jüngste Schritt verlassen
+hat, und `None` nach einer Rückkehr — dann wird nichts eingeblendet.
+Live bleibt eine Lücke: Beim Schritt IN die falsche Tür ist noch nicht
+bekannt, dass man umkehrt; die Einblendung zeigt dann den ersten Teil
+der Kammer davor. Die Gesamtzeit des Runs ist davon unberührt.
+
+**Zusatz der Kennung** (`variant_of`, `chamber_label`): "bottleneck 1/2",
+"bottleneck", "door" — im Spiel nicht zu sehen, aber vier verschiedene
+"Sepulchre Halls" in Peters Log. Peter: "beschrifte die Kammern
+zusätzlich noch mit dem Zusatz".
+
 Gegenprobe: 22 Sabotagen, alle gefangen. Vier rutschten zunächst durch
 (Hervorhebung nur in einer Liste, Vorwahl der Stufe, Start ohne Plaza,
 Fenster trotz abgeschalteter Liste), eine weitere, weil der Test seine

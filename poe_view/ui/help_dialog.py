@@ -286,6 +286,14 @@ and it is kept even if the log is cleared. The <b>🏆 Lab</b> button in
 the toolbar opens it at any time. An optional stopwatch on the left
 edge of the screen shows the running time of the current run; both are
 switched on and off on the same tab of the Settings.</p>
+<p><b>Chamber times:</b> moving on to the next chamber shows, for six
+seconds at the top left, how long the last one took against your best
+in that very chamber (<i>best 0:27 · +0:02</i>, gold for a new best),
+and its place among all your times there. Chambers that share a name
+but not a layout are kept apart, and the variant the game does not show
+is added to the name, e.g. <i>Sepulchre Halls (bottleneck 2)</i>. A
+wrong door you step through and straight back out of is not counted; the
+chamber you returned to keeps all of its time.</p>
 <p>After a character refresh the table marks what moved:</p>
 {_REFRESH_LEGEND}
 <p>An item that left the inventory stays visible for one more cycle,

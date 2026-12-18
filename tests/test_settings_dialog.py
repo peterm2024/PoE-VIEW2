@@ -217,10 +217,12 @@ def test_the_lab_boxes_show_and_return_the_choice(qapp) -> None:
     from poe_view.ui.settings_dialog import SettingsDialog
     vorgabe = SettingsDialog([], [], False, "")
     anders = SettingsDialog([], [], False, "", lab_board_enabled=False,
-                            lab_stopwatch_enabled=True)
+                            lab_stopwatch_enabled=True, lab_splits_enabled=False)
     try:
-        assert (vorgabe.result_lab_board_enabled(), vorgabe.result_lab_stopwatch_enabled()) == (True, False)
-        assert (anders.result_lab_board_enabled(), anders.result_lab_stopwatch_enabled()) == (False, True)
+        assert (vorgabe.result_lab_board_enabled(), vorgabe.result_lab_stopwatch_enabled(),
+                vorgabe.result_lab_splits_enabled()) == (True, False, True)
+        assert (anders.result_lab_board_enabled(), anders.result_lab_stopwatch_enabled(),
+                anders.result_lab_splits_enabled()) == (False, True, False)
     finally:
         vorgabe.deleteLater()
         anders.deleteLater()

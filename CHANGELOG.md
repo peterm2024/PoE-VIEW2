@@ -52,6 +52,17 @@ nach [SemVer](https://semver.org/lang/de/).
   Runs eine Stoppuhr am linken Bildschirmrand (Settings > Zone Refresh;
   Peters Idee).
 
+- **Kammer-Zeiten im Labyrinth:** Beim Wechsel in die nächste Kammer
+  blendet oben links für sechs Sekunden die Zeit der eben verlassenen ein,
+  gegen die eigene Bestzeit in genau dieser Kammer („best 0:27 · +0:02“,
+  gold bei neuer Bestzeit) und mit dem Platz unter allen Durchgängen.
+  Verglichen wird je Kammer-Kennung, denn gleichnamige Kammern („Estate
+  Path“) sind verschiedene Grundrisse; der im Spiel unsichtbare Zusatz
+  steht deshalb dabei („Sepulchre Halls (bottleneck 2)“). Eine falsche
+  Tür (hinein und gleich zurück) ist keine Kammer-Zeit, die Kammer davor
+  zählt mit allen Besuchen. Abschaltbar unter Settings > Zone Refresh
+  (Peters Idee).
+
 ### Behoben
 
 - **Mehrere Fächer ausgewählt:** War vorher ein Charakter offen, sprang

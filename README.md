@@ -523,7 +523,9 @@ the tree you are in.
   time of day in large print — these runs go by fast. Read from
   `Client.txt`, so your earlier runs are already in it; the **🏆 Lab**
   button opens the list at any time. An optional stopwatch shows the
-  running time during a run (*Settings > Zone Refresh*).
+  running time during a run (*Settings > Zone Refresh*). Moving on to
+  the next chamber briefly shows how long the last one took against your
+  best in that chamber.
 - **Offline mode**: during GGG maintenance or a lost connection, the
   app shows the last known state from the cache, clearly marked as such
   (📴). A dot in the status bar carries the same information at a

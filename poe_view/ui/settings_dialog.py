@@ -55,7 +55,8 @@ class SettingsDialog(QDialog):
                 zone_watcher_enabled: bool, zone_watcher_path: str,
                 parent=None, *, update_check_enabled: bool = True,
                 kills_reminder_enabled: bool = False, lab_board_enabled: bool = True,
-                lab_stopwatch_enabled: bool = False) -> None:
+                lab_stopwatch_enabled: bool = False,
+                lab_splits_enabled: bool = True) -> None:
         super().__init__(parent)
         self.setWindowTitle("PoE-VIEW2 — Settings")
         self.resize(720, 420)
@@ -66,7 +67,7 @@ class SettingsDialog(QDialog):
         tabs.addTab(self._build_columns_tab(column_config), "Columns")
         tabs.addTab(self._build_zone_refresh_tab(zone_watcher_enabled, zone_watcher_path,
                                                  kills_reminder_enabled, lab_board_enabled,
-                                                 lab_stopwatch_enabled),
+                                                 lab_stopwatch_enabled, lab_splits_enabled),
                     "Zone Refresh")
         tabs.addTab(self._build_updates_tab(update_check_enabled), "Updates")
         layout.addWidget(tabs)
@@ -185,7 +186,8 @@ class SettingsDialog(QDialog):
     # --- Reiter "Zone Refresh" ------------------------------------------ #
 
     def _build_zone_refresh_tab(self, enabled: bool, path: str, kills_reminder: bool = False,
-                                lab_board: bool = True, lab_stopwatch: bool = False) -> QWidget:
+                                lab_board: bool = True, lab_stopwatch: bool = False,
+                                lab_splits: bool = True) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
         layout.addWidget(QLabel(
@@ -233,6 +235,11 @@ class SettingsDialog(QDialog):
             "Show the Labyrinth best times when Izaro falls")
         self._lab_board_check.setChecked(lab_board)
         layout.addWidget(self._lab_board_check)
+        self._lab_splits_check = QCheckBox(
+            "Show each Labyrinth chamber's time against your best there "
+            "when moving on")
+        self._lab_splits_check.setChecked(lab_splits)
+        layout.addWidget(self._lab_splits_check)
         self._lab_stopwatch_check = QCheckBox(
             "Show a stopwatch during Labyrinth runs")
         self._lab_stopwatch_check.setChecked(lab_stopwatch)
@@ -265,6 +272,9 @@ class SettingsDialog(QDialog):
 
     def result_lab_stopwatch_enabled(self) -> bool:
         return self._lab_stopwatch_check.isChecked()
+
+    def result_lab_splits_enabled(self) -> bool:
+        return self._lab_splits_check.isChecked()
 
     def result_zone_watcher_config(self) -> tuple[bool, str]:
         return self._zone_enabled_check.isChecked(), self._zone_path_edit.text().strip()

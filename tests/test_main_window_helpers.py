@@ -5821,7 +5821,7 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
         def __init__(self, entries, column_config, zone_watcher_enabled, zone_watcher_path,
                      parent=None, *, update_check_enabled=True,
                      kills_reminder_enabled=False, lab_board_enabled=True,
-                     lab_stopwatch_enabled=False):
+                     lab_stopwatch_enabled=False, lab_splits_enabled=True):
             pass
 
         def exec(self):
@@ -5848,6 +5848,9 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
         def result_lab_stopwatch_enabled(self):
             return True
 
+        def result_lab_splits_enabled(self):
+            return False
+
     monkeypatch.setattr("poe_view.ui.main_window.SettingsDialog", _FakeDialog)
     win._open_settings_dialog()
     assert win._load_tool_entries() == new_entries
@@ -5860,6 +5863,7 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
     # Labyrinth: Bestenliste standardmäßig an, Stoppuhr aus — nach OK wie gewählt.
     assert win._load_lab_setting(win._LAB_BOARD_KEY) is False
     assert win._load_lab_setting(win._LAB_STOPWATCH_KEY) is True
+    assert win._load_lab_setting(win._LAB_SPLITS_KEY) is False
 
     win.worker.stop()
     win.worker.wait(5000)
@@ -5877,7 +5881,7 @@ def test_settings_dialog_does_not_save_when_cancelled(qapp, monkeypatch) -> None
         def __init__(self, entries, column_config, zone_watcher_enabled, zone_watcher_path,
                      parent=None, *, update_check_enabled=True,
                      kills_reminder_enabled=False, lab_board_enabled=True,
-                     lab_stopwatch_enabled=False):
+                     lab_stopwatch_enabled=False, lab_splits_enabled=True):
             pass
 
         def exec(self):
@@ -11688,6 +11692,54 @@ def test_the_stopwatch_starts_after_a_program_start_in_the_plaza(qapp, monkeypat
         _schliessen(win)
 
 
+def _lab_log_bis_kammer_zwei(pfad) -> None:
+    """Plaza, Kammer 1 (52 s), jetzt in Kammer 2 — wie die Client.txt in
+    dem Moment aussieht, in dem der Wechsel gemeldet wird."""
+    pfad.write_text("\n".join([
+        '2026/12/18 14:58:31 1 c [DEBUG Client 1] Generating level 33 area "Labyrinth_Airlock" with seed 9',
+        "2026/12/18 14:58:32 1 c [INFO Client 1] : You have entered Aspirants' Plaza.",
+        '2026/12/18 14:59:15 1 c [DEBUG Client 1] Generating level 68 area "3_Labyrinth_OH_straight_bottleneck" with seed 1',
+        "2026/12/18 14:59:16 1 c [INFO Client 1] : You have entered Estate Path.",
+        '2026/12/18 15:00:07 1 c [DEBUG Client 1] Generating level 68 area "3_Labyrinth_RT_branch_bottleneck_2" with seed 2',
+        "2026/12/18 15:00:08 1 c [INFO Client 1] : You have entered Basilica Halls.",
+    ]) + "\n", encoding="utf-8")
+
+
+def test_moving_from_chamber_to_chamber_shows_the_last_chambers_time(qapp, monkeypatch, tmp_path) -> None:
+    win, _gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
+    try:
+        log = tmp_path / "Client.txt"
+        _lab_log_bis_kammer_zwei(log)
+        win._client_log_path = log
+        _betritt_mit_seed(win, *_PLAZA)
+        _betritt_mit_seed(win, "Estate Path", "3_Labyrinth_OH_straight_bottleneck", 68, "1")
+        assert win._lab_split is None                     # aus der Plaza: keine Kammer davor
+        _betritt_mit_seed(win, "Basilica Halls", "3_Labyrinth_RT_branch_bottleneck_2", 68, "2")
+        assert win._lab_split.isVisible()
+        assert win._lab_split.zeit.text() == "0:52"
+        assert win._lab_split._titel.text() == "Estate Path (bottleneck)"
+        assert win._lab_split.vergleich.text() == "first time here"
+    finally:
+        win._lab_split and win._lab_split.close()
+        _schliessen(win)
+
+
+def test_chamber_times_can_be_switched_off(qapp, monkeypatch, tmp_path) -> None:
+    win, _gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
+    try:
+        log = tmp_path / "Client.txt"
+        _lab_log_bis_kammer_zwei(log)
+        win._client_log_path = log
+        assert win._load_lab_setting(win._LAB_SPLITS_KEY) is True
+        win._save_lab_setting(win._LAB_SPLITS_KEY, False)
+        _betritt_mit_seed(win, *_PLAZA)
+        _betritt_mit_seed(win, "Estate Path", "3_Labyrinth_OH_straight_bottleneck", 68, "1")
+        _betritt_mit_seed(win, "Basilica Halls", "3_Labyrinth_RT_branch_bottleneck_2", 68, "2")
+        assert win._lab_split is None
+    finally:
+        _schliessen(win)
+
+
 def test_the_stopwatch_is_off_by_default_and_the_board_on(qapp, monkeypatch) -> None:
     win, _gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
     try:
@@ -11719,14 +11771,20 @@ def test_izaros_death_shows_the_board_with_that_run(qapp, monkeypatch, tmp_path)
         win._save_lab_setting(win._LAB_STOPWATCH_KEY, True)
         _betritt_mit_seed(win, *_PLAZA)
         _betritt_mit_seed(win, "Aspirant's Trial", "3_Labyrinth_boss_2_end_#", 68, "a")
+        from poe_view.ui import lab_board
+        win._lab_split = lab_board.ChamberSplit()
+        win._lab_split.show_split("Mansion Atrium", 25.0, [25.0])
         win._on_izaro_defeated(datetime(2026, 12, 18, 0, 49, 23))
         assert win._lab_board.isVisible()
         assert "4:41" in [l.text() for l in win._lab_board.findChildren(QLabel)]
-        # Beide stehen links — die Stoppuhr geht, die Liste zeigt die Zeit.
+        # Alle stehen links — die Stoppuhr geht, die Liste zeigt die Zeit,
+        # und eine noch stehende Kammer-Zeit läge darunter.
         assert not win._lab_stopwatch.isVisible()
+        assert not win._lab_split.isVisible()
     finally:
         win._lab_board and win._lab_board.close()
         win._lab_stopwatch and win._lab_stopwatch.close()
+        win._lab_split and win._lab_split.close()
         _schliessen(win)
 
 

@@ -782,6 +782,7 @@ class MainWindow(QMainWindow):
         # Plaza in eine Kammer.
         self._lab_board = None
         self._lab_stopwatch = None
+        self._lab_split = None
         self._lab_previous_area = ""
         # Wann hat GGG fuer diesen Charakter zuletzt etwas
         # veroeffentlicht? Der Anfang des Abschnitts, den die naechste
@@ -6358,9 +6359,11 @@ class MainWindow(QMainWindow):
 
     _LAB_BOARD_KEY = "lab/board"
     _LAB_STOPWATCH_KEY = "lab/stopwatch"
-    # Die Bestenliste ist an, bis man sie abschaltet (Peters Wunsch), die
-    # Stoppuhr aus, bis man sie will ("evtl. optional").
-    _LAB_DEFAULTS = {_LAB_BOARD_KEY: True, _LAB_STOPWATCH_KEY: False}
+    _LAB_SPLITS_KEY = "lab/splits"
+    # Bestenliste und Kammer-Zeiten sind an, bis man sie abschaltet (Peters
+    # Wunsch), die Stoppuhr aus, bis man sie will ("evtl. optional").
+    _LAB_DEFAULTS = {_LAB_BOARD_KEY: True, _LAB_STOPWATCH_KEY: False,
+                     _LAB_SPLITS_KEY: True}
 
     def _load_lab_setting(self, key: str) -> bool:
         wert = str(self._settings().value(key, "")).lower()
@@ -6394,7 +6397,10 @@ class MainWindow(QMainWindow):
             vorher = verlauf[-2].area_id or ""
         self._lab_previous_area = area_id
         uhr = getattr(self, "_lab_stopwatch", None)
-        if lab_runs.difficulty_of(area_id) is not None:
+        stufe = lab_runs.difficulty_of(area_id)
+        if stufe is not None and lab_runs.difficulty_of(vorher) == stufe:
+            self._show_chamber_split()
+        if stufe is not None:
             if vorher.strip().lower() == "labyrinth_airlock" \
                     and self._load_lab_setting(self._LAB_STOPWATCH_KEY):
                 if uhr is None:
@@ -6403,6 +6409,25 @@ class MainWindow(QMainWindow):
             return
         if uhr is not None and uhr.running:
             uhr.cancel()
+
+    def _show_chamber_split(self) -> None:
+        """Von Kammer zu Kammer: die Zeit der eben verlassenen gegen die
+        eigene Bestzeit dort (§lab_board.ChamberSplit). Aus der Client.txt,
+        in der der Wechsel schon steht — 0,1 s."""
+        pfad = self._client_log_path
+        if pfad is None or not self._load_lab_setting(self._LAB_SPLITS_KEY):
+            return
+        runs = lab_runs.refresh(pfad, self._account_name or "")
+        jetzt = lab_runs.current_split(runs)
+        if jetzt is None:
+            return
+        run, teil = jetzt
+        if getattr(self, "_lab_split", None) is None:
+            self._lab_split = lab_board.ChamberSplit()
+        self._lab_split.show_split(
+            lab_runs.chamber_label(teil), teil.seconds,
+            lab_runs.chamber_times(runs, teil.area_id, run.difficulty),
+            kills_reminder.target_screen(self.screen()))
 
     def _on_izaro_defeated(self, at: datetime) -> None:
         """Izaro ist gefallen: Stoppuhr anhalten, Bestenliste zeigen. Die
@@ -6421,10 +6446,13 @@ class MainWindow(QMainWindow):
         if getattr(self, "_lab_board", None) is None:
             self._lab_board = lab_board.LabBoard()
         self._lab_board.show_run(runs, run, kills_reminder.target_screen(self.screen()))
-        # Beide stehen jetzt links; die Endzeit steht groß in der Liste,
-        # die angehaltene Stoppuhr darunter wäre doppelt.
+        # Alle stehen jetzt links; die Endzeit steht groß in der Liste,
+        # die angehaltene Stoppuhr darunter wäre doppelt, die letzte
+        # Kammer-Zeit läge unter der Liste.
         if uhr is not None:
             uhr.cancel()
+        if getattr(self, "_lab_split", None) is not None:
+            self._lab_split.hide()
 
     def _open_lab_board(self) -> None:
         pfad = self._client_log_path
@@ -7079,7 +7107,8 @@ class MainWindow(QMainWindow):
                                 update_check_enabled=self._load_update_check_enabled(),
                                 kills_reminder_enabled=self._load_kills_reminder_enabled(),
                                 lab_board_enabled=self._load_lab_setting(self._LAB_BOARD_KEY),
-                                lab_stopwatch_enabled=self._load_lab_setting(self._LAB_STOPWATCH_KEY))
+                                lab_stopwatch_enabled=self._load_lab_setting(self._LAB_STOPWATCH_KEY),
+                                lab_splits_enabled=self._load_lab_setting(self._LAB_SPLITS_KEY))
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._save_tool_entries(dialog.result_entries())
             column_config = dialog.result_column_config()
@@ -7093,6 +7122,7 @@ class MainWindow(QMainWindow):
             self._save_lab_setting(self._LAB_BOARD_KEY, dialog.result_lab_board_enabled())
             self._save_lab_setting(self._LAB_STOPWATCH_KEY,
                                    dialog.result_lab_stopwatch_enabled())
+            self._save_lab_setting(self._LAB_SPLITS_KEY, dialog.result_lab_splits_enabled())
 
     def _on_status(self, text: str) -> None:
         """Reiner Verlaufstext — Busy-Zustand kommt separat über busy_changed

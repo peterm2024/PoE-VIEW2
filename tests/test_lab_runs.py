@@ -18,10 +18,10 @@ def _t(minute: int, sekunde: int = 0) -> datetime:
 
 
 def _stay(area_id: str, von: tuple, bis: tuple | None, level: int = 68,
-          name: str | None = None) -> ZoneStay:
+          name: str | None = None, seed: str = "") -> ZoneStay:
     return ZoneStay(entered=_t(*von), left=_t(*bis) if bis else None,
                     name=name or area_id, area_id=area_id, instance="1",
-                    level=level, seed="")
+                    level=level, seed=seed)
 
 
 _PLAZA = "Labyrinth_Airlock"
@@ -86,8 +86,10 @@ def test_a_run_lasts_from_leaving_the_plaza_to_izaros_death() -> None:
     assert (run.difficulty, run.level, run.finished) == (lr.MERCILESS, 68, True)
     assert run.started == _t(0, 20)
     assert run.seconds == 281
-    assert run.splits == [("Estate Walkways", 70.0), ("Aspirant's Trial", 90.0),
-                          ("Aspirant's Trial", 121.0)]
+    assert [(s.name, s.seconds) for s in run.splits] == [
+        ("Estate Walkways", 70.0), ("Aspirant's Trial", 90.0), ("Aspirant's Trial", 121.0)]
+    assert [s.area_id for s in run.splits] == ["3_Labyrinth_OH_branch_door",
+                                               "3_Labyrinth_boss_2", _ENDE]
 
 
 def test_a_death_back_to_the_plaza_leaves_an_unfinished_run_and_starts_a_new_one() -> None:
@@ -155,7 +157,7 @@ def test_best_times_survive_a_cleared_client_txt(tmp_path) -> None:
     log.write_text("", encoding="utf-8")
     wieder = lr.refresh(log, "TestAccount#1234")
     assert len(wieder) == 1
-    assert wieder[0].splits[-1] == ("Aspirant's Trial", 18.0)
+    assert wieder[0].splits[-1] == lr.Split("3_Labyrinth_boss_2_end_#", "Aspirant's Trial", 18.0)
     assert lr.format_duration(wieder[0].seconds) == "4:41"
 
 
@@ -314,3 +316,143 @@ def test_the_board_sits_top_left_away_from_the_loot(qapp) -> None:
         assert punkt.y() < flaeche.height() * 0.2
     finally:
         fenster.close()
+
+
+# --- Kammer-Zeiten (§lab_runs.chamber_times, §lab_board.ChamberSplit) --- #
+
+def test_chamber_times_count_every_run_but_not_the_final_room() -> None:
+    """Auch ein abgebrochener Run hat eine Kammer gemessen; der Endraum
+    endet mit Izaros Tod, nicht mit dem Weitergehen."""
+    abgebrochen = lr.runs_from_stays(_ein_run(30)[:3], [])          # ohne Endraum
+    runs = _drei_runs() + abgebrochen
+    assert abgebrochen[0].finished is False
+    assert lr.chamber_times(runs, "3_Labyrinth_OH_branch_door", lr.MERCILESS) == [70.0] * 4
+    assert lr.chamber_times(runs, _ENDE, lr.MERCILESS) == []
+    assert lr.chamber_times(runs, "3_Labyrinth_OH_branch_door", lr.ETERNAL) == []
+
+
+def test_the_current_split_is_the_last_chamber_of_the_running_run() -> None:
+    laufend = lr.runs_from_stays(_ein_run(30)[:3], [])
+    jetzt = lr.current_split(_drei_runs() + laufend)
+    assert jetzt is not None
+    # Der jüngste Schritt ging von Estate Walkways in den Trial.
+    assert jetzt[1] == lr.Split("3_Labyrinth_OH_branch_door", "Estate Walkways", 70.0)
+    assert lr.current_split(_drei_runs()) is None          # zuletzt beendet
+
+
+def test_splits_saved_before_the_chamber_id_still_load(tmp_path) -> None:
+    pfad = tmp_path / "lab-runs.json"
+    pfad.write_text('{"version": 1, "runs": [{"started": "2026-04-13T13:01:52", '
+                    '"ended": "2026-04-13T13:25:19", "difficulty": "Eternal", "level": 75, '
+                    '"splits": [["Estate Crossing", 226.0]]}]}', encoding="utf-8")
+    runs = lr.load(pfad)
+    assert runs[0].splits == [lr.Split("", "Estate Crossing", 226.0)]
+
+
+def test_a_chamber_split_compares_against_the_best_in_that_chamber(qapp) -> None:
+    from poe_view.ui import lab_board
+    fenster = lab_board.ChamberSplit()
+    try:
+        fenster.show_split("Estate Path", 29.0, [27.0, 29.0, 34.0])
+        assert fenster.isVisible()
+        assert fenster.zeit.text() == "0:29"
+        assert fenster.vergleich.text() == "best 0:27 · +0:02"
+        assert fenster.platz.text() == "#2 of 3 times in this chamber"
+        assert fenster.border_color in lab_board.BLAU.values()
+        fenster.show_split("Estate Path", 24.0, [24.0, 27.0, 29.0])
+        assert fenster.vergleich.text() == "New best! −0:03"
+        assert fenster.platz.text() == "#1 of 3 times in this chamber"
+        assert fenster.border_color in lab_board.GOLD.values()
+        fenster.show_split("Mansion Atrium", 40.0, [40.0])
+        assert fenster.vergleich.text() == "first time here"
+        assert fenster.border_color in lab_board.BLAU.values()
+    finally:
+        fenster.close()
+
+
+def test_a_chamber_split_goes_by_itself_or_on_a_click_and_sits_top_left(qapp) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from poe_view.ui import lab_board
+    fenster = lab_board.ChamberSplit()
+    try:
+        fenster.show_split("Estate Path", 29.0, [29.0])
+        assert fenster._timer.isActive() and fenster._timer.interval() == lab_board.SPLIT_MS
+        flaeche = fenster.screen().geometry()
+        assert fenster.x() < flaeche.x() + flaeche.width() * 0.05
+        QTest.mouseClick(fenster, Qt.MouseButton.LeftButton)
+        assert not fenster.isVisible()
+        # Und von selbst: die Uhr verkürzt, abgelaufen ist das Fenster weg.
+        fenster.show_split("Estate Path", 29.0, [29.0])
+        fenster._timer.setInterval(20)
+        fenster._timer.start()
+        QTest.qWait(150)
+        assert not fenster.isVisible()
+    finally:
+        fenster.close()
+
+
+# --- Falsche Türen und der Zusatz der Kennung ---------------------------- #
+
+_A, _B, _C = "3_Labyrinth_C_branch_bottleneck_2", "3_Labyrinth_C_straight_bottleneck", "3_Labyrinth_boss_2"
+
+
+def test_a_wrong_door_is_no_chamber_time_and_the_chamber_before_stays_whole() -> None:
+    """Hinein, falsche Tür, zurück: kein 0:03-Rekord, und die Kammer davor
+    zählt mit beiden Teilen (Seed bleibt bei der Rückkehr gleich)."""
+    stays = [_stay(_PLAZA, (0, 0), (0, 10), level=33),
+             _stay(_A, (0, 10), (0, 40), seed="a", name="Sepulchre Halls"),
+             _stay(_B, (0, 40), (0, 43), seed="b", name="Sepulchre Passage"),   # falsche Tür
+             _stay(_A, (0, 43), (1, 3), seed="a", name="Sepulchre Halls"),
+             _stay(_C, (1, 3), (2, 0), seed="c", name="Aspirant's Trial")]
+    run = lr.runs_from_stays(stays, [])[0]
+    assert run.splits == [lr.Split(_A, "Sepulchre Halls", 50.0)]
+    assert lr.chamber_times([run], _B, lr.MERCILESS) == []
+
+
+def test_back_and_forth_gives_both_chambers_their_whole_time() -> None:
+    """Peters 17.12. 23:52: A → B 3 s → A 2 s → B — beide durchquert."""
+    stays = [_stay(_PLAZA, (0, 0), (0, 10), level=33),
+             _stay(_A, (0, 10), (0, 40), seed="a"),
+             _stay(_B, (0, 40), (0, 43), seed="b"),
+             _stay(_A, (0, 43), (0, 45), seed="a"),
+             _stay(_B, (0, 45), (1, 30), seed="b"),
+             _stay(_C, (1, 30), (2, 0), seed="c")]
+    run = lr.runs_from_stays(stays, [])[0]
+    assert run.splits == [lr.Split(_A, _A, 32.0), lr.Split(_B, _B, 48.0)]
+
+
+def test_nothing_is_shown_right_after_turning_back() -> None:
+    stays = [_stay(_PLAZA, (0, 0), (0, 10), level=33),
+             _stay(_A, (0, 10), (0, 40), seed="a"),
+             _stay(_B, (0, 40), (0, 43), seed="b"),
+             _stay(_A, (0, 43), None, seed="a")]                     # zurück, steht noch da
+    assert lr.current_split(lr.runs_from_stays(stays, [])) is None
+    weiter = stays[:3] + [_stay(_A, (0, 43), (1, 3), seed="a"), _stay(_C, (1, 3), None, seed="c")]
+    jetzt = lr.current_split(lr.runs_from_stays(weiter, []))
+    assert jetzt is not None and jetzt[1] == lr.Split(_A, _A, 50.0)
+
+
+def test_without_seeds_every_visit_is_a_chamber_of_its_own() -> None:
+    stays = [_stay(_PLAZA, (0, 0), (0, 10), level=33),
+             _stay(_A, (0, 10), (0, 40)), _stay(_B, (0, 40), (0, 43)),
+             _stay(_A, (0, 43), (1, 3)), _stay(_C, (1, 3), (2, 0))]
+    assert [t.seconds for t in lr.runs_from_stays(stays, [])[0].splits] == [30.0, 3.0, 20.0]
+
+
+@pytest.mark.parametrize("area_id, zusatz", [
+    ("3_Labyrinth_C_branch_bottleneck_2", "bottleneck 2"),
+    ("3_Labyrinth_DG_branch_bottleneck_1_#", "bottleneck 1"),
+    ("3_Labyrinth_C_straight_bottleneck", "bottleneck"),
+    ("3_Labyrinth_OH_branch_door", "door"),
+    ("3_Labyrinth_OH_quad_#", ""),
+    ("3_Labyrinth_OH_straight", ""),
+    ("3_Labyrinth_boss_2", ""),
+])
+def test_the_variant_the_game_does_not_show(area_id: str, zusatz: str) -> None:
+    assert lr.variant_of(area_id) == zusatz
+
+
+def test_the_chamber_label_names_the_variant() -> None:
+    assert lr.chamber_label(lr.Split(_A, "Sepulchre Halls", 1.0)) == "Sepulchre Halls (bottleneck 2)"
+    assert lr.chamber_label(lr.Split("3_Labyrinth_OH_straight", "Estate Path", 1.0)) == "Estate Path"
