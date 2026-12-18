@@ -65,6 +65,11 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Behoben
 
+- **XP-Spitzen nach einem GGG-Ausfall:** Lieferte GGG nach Serverfehlern
+  zuerst einen veralteten Stand, fiel der Zuwachs danach auf wenige
+  Sekunden (bei Peter 1,99 Mrd. XP/h). Abschnitte rund um einen Ausfall
+  werden jetzt zu einem zusammengelegt.
+
 - **Mehrere Fächer ausgewählt:** War vorher ein Charakter offen, sprang
   die Tabelle beim nächsten Aktualisieren zu ihm zurück.
 

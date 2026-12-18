@@ -2633,3 +2633,26 @@ Stand als `.pre-v10.json`. Trockenlauf an Peters Album: 6645 → 6457
 Einträge, 268 121 Sichtungen und 63 978 Tier-Belege unverändert; die 872
 Leitern bleiben 872. Die Sperre gegen Schrumpfen gilt weiter, nur um die
 zusammengelegten Einträge gelockert. Gegenprobe: 9 Sabotagen, gefangen.
+
+## 114. 1,99 Mrd. XP/h nach einem GGG-Ausfall
+
+**Symptom:** Peter, 2026-12-18 16:10: XP/h 1,99 Mrd., ein einzelner
+Ausreißer im Graphen. Kurz davor fehlten im Inventar elf Items.
+
+**Ursache:** GGG antwortete ab 16:06:14 mit HTTP 502. Der erste gelungene
+Abruf um 16:08:52 trug noch den Stand von etwa 16:06:31 (22 Items statt
+33). Das Programm behandelte ihn als "jetzt": +4,8 Mio. über 236 s
+Kampfzeit. Der echte Stand kam um 16:10:03. Seine +6,4 Mio. aus
+zweieinhalb Minuten in der Mine landeten auf den 12 s Kampfzeit seit
+16:08:52. Einem gelieferten Stand sieht man nicht an, dass er veraltet
+ist.
+
+**Behoben:** `MainWindow._merge_after_outage`. Meldet der Worker "offline"
+(`offline_changed(True)`, jeder 5xx oder Netzfehler), gilt der nächste
+XP-Abschnitt als unsicher. Er wird mit dem folgenden zu einem Abschnitt
+zusammengelegt: Zuwachs gesamt durch Kampfzeit gesamt. Für dasselbe
+Beispiel ergibt das 11,2 Mio. über 251 s, also 160 Mio./h, statt 73,6
+Mio./h und 1,99 Mrd./h. War auch der zusammengelegte Abschnitt gestört,
+wartet er wieder. Die Zonen-Tabelle bekommt nur sichere Abschnitte
+gutgeschrieben, sonst zählte derselbe Zuwachs doppelt. Gegenprobe: 6
+Sabotagen, alle gefangen.

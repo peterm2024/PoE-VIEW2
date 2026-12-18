@@ -8434,6 +8434,88 @@ def test_every_map_between_two_publications_counts(qapp, monkeypatch) -> None:
     win.worker.wait(5000)
 
 
+def _ausfall_ablauf(win, fake_now, gutschriften):
+    """Peters 2026-12-18 16:04–16:10, vereinfacht: eine Map, dann die Mine
+    mit GGG-Ausfall; der erste Abruf danach trägt einen älteren Stand."""
+    win._note_zone_experience = lambda name, punkt: gutschriften.append(punkt)
+    win._on_character_snapshot("WitchOfPeter", 82, 1_000_000)
+    fake_now[0] += 20.0                    # Startwert vor der Map (§_baseline_starts_the_interval)
+    _betritt(win, "Cage", "MapWorldsCage", "1")
+    fake_now[0] += 300.0
+    _betritt(win, "Backstreet Hideout", "HideoutSlum", "2")
+    fake_now[0] += 1.0
+    win._on_character_snapshot("WitchOfPeter", 82, 2_000_000)       # sauber, 300 s
+    fake_now[0] += 9.0
+    _betritt(win, "Azurite Mine", "Delve_Main", "3")
+    fake_now[0] += 100.0
+    win._on_offline_changed(True)                                   # 502
+    fake_now[0] += 140.0
+    win._on_offline_changed(False)
+    win._on_character_snapshot("WitchOfPeter", 82, 6_800_000)       # alter Stand
+    fake_now[0] += 11.0
+    _betritt(win, "Backstreet Hideout", "HideoutSlum", "4")
+    fake_now[0] += 1.0
+    win._on_offline_changed(True)                                   # wieder 502
+    fake_now[0] += 59.0
+    win._on_offline_changed(False)
+    win._on_character_snapshot("WitchOfPeter", 82, 13_200_000)      # der echte Stand
+
+
+def test_sections_around_a_ggg_outage_are_merged_not_spiked(qapp, monkeypatch) -> None:
+    """Peter, 2026-12-18 16:10: 1,99 Mrd. XP/h. Der Stand nach dem
+    Ausfall war veraltet; die Mine-Erfahrung fiel auf 12 s. Zusammengelegt
+    wird es EIN Abschnitt: 11,2 Mio. über die 251 s in der Mine."""
+    fake_now = [1000.0]
+    monkeypatch.setattr("poe_view.ui.main_window.time.monotonic", lambda: fake_now[0])
+    win = MainWindow()
+    gutschriften = []
+    try:
+        _ausfall_ablauf(win, fake_now, gutschriften)
+        watch = win._xp_watch["WitchOfPeter"]
+        raten = [round(p.rate / 1e6, 1) for p in watch.history]
+        assert raten == [12.0, round(11_200_000 / 251 * 3600 / 1e6, 1)]   # 12,0 und 160,6
+        assert watch.history[-1].seconds == pytest.approx(251.0)
+        assert max(raten) < 200                                          # keine Spitze
+        # Der Zonen-Tabelle nur sichere Abschnitte gutschreiben — der
+        # zusammengelegte war wieder gestört und wartet noch.
+        assert len(gutschriften) == 1
+    finally:
+        win.worker.stop()
+        win.worker.wait(5000)
+
+
+def test_the_next_clean_section_closes_the_merge(qapp, monkeypatch) -> None:
+    fake_now = [1000.0]
+    monkeypatch.setattr("poe_view.ui.main_window.time.monotonic", lambda: fake_now[0])
+    win = MainWindow()
+    gutschriften = []
+    try:
+        _ausfall_ablauf(win, fake_now, gutschriften)
+        fake_now[0] += 20.0
+        _betritt(win, "Strand", "MapWorldsStrand", "5")
+        fake_now[0] += 200.0
+        _betritt(win, "Backstreet Hideout", "HideoutSlum", "6")
+        fake_now[0] += 1.0
+        win._on_character_snapshot("WitchOfPeter", 82, 17_200_000)      # sauber
+        watch = win._xp_watch["WitchOfPeter"]
+        assert len(watch.history) == 2
+        assert watch.history[-1].seconds == pytest.approx(451.0)        # Mine + Strand
+        assert watch.uncertain_from is None
+        assert len(gutschriften) == 2
+        # Und danach wieder Abschnitt für Abschnitt.
+        fake_now[0] += 10.0
+        _betritt(win, "Port", "MapWorldsPort", "7")
+        fake_now[0] += 100.0
+        _betritt(win, "Backstreet Hideout", "HideoutSlum", "8")
+        fake_now[0] += 1.0
+        win._on_character_snapshot("WitchOfPeter", 82, 19_200_000)
+        assert len(watch.history) == 3
+        assert watch.history[-1].seconds == pytest.approx(100.0)
+    finally:
+        win.worker.stop()
+        win.worker.wait(5000)
+
+
 def test_a_publication_inside_a_map_does_not_bill_its_time_twice(
         qapp, monkeypatch) -> None:
     """Rund 5 % der Veroeffentlichungen kommen mitten in einer Zone

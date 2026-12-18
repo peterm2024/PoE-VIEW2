@@ -4818,6 +4818,15 @@ Im Schnitt zählen sie mit: Die gespielte Zeit ist exakt, der Zuwachs
 gemessen — geschätzt ist allein die Aufteilung. Eine Linie über Balken
 zu ziehen, die nicht mitzählen, wäre die unehrlichere Variante.
 
+**Abschnitte rund um einen GGG-Ausfall (2026-12-18):** Nach 502-Antworten
+kann der erste gelungene Abruf einen älteren Stand tragen. Ein Abschnitt,
+in dessen Verlauf der Worker "offline" meldete, wartet deshalb auf den
+nächsten und wird mit ihm zu einem Balken zusammengelegt
+(`_merge_after_outage`). Das ist gröber, aber nicht falsch. Ein
+veralteter Stand ist an der Antwort selbst nicht zu erkennen;
+zusammenzulegen ist die einzige Rechnung, die ihn nicht braucht.
+Einzelheiten: FALLSTRICKE #114.
+
 ---
 
 ### 4.41 Verbindungs-LED in der Statuszeile

@@ -363,6 +363,15 @@ class _XpWatch:
     # nach einer Nacht Pause Balken, die nichts mit dem heutigen Abend zu
     # tun haben.
     history: list[XpPoint] = field(default_factory=list)
+    # GGG war seit der letzten Änderung zeitweise nicht erreichbar
+    # (§MainWindow._on_offline_changed) — der nächste Abschnitt ist dann
+    # unsicher, siehe ``MainWindow._merge_after_outage``.
+    outage_since_change: bool = False
+    # Ein unsicherer Abschnitt wartet auf den nächsten, um mit ihm
+    # zusammengelegt zu werden: sein Anfang (Zeit, Erfahrung) und sein
+    # Punkt im Verlauf.
+    uncertain_from: tuple[float, int] | None = None
+    uncertain_point: XpPoint | None = None
 
 
 # Listenfelder, die vor dem Vergleich nach der ``id`` ihrer Einträge
@@ -4679,6 +4688,8 @@ class MainWindow(QMainWindow):
         # (§zone_loot_log).
         self._log_zone_loot(name, experience, experience - watch.current_experience)
         if experience != watch.current_experience:
+            unsicher = watch.outage_since_change
+            watch.outage_since_change = False
             watch.interval_from_baseline = self._baseline_starts_the_interval(watch, now)
             if watch.interval_from_baseline:
                 watch.previous_change_at = watch.since
@@ -4686,6 +4697,7 @@ class MainWindow(QMainWindow):
             else:
                 watch.previous_change_at = watch.last_change_at
                 watch.previous_change_experience = watch.last_change_experience
+            self._merge_after_outage(watch)
             watch.last_change_at = now
             watch.last_change_experience = experience
             seit_vorher = (now - watch.previous_change_at
@@ -4711,13 +4723,53 @@ class MainWindow(QMainWindow):
             self._record_xp_point(watch, now)
             # Der eben entstandene Punkt (falls einer entstand — ohne Rate
             # legt _record_xp_point keinen an).
-            if watch.history and watch.history[-1].at == now:
-                self._note_zone_experience(name, watch.history[-1])
+            punkt = (watch.history[-1] if watch.history and watch.history[-1].at == now
+                     else None)
+            if unsicher and watch.previous_change_at is not None:
+                # Auf den nächsten Abschnitt warten; der Zonen-Tabelle erst
+                # den zusammengelegten gutschreiben, sonst zählte derselbe
+                # Zuwachs dort zweimal.
+                watch.uncertain_from = (watch.previous_change_at,
+                                        watch.previous_change_experience)
+                watch.uncertain_point = punkt
+            elif punkt is not None:
+                self._note_zone_experience(name, punkt)
             self._log_xp_publication(name, watch)
             # ERST den Stand fortschreiben, dann speichern: In die Datei
             # gehört der Stand, der jetzt gilt, nicht der davor.
             watch.current_experience = experience
             self._persist_xp_history()
+
+    @staticmethod
+    def _merge_after_outage(watch: _XpWatch) -> None:
+        """Den vorigen, unsicheren Abschnitt mit diesem zusammenlegen.
+
+        Peter, 2026-12-18, 16:10: 1,99 Mrd. XP/h und eine Spitze im
+        Graphen. Sein Log: GGG antwortete ab 16:06:14 mit 502. Der erste
+        gelungene Abruf um 16:08:52 trug noch den Stand von etwa 16:06:31
+        (22 Items, elf fehlten) — das Programm hielt ihn für "jetzt" und
+        rechnete +4,8 Mio. über 236 s. Der echte Stand kam erst 16:10:03,
+        und seine +6,4 Mio. aus zweieinhalb Minuten Mine fielen auf die
+        12 s Kampfzeit seit 16:08:52.
+
+        Ob ein Stand veraltet ist, lässt sich nicht erkennen. Ehrlich bleibt
+        aber die Summe: Ein Abschnitt, in dem GGG zeitweise nicht
+        erreichbar war, wartet auf den nächsten, und beide werden EIN
+        Abschnitt — gesamter Zuwachs durch gesamte Kampfzeit. Gröber,
+        aber nicht falsch. Hier dasselbe Beispiel: 11,2 Mio. über rund
+        vier Minuten Mine statt 73,6 Mio./h und 1,99 Mrd./h.
+
+        War auch der zusammengelegte Abschnitt gestört, wartet er wiederum
+        auf den nächsten."""
+        if watch.uncertain_from is None:
+            return
+        if watch.uncertain_point is not None and watch.history \
+                and watch.history[-1] is watch.uncertain_point:
+            watch.history.pop()
+        watch.previous_change_at, watch.previous_change_experience = watch.uncertain_from
+        watch.interval_from_baseline = False
+        watch.uncertain_from = None
+        watch.uncertain_point = None
 
     @staticmethod
     def _interval_seconds(zone_seconds: float | None,
@@ -7171,6 +7223,11 @@ class MainWindow(QMainWindow):
         Banner statt einer Fehlermeldung, die die nächste Statuszeile
         wegwischt, und Markierung im Baum, dass Fächer aus dem Cache kommen."""
         self._offline = offline
+        if offline:
+            # Was GGG als Nächstes liefert, kann ein älterer Stand sein —
+            # der nächste XP-Abschnitt gilt als unsicher (§_merge_after_outage).
+            for watch in self._xp_watch.values():
+                watch.outage_since_change = True
         self._update_tree_offline_display()
         self._set_connection_led("offline" if offline else "online")
         self._offline_label.setText(
