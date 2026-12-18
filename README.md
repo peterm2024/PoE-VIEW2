@@ -528,7 +528,8 @@ the tree you are in.
   best in that chamber.
 - **Offline mode**: during GGG maintenance or a lost connection, the
   app shows the last known state from the cache, clearly marked as such
-  (📴). A dot in the status bar carries the same information at a
+  (📴), with a red bar above the item list that says since when GGG has
+  not answered and how old the list is. A dot in the status bar carries the same information at a
   glance: green while the API answers, red during an outage, grey before
   anything has been requested. It returns to green on its own as soon as
   a request succeeds.

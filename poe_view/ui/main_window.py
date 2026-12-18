@@ -73,6 +73,7 @@ from poe_view.ui.xp_graph import GRAPH_SPAN_S, XpPoint, pace_for_next_level
 from poe_view.ui import kills_reminder, lab_board
 from poe_view.ui.zone_table import ZoneTableDialog
 from poe_view.ui.column_filter import PLACEHOLDER, FilterBar, FilterHeader
+from poe_view.ui.offline_bar import OfflineBar
 from poe_view.ui.item_table import (COLUMNS, CONFIGURABLE_COLUMNS, ICON_COL,
                                     MODS_COL, POSITION_COL, PRIORITY_COL, TAB_COL,
                                     VALUE_COL, ItemFilterProxy, ItemTableModel,
@@ -1741,6 +1742,8 @@ class MainWindow(QMainWindow):
                           + 2 * self.history_table.frameWidth())
         table_splitter.setSizes([1000, one_row_height])
         self._table_splitter = table_splitter
+        self._offline_bar = OfflineBar()
+        right_layout.addWidget(self._offline_bar)
         right_layout.addWidget(self._build_filter_bar())
         right_layout.addWidget(table_splitter, stretch=1)
         # Detail links, Leveling rechts (Peter, 2026-08-12): Seit das
@@ -2793,6 +2796,8 @@ class MainWindow(QMainWindow):
         w.bulk_progress.connect(self._on_bulk_progress)
         w.bulk_finished.connect(self._on_bulk_finished)
         w.offline_changed.connect(self._on_offline_changed)
+        w.character_items_loaded.connect(self._note_api_data)
+        w.stash_items_loaded.connect(self._note_api_data)
         w.prices_loaded.connect(self._on_prices_loaded)
         w.mod_knowledge_loaded.connect(self._on_mod_knowledge_loaded)
         w.gem_knowledge_loaded.connect(self._on_gem_knowledge_loaded)
@@ -7222,7 +7227,9 @@ class MainWindow(QMainWindow):
         """GGG nicht erreichbar (Wartung/kein Netz, §4.12) — permanentes
         Banner statt einer Fehlermeldung, die die nächste Statuszeile
         wegwischt, und Markierung im Baum, dass Fächer aus dem Cache kommen."""
+        was_offline = getattr(self, "_offline", False)
         self._offline = offline
+        self._update_offline_bar(offline, was_offline)
         if offline:
             # Was GGG als Nächstes liefert, kann ein älterer Stand sein —
             # der nächste XP-Abschnitt gilt als unsicher (§_merge_after_outage).
@@ -7233,6 +7240,23 @@ class MainWindow(QMainWindow):
         self._offline_label.setText(
             "📴 Offline — GGG unreachable, showing cached data"
             if offline else "")
+
+    def _update_offline_bar(self, offline: bool, was_offline: bool) -> None:
+        """Rote Leiste über der Item-Liste (§offline_bar)."""
+        if offline and not was_offline:
+            self._offline_bar.show_offline(datetime.now(),
+                                           getattr(self, "_last_api_data_at", None))
+        elif not offline and was_offline:
+            self._offline_bar.show_recovering()
+
+    def _note_api_data(self, *_args) -> None:
+        """Ein Abruf mit Daten ist angekommen. Steht die Leiste im Zustand
+        "zurück", war das der Abruf, auf den sie gewartet hat. Der Abruf,
+        der GGG wieder erreicht, kommt VOR der Meldung "online" (der
+        Worker meldet sie nach dem Abruf) — er zählt also noch nicht."""
+        self._last_api_data_at = datetime.now()
+        if not getattr(self, "_offline", False) and self._offline_bar.state == "recovering":
+            self._offline_bar.clear()
 
     # Die drei Zustände der Verbindungs-LED (§4.41). Als Tabelle statt als
     # if-Kette, damit Farbe und Erklärung nebeneinanderstehen — die LED

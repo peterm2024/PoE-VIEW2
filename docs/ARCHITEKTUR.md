@@ -1605,6 +1605,23 @@ gibt es online wie offline nichts zu zeigen. Der Button bleibt klickbar —
 ein Klick versucht trotzdem ein Neuladen und ist damit der Weg, wie die
 App die Rückkehr aus der Wartung überhaupt bemerkt.
 
+**Rote Leiste über der Item-Liste (`ui/offline_bar.py`, 2026-12-18):**
+Peter hatte bei einem 502-Ausfall Statuszeile und LED übersehen und sich
+über fehlende Items gewundert ("so dass man sofort sieht, dass was
+falsch läuft"). Statt kursiver Schrift — fällt in einer dichten Liste
+kaum auf und sagt nicht, wie alt die Daten sind — eine Leiste in der
+Form der Filterleiste (§4.62), rot statt bernsteinfarben: "GGG is not
+reachable since 16:06:14 — the list shows the state of 16:04:56". Die
+zweite Zeit ist der letzte Abruf mit Daten (`_note_api_data`, an
+`character_items_loaded` und `stash_items_loaded`). Nach der Rückkehr
+bleibt sie als "GGG is back — the next update may still be behind"
+stehen, bis der NÄCHSTE Abruf mit Daten kommt: Der erste nach einem
+Ausfall kann einen älteren Stand tragen (FALLSTRICKE #114). Der Abruf,
+der GGG wieder erreicht, zählt dafür nicht — der Worker meldet "online"
+erst nach ihm. Farben gerechnet (`theme.OFFLINE_BAR_COLORS`): Text/Grund
+9,7 bzw. 8,3; gegen den Fenstergrund ΔE 22,6, gegen die Filterleiste
+24,1.
+
 ---
 
 ### 4.13 Charakter-Ausrüstung (`MainWindow._on_character_selected`)

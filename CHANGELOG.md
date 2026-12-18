@@ -63,6 +63,12 @@ nach [SemVer](https://semver.org/lang/de/).
   zählt mit allen Besuchen. Abschaltbar unter Settings > Zone Refresh
   (Peters Idee).
 
+- **Rote Leiste, wenn GGG nicht erreichbar ist:** Über der Item-Liste
+  steht, seit wann GGG nicht antwortet und von wann die angezeigten Daten
+  sind. Nach der Rückkehr bleibt sie bis zum nächsten Abruf stehen, weil
+  der erste danach noch einen alten Stand tragen kann (Peters Wunsch,
+  nach einem Ausfall mit fehlenden Items).
+
 ### Behoben
 
 - **XP-Spitzen nach einem GGG-Ausfall:** Lieferte GGG nach Serverfehlern

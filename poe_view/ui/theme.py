@@ -63,6 +63,14 @@ MOD_FLAG_OTHER = {True: "#b0b0b0", False: "#5f5f5f"}
 # 13,8) — fällt auf.
 FILTER_BAR_COLORS = {True: ("#4d3d12", "#f5e6b8"), False: ("#fff3cd", "#664d03")}
 
+# Leiste "GGG nicht erreichbar" über der Item-Liste (§offline_bar), Grund
+# und Text: rot wie ein Fehler, im Unterschied zur bernsteinfarbenen
+# Filterleiste. Gerechnet: Text/Grund dunkel 9,7, hell 8,3; gegen den
+# nativen Fenstergrund #1e1e1e ΔE 22,6 (hell gegen #f0f0f0 13,4) — mehr
+# als die Filterleiste (20,2); gegen die Filterleiste selbst ΔE 24,1
+# (hell 22,3), also klar zu unterscheiden, falls beide stehen.
+OFFLINE_BAR_COLORS = {True: ("#5c1f1f", "#ffd9d9"), False: ("#f8d7da", "#721c24")}
+
 # Der Eintrag, dessen Items rechts stehen (Grund, Balken am linken Rand),
 # für dunkle und helle Palette (ARCHITEKTUR §4.70). Dunkel gegen den nativ
 # gemalten Listengrund #2d2d2d ΔE 22,9, gegen Qts Auswahlgrau #393939 21,2;

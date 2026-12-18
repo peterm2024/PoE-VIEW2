@@ -108,7 +108,10 @@ time you start. Tabs are fetched when you first open them, not
 all at once — that keeps the tool inside the API rate limit.</p>
 <p>Once data has been loaded it stays available offline. If the API is
 unreachable, or during GGG maintenance, you keep browsing the last known
-state; the stash tree marks this with 📴.</p>
+state; the stash tree marks this with 📴, and a red bar above the item
+list says since when GGG has not answered and how old the list is. When
+GGG answers again, the bar stays until the next update has arrived —
+the first one after an outage can still carry an older state.</p>
 <p>The dot at the right-hand end of the status bar says which of those
 you are looking at:</p>
 {_CONNECTION_LEGEND}
