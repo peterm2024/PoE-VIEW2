@@ -2035,6 +2035,37 @@ def test_error_resumes_refresh_mode_chain_on_the_next_due_tick(qapp, monkeypatch
     win.worker.wait(5000)
 
 
+def test_silent_offline_failure_resumes_the_chain_after_one_pace(qapp, monkeypatch) -> None:
+    """Regression (FALLSTRICKE #115), Peters Log vom 2026-12-18: Bis 17:52:25
+    alle 14 s ein Abruf, dann ein einzelner 502 auf den stillen Charakter-
+    Abruf — und sechs Minuten lang gar nichts mehr, bis er von Hand
+    aktualisierte. Der stille Offline-Fall meldete weder Erfolg noch
+    ``job_error``, ``_refresh_mode_pending`` blieb stehen. Geprüft über das
+    echte Worker-Signal, damit auch die Verdrahtung mitgetestet ist."""
+    win = MainWindow()
+    win._current_league = "Standard"
+    win._current_stash_id = "t1"
+    win._current_tab_name = "Tab 1"
+    submitted = []
+    monkeypatch.setattr(win.worker, "submit", lambda job: submitted.append(job))
+    monkeypatch.setattr(win.worker.rate_limiter, "steady_pace_interval_s", lambda *a, **k: 14.0)
+    fake_now = [1000.0]
+    monkeypatch.setattr("poe_view.ui.main_window.time.monotonic", lambda: fake_now[0])
+    win._on_refresh_mode_changed("Single")
+    assert len(submitted) == 1
+
+    win.worker.offline_changed.emit(True)
+    win.worker.silent_job_failed.emit()
+    assert len(submitted) == 1  # kein Sofort-Retry gegen ein totes GGG
+
+    fake_now[0] += 14.0
+    win._drive_refresh_mode()
+    assert len(submitted) == 2, "nach einem Takt muss die Kette von selbst weiterlaufen"
+
+    win.worker.stop()
+    win.worker.wait(5000)
+
+
 def test_refresh_mode_paces_from_the_response_not_from_the_submit(qapp, monkeypatch) -> None:
     """Regression (FALLSTRICKE #34): Blockiert der Rate-Limiter einen Job
     minutenlang (``check_and_wait``), war eine beim ABSENDEN gesetzte

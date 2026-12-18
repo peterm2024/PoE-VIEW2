@@ -2800,6 +2800,7 @@ class MainWindow(QMainWindow):
         w.bulk_progress.connect(self._on_bulk_progress)
         w.bulk_finished.connect(self._on_bulk_finished)
         w.offline_changed.connect(self._on_offline_changed)
+        w.silent_job_failed.connect(self._on_silent_job_failed)
         w.character_items_loaded.connect(self._note_api_data)
         w.stash_items_loaded.connect(self._note_api_data)
         w.prices_loaded.connect(self._on_prices_loaded)
@@ -7255,6 +7256,16 @@ class MainWindow(QMainWindow):
         # Rest der Session stillschweigend stoppen. Im "pause"-Modus ein No-Op.
         # Der Takt wird dabei mitgezählt wie bei Erfolg: ein Fehlschlag darf
         # keinen Sofort-Retry auslösen, der das Rate-Limit-Budget verheizt.
+        if self._refresh_mode in self.STEPPING_REFRESH_MODES:
+            self._note_refresh_mode_job_done()
+
+    def _on_silent_job_failed(self) -> None:
+        """Ein stiller Abruf scheiterte, weil GGG nicht erreichbar ist —
+        Kette freigeben wie bei Erfolg, nur ohne Statuszeile (die gehört
+        dem Offline-Banner). Peter, 2026-12-18: nach einem einzelnen 502
+        um 17:52 kam sechs Minuten lang keine Abfrage mehr, bis er von
+        Hand aktualisierte (FALLSTRICKE #115). Der Takt zählt ab dem
+        Fehlschlag, ein Sofort-Retry entsteht dadurch nicht."""
         if self._refresh_mode in self.STEPPING_REFRESH_MODES:
             self._note_refresh_mode_job_done()
 

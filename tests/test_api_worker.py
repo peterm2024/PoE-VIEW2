@@ -374,6 +374,29 @@ def test_connectivity_error_sets_offline_and_suppresses_status_for_silent_job(qa
     worker.client.close()
 
 
+def test_silent_connectivity_error_reports_the_job_as_done(qapp, monkeypatch) -> None:
+    """Ohne ``job_error`` braucht der taktende Modus ein anderes Zeichen,
+    dass sein stiller Job durch ist (FALLSTRICKE #115) — genau eins je
+    gescheitertem Job, und keins für einen manuellen (der hat ``job_error``,
+    zweimal freigeben verschluckte einen Takt)."""
+    worker = ApiWorker()
+    worker.client.set_token("test")
+    monkeypatch.setattr(worker.client, "get_stash",
+                        lambda league, sid, parent_id=None: (_ for _ in ()).throw(
+                            httpx.ConnectError("kein Netz")))
+    done = []
+    worker.silent_job_failed.connect(lambda: done.append(True))
+
+    worker.submit(FetchStashItemsJob("Standard", "t1", "Tab", silent=True))
+    worker.submit(FetchStashItemsJob("Standard", "t1", "Tab", silent=True))
+    worker.submit(FetchStashItemsJob("Standard", "t1", "Tab", silent=False))
+    worker.stop()
+    worker.run()
+
+    assert done == [True, True]
+    worker.client.close()
+
+
 def test_connectivity_error_emits_friendly_message_for_manual_job(qapp, monkeypatch) -> None:
     worker = ApiWorker()
     worker.client.set_token("test")  # sonst überspringt run() Daten-Jobs (§_skip_unauthenticated)

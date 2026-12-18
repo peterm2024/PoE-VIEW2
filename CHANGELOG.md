@@ -83,6 +83,12 @@ nach [SemVer](https://semver.org/lang/de/).
   Sekunden (bei Peter 1,99 Mrd. XP/h). Abschnitte rund um einen Ausfall
   werden jetzt zu einem zusammengelegt.
 
+- **Nach einem GGG-Fehler stand die Aktualisierung still:** Scheiterte ein
+  Hintergrund-Abruf an einem Serverfehler, kam keiner mehr nach, bis ein
+  Zonenwechsel oder ein Klick etwas holte. Bei Peter blieb das Programm
+  so sechs Minuten auf "Offline", obwohl GGG längst zurück war. Jetzt
+  geht es nach einem Takt weiter.
+
 - **Mehrere Fächer ausgewählt:** War vorher ein Charakter offen, sprang
   die Tabelle beim nächsten Aktualisieren zu ihm zurück.
 

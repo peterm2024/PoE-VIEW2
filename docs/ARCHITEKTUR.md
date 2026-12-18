@@ -1580,7 +1580,14 @@ Nutzer etwas zurücksetzen müsste. **Silent-Jobs** (Hintergrund-Auto-Refresh,
 §4.8) unterdrücken bei einem Konnektivitätsfehler bewusst das
 `job_error`-Signal — bei stundenlanger Wartung würde sonst alle 20 s eine
 Fehlermeldung den Status-Text (und damit gefühlt das Offline-Banner)
-überschreiben; manuelle Klicks bekommen die Meldung weiterhin.
+überschreiben; manuelle Klicks bekommen die Meldung weiterhin. Statt
+dessen melden sie `silent_job_failed`, und `MainWindow._on_silent_job_
+failed` gibt die Kette des taktenden Modus frei wie ein Erfolg
+(§_note_refresh_mode_job_done, Takt ab dem Fehlschlag). Ohne dieses
+Signal blieb `_refresh_mode_pending` nach dem ersten stillen 502 stehen,
+und der Hintergrund fragte nicht mehr ab, bis ein Zonenwechsel oder ein
+Klick etwas holte (FALLSTRICKE #115). Erst diese weiterlaufenden Abrufe
+bemerken die Rückkehr von GGG.
 
 **Cache-first beim Start (`MainWindow._populate_cached_leagues`):** Das
 Liga-Dropdown wird JETZT sofort nach dem Bau der UI aus

@@ -295,6 +295,12 @@ class ApiWorker(QThread):
     bulk_progress = Signal(object)             # BulkProgress, siehe _fetch_all_items
     bulk_finished = Signal(int, int)           # success_count, total
     offline_changed = Signal(bool)             # True, solange GGG nicht erreichbar ist (§4.12)
+    # Ein stiller Abruf ist an "GGG nicht erreichbar" gescheitert. Er meldet
+    # bewusst keinen ``job_error`` (der überschriebe das Offline-Banner) —
+    # ohne dieses Signal erführe der taktende Modus aber nie, dass sein Job
+    # durch ist, und stünde still, bis ein anderer Abruf gelingt
+    # (FALLSTRICKE #115).
+    silent_job_failed = Signal()
     prices_loaded = Signal(str, object)        # league, PriceIndex
     poe2_probe_loaded = Signal(object)         # poe2_probe.Probe
     mod_knowledge_loaded = Signal(object)      # mod_knowledge.Knowledge | None
@@ -383,6 +389,8 @@ class ApiWorker(QThread):
                     # ständig verdecken. Manuelle Klicks bekommen die Meldung.
                     if not (getattr(job, "silent", False) or getattr(job, "pinned", False)):
                         self.job_error.emit(OFFLINE_MESSAGE)
+                    if getattr(job, "silent", False):
+                        self.silent_job_failed.emit()
                 elif _is_missing_stash(job, exc):
                     # Kein Programmfehler, sondern GGGs Antwort auf ein Fach,
                     # das es serverseitig (noch) nicht gibt — deshalb eine

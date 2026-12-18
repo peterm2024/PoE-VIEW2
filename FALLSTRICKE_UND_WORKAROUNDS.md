@@ -2656,3 +2656,28 @@ Mio./h und 1,99 Mrd./h. War auch der zusammengelegte Abschnitt gestört,
 wartet er wieder. Die Zonen-Tabelle bekommt nur sichere Abschnitte
 gutgeschrieben, sonst zählte derselbe Zuwachs doppelt. Gegenprobe: 6
 Sabotagen, alle gefangen.
+
+## 115. Nach einem 502 fragte der Hintergrund nicht mehr ab
+
+**Symptom:** Peter, 2026-12-18: "sehr lange als Offline da gestanden, bis
+ich einen manuellen Refresh gemacht habe". Sein Log: Bis 17:52:25 alle
+14 s ein Abruf, um 17:52:38 ein 502 auf den stillen Charakter-Abruf, dann
+sechs Minuten lang keine einzige Anfrage, bis zu seinem Klick um
+17:58:37. Um 15:33 dasselbe, bis ein Zonenwechsel um 15:37:40 einen
+Abruf auslöste.
+
+**Ursache:** Der taktende Modus schickt den nächsten Job erst, wenn der
+vorige gemeldet hat, dass er durch ist (`_refresh_mode_pending`). Erfolg
+meldet das über die Lade-Signale, ein normaler Fehler über `job_error`.
+Ein stiller Job, der an "GGG nicht erreichbar" scheitert, unterdrückt
+`job_error` aber absichtlich (§4.12, sonst überschriebe er das Banner) und
+meldete damit gar nichts. Die Kette wartete auf eine Antwort, die nie
+kam. Am 2026-08-13 lief der Auto-Modus bei einer Wartung noch durch: Er
+hatte damals einen eigenen 40-s-Timer. Seit er am 2026-08-21 über
+dieselbe Kette taktet wie Single und Stash, fehlte der Weg.
+
+**Behoben:** Neues Worker-Signal `silent_job_failed`, nur für stille Jobs
+mit Konnektivitätsfehler. `MainWindow._on_silent_job_failed` gibt die
+Kette frei, der nächste Takt zählt ab dem Fehlschlag, also kein
+Sofort-Retry. Gegenprobe: ohne Verdrahtung und ohne `emit` fällt je
+ein Test.
