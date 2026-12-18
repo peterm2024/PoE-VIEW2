@@ -4844,6 +4844,23 @@ veralteter Stand ist an der Antwort selbst nicht zu erkennen;
 zusammenzulegen ist die einzige Rechnung, die ihn nicht braucht.
 Einzelheiten: FALLSTRICKE #114.
 
+**Offline-Phasen im Graphen (2026-12-18):** Peter: "Wir könnten die
+ermittelten Offline-Zeitpunkte in unserem Leveling-Graph mit einfügen",
+und zur Farbe: "evtl. besser in unserer offline-Farbe?". Ein 4 px hoher
+Streifen in `theme.OFFLINE_COLOR` (#d9a441, das "Offline" der
+Statuszeile) direkt unter der Zeichenfläche, auf der Zeitachse — nicht
+als Fläche hinter den Balken, die ist für die Map-Gruppen vergeben, und
+nicht rot, Rot heißt hier Verlust und Tod. Einzelne verpasste Antworten
+(ein 502 zwischen zwei gelungenen Abrufen) bleiben als 2-px-Strich
+sichtbar. Der Tooltip nennt Anfang, Ende und Dauer, bei einer laufenden
+Phase "since …"; liegt ein Balken darüber, stehen beide Texte
+untereinander. Quelle ist `offline_changed` des Workers
+(`MainWindow._note_outage`); gespeichert in der XP-Verlaufsdatei unter
+`outages` (Wanduhr, ohne Versionssprung). Eine beim Speichern laufende
+Phase endet dort beim Speichern, nach einem Neustart ist ihr Ende
+unbekannt. An Peters Log vom 2026-12-18: 39 einzelne 502/503 zwischen
+15:04 und 17:24 — vorher sechs Tage ohne einen.
+
 ---
 
 ### 4.41 Verbindungs-LED in der Statuszeile

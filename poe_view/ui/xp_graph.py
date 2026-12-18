@@ -50,7 +50,7 @@ from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
 from poe_view.services.experience import experience_multiplier, level_span
 from poe_view.services.zone_catalog import (TIER_CATEGORIES, categorise,
                                             map_tier_from_level)
-from poe_view.ui.theme import DASH_BAD, DASH_OK, blend, dimmed_text
+from poe_view.ui.theme import DASH_BAD, DASH_OK, OFFLINE_COLOR, blend, dimmed_text
 
 # Die Fläche hinter den Balken einer zusammengehörenden Map: dasselbe
 # Grün, nur dunkel (Peter, 2026-08-13: "muss nicht unbedingt schraffiert
@@ -136,6 +136,15 @@ _CLIP_GAP_H = 2.0
 # nicht mehr — das Leveling-Feld gibt bei der festen Panelhöhe aus §4.39
 # rund 180 px her, der Text darüber nimmt vier Zeilen.
 _MIN_HEIGHT = 60
+
+# Offline-Phasen (§graph_layout, ``outages``): ein orangefarbener Streifen
+# direkt unter der Zeichenfläche, auf der Zeitachse. Peter, 2026-12-18:
+# "Wir könnten die ermittelten Offline-Zeitpunkte in unserem
+# Leveling-Graph mit einfügen" — dann sieht man auch im Nachhinein, warum
+# ein Balken breiter ist (§MainWindow._merge_after_outage) oder Daten
+# fehlen. Unten statt als Fläche hinter den Balken: Die Fläche ist schon
+# für die Map-Gruppen vergeben (§groups).
+_OUTAGE_H = 4.0
 
 
 class XpPoint(NamedTuple):
@@ -232,6 +241,8 @@ class Layout:
     # gespielt wird, sonst das Ende des letzten Abschnitts. ``None`` =
     # rechter Rand des Graphen (für Aufrufer, die Layout selbst bauen).
     average_end_x: float | None = None
+    # Offline-Phasen als (x-Anfang, x-Ende), §_OUTAGE_H.
+    outages: list[tuple[float, float]] = field(default_factory=list)
 
 
 def combined_rate(points: Sequence[XpPoint]) -> float:
@@ -380,9 +391,50 @@ def span_label(seconds: float) -> str:
     return f"{minuten // 60} h {minuten % 60:02d} min"
 
 
+def outage_spans(outages: Sequence[tuple[float, float | None]], now: float,
+                 width: float, span_s: float = GRAPH_SPAN_S) -> list[tuple[float, float]]:
+    """Offline-Phasen (Anfang, Ende auf der Uhr ``now``; Ende ``None`` =
+    läuft noch) als x-Strecken im Fenster. Auch eine einzelne verpasste
+    Antwort (wenige Sekunden) bleibt als schmaler Strich sichtbar."""
+    strecken = []
+    for anfang, ende in outages:
+        if ende is None:
+            ende = now
+        if ende <= now - span_s:
+            continue
+        x0 = max(0.0, width - (now - anfang) / span_s * width)
+        x1 = min(width, width - (now - ende) / span_s * width)
+        if x1 - x0 < _MIN_BAR_W:
+            x1 = min(width, x0 + _MIN_BAR_W)
+            x0 = x1 - _MIN_BAR_W
+        strecken.append((x0, x1))
+    return strecken
+
+
+def outage_at(spans: Sequence[tuple[float, float]], x: float,
+              slack: float = 3.0) -> int | None:
+    for index, (x0, x1) in enumerate(spans):
+        if x0 - slack <= x <= x1 + slack:
+            return index
+    return None
+
+
+def outage_tooltip(anfang: float, ende: float | None, now: float, now_wall: float) -> str:
+    """"GGG not reachable 16:06:14 – 16:08:52 (2 min 38 s)"."""
+    def uhr(mono: float) -> str:
+        return datetime.fromtimestamp(now_wall - (now - mono)).strftime("%H:%M:%S")
+    if ende is None:
+        return (f"<b>GGG not reachable</b> since {uhr(anfang)} "
+                f"({_dauer(now - anfang)} so far)")
+    return (f"<b>GGG not reachable</b> {uhr(anfang)} – {uhr(ende)} "
+            f"({_dauer(ende - anfang)}).<br>A section around it may be merged "
+            "with the next one.")
+
+
 def graph_layout(points: Sequence[XpPoint], now: float, width: float, height: float,
                  span_s: float = GRAPH_SPAN_S,
-                 deaths: Sequence[float] = ()) -> Layout:
+                 deaths: Sequence[float] = (),
+                 outages: Sequence[tuple[float, float | None]] = ()) -> Layout:
     """Balken für das Zeitfenster ``span_s``, rechts endend beim Jetzt.
 
     Die y-Achse skaliert auf die höchste sichtbare Rate — eine feste
@@ -401,9 +453,10 @@ def graph_layout(points: Sequence[XpPoint], now: float, width: float, height: fl
         return Layout([], height, 0.0, 0.0)
     marks = [width - (now - tod) / span_s * width
              for tod in deaths if now - span_s < tod <= now]
+    phasen = outage_spans(outages, now, width, span_s)
     shown = visible_points(points, now, span_s)
     if not shown:
-        return Layout([], height, 0.0, 0.0, marks=marks)
+        return Layout([], height, 0.0, 0.0, marks=marks, outages=phasen)
 
     peak = max(0.0, max(p.rate for p in shown))
     trough = min(0.0, min(p.rate for p in shown))
@@ -472,7 +525,7 @@ def graph_layout(points: Sequence[XpPoint], now: float, width: float, height: fl
                   zero_y - average * scale, average,
                   average_x, max(0.0, ende - beginn), gross,
                   average_end_x=average_end_x, marks=marks,
-                  clipped=clipped, estimated=estimated)
+                  clipped=clipped, estimated=estimated, outages=phasen)
 
 
 def bar_at(layout: Layout, x: float, slack: float = 3.0) -> int | None:
@@ -644,6 +697,7 @@ class XpGraph(QWidget):
         self._now = 0.0
         self._now_wall = 0.0
         self._deaths: list[float] = []
+        self._outages: list[tuple[float, float | None]] = []
         # Wo die Maus steht (x), nicht welcher Balken: Die Punkte wechseln
         # bei jedem Abruf, ein gemerkter Index zeigte danach auf den
         # falschen. Aus der Lage wird er beim Zeichnen neu bestimmt — mit
@@ -655,7 +709,8 @@ class XpGraph(QWidget):
 
     def set_points(self, points: Sequence[XpPoint], now: float,
                    deaths: Sequence[float] = (),
-                   now_wall: float | None = None) -> None:
+                   now_wall: float | None = None,
+                   outages: Sequence[tuple[float, float | None]] = ()) -> None:
         """``now`` kommt von außen mit, statt hier ``time.monotonic()`` zu
         rufen: Der Aufrufer hat es ohnehin gerade gelesen, und ein Widget,
         das seine eigene Uhr befragt, lässt sich nicht ohne Warten
@@ -668,6 +723,7 @@ class XpGraph(QWidget):
         # zwischen zwei Aufrufen, also Millisekunden.
         self._now_wall = time.time() if now_wall is None else now_wall
         self._deaths = list(deaths)
+        self._outages = list(outages)
         self.update()
 
     def clear(self) -> None:
@@ -682,16 +738,25 @@ class XpGraph(QWidget):
         return max(0.0, self.height() - QFontMetrics(font).height())
 
     def tooltip_at(self, x: float) -> str | None:
-        """Der Tooltip-Text für die Mausposition ``x`` oder ``None``."""
+        """Der Tooltip-Text für die Mausposition ``x`` oder ``None``: der
+        Balken darunter, eine Offline-Phase darunter — oder beides."""
         layout = graph_layout(self._points, self._now, self.width(),
-                              self._plot_height(), deaths=self._deaths)
+                              self._plot_height(), deaths=self._deaths,
+                              outages=self._outages)
+        teile = []
         index = bar_at(layout, x)
-        if index is None:
-            return None
-        gezeigt = visible_points(self._points, self._now)
-        punkt = gezeigt[index]
-        gruppe = next((g for g in group_by_instance(gezeigt) if punkt in g), [punkt])
-        return point_tooltip(punkt, gruppe, self._now, self._now_wall)
+        if index is not None:
+            gezeigt = visible_points(self._points, self._now)
+            punkt = gezeigt[index]
+            gruppe = next((g for g in group_by_instance(gezeigt) if punkt in g), [punkt])
+            teile.append(point_tooltip(punkt, gruppe, self._now, self._now_wall))
+        phase = outage_at(layout.outages, x)
+        if phase is not None:
+            sichtbar = [o for o in self._outages
+                        if (self._now if o[1] is None else o[1]) > self._now - GRAPH_SPAN_S]
+            anfang, ende = sichtbar[phase]
+            teile.append(outage_tooltip(anfang, ende, self._now, self._now_wall))
+        return "<br><br>".join(teile) or None
 
     def hovered_bar(self, layout: Layout) -> int | None:
         return None if self._hover_x is None else bar_at(layout, self._hover_x)
@@ -729,7 +794,7 @@ class XpGraph(QWidget):
             width = self.width()
             plot_h = max(0.0, self.height() - caption_h)
             layout = graph_layout(self._points, self._now, width, plot_h,
-                                  deaths=self._deaths)
+                                  deaths=self._deaths, outages=self._outages)
 
             faint = dimmed_text(self.palette())
             painter.setPen(faint)
@@ -823,6 +888,12 @@ class XpGraph(QWidget):
                                  Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                                  average_caption(layout.average, layout.gross,
                                                  layout.average_span_s))
+
+            # Offline-Phasen als Streifen direkt unter der Zeichenfläche
+            # (§_OUTAGE_H) — auf der Zeitachse, nicht zwischen den Balken.
+            for x0, x1 in layout.outages:
+                painter.fillRect(QRectF(x0, plot_h, x1 - x0, _OUTAGE_H),
+                                 QColor(OFFLINE_COLOR))
 
             # Die Bruchmarken NACH der Schnitt-Linie (§NEGATIVE_SHARE): ein
             # Spalt in Grundfarbe kurz über dem Ende sagt "reicht weiter

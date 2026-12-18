@@ -71,6 +71,11 @@ FILTER_BAR_COLORS = {True: ("#4d3d12", "#f5e6b8"), False: ("#fff3cd", "#664d03")
 # (hell 22,3), also klar zu unterscheiden, falls beide stehen.
 OFFLINE_BAR_COLORS = {True: ("#5c1f1f", "#ffd9d9"), False: ("#f8d7da", "#721c24")}
 
+# "Offline" in der Statuszeile und die Offline-Phasen im XP-Graphen
+# (§xp_graph, Peter 2026-12-18: "evtl. besser in unserer offline-Farbe?").
+# Im Graphen bewusst nicht Rot: Rot heißt dort Erfahrungsverlust und Tod.
+OFFLINE_COLOR = "#d9a441"
+
 # Der Eintrag, dessen Items rechts stehen (Grund, Balken am linken Rand),
 # für dunkle und helle Palette (ARCHITEKTUR §4.70). Dunkel gegen den nativ
 # gemalten Listengrund #2d2d2d ΔE 22,9, gegen Qts Auswahlgrau #393939 21,2;

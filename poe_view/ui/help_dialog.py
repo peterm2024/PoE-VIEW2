@@ -111,7 +111,9 @@ unreachable, or during GGG maintenance, you keep browsing the last known
 state; the stash tree marks this with 📴, and a red bar above the item
 list says since when GGG has not answered and how old the list is. When
 GGG answers again, the bar stays until the next update has arrived —
-the first one after an outage can still carry an older state.</p>
+the first one after an outage can still carry an older state. The
+experience graph marks the same stretches with an orange stripe below its
+time axis; hover over it for the times.</p>
 <p>The dot at the right-hand end of the status bar says which of those
 you are looking at:</p>
 {_CONNECTION_LEGEND}

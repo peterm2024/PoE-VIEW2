@@ -99,7 +99,7 @@ from poe_view.ui.rate_limit_dashboard import RateLimitDashboard
 from poe_view.ui.raw_data_viewer import RawDataViewer
 from poe_view.ui.slot_priorities import WishDialog
 from poe_view.ui.stash_tree import StashTree
-from poe_view.ui.theme import (LED_OFFLINE, LED_ONLINE,
+from poe_view.ui.theme import (LED_OFFLINE, LED_ONLINE, OFFLINE_COLOR,
                                LED_UNKNOWN, OTHER_TYPE, RARITY_COLORS,
                                TYPE_FILTER_COLOR)
 
@@ -810,6 +810,10 @@ class MainWindow(QMainWindow):
         # damit ein fehlender Stand nicht bei jedem Charakter erneut
         # einen Dateizugriff auslöst.
         self._restored_xp_history: dict[str, list[XpPoint]] | None = None
+        # Offline-Phasen für den XP-Graphen (§_outage_phases): [Anfang,
+        # Ende oder None] auf der Uhr time.monotonic(). ``None`` = noch
+        # nicht aus der Datei geholt.
+        self._outages: list[list] | None = None
         # Der zuletzt gesehene Erfahrungsstand der VORIGEN Sitzung, Anker
         # des Rückblicks (§_estimated_points). ``None`` = noch nicht
         # gelesen, wie beim Verlauf darüber.
@@ -1828,7 +1832,7 @@ class MainWindow(QMainWindow):
         # Patchday/Liga-Start) — separat vom transienten _status_msg, damit
         # es nicht von der nächsten "Lade …"-Meldung überschrieben wird.
         self._offline_label = QLabel("")
-        self._offline_label.setStyleSheet("color: #d9a441; font-weight: 600;")
+        self._offline_label.setStyleSheet(f"color: {OFFLINE_COLOR}; font-weight: 600;")
         self.statusBar().addPermanentWidget(self._offline_label)
         # Zweite Instanz auf demselben Konto (§_claim_account). Eigenes
         # Label statt Mitbenutzung des Offline-Banners: Beide Zustände
@@ -4980,6 +4984,35 @@ class MainWindow(QMainWindow):
                      sum(len(p) for p in wiederhergestellt.values()))
         return wiederhergestellt
 
+    def _outage_phases(self, now: float) -> list[tuple[float, float | None]]:
+        """Die Offline-Phasen im Graph-Fenster — beim ersten Mal aus der
+        Datei ergänzt, damit sie einen Neustart überstehen."""
+        if self._outages is None:
+            self._outages = []
+            if self._account_name:
+                self._outages = [list(p) for p in xp_history.load_outages(
+                    xp_history.path_for(self._account_name), now_mono=now,
+                    now_wall=time.time(), span_s=GRAPH_SPAN_S)]
+        self._outages = [p for p in self._outages
+                         if p[1] is None or p[1] > now - GRAPH_SPAN_S]
+        return [(p[0], p[1]) for p in self._outages]
+
+    def _note_outage(self, offline: bool) -> None:
+        """Eine Offline-Phase beginnen oder beenden (§_on_offline_changed)
+        und gleich ablegen — ein Absturz während des Ausfalls soll ihn
+        nicht verlieren."""
+        jetzt = time.monotonic()
+        self._outage_phases(jetzt)
+        if offline:
+            self._outages.append([jetzt, None])
+        elif self._outages and self._outages[-1][1] is None:
+            self._outages[-1][1] = jetzt
+        else:
+            return
+        self._persist_xp_history()
+        if self._leveling_target():
+            self._refresh_leveling_panel()
+
     def _persist_xp_history(self) -> None:
         """Nach jedem neuen Abschnitt ablegen.
 
@@ -4997,7 +5030,8 @@ class MainWindow(QMainWindow):
                             now_mono=time.monotonic(), now_wall=time.time(),
                             last_seen={name: (watch.current_experience,
                                               watch.last_snapshot_at)
-                                       for name, watch in self._xp_watch.items()})
+                                       for name, watch in self._xp_watch.items()},
+                            outages=self._outage_phases(time.monotonic()))
         except OSError:
             # Der Verlauf ist Komfort. Ein fehlgeschlagenes Speichern
             # darf die laufende Messung nicht stören.
@@ -6223,7 +6257,8 @@ class MainWindow(QMainWindow):
             gems=gem_progress_of(items or []),
             recent_deaths=len(tode) if self._zone_watcher is not None else None,
             death_marks=[now_mono - (now_wall - zeit.timestamp()) for zeit in tode],
-            next_level=self._next_level_text(watch, now_mono))
+            next_level=self._next_level_text(watch, now_mono),
+            outages=self._outage_phases(now_mono))
         # Fürs "Needs character level" im Gem-Block (§4.63): das Level
         # auch ohne Erfahrungs-Beobachtung — live aus der Client.txt oder
         # vom letzten Abruf (§_level_of).
@@ -7230,6 +7265,8 @@ class MainWindow(QMainWindow):
         was_offline = getattr(self, "_offline", False)
         self._offline = offline
         self._update_offline_bar(offline, was_offline)
+        if offline != was_offline:
+            self._note_outage(offline)
         if offline:
             # Was GGG als Nächstes liefert, kann ein älterer Stand sein —
             # der nächste XP-Abschnitt gilt als unsicher (§_merge_after_outage).

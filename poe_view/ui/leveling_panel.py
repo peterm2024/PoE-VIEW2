@@ -171,7 +171,8 @@ class LevelingPanel(QFrame):
                        gems: Sequence[GemProgress] = (),
                        recent_deaths: int | None = None,
                        death_marks: Sequence[float] = (),
-                       next_level: tuple[str, str] | None = None) -> None:
+                       next_level: tuple[str, str] | None = None,
+                       outages: Sequence[tuple[float, float | None]] = ()) -> None:
         """``rate_text`` ist die fertig formatierte Rate ("119.2M XP/h")
         oder ``None``, solange erst eine Veröffentlichung beobachtet wurde
         — dann steht dort, WARUM noch nichts da ist. Das ist keine
@@ -209,6 +210,6 @@ class LevelingPanel(QFrame):
             wort = "death" if recent_deaths == 1 else "deaths"
             lines.append(f"☠ {recent_deaths} {wort} (24 h)")
         self._body.setText("<br>".join(lines))
-        self._graph.set_points(points, now, death_marks)
+        self._graph.set_points(points, now, death_marks, outages=outages)
         self._graph.show()
         self._gems.set_gems(gems)

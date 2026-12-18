@@ -69,6 +69,13 @@ nach [SemVer](https://semver.org/lang/de/).
   der erste danach noch einen alten Stand tragen kann (Peters Wunsch,
   nach einem Ausfall mit fehlenden Items).
 
+- **Offline-Phasen im XP-Graphen:** Ein orangefarbener Streifen unter der
+  Zeitachse zeigt, wann GGG nicht erreichbar war, mit Uhrzeit und Dauer
+  im Tooltip. Damit ist auch im Nachhinein zu sehen, warum ein Balken
+  breiter ist oder Daten fehlen. Die Phasen überstehen einen Neustart.
+  Orange wie „Offline“ in der Statuszeile, nicht Rot: Rot heißt im
+  Graphen Erfahrungsverlust und Tod (Peters Idee und Farbwahl).
+
 ### Behoben
 
 - **XP-Spitzen nach einem GGG-Ausfall:** Lieferte GGG nach Serverfehlern

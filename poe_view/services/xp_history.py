@@ -91,7 +91,8 @@ def path_for(account_name: str) -> Path:
 
 def to_payload(histories: dict[str, Sequence[_Point]], *,
                now_mono: float, now_wall: float,
-               last_seen: dict[str, tuple[int, float]] | None = None) -> dict:
+               last_seen: dict[str, tuple[int, float]] | None = None,
+               outages: Sequence[tuple[float, float | None]] = ()) -> dict:
     """Verläufe in die speicherbare Form bringen (Wanduhrzeit).
 
     ``last_seen`` ist je Charakter der zuletzt gesehene Erfahrungsstand
@@ -117,8 +118,15 @@ def to_payload(histories: dict[str, Sequence[_Point]], *,
     stand = {name: {"experience": int(experience),
                     "at": now_wall - (now_mono - at)}
              for name, (experience, at) in (last_seen or {}).items()}
+    # Offline-Phasen (§xp_graph, Peter 2026-12-18), für das ganze Konto.
+    # Eine noch laufende endet beim Speichern — nach einem Neustart weiß
+    # niemand, wie lange sie noch ging. Ohne Versionssprung: Fehlt das
+    # Feld, gibt es eben keine Phasen.
+    phasen = [[now_wall - (now_mono - anfang),
+               now_wall - (now_mono - (ende if ende is not None else now_mono))]
+              for anfang, ende in outages]
     return {"version": VERSION, "saved_at": now_wall, "characters": characters,
-            "last_seen": stand}
+            "last_seen": stand, "outages": phasen}
 
 
 def from_payload(payload: dict, *, now_mono: float, now_wall: float,
@@ -187,15 +195,44 @@ def _restore_zones(roh: object) -> tuple:
     return tuple(zonen)
 
 
+def outages_from_payload(payload: dict, *, now_mono: float, now_wall: float,
+                         span_s: float) -> list[tuple[float, float]]:
+    """Die gespeicherten Offline-Phasen auf der Uhr ``time.monotonic()``,
+    nur die, die noch ins Fenster reichen."""
+    if not isinstance(payload, dict) or payload.get("version") != VERSION:
+        return []
+    phasen = []
+    for eintrag in payload.get("outages") or []:
+        try:
+            anfang, ende = float(eintrag[0]), float(eintrag[1])
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        if now_wall - ende >= span_s or ende < anfang \
+                or anfang - now_wall > _FUTURE_TOLERANCE_S:
+            continue
+        phasen.append((now_mono - (now_wall - anfang), now_mono - (now_wall - ende)))
+    return sorted(phasen)
+
+
+def load_outages(path: Path, *, now_mono: float, now_wall: float,
+                 span_s: float) -> list[tuple[float, float]]:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    return outages_from_payload(payload, now_mono=now_mono, now_wall=now_wall, span_s=span_s)
+
+
 def save(histories: dict[str, Sequence[_Point]], path: Path, *,
          now_mono: float, now_wall: float,
-         last_seen: dict[str, tuple[int, float]] | None = None) -> None:
+         last_seen: dict[str, tuple[int, float]] | None = None,
+         outages: Sequence[tuple[float, float | None]] = ()) -> None:
     """Verläufe ablegen. Klein genug, um bei jedem neuen Punkt zu laufen:
     Bei rund acht Veröffentlichungen pro Stunde (§4.35) sind drei Stunden
     zwei Dutzend Zeilen je Charakter."""
     path.parent.mkdir(parents=True, exist_ok=True)
     write_json(path, to_payload(histories, now_mono=now_mono, now_wall=now_wall,
-                                last_seen=last_seen))
+                                last_seen=last_seen, outages=outages))
 
 
 def load_last_seen(path: Path, *, max_age_s: float,
