@@ -112,6 +112,7 @@ PoE-VIEW2/
 │   │   ├── cache_writer.py     # schreibt ihn im Hintergrund (§4.37)
 │   │   ├── cache_backup.py     # zeitgestempelte Sicherungen des Caches
 │   │   ├── instance_lock.py    # nur eine Instanz je Konto
+│   │   ├── crash_log.py        # crash.log nur für Sitzungen ohne sauberes Ende
 │   │   ├── token_store.py      # keyring-Wrapper
 │   │   ├── icon_cache.py       # Icon-Download + Datei-Cache (§4.6)
 │   │   ├── price_cache.py      # Preis-Cache mit TTL (§4.14)
@@ -239,8 +240,8 @@ def _get(self, path: str, policy_hint: str) -> httpx.Response:
     return resp
 ```
 
-- Endpunkte (v1): `get_profile()`, `get_leagues()`, `get_characters()`,
-  `get_character(name)`, `get_stashes(league)`, `get_stash(league, stash_id)`.
+- Endpunkte (v1): `get_profile()`, `get_leagues_raw()`, `get_characters()`,
+  `get_character_items(name)`, `get_stashes(league)`, `get_stash(league, stash_id)`.
 - Liga-Namen können Leerzeichen enthalten (`SSF Ruthless`) → Pfadsegmente
   immer per `urllib.parse.quote` encoden.
 
@@ -8162,6 +8163,20 @@ Start-Area erscheint."
   vor der Hochrechnung aus dem Tempo. Die Zuordnung hängt nur an der
   Client.txt, nicht am Häkchen — wer ohne Häkchen in jeder Kammer
   abliest, bekommt wie bisher Werte je Kammer.
+- *Zwei Lücken, gefunden bei der Code-Prüfung 2026-12-19:*
+  **Programmstart in der Plaza** — `_remind_kills_at_start` übersprang
+  jede Ruhezone, also auch die Plaza; der erste Gong kam in der ersten
+  Kammer, ohne Häkchen, und eine Ablesung dort ließ den Run fehlen
+  (sein Plaza-Austritt lag vor der Ablesung). Jetzt geht ein Start an
+  einem Serien-Startpunkt über `_remind_kills_at_series_start`, rot und
+  mit Häkchen wie beim Betreten. **Ein Run mit nur einer Kammer** (Tod
+  in der ersten, dann raus) hatte nur EINE Kampfzone im Abschnitt und
+  lief am Lab vorbei in die Einzel-Zuordnung: Die Kammer bekam die
+  Kills. Jetzt geht auch eine einzelne Lab-Kammer an `_attribute_series`
+  — aber nur, wenn im Abschnitt die Plaza verlassen wurde. Ohne das wäre
+  die Kammer-Messung ohne Häkchen verloren gegangen: Peters Katalog hat
+  23 Kammern mit genau solchen Werten (beim ersten Entwurf des Fixes
+  aufgefallen, ein Test hält es fest).
 
 **Welche Zonen eine Zeile abdeckt:** Wer der Erinnerung folgt, liest am
 Anfang der neuen Map ab. Der Unterschied zur vorigen Ablesung gehört

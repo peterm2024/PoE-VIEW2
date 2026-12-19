@@ -207,11 +207,6 @@ class PoeApiClient:
     def get_profile(self) -> dict:
         return self._get("/profile")
 
-    def get_leagues(self) -> list[str]:
-        """Liga-IDs für das Dropdown (nur die Namen, mehr brauchen wir nicht)."""
-        data = self._get("/account/leagues")
-        return [entry["id"] for entry in data.get("leagues", [])]
-
     def get_characters(self) -> list[Character]:
         data = self._get("/character")
         return [Character.model_validate(c) for c in data.get("characters", [])]

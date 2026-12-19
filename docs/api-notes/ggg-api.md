@@ -67,7 +67,7 @@ Details zur Handhabung im Projekt: ARCHITEKTUR.md §7.1.
 | Endpunkt | Zweck | Methode im Client |
 |---|---|---|
 | `/profile` | Account-Profil | `get_profile()` |
-| `/account/leagues` | Liga-Liste | `get_leagues()` |
+| `/account/leagues` | Liga-Liste | `get_leagues_raw()` |
 | `/character` | Charakter-Liste (name, class, league, level) | `get_characters()` |
 | `/character/<name>` | Ausrüstung + Inventar eines Charakters | `get_character_items(name)` |
 | `/stash/<league>` | Stash-Tab-Liste einer Liga (ohne Items) | `get_stashes(league)` |

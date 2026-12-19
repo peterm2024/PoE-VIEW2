@@ -165,27 +165,6 @@ class InlineCompleteLineEdit(QLineEdit):
         self.setSelection(len(typed), len(match) - len(typed))
 
 
-def build_filter_edit(current: str, values: list[str],
-                      parent: QWidget | None = None) -> InlineCompleteLineEdit:
-    """Das fertige Eingabefeld für ein Spaltenkopf-Menü: Inline-Ergänzung
-    über den Präfix UND Popup-Liste über Teilstrings.
-
-    Zwei Wege zum selben Wert, siehe ``InlineCompleteLineEdit`` — deshalb
-    beides nebeneinander. Als eigene Funktion, damit sie ohne den
-    blockierenden ``QMenu.exec()`` testbar bleibt."""
-    edit = InlineCompleteLineEdit(current, parent)
-    edit.setPlaceholderText(PLACEHOLDER)
-    if values:
-        edit.set_suggestions(values)
-        completer = QCompleter(values, edit)
-        completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
-        # Contains statt StartsWith: passt zum Filter selbst, der auch
-        # ohne Operator eine reine Teilstring-Suche ist.
-        completer.setFilterMode(Qt.MatchFlag.MatchContains)
-        edit.setCompleter(completer)
-    return edit
-
-
 class FilterHeader(QHeaderView):
     """Ein Spaltenkopf mit einer Zeile Filterfelder unter den Namen.
 
@@ -277,7 +256,7 @@ class FilterHeader(QHeaderView):
 
     def set_suggestions(self, col: int, values: list[str]) -> None:
         """Vervollständigung wie im Kopfmenü der Item-Liste: inline über
-        den Präfix UND als Popup über Teilstrings (§build_filter_edit)."""
+        den Präfix UND als Popup über Teilstrings (§InlineCompleteLineEdit)."""
         edit = self.filter_edit(col)
         if edit is None:
             return

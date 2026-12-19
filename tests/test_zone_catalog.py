@@ -808,6 +808,35 @@ def test_a_death_in_the_lab_back_to_the_plaza_is_a_run_of_its_own() -> None:
     assert records[zk.LAB_RUNS_ID].stats(UNKNOWN).runs == 2
 
 
+def test_a_run_with_a_single_chamber_is_still_a_run_not_chamber_kills() -> None:
+    """Code-Prüfung 2026-12-19: Ablesung in der Plaza, Tod nach zwei
+    Minuten in der ersten Kammer, raus, Ablesung in den ersten Sekunden
+    der Map. Mit nur EINER Kampfzone im Abschnitt lief das am Lab vorbei
+    und schrieb die Kills der Kammer gut."""
+    stays = [_ort(_PLAZA, 0, 1, 83), _ort(_KAMMER_A, 1, 3, 83, "a"),
+             _hideout(3, 4), _karte("MapWorldsAtoll", 4, 20, "222")]
+    records = _katalog(stays)
+    zk.attribute_kills(records, stays, [_ablesung(0, 0, sekunde=20),
+                                        _ablesung(4, 120, sekunde=10)])
+    assert not records[_KAMMER_A].stats(UNKNOWN).monsters_measured
+    stufe = records[zk.LAB_RUNS_ID].stats(UNKNOWN).by_level[83]
+    assert (stufe.runs, stufe.run_kills) == (1, 120)
+
+
+def test_without_the_speedrun_tick_a_reading_per_chamber_still_counts_for_it() -> None:
+    """Ohne Häkchen gongt jede Kammer (README: "Untick it to be reminded in
+    every chamber"): Ablesung beim Betreten, die nächste in der folgenden
+    Kammer. Das ist eine Kammer-Messung und darf nicht in "Labyrinth runs"
+    verschwinden — Peters Katalog hat 23 solche Kammern."""
+    stays = [_ort(_PLAZA, 0, 1, 83), _ort(_KAMMER_A, 1, 3, 83, "a", bis_s=0),
+             _ort(_KAMMER_B, 3, 6, 83, "b")]
+    records = _katalog(stays)
+    zk.attribute_kills(records, stays, [_ablesung(1, 0, sekunde=5),
+                                        _ablesung(3, 90, sekunde=5)])
+    assert records[_KAMMER_A].stats(UNKNOWN).kills == 90
+    assert zk.LAB_RUNS_ID not in records
+
+
 def test_delve_nodes_share_the_kills_evenly_at_their_depth() -> None:
     stays = [_ort("Delve_Main", 0, 1, 34, "base1"),
              _ort("Delve_Main", 1, 3, 64, "n1"), _ort("Delve_Main", 3, 5, 65, "n2"),

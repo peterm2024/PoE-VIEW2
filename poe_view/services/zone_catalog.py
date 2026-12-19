@@ -751,7 +751,19 @@ def attribute_kills(records: dict[str, ZoneRecord], stays, readings,
             eintrag = anteile.setdefault(schluessel, [0.0, stay])
             eintrag[0] += dauer
         karten = {k: v for k, v in anteile.items() if v[0] >= _KILL_GRACE_S}
-        if len(karten) > 1:
+        # Eine einzelne Lab-Kammer nach dem Verlassen der Plaza ist ein Run,
+        # keine Karte für sich: "Die einzelnen Kammern ignorieren wir" gilt
+        # auch, wenn nur eine im Abschnitt lag — Tod in der ersten Kammer
+        # und raus (Code-Prüfung 2026-12-19). OHNE Plaza im Abschnitt
+        # bleibt es eine Kammer-Messung: Ohne Häkchen "Speedrun" gongt jede
+        # Kammer, und genau dafür ist die Ablesung dort gedacht.
+        nur_lab = len(karten) == 1 and all(
+            series_of(area_id, level) == LABYRINTH for area_id, level, _seed in karten) \
+            and any(is_series_start(s.area_id, s.level)
+                    and series_of(s.area_id, s.level) == LABYRINTH
+                    and s.left is not None and vorher.at < s.left <= nachher.at
+                    for s in stays)
+        if len(karten) > 1 or nur_lab:
             _attribute_series(records, stays, vorher.at, nachher.at, karten,
                               unterschied, league_of)
             continue

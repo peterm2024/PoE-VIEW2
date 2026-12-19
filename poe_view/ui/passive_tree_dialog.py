@@ -129,7 +129,6 @@ class PassiveTreeDialog(QDialog):
         # Vorschau am Regler: so viele Punkte des Plans vergeben (None = wie
         # jetzt, der Eintrag selbst im Bild).
         self._preview: int | None = None
-        self.plan_steps: list = []
         self._group_suggestion = ""
 
         self.list = _EntryList()
@@ -658,7 +657,6 @@ class PassiveTreeDialog(QDialog):
         roh = tree_history.leveling(self._characters, self._name) or {}
         plan = self._plan() if self._live_tree is not None else None
         self.plan_bar.setVisible(plan is not None)
-        self.plan_steps = []
         if plan is None:
             self._preview = None
             self.graph.set_markers({})
@@ -679,7 +677,6 @@ class PassiveTreeDialog(QDialog):
             self.plan_label.setText(f"Leveling towards “{ziel}” · {stand.points_text()} — "
                                     f"select “Current tree” or “{ziel}” to see the next points.")
             return
-        self.plan_steps = stand.steps
         gesamt = len(stand.steps)
         if self._preview is not None:
             self._preview = min(self._preview, gesamt)
@@ -879,7 +876,6 @@ class PassiveTreeDialog(QDialog):
         if verlauf:
             self._header("History")
             for index in range(len(verlauf) - 1, -1, -1):
-                eintrag = verlauf[index]
                 self._add(f"  {self._history_caption(verlauf, index)}"
                           f"{self._old_mark((HISTORY, index))}", (HISTORY, index))
         self.list.blockSignals(False)

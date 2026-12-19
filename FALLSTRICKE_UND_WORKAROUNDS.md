@@ -2195,7 +2195,8 @@ dem ein Absturz eine Spur hinterlassen konnte:
 - Start und Ende standen nicht im Log; ein Absturz sah aus wie ein
   normales Schließen, und wann genau er kam, war nicht zu sagen.
 
-Der Absturz selbst ist ungeklärt; der nächste, mit Spur, siehe #102. Die neuen Item-Felder (§4.61) waren
+Der Absturz selbst ist ungeklärt; der nächste, mit Spur, siehe #102. Seit #116
+landet in `crash.log` nur noch, was nicht sauber endete. Die neuen Item-Felder (§4.61) waren
 nicht beteiligt: Keines der elf Items trug Merkmale, Stufe oder
 `doubleCorrupted`, und der Cache war um 21:31:44 noch sauber geschrieben.
 
@@ -2681,3 +2682,31 @@ mit Konnektivitätsfehler. `MainWindow._on_silent_job_failed` gibt die
 Kette frei, der nächste Takt zählt ab dem Fehlschlag, also kein
 Sofort-Retry. Gegenprobe: ohne Verdrahtung und ohne `emit` fällt je
 ein Test.
+## 116. crash.log meldete Abstürze, die es nicht gab
+
+**Symptom:** Code-Prüfung 2026-12-19: In Peters `crash.log` standen 59
+Starts, 22 davon mit "Windows fatal exception" (16 × `0x8001010d`, 6 ×
+`0x80040155`) und dem Stack aller Threads. Das Programm lief danach jedes Mal normal weiter
+(die Sitzung von 22:52 lief noch, als die Meldung gelesen wurde). Die
+README bittet Nutzer, genau diese Datei an Fehlerberichte zu hängen.
+
+**Ursache:** `faulthandler` (#101) hängt sich unter Windows in die
+strukturierte Ausnahmebehandlung und meldet jede Ausnahme mit gesetztem
+Fehlerbit, auch eine, die Windows oder COM selbst gleich darauf abfängt.
+`0x8001010d` ist `RPC_E_CANTCALLSYNC`, `0x80040155`
+`REGDB_E_IIDNOTREG` — beides COM-Meldungen. Abschalten lässt
+sich das nur ganz, nicht für einzelne Codes.
+
+**Behoben:** Nicht die Meldung filtern, sondern das saubere Ende
+erkennen (`services/crash_log.py`). Jede Sitzung schreibt in eine eigene
+Datei `crash-session-<Zeit>-<PID>.log`; ein sauberes Ende schaltet
+`faulthandler` ab und löscht sie. Was beim nächsten Start noch liegt, war
+kein sauberes Ende und wandert nach `crash.log`; eine Datei mit nur der
+Kopfzeile bekommt den Hinweis, dass das Programm von außen beendet wurde
+(Task-Manager, Herunterfahren). Eine zweite Instanz hält ihre Datei
+offen, und Windows lässt eine fremd geöffnete Datei nicht löschen —
+deshalb erst löschen, dann übernehmen: So bleibt die Datei der laufenden
+Instanz liegen, ohne Prozessnummern prüfen zu müssen. In Peters Datei
+blieb nur der echte Absturz vom 2026-12-11 21:45 (Zugriffsverletzung,
+#102); die übrigen 58 Starts sind gelöscht. Gegenprobe: 4 Sabotagen,
+alle gefangen.

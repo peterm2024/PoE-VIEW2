@@ -492,8 +492,8 @@ class ApiWorker(QThread):
                 # Die Rohdaten statt nur der Namen: Sie tragen ``startAt``
                 # und die Markierung der laufenden Season, und daraus
                 # schreibt ``season_log`` seine Historie fort (§4.56.3).
-                # Kein zusaetzlicher Request — es ist derselbe Endpunkt,
-                # den ``get_leagues`` ohnehin abfragt.
+                # Kein zusaetzlicher Request — derselbe Endpunkt
+                # ``/account/leagues``, bisher nur nach Namen gefiltert.
                 roh = self.client.get_leagues_raw()
                 season_log.record_current(roh)
                 self.leagues_loaded.emit([str(eintrag["id"])

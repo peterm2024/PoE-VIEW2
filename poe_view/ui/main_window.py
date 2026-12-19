@@ -21,10 +21,8 @@ from typing import Callable, Iterator
 from PySide6.QtCore import QByteArray, QSettings, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (QAction, QDesktopServices, QGuiApplication,
                            QKeySequence, QMouseEvent, QPixmap, QShortcut)
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QCompleter,
-                               QDialog, QFileDialog, QHBoxLayout,
-                               QLabel, QLineEdit, QPushButton,
-                               QMainWindow, QMenu, QMessageBox, QProgressBar,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout,
+                               QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressBar,
                                QProgressDialog, QSizePolicy, QSplitter,
                                QTableView, QToolBar, QToolButton, QVBoxLayout,
                                QWidget)
@@ -461,10 +459,10 @@ def _stable_item_dump(item: Item) -> dict:
     Position in der umgebenden Liste zählen nicht mehr mit."""
     dump = item.model_dump()
     _without_volatile_properties(dump)
-    for field in _VOLATILE_LIST_ORDER_FIELDS:
-        value = dump.get(field)
+    for feld in _VOLATILE_LIST_ORDER_FIELDS:
+        value = dump.get(feld)
         if isinstance(value, list) and value and isinstance(value[0], dict):
-            dump[field] = sorted((_gem_without_experience(entry) for entry in value
+            dump[feld] = sorted((_gem_without_experience(entry) for entry in value
                                   if isinstance(entry, dict)),
                                  key=lambda entry: entry.get("id") or "")
     return dump
@@ -6431,8 +6429,20 @@ class MainWindow(QMainWindow):
         letzter = aufenthalte[-1]
         # ``zone_stays`` liefert auch den Aufenthalt, der vor ``grenze``
         # begann und noch lief — das Alter deshalb eigens prüfen.
-        if (letzter.left is not None or not letzter.area_id or letzter.resting
-                or letzter.entered < grenze):
+        if letzter.left is not None or not letzter.area_id or letzter.entered < grenze:
+            return
+        # Start in der Plaza bzw. der Basis des Bergwerks: Das ist eine
+        # Ruhezone, aber der Startpunkt einer Serie — dieselbe Erinnerung
+        # mit Häkchen wie beim Betreten (rot, nicht gelb: dort kämpft man
+        # nicht). Vorher kam erst in der ersten Kammer ein Gong, ohne
+        # Häkchen, und der Run fehlte in "Labyrinth runs" (Code-Prüfung
+        # 2026-12-19).
+        if zone_catalog.is_series_start(letzter.area_id, letzter.level):
+            if kills_reminder.game_window_rect() is not None:
+                self._remind_kills_at_series_start(
+                    letzter.name, zone_catalog.series_of(letzter.area_id, letzter.level))
+            return
+        if letzter.resting:
             return
         if letzter.seed and letzter.seed == getattr(self, "_kills_last_seed", ""):
             return

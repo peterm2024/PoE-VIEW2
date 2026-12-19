@@ -6,21 +6,24 @@ import faulthandler
 import logging
 import sys
 import threading
-from datetime import datetime
 from logging.handlers import RotatingFileHandler
+from pathlib import Path
 from typing import TextIO
 
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from poe_view import __version__, config
+from poe_view.services import crash_log
 from poe_view.ui.startup_splash import StartupSplash
 
 log = logging.getLogger("poe_view.main")
 
 # Offen gehalten, solange das Programm läuft: ``faulthandler`` schreibt im
-# Absturz direkt in diese Datei, ohne sie selbst öffnen zu können.
+# Absturz direkt in diese Datei, ohne sie selbst öffnen zu können. Es ist
+# die Sitzungsdatei, nicht ``crash.log`` selbst (§services.crash_log).
 _crash_file: TextIO | None = None
+_crash_path: Path | None = None
 
 
 def _setup_logging() -> None:
@@ -54,9 +57,11 @@ def _install_crash_logging() -> None:
       solche Fehler über ``sys.excepthook``) und aus Hintergrund-Threads.
     - Ein harter Absturz (Zugriffsverletzung in Qt) beendet den Prozess,
       bevor Python etwas loggen kann. ``faulthandler`` schreibt dann den
-      Python-Stack aller Threads nach ``crash.log``.
+      Python-Stack aller Threads in die Sitzungsdatei; nach ``crash.log``
+      kommt sie erst, wenn die Sitzung nicht sauber endete
+      (§services.crash_log, FALLSTRICKE #116).
     """
-    global _crash_file
+    global _crash_file, _crash_path
 
     def python_fehler(typ, wert, verlauf) -> None:
         log.critical("Unbehandelter Fehler", exc_info=(typ, wert, verlauf))
@@ -69,13 +74,20 @@ def _install_crash_logging() -> None:
     threading.excepthook = thread_fehler
     try:
         config.LOG_DIR.mkdir(parents=True, exist_ok=True)
-        _crash_file = open(config.LOG_DIR / "crash.log", "a", encoding="utf-8")
-        _crash_file.write(f"--- Start {datetime.now():%Y-%m-%d %H:%M:%S} "
-                          f"(PoE-VIEW2 {__version__}) ---\n")
-        _crash_file.flush()
+        if crash_log.collect_leftovers(config.LOG_DIR):
+            log.warning("Die letzte Sitzung endete nicht sauber — siehe crash.log")
+        _crash_file, _crash_path = crash_log.open_session(config.LOG_DIR)
         faulthandler.enable(file=_crash_file, all_threads=True)
     except OSError:
         log.exception("Absturz-Protokoll nicht einrichtbar")
+
+
+def _close_crash_logging() -> None:
+    """Sauberes Ende: Die Sitzung hat nichts zu berichten."""
+    if _crash_file is None or _crash_path is None:
+        return
+    faulthandler.disable()
+    crash_log.close_session(_crash_file, _crash_path)
 
 
 def main() -> int:
@@ -101,6 +113,7 @@ def main() -> int:
     splash.finish()
     code = app.exec()
     log.info("PoE-VIEW2 beendet (Code %s)", code)
+    _close_crash_logging()
     return code
 
 

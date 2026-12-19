@@ -12124,8 +12124,33 @@ def test_already_in_a_map_at_start_rings_with_a_short_yellow_reminder(qapp, monk
         _schliessen(win)
 
 
+def test_a_start_in_the_plaza_rings_with_the_speedrun_tick(qapp, monkeypatch,
+                                                          tmp_path) -> None:
+    """Code-Prüfung 2026-12-19: Die Plaza ist eine Ruhezone, und die
+    Start-Erinnerung übersprang alle Ruhezonen. Dann kam der erste Gong
+    in der ersten Kammer, ohne Häkchen — und eine Ablesung dort ließ den
+    Run in "Labyrinth runs" fehlen. Jetzt wie beim Betreten der Plaza."""
+    from poe_view.ui import kills_reminder
+    win, gongs = _start_in_map(qapp, monkeypatch, tmp_path, [
+        (10, "HideoutSlum", 60, "Backstreet Hideout", "1"),
+        (1, "Labyrinth_Airlock", 33, "Aspirants' Plaza", "55")])
+    try:
+        assert gongs == [1]
+        popup = win._kills_popup
+        assert not popup.speedrun_check.isHidden() and popup.speedrun_check.isChecked()
+        assert popup.border_color == kills_reminder.RAHMEN_FARBE
+        # Die Kammern danach bleiben still — dieselbe Serie.
+        for seed in ("a", "b"):
+            _betritt_mit_seed(win, "Estate Walkways", "3_Labyrinth_OH_branch_door", 83, seed)
+        assert gongs == [1]
+    finally:
+        win._kills_popup and win._kills_popup.close()
+        _schliessen(win)
+
+
 @pytest.mark.parametrize("eintritte, spiel", [
     ([(5, "HideoutSlum", 60, "Backstreet Hideout", "1")], True),       # im Hideout
+    ([(5, "Labyrinth_Airlock", 33, "Aspirants' Plaza", "55")], False),  # Plaza, Spiel zu
     (_HIDEOUT_DANN_ATOLL, False),                                      # Spiel zu
     ([(90, "MapWorldsAtoll", 77, "Atoll", "222")], True),              # über eine Stunde alt
 ])

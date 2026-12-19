@@ -118,10 +118,6 @@ def _gem_section(slot_label: str, item: Item | None) -> list[str]:
     return lines
 
 
-def _stats_text(stats) -> str:
-    return "; ".join(stats) or "—"
-
-
 def tree_section(entry: dict | None, tree: Tree | None, *, character_class: str,
                  jewels: Sequence[Item] = (), include_reach: bool = True) -> list[str]:
     """Der Passiv-Baum als Markdown-Abschnitt (§4.60). Gegliedert wird in
@@ -131,10 +127,6 @@ def tree_section(entry: dict | None, tree: Tree | None, *, character_class: str,
         entry, tree, character_class=character_class,
         jewels=[(_item_label(j), _item_mod_lines(j)) for j in jewels],
         include_reach=include_reach))
-
-
-def reach_section(tree: Tree, have: set[int], character_class: str) -> list[str]:
-    return tree_report.to_markdown(tree_report.reach_blocks(tree, have, character_class))
 
 
 def build_character_sheet(character: Character, items: Sequence[Item], *,

@@ -92,6 +92,20 @@ nach [SemVer](https://semver.org/lang/de/).
 - **Mehrere Fächer ausgewählt:** War vorher ein Charakter offen, sprang
   die Tabelle beim nächsten Aktualisieren zu ihm zurück.
 
+- **Programmstart in der Aspirants' Plaza:** Es gab dort keinen Gong und
+  kein Häkchen „Speedrun“. Der erste Gong kam erst in der ersten Kammer,
+  und eine Ablesung dort ließ den Run in „Labyrinth runs“ fehlen.
+
+- **Lab-Run mit nur einer Kammer** (Tod in der ersten Kammer, dann
+  raus): Die Kills landeten bei der Kammer statt als Run in
+  „Labyrinth runs“. Ablesungen je Kammer ohne Speedrun-Häkchen zählen
+  weiterhin für die Kammer.
+
+- **`crash.log` meldete Abstürze, die es nicht gab:** Fast jeder Start
+  hinterließ eine „Windows fatal exception“, obwohl das Programm normal
+  weiterlief (eine Windows-Meldung, die Windows selbst abfängt). Jetzt
+  steht dort nur noch eine Sitzung, die nicht sauber endete.
+
 ### Geändert
 
 - **Priorities-Seite:** „Import…“ und „Export…“ heißen jetzt „Load…“ und
