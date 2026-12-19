@@ -12,7 +12,7 @@ Versionsstand in `CHANGELOG.md` und in `poe_view/__init__.py`
    trägt die saubere Nummer).
 2. `CHANGELOG.md`: Abschnitt `[Unveröffentlicht]` in `## [X.Y.Z] - JJJJ-MM-TT`
    umbenennen, neuen leeren `[Unveröffentlicht]`-Abschnitt darüber anlegen.
-3. Tests ausführen (`pytest`). Nur bei vollständig grüner Suite weitermachen.
+3. Tests ausführen (`python tools/run_tests.py`). Nur bei vollständig grüner Suite weitermachen.
 4. Hat sich die Oberfläche seit dem letzten Release sichtbar geändert:
    `python tools/make_screenshots.py`. Das Skript erzeugt die acht
    README-Bilder neu (das Baum-Bild lädt dafür GGGs Baumdaten, braucht

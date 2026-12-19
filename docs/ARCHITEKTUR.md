@@ -183,6 +183,7 @@ PoE-VIEW2/
 ├── tests/                      # pytest, eine Datei je Modul; conftest.py
 │                                 schützt das echte %LOCALAPPDATA%
 ├── tools/
+│   ├── run_tests.py            # Testsuite auf mehrere Prozesse verteilt
 │   ├── make_screenshots.py     # README-Bilder aus erfundenen Daten
 │   └── make_icon.py            # Anwendungssymbol aus assets/icon/
 ├── assets/                     # Symbol (.ico/.png) und seine Vorlagen

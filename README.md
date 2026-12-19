@@ -687,7 +687,8 @@ To build your own `.exe`, see [RELEASING.md](RELEASING.md).
 ## Tests
 
 ```bash
-pytest
+pytest                      # one process, about eight minutes
+python tools/run_tests.py   # the same tests in parallel, about two
 ```
 
 The test suite covers data models, the API client, the rate limiter,

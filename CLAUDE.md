@@ -17,11 +17,14 @@ GGG-API. Öffentliches Repo, MIT-Lizenz. Startpunkt der Doku:
 fremdes venv:
 
 ```bash
-.venv/Scripts/python.exe -m pytest
+.venv/Scripts/python.exe tools/run_tests.py          # volle Suite, parallel
+.venv/Scripts/python.exe -m pytest tests/test_x.py   # einzelne Dateien
 .venv/Scripts/python.exe main.py
 ```
 
-Die volle Testsuite dauert rund sieben Minuten (gut 2600 Tests). Vor der
+Die volle Testsuite (gut 2700 Tests) dauert mit `tools/run_tests.py` ein bis
+zwei Minuten (Prozesszahl nach freier CPU), in einem einzelnen
+pytest-Prozess acht. Vor der
 Aussage "die Tests sind grün" tatsächlich laufen lassen, nicht aus einem
 Teillauf schließen.
 
