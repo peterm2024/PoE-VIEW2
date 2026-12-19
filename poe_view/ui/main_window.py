@@ -4183,7 +4183,7 @@ class MainWindow(QMainWindow):
             if not cached:
                 continue
             items.extend(cached)
-            sources.extend(f"{char.name}: {item.inventoryId or '?'}" for item in cached)
+            sources.extend(f"{char.name}: {item_location.slot_text(item)}" for item in cached)
             tab_indices.extend([None] * len(cached))
             stash_ids.extend([None] * len(cached))
         return items, sources, tab_indices, stash_ids
@@ -5867,7 +5867,7 @@ class MainWindow(QMainWindow):
         self._log_character_item_diff(name, previous_items, items, added_ids, changed_ids,
                                       leveled_ids)
         display_items = items + removed_items
-        sources = [item.inventoryId or "?" for item in display_items]
+        sources = [item_location.slot_text(item) for item in display_items]
         removed_ids = frozenset(item.id for item in removed_items if item.id)
         self.table_model.set_items(display_items, sources, [None] * len(display_items),
                                    [None] * len(display_items),

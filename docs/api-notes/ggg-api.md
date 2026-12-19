@@ -99,6 +99,14 @@ anders als das Forum per curl abrufbar) — gelesen 2026-12-11:
   auch in PoE1, `Character.wickerman`, `PassiveNode.variantEffects`/
   `connections` (im `skilltree-export` 3.30.0 preview noch nirgends;
   `isMultipleChoice` gab es schon in 3.29.1).
+  Gemessen am 2026-12-19: `Character.wickerman` ist eine Liste normaler
+  Items, eins je belegtem Platz, mit `inventoryId` `VisceraHead`,
+  `VisceraBody`, `VisceraArm` oder `VisceraLeg` und `x`/`y` 0. Dieselben
+  Teile in der Truhe tragen ihre gewöhnliche `inventoryId`. Beide:
+  `frameType` 15, `frameTypeId` "Viscera", 2×2 Felder, der Platz als erste
+  Property ohne Wert ("Head", "Torso", "Upper Limb", "Lower Limb"), die
+  Wirkung in `implicitMods`. Die Grim Fates (der Knopf unter den Plätzen)
+  kommen in der Charakter-Antwort nicht als eigenes Feld vor.
 
 **Knoten, die kein Baum kennt.** Ein lange nicht gespielter
 Standard-Charakter (Level 80) trug am 2026-11-15 den Knoten 19140, der

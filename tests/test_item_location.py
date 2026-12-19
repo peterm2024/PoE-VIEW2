@@ -7,7 +7,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QImage
 
-from poe_view.api.models import Item
+from poe_view.api.models import FRAME_TYPE_NAMES, Item
 from poe_view.services import priority_score, slot_priorities
 from poe_view.ui import item_location
 from poe_view.ui.item_location import (GRID_CELL, GRID_ITEM, GRID_PIXELS, MAX_SEARCH_LENGTH,
@@ -163,3 +163,20 @@ def test_mods_and_prio_keep_their_own_tooltip(qapp) -> None:
                       Qt.ItemDataRole.ToolTipRole) == "+75 to maximum Life"
     assert model.data(model.index(0, PRIORITY_COL),
                       Qt.ItemDataRole.ToolTipRole) == priority_score.explain(wertung)
+
+
+@pytest.mark.parametrize(("slot", "text"), [
+    ("VisceraHead", "Wickerman: Head"), ("VisceraBody", "Wickerman: Torso"),
+    ("VisceraArm", "Wickerman: Upper Limb"), ("VisceraLeg", "Wickerman: Lower Limb"),
+])
+def test_wickerman_parts_name_their_place(slot, text) -> None:
+    teil = _item(typeLine="Armoured Leg", frameType=15, x=0, y=0, w=2, h=2, inventoryId=slot)
+    assert item_location.slot_text(teil) == text
+    assert FRAME_TYPE_NAMES[teil.frameType] == "Viscera"
+    assert place_text(teil, slot, None, None) == text
+    assert grid_size(teil, None) is None      # 0/0 ist hier kein Rasterplatz
+
+
+def test_other_slots_keep_the_api_name() -> None:
+    assert item_location.slot_text(_item(typeLine="X", inventoryId="BodyArmour")) == "BodyArmour"
+    assert item_location.slot_text(_item(typeLine="X")) == "?"

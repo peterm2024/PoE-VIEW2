@@ -6628,6 +6628,25 @@ def test_the_row_menu_copies_a_search_text_for_the_game(qapp, monkeypatch) -> No
     win.worker.wait(5000)
 
 
+def test_wickerman_parts_are_listed_with_their_place(qapp) -> None:
+    """In der Ansicht des Charakters wie in der liga-weiten Suche."""
+    from poe_view.ui.item_table import TAB_COL
+    win = MainWindow()
+    teil = Item.model_validate({"id": "v1", "typeLine": "Armoured Leg", "frameType": 15,
+                                "inventoryId": "VisceraLeg", "x": 0, "y": 0})
+    win._show_character_items("WitchOfPeter", [teil])
+    assert win.table_model.display_text(0, TAB_COL) == "Wickerman: Lower Limb"
+
+    win._current_league = "Covens"
+    win._all_characters = [Character.model_validate(
+        {"id": "c1", "name": "WitchOfPeter", "league": "Covens", "class": "Witch", "level": 90})]
+    win._character_items = {"WitchOfPeter": [teil]}
+    quellen = win._league_wide_items()[1]
+    assert quellen == ["WitchOfPeter: Wickerman: Lower Limb"]
+    win.worker.stop()
+    win.worker.wait(5000)
+
+
 def test_tooltips_show_while_another_window_is_active(qapp, monkeypatch) -> None:
     """Neben dem Spiel ist PoE-VIEW2 fast nie das aktive Fenster, und Qt
     zeigt Tooltips sonst nur im aktiven (Peter, 2026-12-19: kein

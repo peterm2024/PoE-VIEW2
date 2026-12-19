@@ -221,7 +221,8 @@ did before installing PoE-VIEW2 are already in it.
 ### Item and character views
 
 - **Character view**: equipment and inventory appear in the same table
-  as stash items and are just as searchable and filterable.
+  as stash items and are just as searchable and filterable — and so do
+  the parts attached to your Wickerman (Covens).
 - **Character paperdoll** (double-click a character): equipment laid out
   as a doll instead of flat table rows, including the jewels socketed in
   the passive tree.

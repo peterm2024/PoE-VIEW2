@@ -65,6 +65,20 @@ _SLOT_LABELS: dict[str, str] = {
 }
 
 
+# Die vier Plätze am Wickerman (Covens, 3.30), benannt wie im Spiel — dort
+# steht der Platz auf dem Teil selbst ("Upper Limb").
+WICKERMAN_SLOTS = {"VisceraHead": "Head", "VisceraBody": "Torso",
+                   "VisceraArm": "Upper Limb", "VisceraLeg": "Lower Limb"}
+
+
+def slot_text(item: Item) -> str:
+    """Der Eintrag eines Charakter-Items in der Tab-Spalte: die
+    ``inventoryId`` der API, am Wickerman der Platz im Klartext."""
+    if item.inventoryId in WICKERMAN_SLOTS:
+        return f"Wickerman: {WICKERMAN_SLOTS[item.inventoryId]}"
+    return item.inventoryId or "?"
+
+
 def search_text(item: Item) -> str:
     """Suchtext für Ctrl+F im Spiel, der dieses Item trifft.
 
@@ -119,6 +133,8 @@ def place_text(item: Item, tab_name: str, tab_index: int | None,
         return f"Flask slot {item.x + 1}"
     if slot == "PassiveJewels":
         return "Socketed in the passive tree"
+    if slot in WICKERMAN_SLOTS:
+        return slot_text(item)
     if slot in _SLOT_LABELS:
         return f"Worn: {_SLOT_LABELS[slot]}"
     return f'"{tab_name}"' if tab_name else ""

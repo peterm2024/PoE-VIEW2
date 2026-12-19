@@ -60,6 +60,7 @@ FRAME_TYPE_NAMES = {
     # Foil-Uniques aus Valdos Puzzle-Box (29 Items, z. B. ein foil
     # "Wurm's Molt") — der Regenbogen-Rahmen des Spiels.
     10: "Foil",
+    15: "Viscera",   # Teile für den Wickerman (3.30), GGGs eigener Name
 }
 
 

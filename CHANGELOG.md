@@ -25,6 +25,10 @@ nach [SemVer](https://semver.org/lang/de/).
   wie viel Prozent der Erfahrung der Charakter dort mit seinem jetzigen
   Level bekommt, zugeklappt für die beste Stufe der Zone (Peters Wunsch).
 
+- **Wickerman (Covens):** Die vier eingesetzten Teile stehen in der
+  Item-Liste des Charakters, mit "Wickerman: Head" usw. als Platz — samt
+  Suche, Details und Hervorhebung beim Wechsel.
+
 ### Geändert
 
 - **Zonen-Tabelle: ein Tooltip für die ganze Zeile.** Level, XP, Monster und

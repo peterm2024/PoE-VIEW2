@@ -56,6 +56,34 @@ def test_get_character_items_builds_path_and_combines_all_lists(monkeypatch) -> 
     client.close()
 
 
+@pytest.mark.parametrize("wickerman", [None, []])
+def test_a_character_without_a_wickerman_loads_as_before(monkeypatch, wickerman) -> None:
+    client = PoeApiClient(RateLimitManager())
+    monkeypatch.setattr(client, "_get", lambda path, policy_hint=None: {"character": {
+        "equipment": [{"typeLine": "Sword"}], "wickerman": wickerman}})
+    assert [i.typeLine for i in client.get_character_items("WitchOfPeter")[2]] == ["Sword"]
+    client.close()
+
+
+def test_the_wickerman_parts_come_along_as_items(monkeypatch, caplog) -> None:
+    """Form einer echten Antwort (2026-12-19). Ausgewertet heißt auch: keine
+    Warnung "NEUE Felder" mehr."""
+    antwort = _bekannte_antwort()
+    antwort["character"]["wickerman"] = [{
+        "typeLine": "Armoured Leg", "baseType": "Armoured Leg", "frameType": 15, "ilvl": 57,
+        "properties": [{"name": "Lower Limb", "values": [], "displayMode": 0}],
+        "implicitMods": [{"description": "+15% chance to Block Projectile Attack Damage"}],
+        "x": 0, "y": 0, "w": 2, "h": 2, "inventoryId": "VisceraLeg"}]
+    client = PoeApiClient(RateLimitManager())
+    monkeypatch.setattr(client, "_get", lambda path, policy_hint=None: antwort)
+    with caplog.at_level("INFO", logger="poe_view.api.client"):
+        teil = client.get_character_items("WitchOfPeter")[2][-1]
+    assert (teil.typeLine, teil.inventoryId) == ("Armoured Leg", "VisceraLeg")
+    assert teil.implicitMods == ["+15% chance to Block Projectile Attack Damage"]
+    assert _zeilen(caplog, "NEUE Felder") == []
+    client.close()
+
+
 def test_get_character_items_encodes_name_with_spaces(monkeypatch) -> None:
     calls: list[str] = []
     client = PoeApiClient(RateLimitManager())
@@ -337,6 +365,42 @@ def test_a_new_field_inside_a_known_object_is_flagged_too(monkeypatch, caplog) -
 
     warnung, = _zeilen(caplog, "NEUE Felder")
     assert "metadata.gold" in warnung
+    client.close()
+
+
+def test_the_content_of_a_new_field_is_logged_once(monkeypatch, caplog) -> None:
+    """Anlass: ``wickerman`` (3.30) stand nur als "[4]" im Log — was drin ist, blieb
+    offen. Nur neue Felder, ohne Bildadressen, Unterfelder nicht doppelt."""
+    antwort = _bekannte_antwort()
+    antwort["character"]["viscera"] = [
+        {"typeLine": "Calcified Leg", "icon": "https://example.invalid/bild.png"}]
+    antwort["character"]["metadata"] = {"version": 2, "gold": 500}
+    antwort["character"]["neu"] = {"a": 1}
+    antwort["character"]["mit.punkt"] = 7
+
+    client = PoeApiClient(RateLimitManager())
+    monkeypatch.setattr(client, "_get", lambda path, policy_hint=None: antwort)
+    with caplog.at_level("INFO", logger="poe_view.api.client"):
+        client.get_character_items("WitchOfPeter")
+        client.get_character_items("WitchOfPeter")
+
+    assert _zeilen(caplog, "Inhalt des neuen Feldes") == [
+        "Inhalt des neuen Feldes metadata.gold: 500",
+        "Inhalt des neuen Feldes mit.punkt: 7",
+        'Inhalt des neuen Feldes neu: {"a": 1}',
+        'Inhalt des neuen Feldes viscera: [{"typeLine": "Calcified Leg"}]']
+    client.close()
+
+
+def test_a_huge_new_field_is_cut_in_the_log(monkeypatch, caplog) -> None:
+    antwort = _bekannte_antwort()
+    antwort["character"]["riesig"] = ["x" * 100] * 500
+    client = PoeApiClient(RateLimitManager())
+    monkeypatch.setattr(client, "_get", lambda path, policy_hint=None: antwort)
+    with caplog.at_level("INFO", logger="poe_view.api.client"):
+        client.get_character_items("WitchOfPeter")
+    zeile, = _zeilen(caplog, "Inhalt des neuen Feldes")
+    assert len(zeile) < 8200 and zeile.endswith("(52000 Zeichen)")
     client.close()
 
 

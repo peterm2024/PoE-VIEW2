@@ -261,7 +261,10 @@ ungenutzt bleiben. Nur die Form, keine Werte (`inventory[12]`,
 einige hundert Kilobyte Log, die alles andere verdecken. Eine leere
 Antwort verbraucht den einen Schuss nicht, sonst hätte ein
 fehlgeschlagener erster Abruf die Frage für die ganze Sitzung
-unbeantwortbar gemacht.
+unbeantwortbar gemacht. Ausnahme sind Felder, die noch nicht in
+`_KNOWN_CHARACTER_FIELDS` stehen: Von ihnen kommt seit 2026-12-19 auch der
+Inhalt ins Log (gekürzt auf 8000 Zeichen, ohne Bildadressen) —
+`wickerman` stand vorher wochenlang nur als `[4]` da.
 
 Das kostet **keinen zusätzlichen Request**: Der Abruf läuft ohnehin alle
 paar Sekunden, solange ein Charakter offen ist. Genau so ist die
@@ -10325,7 +10328,10 @@ erfunden, dort steht stattdessen ein Hinweis auf Ctrl+F. Den Fachtyp
 kennt nur das Hauptfenster (`_tab_type_of` über `_stash_trees`); das
 Model fragt ihn über `tab_type_source` ab, wie `rater_source` (§4.69).
 Keine Tab-ID heißt Charakter-Item: Rucksack, angelegt (Beschriftungen
-aus `paperdoll.DOLL_SLOTS`), Flaschenplatz oder Juwel im Passiv-Baum.
+aus `paperdoll.DOLL_SLOTS`), Flaschenplatz, Juwel im Passiv-Baum oder ein
+Platz am Wickerman (`WICKERMAN_SLOTS`, Covens). Dessen Teile hängt
+`get_character_items` an die Ausrüstung an; in der Tab-Spalte steht über
+`slot_text` der Platz im Klartext statt `VisceraLeg`.
 
 Damit der Tooltip auch erscheint, während das Spiel den Fokus hat,
 trägt das Hauptfenster `WA_AlwaysShowToolTips` (FALLSTRICKE #117).

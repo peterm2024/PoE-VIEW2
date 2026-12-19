@@ -6,6 +6,7 @@ danach. Kein Endpunkt kann das umgehen.
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from urllib.parse import quote, urlencode
@@ -80,6 +81,7 @@ def _target(path: str, params: dict[str, str] | None) -> str:
 # also wäre sonst nicht zu sehen, was GGG sonst noch mitschickt.
 _USED_CHARACTER_FIELDS = frozenset({
     "equipment", "inventory", "jewels", "rucksack", "level", "experience",
+    "wickerman",
 })
 
 
@@ -93,7 +95,7 @@ _USED_CHARACTER_FIELDS = frozenset({
 _KNOWN_CHARACTER_FIELDS = frozenset({
     "class", "equipment", "experience", "id", "inventory", "jewels",
     "league", "level", "metadata", "name", "passives", "realm", "rucksack",
-    "ruthless",
+    "ruthless", "wickerman",
     "metadata.version",
     "passives.bandit_choice", "passives.hashes", "passives.hashes_ex",
     "passives.jewel_data", "passives.mastery_effects",
@@ -126,6 +128,34 @@ def _field_shape(wert: object) -> str:
     if isinstance(wert, list):
         return f"[{len(wert)}]"
     return ""
+
+
+# Länger wird der mitgeschriebene Inhalt eines neuen Feldes nicht: genug für
+# eine Handvoll Items, aber kein Charakter voller Ausrüstung.
+_NEW_FIELD_LOG_LIMIT = 8000
+
+
+def _without_icons(wert: object) -> object:
+    """Ohne die Bildadressen: je Item rund 200 Zeichen, die nichts sagen."""
+    if isinstance(wert, dict):
+        return {k: _without_icons(v) for k, v in wert.items() if k != "icon"}
+    if isinstance(wert, list):
+        return [_without_icons(v) for v in wert]
+    return wert
+
+
+def _field_content(char: dict, name: str) -> str:
+    """Der Inhalt eines Feldes aus ``_field_names`` ("wickerman",
+    "metadata.gold") als JSON, gekürzt auf ``_NEW_FIELD_LOG_LIMIT``."""
+    if name in char:          # zuerst: Auch ein Feldname selbst könnte einen Punkt tragen
+        wert = char[name]
+    else:
+        oben, _, unten = name.partition(".")
+        wert = char[oben][unten]
+    text = json.dumps(_without_icons(wert), ensure_ascii=False, default=str)
+    if len(text) > _NEW_FIELD_LOG_LIMIT:
+        return f"{text[:_NEW_FIELD_LOG_LIMIT]}… ({len(text)} Zeichen)"
+    return text
 
 
 class PoeApiClient:
@@ -236,7 +266,10 @@ class PoeApiClient:
             ruthless = char.get("ruthless")
             self.last_trees[name] = (passives, ruthless if isinstance(ruthless, bool) else None)
         items = (char.get("equipment", []) + char.get("inventory", [])
-                 + char.get("jewels", []) + char.get("rucksack", []))
+                 + char.get("jewels", []) + char.get("rucksack", [])
+                 # Die Teile am Wickerman (3.30, Covens): gewöhnliche Items mit
+                 # eigener inventoryId, gemessen in docs/api-notes/ggg-api.md.
+                 + (char.get("wickerman") or []))
         return (char.get("level", 0), char.get("experience", 0),
                 [Item.model_validate(i) for i in items])
 
@@ -275,6 +308,14 @@ class PoeApiClient:
                         "gesehen — lohnt einen Blick, ob etwas Brauchbares "
                         "dabei ist (_KNOWN_CHARACTER_FIELDS in api/client.py "
                         "nachziehen).", ", ".join(neu))
+            # Den Inhalt dazu, sonst bleibt es bei der Frage: ``wickerman``
+            # (3.30) stand nach 35 Sitzungen nur als "[4]" im Log. Bekannte
+            # Felder behalten die Nur-Form-Regel. Ein neues Objekt steht
+            # schon ganz da, seine Unterfelder dann nicht noch einmal.
+            for feld in neu:
+                if feld.partition(".")[0] not in neu or "." not in feld:
+                    log.info("Inhalt des neuen Feldes %s: %s",
+                             feld, _field_content(char, feld))
 
     # --- Rohabrufe für einen anderen Realm (PoE2-Abzug, §4.43) --------- #
     #
