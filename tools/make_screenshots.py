@@ -43,7 +43,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from PySide6.QtWidgets import QApplication, QSplitter  # noqa: E402
+from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtWidgets import QAbstractItemView, QApplication, QSplitter  # noqa: E402
 
 from poe_view import config  # noqa: E402
 
@@ -69,9 +70,11 @@ token_store.load_token = lambda: None  # kein echtes Konto, kein echter Login
 from poe_view.services.mod_knowledge import Knowledge, TierStep  # noqa: E402
 from poe_view.services.slot_priorities import Wish  # noqa: E402
 from poe_view.services.zone_catalog import (  # noqa: E402
-    DELVE, LABYRINTH, LeagueStats, LevelStats, MAP, REST, SIDE_AREA,
-    STORY, ZoneRecord)
+    DELVE, LAB_RUNS_ID, LAB_RUNS_NAME, LABYRINTH, LeagueStats, LevelStats, MAP,
+    REST, SIDE_AREA, STORY, ZoneRecord)
 from poe_view.ui.zone_table import ZoneTableDialog  # noqa: E402
+from poe_view.ui.lab_board import LabBoard  # noqa: E402
+from poe_view.services.lab_runs import MERCILESS, LabRun  # noqa: E402
 from poe_view.ui.favourites import FavouriteRow  # noqa: E402
 from poe_view.ui.item_history import HistoryEntry  # noqa: E402
 from poe_view.ui.main_window import MainWindow, _XpWatch  # noqa: E402
@@ -483,6 +486,13 @@ def _row_of(win: MainWindow, display_name: str) -> int:
 def _shot(win: MainWindow, name: str) -> None:
     app = QApplication.instance()
     _demo_session_state(win)
+    # Kein Hover-Kasten im Bild: Windows 11 hebt die Zelle unter dem
+    # Mauszeiger hervor, und das Fenster liegt immer an derselben Stelle —
+    # steht die Maus zufällig darüber, steht ein grauer Kasten in jeder
+    # Aufnahme (2026-12-19 in der Wert-Spalte des Verlaufs).
+    for ansicht in win.findChildren(QAbstractItemView):
+        ansicht.viewport().setAttribute(Qt.WidgetAttribute.WA_Hover, False)
+        ansicht.viewport().update()
     # Nach dem Setzen der Texte MUSS das Layout noch einmal laufen: Sonst
     # behält die Statuszeile die Breiten von vorher und schneidet den
     # längeren Text ab — real passiert: "unchanged for 6m" stand im Label
@@ -528,6 +538,12 @@ def _priorities(win: MainWindow) -> None:
     app = QApplication.instance()
     win._open_priorities(win._all_characters[0])
     dlg = win._paperdoll_dialog
+    # Der Name der Vorlage oben links, mit Stern nach einer Änderung —
+    # wie nach "Load…" und einer Anpassung von Hand.
+    seite = dlg.priority_grid
+    seite.priorities.belongs_to_file("Ranger leveling")
+    seite.priorities.slots.setdefault("Boots", []).append(Wish("fire_res"))
+    seite.refresh()
     for _ in range(3):
         app.processEvents()
     path = OUT / "priorities.png"
@@ -695,8 +711,6 @@ _DEMO_ZONES = [
     ("MapSideArea4_2", "Ancient Catacomb", SIDE_AREA, {81: (2, 2, 0, 268)}),
     ("Delve_Main", "Azurite Mine", DELVE,
      {34: (9, 9, 0, 196), 57: (4, 4, 0, 918), 72: (6, 6, 2, 1_530)}),
-    ("3_Labyrinth_boss_2", "Trial of Lingering Pain", LABYRINTH,
-     {73: (2, 2, 0, 214)}),
     ("2_9_1", "The Blood Aqueduct", STORY, {61: (17, 24, 0, 2_805)}),
     ("1_5_3b", "The Ruined Square", STORY, {44: (3, 4, 0, 654)}),
     ("HideoutSlum", "Backstreet Hideout", REST, {60: (204, 204, 0, 0)}),
@@ -738,6 +752,13 @@ def _demo_zone_records() -> list[ZoneRecord]:
         records.append(ZoneRecord(area_id=area_id, name=name,
                                   category=kategorie,
                                   leagues={_DEMO_LEAGUE: LeagueStats(nach_level)}))
+    # Die Zeile der Lab-Speedruns (§zone_catalog._attribute_series): ganze
+    # Runs statt einzelner Kammern, Kills je Run aus /kills in der Plaza
+    # und in der ersten Zone danach.
+    runs = LevelStats(visits=6, entries=6, seconds=6 * 352, timed_visits=6,
+                      runs=6, run_kills=6 * 143, last_seen="2026-09-27T21:04:11")
+    records.append(ZoneRecord(area_id=LAB_RUNS_ID, name=LAB_RUNS_NAME, category=LABYRINTH,
+                              leagues={_DEMO_LEAGUE: LeagueStats({75: runs})}))
     return records
 
 
@@ -808,7 +829,15 @@ def _passive_tree(win: MainWindow) -> None:
     from poe_view.services import tree_history as th
     from poe_view.ui.passive_tree_dialog import CONFIG, PassiveTreeDialog
     app = QApplication.instance()
-    if not pt.fetch():
+    # Das Fenster lädt die Baumdaten beim Start selbst (Worker-Thread,
+    # §api_worker). Erst darauf warten: Zwei gleichzeitige Downloads in
+    # denselben Ordner stießen sich an der Zwischendatei (WinError 32).
+    # Im Programm kann das nicht passieren, dort lädt nur der Worker.
+    bis = time.monotonic() + 60
+    while not pt.is_fresh() and time.monotonic() < bis:
+        app.processEvents()
+        time.sleep(0.1)
+    if not pt.is_fresh() and not pt.fetch():
         print("  passive-tree.png übersprungen: GGGs Baumdaten ließen sich nicht laden")
         return
     tree = pt.load(False)
@@ -862,6 +891,31 @@ def _passive_tree(win: MainWindow) -> None:
     dlg.close()
 
 
+def _lab_board() -> None:
+    """Die Bestenliste am Ende eines Lab-Runs (§lab_board): erfundene
+    Merciless-Runs, der jüngste auf Platz 2."""
+    app = QApplication.instance()
+    beginn = datetime(2026, 9, 27, 20, 0)
+    dauern = [412, 389, 455, 371, 402, 366, 430, 395, 381, 449, 377, 359]
+    runs = []
+    for i, sekunden in enumerate(dauern):
+        start = beginn + timedelta(minutes=12 * i)
+        runs.append(LabRun(started=start, difficulty=MERCILESS, level=75,
+                           ended=start + timedelta(seconds=sekunden)))
+    letzter = LabRun(started=beginn + timedelta(hours=3), difficulty=MERCILESS, level=75)
+    letzter.ended = letzter.started + timedelta(seconds=363)
+    runs.append(letzter)
+    brett = LabBoard()
+    brett.show_run(runs, letzter)
+    brett._timer.stop()
+    for _ in range(5):
+        app.processEvents()
+    path = OUT / "lab-board.png"
+    assert brett.grab().save(str(path)), "lab-board.png ließ sich nicht schreiben"
+    print(f"  {path.relative_to(OUT.parent.parent)}  ({path.stat().st_size // 1024} KB)")
+    brett.close()
+
+
 def main() -> None:
     app = QApplication.instance() or QApplication([])
     win = _build_window()
@@ -874,6 +928,7 @@ def main() -> None:
     _character_history(win)
     _zone_table(win)
     _passive_tree(win)
+    _lab_board()
     win.worker.stop()
     win.worker.wait(5000)
     app.processEvents()

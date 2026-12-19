@@ -85,7 +85,9 @@ numbered items that send you to a map of that tier or lower, so the same
 zone shows up at several levels. Expand one to see each level with its
 own visits, deaths and average time. Here Bazaar was run at tier 4 and
 at tier 5, and the Azurite Mine separates its base (monster level 34,
-delve depth 0, where nobody dies) from the depths below it.
+delve depth 0, where nobody dies) from the depths below it. Labyrinth
+speedruns get a row of their own, counted in whole runs rather than
+chambers.
 
 ![The zone table, with Bazaar and the Azurite Mine expanded into one row per monster level](docs/screenshots/zonen.png)
 
@@ -96,6 +98,13 @@ configuration right in the picture; the background shows whose part of
 the tree you are in.
 
 ![The passive tree window with a configuration's respec drawn in green and red](docs/screenshots/passive-tree.png)
+
+When Izaro falls, a small window in the top left corner of the game
+shows the run's time, your last ten runs and your best ever for that
+difficulty — all read from the game's own `Client.txt`, so the runs you
+did before installing PoE-VIEW2 are already in it.
+
+![The Labyrinth best-times window after a Merciless run, placed second of thirteen](docs/screenshots/lab-board.png)
 
 ## Features
 
