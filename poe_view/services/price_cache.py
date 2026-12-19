@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from pathlib import Path
 
 from poe_view import config
 from poe_view.api.ninja import PriceIndex
@@ -19,7 +20,14 @@ from poe_view.services import atomic_json
 
 log = logging.getLogger(__name__)
 
-_CACHE_FILE = config.APP_DATA_DIR / "price-cache.json"
+
+def _cache_file() -> Path:
+    """Als Funktion, nicht als Modul-Konstante: Die wäre beim Import
+    eingefroren, und das Umbiegen von ``config.APP_DATA_DIR`` in der
+    Testsuite griffe nicht — so stand am 2026-12-19 ein Test-Preis in Peters
+    echtem Cache (FALLSTRICKE #118)."""
+    return config.APP_DATA_DIR / "price-cache.json"
+
 
 # Preise bewegen sich über Stunden, nicht Minuten — 6h hält die Anzeige
 # aktuell genug, ohne bei jedem Start unnötig ~1 MB nachzuladen.
@@ -95,7 +103,7 @@ def save(league: str, index: PriceIndex) -> None:
         # Kleiner als der Daten-Cache und damit weniger gefährdet, aber
         # dieselbe Bauart — eine halb geschriebene Datei kostet hier alle
         # Preise ALLER Ligen auf einmal, nicht nur die zuletzt geholte.
-        atomic_json.write_json(_CACHE_FILE, all_leagues)
+        atomic_json.write_json(_cache_file(), all_leagues)
     except OSError:
         log.exception("Preis-Cache: Schreiben fehlgeschlagen")
 
@@ -149,10 +157,10 @@ def fetched_at(league: str) -> float | None:
 
 
 def _read_raw() -> dict:
-    if not _CACHE_FILE.is_file():
+    if not _cache_file().is_file():
         return {}
     try:
-        return json.loads(_CACHE_FILE.read_text(encoding="utf-8"))
+        return json.loads(_cache_file().read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         log.exception("Preis-Cache: Lesen fehlgeschlagen — ignoriere Cache-Datei")
         return {}

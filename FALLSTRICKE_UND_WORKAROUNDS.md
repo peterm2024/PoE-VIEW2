@@ -2741,3 +2741,23 @@ die Maus für alle anderen Fenster sperren — der Test blendet sie vorher
 aus. Und nach `QTest.mouseDClick` hält QTest die linke Taste intern noch
 für gedrückt; mit gedrückter Taste startet Qt keinen Tooltip. Ein
 `QTest.mouseClick` ins andere Fenster setzt das zurück.
+
+## 118. Testpreise in Peters echtem Preis-Cache
+
+**Symptom:** In `%LOCALAPPDATA%\PoE-VIEW2\price-cache.json` standen am
+2026-12-19 für "Standard" und "Hardcore" nur zwei Preise, "Exalted Orb"
+zu 50,0 Chaos — der Wert aus `test_main_window_helpers.py`, mit der
+Uhrzeit des letzten Testlaufs. Wer danach eine dieser Ligen öffnete, sah
+bis zu sechs Stunden lang (Haltbarkeit des Caches) fast keine Preise.
+
+**Ursache:** `price_cache._CACHE_FILE` war eine Modul-Konstante, beim
+Import aus `config.APP_DATA_DIR` gebaut. Die Fixture in `conftest.py`
+biegt `APP_DATA_DIR` erst danach um. Dieselbe Falle wie bei `LOG_DIR` und
+`cache_backup`; die Regel stand schon in `CLAUDE.md`, geprüft hat sie
+niemand.
+
+**Behoben:** `_cache_file()` als Funktion, `ICON_CACHE_DIR` in der Fixture
+mit umgebogen. `tests/test_isolation.py` sucht jetzt in ALLEN Modulen nach
+Pfaden in den echten Ordner. Er importiert sie beim Sammeln: Erst im Test
+geladen, bekämen sie schon den umgebogenen Ordner, und der Wächter sähe
+nichts (bei der Gegenprobe aufgefallen).

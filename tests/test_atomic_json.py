@@ -195,7 +195,7 @@ def test_the_data_cache_writes_through_the_atomic_path(tmp_path, monkeypatch) ->
 
 def test_the_price_cache_writes_through_the_atomic_path(tmp_path, monkeypatch) -> None:
     calls = []
-    monkeypatch.setattr(price_cache, "_CACHE_FILE", tmp_path / "prices.json")
+    monkeypatch.setattr(price_cache, "_cache_file", lambda: tmp_path / "prices.json")
     monkeypatch.setattr(atomic_json, "write_json",
                         lambda path, payload: calls.append(path))
 

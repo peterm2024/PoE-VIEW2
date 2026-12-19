@@ -18,14 +18,14 @@ def _index_with_all_kinds() -> PriceIndex:
 
 
 def test_load_returns_none_when_no_file(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(price_cache, "_CACHE_FILE", tmp_path / "missing.json")
+    monkeypatch.setattr(price_cache, "_cache_file", lambda: tmp_path / "missing.json")
     assert price_cache.load("Standard") is None
 
 
 def test_load_ignores_corrupt_file(tmp_path, monkeypatch) -> None:
     path = tmp_path / "corrupt.json"
     path.write_text("{not json", encoding="utf-8")
-    monkeypatch.setattr(price_cache, "_CACHE_FILE", path)
+    monkeypatch.setattr(price_cache, "_cache_file", lambda: path)
     assert price_cache.load("Standard") is None
 
 
@@ -36,7 +36,7 @@ def test_an_entry_from_an_older_calculation_is_ignored(tmp_path, monkeypatch) ->
     um Faktor 246 zu hohen Werte ausgeliefert — der Fix haette wie ein
     fehlgeschlagener Fix ausgesehen."""
     path = tmp_path / "prices.json"
-    monkeypatch.setattr(price_cache, "_CACHE_FILE", path)
+    monkeypatch.setattr(price_cache, "_cache_file", lambda: path)
     price_cache.save("Standard", _index_with_all_kinds())
     assert price_cache.load("Standard") is not None  # frisch geschrieben: gueltig
 
@@ -56,13 +56,13 @@ def test_an_entry_without_a_version_is_ignored(tmp_path, monkeypatch) -> None:
     path.write_text(json.dumps({"Standard": {
         "fetched_at": 9_999_999_999, "empty": False, "prices": {"simple": {"Divine Orb": 220.0}},
     }}), encoding="utf-8")
-    monkeypatch.setattr(price_cache, "_CACHE_FILE", path)
+    monkeypatch.setattr(price_cache, "_cache_file", lambda: path)
 
     assert price_cache.load("Standard") is None
 
 
 def test_save_and_load_roundtrip_preserves_all_three_price_kinds(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(price_cache, "_CACHE_FILE", tmp_path / "prices.json")
+    monkeypatch.setattr(price_cache, "_cache_file", lambda: tmp_path / "prices.json")
     price_cache.save("Standard", _index_with_all_kinds())
 
     loaded = price_cache.load("Standard")
@@ -85,7 +85,7 @@ def test_save_and_load_roundtrip_preserves_all_three_price_kinds(tmp_path, monke
 
 def test_load_returns_none_when_older_than_ttl(tmp_path, monkeypatch) -> None:
     path = tmp_path / "prices.json"
-    monkeypatch.setattr(price_cache, "_CACHE_FILE", path)
+    monkeypatch.setattr(price_cache, "_cache_file", lambda: path)
     price_cache.save("Standard", _index_with_all_kinds())
 
     raw = json.loads(path.read_text(encoding="utf-8"))
@@ -97,7 +97,7 @@ def test_load_returns_none_when_older_than_ttl(tmp_path, monkeypatch) -> None:
 
 def test_load_accepts_a_custom_ttl(tmp_path, monkeypatch) -> None:
     path = tmp_path / "prices.json"
-    monkeypatch.setattr(price_cache, "_CACHE_FILE", path)
+    monkeypatch.setattr(price_cache, "_cache_file", lambda: path)
     price_cache.save("Standard", _index_with_all_kinds())
 
     raw = json.loads(path.read_text(encoding="utf-8"))
@@ -109,7 +109,7 @@ def test_load_accepts_a_custom_ttl(tmp_path, monkeypatch) -> None:
 
 
 def test_save_keeps_other_leagues_intact(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(price_cache, "_CACHE_FILE", tmp_path / "prices.json")
+    monkeypatch.setattr(price_cache, "_cache_file", lambda: tmp_path / "prices.json")
     price_cache.save("Standard", _index_with_all_kinds())
 
     other = PriceIndex()
@@ -121,7 +121,7 @@ def test_save_keeps_other_leagues_intact(tmp_path, monkeypatch) -> None:
 
 
 def test_load_ignores_a_league_missing_from_the_cache(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(price_cache, "_CACHE_FILE", tmp_path / "prices.json")
+    monkeypatch.setattr(price_cache, "_cache_file", lambda: tmp_path / "prices.json")
     price_cache.save("Standard", _index_with_all_kinds())
     assert price_cache.load("Hardcore") is None
 
@@ -134,7 +134,7 @@ def test_empty_result_expires_sooner_than_a_real_one(tmp_path, monkeypatch) -> N
     normal antwortete. Ein leeres Ergebnis muss deutlich früher als die
     volle TTL wieder als "abgelaufen" gelten."""
     path = tmp_path / "prices.json"
-    monkeypatch.setattr(price_cache, "_CACHE_FILE", path)
+    monkeypatch.setattr(price_cache, "_cache_file", lambda: path)
     price_cache.save("Standard", PriceIndex())  # nur der Chaos-Orb-Seed
 
     raw = json.loads(path.read_text(encoding="utf-8"))
@@ -149,7 +149,7 @@ def test_empty_result_is_still_usable_shortly_after_saving(tmp_path, monkeypatch
     verwerfen — sonst würde JEDE Anzeige direkt nach dem Speichern erneut
     einen vollen poe.ninja-Abruf auslösen."""
     path = tmp_path / "prices.json"
-    monkeypatch.setattr(price_cache, "_CACHE_FILE", path)
+    monkeypatch.setattr(price_cache, "_cache_file", lambda: path)
     price_cache.save("Standard", PriceIndex())
 
     loaded = price_cache.load("Standard")
@@ -161,7 +161,7 @@ def test_a_real_result_keeps_the_normal_ttl_even_though_empty_flag_exists(tmp_pa
     """Ein Ergebnis MIT echten Preisen darf nicht von der kürzeren
     Empty-TTL betroffen sein, nur weil das Feature jetzt existiert."""
     path = tmp_path / "prices.json"
-    monkeypatch.setattr(price_cache, "_CACHE_FILE", path)
+    monkeypatch.setattr(price_cache, "_cache_file", lambda: path)
     price_cache.save("Standard", _index_with_all_kinds())
 
     raw = json.loads(path.read_text(encoding="utf-8"))
@@ -172,7 +172,7 @@ def test_a_real_result_keeps_the_normal_ttl_even_though_empty_flag_exists(tmp_pa
 
 
 def test_fetched_at_liefert_den_zeitstempel(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(price_cache, "_CACHE_FILE", tmp_path / "prices.json")
+    monkeypatch.setattr(price_cache, "_cache_file", lambda: tmp_path / "prices.json")
     assert price_cache.fetched_at("Settlers") is None
 
     price_cache.save("Settlers", _index_with_all_kinds())
@@ -185,7 +185,7 @@ def test_fetched_at_gilt_auch_fuer_einen_ABGELAUFENEN_eintrag(tmp_path, monkeypa
     """Getrennt von load() aus genau diesem Grund: load() liefert bei einem
     abgelaufenen Eintrag bewusst None ("neu abrufen") — und genau dann ist
     die Frage "wie alt sind die Preise gerade?" am interessantesten."""
-    monkeypatch.setattr(price_cache, "_CACHE_FILE", tmp_path / "prices.json")
+    monkeypatch.setattr(price_cache, "_cache_file", lambda: tmp_path / "prices.json")
     price_cache.save("Settlers", _index_with_all_kinds())
     roh = json.loads((tmp_path / "prices.json").read_text(encoding="utf-8"))
     roh["Settlers"]["fetched_at"] = time.time() - 99 * 3600
@@ -198,7 +198,7 @@ def test_fetched_at_gilt_auch_fuer_einen_ABGELAUFENEN_eintrag(tmp_path, monkeypa
 def test_fetched_at_ignoriert_eine_alte_rechenvorschrift(tmp_path, monkeypatch) -> None:
     """Ein Eintrag aus einer anderen CACHE_VERSION beschreibt keine Preise,
     die wir noch anzeigen wuerden — dann waere auch sein Alter irrefuehrend."""
-    monkeypatch.setattr(price_cache, "_CACHE_FILE", tmp_path / "prices.json")
+    monkeypatch.setattr(price_cache, "_cache_file", lambda: tmp_path / "prices.json")
     price_cache.save("Settlers", _index_with_all_kinds())
     roh = json.loads((tmp_path / "prices.json").read_text(encoding="utf-8"))
     roh["Settlers"]["version"] = "uralt"
