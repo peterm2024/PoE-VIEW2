@@ -28,6 +28,10 @@ nach [SemVer](https://semver.org/lang/de/).
 - **Wickerman (Covens):** Die vier eingesetzten Teile stehen in der
   Item-Liste des Charakters, mit "Wickerman: Head" usw. als Platz — samt
   Suche, Details und Hervorhebung beim Wechsel.
+- **Preis je Stück:** Tooltip und Item-Feld nennen bei Items mit Preis den
+  Einzelpreis und die Summe des Stapels, z. B. "Price: 3.21c each × 48 =
+  154c", ab einem Divine zusätzlich in Chaos: "2.1div (500c)" (Peters
+  Idee).
 
 ### Geändert
 

@@ -614,3 +614,45 @@ def test_distinct_values_excludes_the_dash_placeholder(qapp) -> None:
 def test_distinct_values_is_empty_for_an_empty_table(qapp) -> None:
     model = ItemTableModel()
     assert model.distinct_values(BASE_COL) == []
+
+
+# --- Preis je Stück (Peter, 2026-12-19) ---------------------------------- #
+
+def _preise(**preise: float):
+    from poe_view.api.ninja import PriceIndex
+    index = PriceIndex()
+    index._simple.update({"Divine Orb": 240.0, **preise})
+    return index
+
+
+@pytest.mark.parametrize(("preis", "stapel", "text"), [
+    (3.21, 48, "Price: 3.21c each × 48 = 154c"),
+    (0.01923, 40, "Price: 0.019c each × 40 = 0.77c"),
+    (0.141, 1000, "Price: 0.14c each × 1,000 = 141c"),
+    (2.0, 3, "Price: 2c each × 3 = 6c"),
+    (100.0, 5, "Price: 100c each × 5 = 2.1div (500c)"),
+    (120.0, None, "Price: 120c"),
+    (480.0, 1, "Price: 2.0div (480c)"),
+    (2880.0, 2, "Price: 12div (2,880c) each × 2 = 24div (5,760c)"),
+    (240.0, 1, "Price: 1.0div (240c)"),
+])
+def test_price_text_names_the_price_per_item(preis, stapel, text) -> None:
+    from poe_view.ui.item_table import price_text
+    item = Item.model_validate({"typeLine": "Ding", "stackSize": stapel})
+    assert price_text(item, _preise(Ding=preis)) == text
+
+
+def test_without_a_price_there_is_no_price_text() -> None:
+    from poe_view.ui.item_table import price_text
+    item = Item.model_validate({"typeLine": "Ding"})
+    assert price_text(item, _preise()) == "" == price_text(item, None)
+
+
+def test_the_row_tooltip_carries_the_price(qapp) -> None:
+    model = ItemTableModel()
+    model.set_items([Item.model_validate({"typeLine": "Ding", "stackSize": 10})], ["Currency"])
+    idx = model.index(0, NAME_COL)
+    assert "Price" not in model.data(idx, Qt.ItemDataRole.ToolTipRole)
+    model.set_price_index(_preise(Ding=1.5))
+    assert model.data(idx, Qt.ItemDataRole.ToolTipRole).endswith(
+        "<br>Price: 1.5c each × 10 = 15c")

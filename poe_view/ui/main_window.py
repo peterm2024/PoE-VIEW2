@@ -3210,6 +3210,7 @@ class MainWindow(QMainWindow):
             self.table_model.set_price_index(index)
             self.history_model.set_price_index(index)
             self._update_value_sum()
+            self._refresh_detail()
         self._drive_refresh_mode()
 
     def _on_update_available(self, release: update_check.Release) -> None:
@@ -6043,11 +6044,19 @@ class MainWindow(QMainWindow):
         Charakter oder die Mod-Datenbank haben sich geändert."""
         self.table_model.refresh_ratings()
         self._show_priority_column()
+        self._refresh_detail()
+
+    def _refresh_detail(self) -> None:
+        """Das Item-Feld mit dem gerade gezeigten Item neu aufbauen."""
         item = self.detail.current_item()
         if item is not None:
-            self.detail.show_item(item, self.table_model.pixmap_for(item),
-                                  self._mod_mark_for(item), self._mod_tail_for(item))
+            self._show_in_detail(item)
             self._refresh_comparison()
+
+    def _show_in_detail(self, item: Item) -> None:
+        self.detail.show_item(item, self.table_model.pixmap_for(item),
+                              self._mod_mark_for(item), self._mod_tail_for(item),
+                              self.table_model.price_text_for(item))
 
     def _on_priorities_changed(self, name: str, listen: dict[str, slot_priorities.SlotPriorities],
                                konto: str | None) -> None:
@@ -6665,8 +6674,7 @@ class MainWindow(QMainWindow):
         source_idx = self.proxy.mapToSource(current)
         item = self.table_model.item_at(source_idx.row())
         if item:
-            self.detail.show_item(item, self.table_model.pixmap_for(item),
-                                  self._mod_mark_for(item), self._mod_tail_for(item))
+            self._show_in_detail(item)
             self.detail.set_comparison(*self._comparison_texts(item))
         # Herkunfts-Fach im Baum hervorheben (v. a. bei "*"
         # bzw. Aggregat-Ansichten mit mehreren Quell-Tabs) — highlight_stash

@@ -356,7 +356,9 @@ fetched so far is kept.</p>
 <p>The <b>Value</b> column shows prices from
 <a href="https://poe.ninja">poe.ninja</a>, in chaos or divine depending
 on the amount. The status bar adds up everything currently visible, so
-filtering or searching narrows the total accordingly.</p>
+filtering or searching narrows the total accordingly. For a stack, the
+column shows the whole stack; hover over the row or click the item to see
+the price of a single one.</p>
 <p>The table starts sorted by value, cheapest first — items without a
 known price group with the cheap ones, since both are usually not worth
 keeping.</p>

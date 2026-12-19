@@ -1809,6 +1809,15 @@ Basis der öffentlichen poe.ninja-Economy-API. Umfang bewusst begrenzt
 ohne iLvl-/Influence-Bewertung ohnehin unzuverlässig). Rare-Items ohne
 Basis-Preis bleiben deshalb grundsätzlich ohne Wertangabe.
 
+Die Spalte zeigt den Wert des ganzen Stapels, den Einzelpreis nennen seit
+2026-12-19 der Zeilen-Tooltip und das Item-Feld (`item_table.price_text`,
+"Price: 3.21c each × 48 = 154c"). Unter 10 Chaos rechnet
+`format_unit_price` genauer als die Spalte: Ein Scroll of Wisdom kostet
+0,019c und stünde sonst als "0.0c" da. Ab einem Divine steht der Betrag in
+Chaos dahinter ("2.1div (500c)"). Im Item-Feld hängt der Preis an der
+ersten Zeile, eine eigene kostete bei fester Höhe eine Mod-Zeile. Treffen
+die Preise erst nach der Auswahl ein, baut `_refresh_detail` das Feld neu.
+
 **API-Instabilität als Designvorgabe:** poe.ninja hat seine komplette
 Preis-API am 2026-06-28 ohne Vorankündigung umgestellt — jede zu diesem
 Zeitpunkt kursierende Doku (inkl. mehrerer GitHub-Repos) war schlagartig

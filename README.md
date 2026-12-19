@@ -297,7 +297,8 @@ did before installing PoE-VIEW2 are already in it.
   instead of the generic icon the stash API returns for every card.
 - **Item value** via poe.ninja prices: a Value column (chaos or divine
   depending on magnitude) plus the total for the visible items in the
-  status bar. Covers currency, fragments, uniques (including 5- and
+  status bar. The row tooltip and the item panel add the price per item
+  for stacks. Covers currency, fragments, uniques (including 5- and
   6-link pricing), gems (matched exactly by level, quality, and
   corruption), divination cards, scarabs, essences, and fossils. Unknown
   prices stay empty rather than showing 0. The status bar also names how

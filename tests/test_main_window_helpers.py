@@ -5137,6 +5137,23 @@ def test_on_prices_loaded_updates_table_and_value_sum_for_the_current_league(qap
     win.worker.wait(5000)
 
 
+def test_the_detail_panel_shows_the_price_even_if_it_arrives_later(qapp) -> None:
+    win = MainWindow()
+    win._current_league = "Standard"
+    win.table_model.set_items([Item.model_validate({"typeLine": t, "stackSize": 3})
+                               for t in ("Exalted Orb", "Orb of Regret")])
+    win._on_row_selected(win.proxy.mapFromSource(win.table_model.index(0, 0)), None)
+    assert "Price" not in win.detail._props.text()
+
+    win._on_prices_loaded("Standard", _price_index(**{"Exalted Orb": 50.0, "Orb of Regret": 2.0}))
+    assert "Price: 50c each × 3 = 150c" in win.detail._props.text()
+
+    win._on_row_selected(win.proxy.mapFromSource(win.table_model.index(1, 0)), None)
+    assert "Price: 2c each × 3 = 6c" in win.detail._props.text()
+    win.worker.stop()
+    win.worker.wait(5000)
+
+
 def test_on_prices_loaded_ignores_a_league_that_is_not_currently_shown(qapp) -> None:
     """Preise für eine im Hintergrund geladene, aber nicht angezeigte Liga
     dürfen die aktuell sichtbare Tabelle nicht verändern."""

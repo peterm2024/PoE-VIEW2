@@ -316,7 +316,9 @@ class ItemDetail(QFrame):
 
     def show_item(self, item: Item, pixmap: QPixmap | None,
                   mark: Callable[[str, str], str] = _no_mark,
-                  tail: Callable[[str, str], str] = _no_mark) -> None:
+                  tail: Callable[[str, str], str] = _no_mark,
+                  price: str = "") -> None:
+        """``price`` ist der fertige Text aus ``item_table.price_text``."""
         self._item = item
         colour = RARITY_COLORS.get(item.frameType, "#e8e6e3")
         tags = [tag for tag, present in
@@ -329,7 +331,8 @@ class ItemDetail(QFrame):
         self._name.setText(item.display_name + suffix)
         self._name.setStyleSheet(f"font-weight:600; font-size:13px; color:{colour};")
         dunkel = self.palette().color(self.backgroundRole()).lightnessF() < 0.5
-        self._props.setText(_blocks_to_html(_item_blocks(item, mark, tail, dark=dunkel)))
+        self._props.setText(_blocks_to_html(
+            _item_blocks(item, mark, tail, dark=dunkel, price=price)))
         self.set_comparison("", "")
 
         if pixmap:
@@ -355,7 +358,7 @@ class ItemDetail(QFrame):
 def _item_blocks(item: Item,
                  mark: Callable[[str, str], str] = _no_mark,
                  tail: Callable[[str, str], str] = _no_mark,
-                 dark: bool = True) -> list[list[Line]]:
+                 dark: bool = True, price: str = "") -> list[list[Line]]:
     """Die Textblöcke eines Items in der Reihenfolge des Spiels. Reine
     Datenaufbereitung ohne Qt — dadurch ohne Fenster testbar.
 
@@ -377,7 +380,10 @@ def _item_blocks(item: Item,
     ``tail`` liefert das Tier-Etikett HINTER der Zeile (§4.53.4) — die
     eine, bewusst eingegangene Ausnahme von der Regel oben: zwei bis
     fünf Zeichen, und gemessen an Peters Bestand sind nur 0,4 % der
-    Tier-faehigen Zeilen ueberhaupt laenger als 66 Zeichen."""
+    Tier-faehigen Zeilen ueberhaupt laenger als 66 Zeichen.
+
+    ``price`` hängt an der ersten Zeile statt eine eigene zu bekommen: Die
+    Höhe des Panels ist fest, eine Zeile mehr kostete eine Mod-Zeile."""
     kind = [item.rarity + (f" · {item.typeLine}" if item.name else "")]
 
     # Die Hauptwerte (Armour, Physical Damage, …) bekommen dieselbe
@@ -415,7 +421,7 @@ def _item_blocks(item: Item,
         return f"{MOD_LINK}{next(explizit)}" if feld == "explicitMods" else ""
 
     return [
-        [Line(zeile) for zeile in kind],
+        [Line(zeile, tail=f" · <b>{escape(price)}</b>" if price else "") for zeile in kind],
         properties,
         [Line(" · ".join(requirements))] if requirements else [],
         *[[Line(zeile, mark(feld, zeile), tail(feld, zeile)

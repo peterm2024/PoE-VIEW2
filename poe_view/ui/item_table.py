@@ -142,6 +142,34 @@ def format_chaos_value(chaos: float, price_index: PriceIndex | None) -> str:
         return f"{divine:,.0f}div" if divine >= 10 else f"{divine:.1f}div"
     return f"{chaos:,.0f}c" if chaos >= 10 else f"{chaos:.1f}c"
 
+
+def format_unit_price(chaos: float, price_index: PriceIndex | None) -> str:
+    """Wie ``format_chaos_value``, unter 10 Chaos aber genauer: Ein Scroll of
+    Wisdom kostet 0,019c und stünde sonst als "0.0c" da, und "0.1c each ×
+    100 = 14c" sähe nach einem Rechenfehler aus. Ab einem Divine steht der
+    Betrag in Chaos dahinter: "2.1div (500c)" (Peter, 2026-12-20)."""
+    if chaos >= 10:
+        text = format_chaos_value(chaos, price_index)
+        return f"{text} ({chaos:,.0f}c)" if text.endswith("div") else text
+    if chaos >= 0.1:
+        return f"{chaos:.2f}".rstrip("0").rstrip(".") + "c"
+    return f"{chaos:.2g}c"
+
+
+def price_text(item: Item, price_index: PriceIndex | None) -> str:
+    """"Price: 3.21c each × 48 = 154c", beim Einzelstück "Price: 120c" —
+    leer, wenn poe.ninja keinen Preis kennt. Für Tooltip und Item-Feld
+    (Peter, 2026-12-19); die Value-Spalte zeigt nur die Summe des Stapels."""
+    preis = price_index.price_for(item) if price_index is not None else None
+    if preis is None:
+        return ""
+    einzeln = format_unit_price(preis, price_index)
+    anzahl = item.stackSize or 1
+    if anzahl == 1:
+        return f"Price: {einzeln}"
+    return (f"Price: {einzeln} each × {anzahl:,} = "
+            f"{format_unit_price(preis * anzahl, price_index)}")
+
 # Sortierung/Vergleich über echte Zahlen statt Anzeigetext — sonst sortiert
 # "113" vor "56" (Stringvergleich). Der Proxy nutzt diese Rolle als sortRole.
 NUMERIC_SORT_ROLE = Qt.ItemDataRole.UserRole
@@ -497,8 +525,14 @@ class ItemTableModel(QAbstractTableModel):
             rating = self.rating_at(row)
             if rating is not None:
                 return priority_score.explain(rating)
-        return item_location.tooltip_html(item, self.source_at(row),
-                                          self.tab_index_at(row), self.tab_type_at(row))
+        # Darunter der Preis je Stück, sofern es einen gibt.
+        teile = [item_location.tooltip_html(item, self.source_at(row),
+                                            self.tab_index_at(row), self.tab_type_at(row)),
+                 self.price_text_for(item)]
+        return "<br>".join(t for t in teile if t) or None
+
+    def price_text_for(self, item: Item) -> str:
+        return price_text(item, self._price_index)
 
     def set_icon(self, url: str, pixmap: QPixmap) -> None:
         self._pixmaps[url] = pixmap
