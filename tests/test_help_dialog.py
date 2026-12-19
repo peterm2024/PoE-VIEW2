@@ -90,6 +90,29 @@ def test_the_help_covers_what_came_after_it_was_written(qapp) -> None:
     assert "flask charges" in text      # was NICHT als Aenderung zaehlt
 
 
+def test_the_help_covers_the_character_menu_and_the_passive_tree(qapp) -> None:
+    """Doku-Prüfung 2026-12-19: Das Baum-Fenster (seit v0.22) und das
+    Rechtsklick-Menü der Charakterliste kamen in der Hilfe nicht vor,
+    ebenso wenig Update-Hinweis und crash.log. Geprüft werden die
+    Beschriftungen, die der Nutzer tatsächlich sieht."""
+    import re
+
+    text = re.sub(r"\s+", " ", _all_text())
+    titles = [title for title, _ in TOPICS]
+    assert "Characters" in titles and "Passive tree" in titles
+    # Rechtsklick auf einen Charakter (ui/character_list.py)
+    for eintrag in ("export character sheet", "passive tree…",
+                    "pin for leveling panel", "priorities…"):
+        assert eintrag in text, eintrag
+    # Reiter und Knöpfe des Baum-Fensters (ui/passive_tree_dialog.py)
+    for eintrag in ("respec", "overview", "within reach", "notes",
+                    "level towards this", "set order", "compare with",
+                    "open in planner", "+1 quest"):
+        assert eintrag in text, eintrag
+    assert "crash.log" in text
+    assert "settings &gt; updates" in text
+
+
 def test_the_help_says_where_the_backups_are_and_how_to_use_one(qapp) -> None:
     """Eine Sicherung, von der niemand weiss, ist keine. Es gibt bewusst
     keinen Wiederherstellen-Knopf (dieselbe Ueberlegung wie beim

@@ -21,7 +21,7 @@ fremdes venv:
 .venv/Scripts/python.exe main.py
 ```
 
-Die volle Testsuite dauert rund sieben Minuten (gut 2000 Tests). Vor der
+Die volle Testsuite dauert rund sieben Minuten (gut 2600 Tests). Vor der
 Aussage "die Tests sind grün" tatsächlich laufen lassen, nicht aus einem
 Teillauf schließen.
 

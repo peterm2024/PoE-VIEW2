@@ -91,42 +91,106 @@ gespeicherten JSON-Antworten.
 PoE-VIEW2/
 ├── docs/
 │   ├── ARCHITEKTUR.md          ← dieses Dokument
-│   └── api-notes/
-│       ├── ggg-api.md          ← Form der API: Endpunkte, JSON, OAuth
-│       └── poe-verhalten.md    ← Verhalten von Spiel und Server über die Zeit
-│                                 (englisch, siehe Kopf der Datei)
+│   ├── api-notes/
+│   │   ├── ggg-api.md          ← Form der API: Endpunkte, JSON, OAuth
+│   │   └── poe-verhalten.md    ← Verhalten von Spiel und Server über die Zeit
+│   │                             (englisch, siehe Kopf der Datei)
+│   └── ui-mockup.html          ← erster Oberflächenentwurf (§5)
 ├── poe_view/
-│   ├── __init__.py
+│   ├── __init__.py             # __version__
 │   ├── config.py               # Pfade, Client-ID, User-Agent, .env-Laden
-│   ├── api/
-│   │   ├── oauth.py            # OAuth2 PKCE + lokaler Callback-Server
-│   │   ├── client.py           # PoeApiClient: httpx.Client, Header, Endpunkte
-│   │   ├── rate_limiter.py     # RateLimitManager
-│   │   └── models.py           # pydantic: Character, StashTab, Item, ItemProperty
-│   ├── services/
-│   │   ├── api_worker.py       # QThread + Job-Queue
-│   │   ├── icon_cache.py       # Icon-Download + Datei-Cache
-│   │   ├── data_cache.py       # Charaktere/Stash/Items überleben einen Neustart
+│   ├── api/                    # alles, was mit GGG/poe.ninja spricht
+│   │   ├── oauth.py            # OAuth2 PKCE + lokaler Callback-Server (§4.1)
+│   │   ├── client.py           # PoeApiClient: httpx.Client, Header, Endpunkte (§4.2)
+│   │   ├── rate_limiter.py     # RateLimitManager (§4.3)
+│   │   ├── models.py           # pydantic: Character, StashTab, Item; Mod-Listen (§4.4, §4.55)
+│   │   └── ninja.py            # poe.ninja-Preise (§4.14)
+│   ├── services/               # Logik ohne Widgets
+│   │   ├── api_worker.py       # EIN Thread für alle API-Zugriffe, Job-Queue (§4.5)
+│   │   ├── atomic_json.py      # JSON schreiben, ohne je halb fertig zu sein
+│   │   ├── data_cache.py       # Charaktere/Stash/Items überleben einen Neustart (§4.7)
 │   │   ├── cache_writer.py     # schreibt ihn im Hintergrund (§4.37)
-│   │   ├── csv_export.py       # Item-Export als CSV
-│   │   └── token_store.py      # keyring-Wrapper
-│   └── ui/
-│       ├── main_window.py
+│   │   ├── cache_backup.py     # zeitgestempelte Sicherungen des Caches
+│   │   ├── instance_lock.py    # nur eine Instanz je Konto
+│   │   ├── token_store.py      # keyring-Wrapper
+│   │   ├── icon_cache.py       # Icon-Download + Datei-Cache (§4.6)
+│   │   ├── price_cache.py      # Preis-Cache mit TTL (§4.14)
+│   │   ├── csv_export.py       # Item-Export als CSV (§4.22)
+│   │   ├── update_check.py     # neueres Release auf GitHub? (§4.57)
+│   │   ├── poe2_probe.py       # PoE2-Rohdaten-Abzug (§4.43)
+│   │   ├── zone_watcher.py     # liest die Client.txt mit (§4.19)
+│   │   ├── zone_catalog.py     # jede Zone mit Monsterlevel, Besuchen, Kills (§4.56)
+│   │   ├── league_log.py       # wer hat wann in welcher Liga gespielt (§4.56.4)
+│   │   ├── season_log.py       # welche Season lief wann (§4.56.3)
+│   │   ├── experience.py       # Strafformel: was eine Zone noch an XP bringt (§4.56)
+│   │   ├── xp_history.py       # XP-Verlauf über den Neustart (§4.44)
+│   │   ├── kills_log.py        # /kills-Antworten (§4.59)
+│   │   ├── lab_runs.py         # Labyrinth-Runs und Kammerzeiten (§4.71)
+│   │   ├── zone_loot_log.py    # Beute je Zone, nur Entwicklung (§4.56.6)
+│   │   ├── gem_xp_log.py       # Gem-XP-Mitschrift, nur Entwicklung (§4.35)
+│   │   ├── gem_knowledge.py    # was die nächste Gem-Stufe bringt (§4.63)
+│   │   ├── mod_collection.py   # die Mod-Sammlung (§4.52)
+│   │   ├── mod_knowledge.py    # echte Tier-Leitern aus RePoE (§4.53)
+│   │   ├── mod_tiers.py        # Tier-Bänder aus eigenen Belegen (§4.52.4)
+│   │   ├── passive_tree.py     # GGGs Baumdaten, vergebener Baum, Archiv (§4.60)
+│   │   ├── tree_history.py     # Baum je Charakter mit Verlauf (§4.60)
+│   │   ├── leveling.py         # Leveling-Plan: der nächste Punkt (§4.60.14)
+│   │   ├── pob_import.py       # Bäume/Items aus PoB-Code, pobb.in, pastebin (§4.60.9)
+│   │   ├── good_finds.py       # gute Funde erkennen (§4.66)
+│   │   ├── find_wishes.py      # was ein Charakter will, aus ihm abgeleitet (§4.67)
+│   │   ├── slot_priorities.py  # Prioritätenlisten je Platz (§4.69)
+│   │   ├── priority_score.py   # ein Teil an der Liste messen (§4.69.1)
+│   │   └── item_compare.py     # Vergleich mit dem angelegten Teil (§4.68)
+│   └── ui/                     # Widgets und Fenster
+│       ├── main_window.py      # Hauptfenster: verdrahtet Worker und Widgets
+│       ├── theme.py            # Farbkonstanten
 │       ├── character_list.py   # flache Charakterliste (kein Tree)
 │       ├── stash_tree.py       # Stash-Baum (Tabs = Top-Level-Items, kein Wrapper)
-│       ├── item_table.py       # TableModel + SortFilterProxy
-│       ├── item_detail.py
-│       ├── raw_data_viewer.py  # Rohdaten-Mini-Viewer (Rechtsklick im Baum)
-│       └── rate_limit_dashboard.py
-├── tests/
-│   ├── fixtures/               # gespeicherte API-JSON-Antworten
-│   ├── test_rate_limiter.py
-│   └── test_models.py
+│       ├── shown_marker.py     # blaue Markierung des angezeigten Eintrags (§4.70)
+│       ├── item_table.py       # TableModel + SortFilterProxy (§4.11, §4.18)
+│       ├── column_filter.py    # Filterzeile im Spaltenkopf, für jede Tabelle (§4.11)
+│       ├── priority_column.py  # Spalte "Prio" (§4.69.1)
+│       ├── item_detail.py      # Item-Detail-Panel (§4.39)
+│       ├── mod_bar.py          # Balken vor den Mod-Zeilen (§4.52.2)
+│       ├── item_zoom.py        # vergrößerte Item-Ansicht (§4.17)
+│       ├── item_history.py     # Item-Verlauf unter der Tabelle (§4.21, §4.26)
+│       ├── offline_bar.py      # rote Leiste, solange GGG nicht antwortet (§4.12)
+│       ├── leveling_panel.py   # Leveling-Feld rechts (§4.39)
+│       ├── xp_graph.py         # XP/h-Verlauf (§4.40)
+│       ├── gem_progress.py     # Gem-Balken (§4.42)
+│       ├── favourites.py       # beobachtete Stapelgrößen (§4.45)
+│       ├── good_find_sound.py  # Orgelton für einen guten Fund (§4.66)
+│       ├── paperdoll.py        # Charakter-Paperdoll (§4.16)
+│       ├── character_sheet.py  # Charakterbogen-Export (§4.46)
+│       ├── slot_priorities.py  # Prioritätenseite im Character-Viewer (§4.69)
+│       ├── passive_tree_dialog.py # Fenster "Passive tree" (§4.60.1)
+│       ├── tree_graph.py       # der Baum als Bild (§4.60.4)
+│       ├── tree_report.py      # der Baum als Bericht (§4.60.3)
+│       ├── leveling_view.py    # Leveling-Plan für die Anzeige (§4.60.14)
+│       ├── mod_album.py        # das Album (§4.52.3)
+│       ├── zone_table.py       # Zonen-Tabelle (§4.56.2)
+│       ├── kills_reminder.py   # Gong und Fenster für /kills (§4.59)
+│       ├── lab_board.py        # Lab-Bestenliste und Stoppuhr (§4.71)
+│       ├── settings_dialog.py  # Settings-Dialog
+│       ├── external_tools.py   # eigene Nachschlageseiten (§4.15)
+│       ├── help_dialog.py      # Hilfe-Fenster (§4.28)
+│       ├── login_prompts.py    # Login sichtbar machen (§4.47)
+│       ├── startup_splash.py   # Startfenster (§4.64)
+│       ├── taskbar.py          # eigener Taskleisten-Knopf für Nebenfenster
+│       ├── raw_data_viewer.py  # Rohdaten-Mini-Viewer (§4.9)
+│       └── rate_limit_dashboard.py # Rate-Limit-Balken (§4.3)
+├── tests/                      # pytest, eine Datei je Modul; conftest.py
+│                                 schützt das echte %LOCALAPPDATA%
+├── tools/
+│   ├── make_screenshots.py     # README-Bilder aus erfundenen Daten
+│   └── make_icon.py            # Anwendungssymbol aus assets/icon/
+├── assets/                     # Symbol (.ico/.png) und seine Vorlagen
 ├── main.py                     # Einstiegspunkt
-├── requirements.txt
+├── PoE-VIEW2.spec              # PyInstaller-Bauplan der .exe (RELEASING.md)
+├── requirements.txt, requirements-build.txt
 ├── .env.example                # Vorlage: POE_CLIENT_ID, POE_CONTACT_EMAIL
-├── .gitignore
-└── README.md
+├── README.md, CHANGELOG.md, RELEASING.md, CLAUDE.md, LICENSE
+└── FALLSTRICKE_UND_WORKAROUNDS.md
 ```
 
 ---
@@ -774,9 +838,11 @@ zum Zeitpunkt des Eintreffens) — sonst könnte ein spät eintreffender
 Hintergrund-Job Daten einer inzwischen verlassenen Liga in die aktuell
 angezeigte Liga einsickern lassen.
 
-**Sichtbarer Nachweis:** Ein permanentes Label rechts in der Statusleiste
-("Auto-refresh: X of Y stash tabs updated",
-`MainWindow._update_auto_refresh_label`) zählt die in dieser Session
+**Sichtbarer Nachweis:** Der Sweep-Zähler rechts in der Statusleiste
+("Single — next update in 1s · X/Y tabs"; `MainWindow._update_refresh_status`
+setzt Zustand und Zähler in EINE Anzeige, den Zähler liefert
+`_sweep_counter_text`; bis 2026-08-04 ein eigenes Segment "Auto-refresh:
+X of Y stash tabs updated") zählt die in dieser Session
 still aktualisierten Tabs der aktuellen Liga gegen die Gesamtzahl der
 Tabs — der Nutzer kann so jederzeit prüfen, dass der Hintergrund-Refresher
 tatsächlich arbeitet. Gezählt wird pro Fach nur der **erste** stille
@@ -791,7 +857,7 @@ für immer bei 0 stehen, obwohl der Sweep sichtbar weiterläuft
 **"Y" ist die Zahl echter Truhenplätze, nicht `len(_leaf_stashes)`.**
 `_leaf_stashes` beschreibt die ladbaren EINHEITEN (§4.7.1) — für Map-/
 Unique-Stashs zählt das jede Sektion einzeln, obwohl sie in der
-Truhen-Leiste EIN Fach sind. `_update_auto_refresh_label` zählt "Y"
+Truhen-Leiste EIN Fach sind. `_sweep_counter_text` zählt "Y"
 deshalb als `len(set(self._tab_positions().values()))` (eindeutige
 Truhenplätze), und `_count_silent_refresh` dedupliziert "X" über
 denselben Platz (`_tab_positions(league).get(stash_id, stash_id)`) statt
@@ -1216,7 +1282,7 @@ return bestätigen muss." Gemeint war also die INLINE-Ergänzung, nicht die
 Popup-Liste — die gab es seit dem 02.08., er hatte sie beim Arbeiten
 schlicht nicht als das wahrgenommen, was er suchte. Beide bleiben
 nebeneinander, weil sie Verschiedenes können: Die Inline-Ergänzung
-(`_InlineCompleteLineEdit`) braucht einen PRÄFIX ("Main" →
+(`column_filter.InlineCompleteLineEdit`) braucht einen PRÄFIX ("Main" →
 "MainInventory") und setzt den Rest markiert hinter den Cursor; die
 Popup-Liste sucht per Teilstring und findet "MainInventory" auch bei der
 Eingabe "inv". Ergänzt wird ausschließlich beim WACHSEN der Eingabe —
@@ -2985,9 +3051,10 @@ sie sich beim Nachpflegen sonst leicht verwischt. Die weiteren Tests
 prüfen nicht die Formulierung, sondern dass genau die Stellen abgedeckt
 bleiben, an denen der Spielertest hängen geblieben ist.
 
-**Dabei aufgefallen:** Der Settings-Dialog ist sprachlich gemischt —
-Reiter englisch, Fenstertitel und Fließtext deutsch. Das bricht dieselbe
-Grenze und ist noch offen.
+**Dabei aufgefallen:** Der Settings-Dialog war sprachlich gemischt —
+Reiter englisch, Fenstertitel und Fließtext deutsch. Seit 2026-08-05
+ist er durchgehend englisch, ein eigener Test hält das
+(`test_the_settings_dialog_is_written_in_english_like_the_rest_of_the_ui`).
 
 **Die Hilfe altert mit der Oberfläche mit — dagegen Tests.** Am
 2026-08-06 fiel bei Peters Rückfrage ("Muss die Hilfe aktualisiert
@@ -3002,6 +3069,18 @@ Bau der Hilfe hinzugekommenen Anzeigen (Nur-Lese-Modus, "Pin",
 die Sprachgrenze. Sie prüfen bewusst Stichworte, nicht Formulierungen:
 Die Hilfe soll umformuliert werden dürfen, ohne dass Tests brechen —
 aber nicht stillschweigend hinter der Oberfläche zurückbleiben.
+
+**Doku-Prüfung vor v0.31.0 (2026-12-19):** Trotzdem fehlte das
+Baum-Fenster, eines der größten Features seit v0.22, ganz; ebenso das
+Rechtsklick-Menü der Charakterliste (Paperdoll, Charakterbogen), der
+Update-Hinweis und `crash.log`. Die Stichwort-Tests fangen nur, was
+jemand als Stichwort eingetragen hat. Seither gibt es die Themen
+"Characters" und "Passive tree" (Update-Hinweis unter "About",
+`crash.log` unter "Your data"), und ein Test prüft die sichtbaren
+Beschriftungen von Menü, Reitern und Knöpfen. Der Text zur
+Mod-Sammlung stand bis dahin als Listenpunkt mitten in der Erklärung
+des XP-Graphen im Thema "Levelling"; er ist jetzt ein eigenes Thema
+"Mod collection", inhaltlich unverändert.
 
 ### 4.29 "Updated HH:MM:SS" + Verlauf ohne gecachte Vergleichsbasis
 
@@ -3129,6 +3208,69 @@ Wenn weniger Werte als Platzhalter geliefert werden, bleibt der
 überzählige Platzhalter stehen, statt eine Ausnahme auszulösen — ein
 sichtbarer Schönheitsfehler ist besser als ein leeres Detail-Panel.
 
+### 4.31 "unchanged for X": abgeholt ist nicht neu
+
+Der Zeitstempel aus §4.29 beantwortet, wann die Tabelle zuletzt neu
+aufgebaut wurde — nicht, ob dabei etwas Neues ankam. Genau diese Lücke
+war bei Peters Single-Modus-Frage der offene Rest: Die Anzeige lief
+sichtbar mit, die Zahlen blieben trotzdem stehen. Aufgelöst hat das erst
+ein Screenshot-Vergleich von Hand (Portal Scroll 26 → 29 im Spiel, in
+PoE-VIEW2 eine Minute lang 26): GGG veröffentlicht neue Fach-Inhalte
+oft erst nach einem Zonenwechsel (FALLSTRICKE #58). Das Werkzeug
+arbeitete korrekt, die Quelle lieferte Altes.
+
+Der Zusatz macht diese Unterscheidung ablesbar, ohne dass jemand
+Screenshots vergleichen muss. Drei Fälle, sauber getrennt:
+
+| Anzeige | Bedeutung |
+|---|---|
+| Zeitstempel steht still | Wir holen nichts mehr (Pause, Rate-Limit, Token) |
+| Zeitstempel läuft, "unchanged for 12m" | Wir holen, GGG liefert denselben Stand |
+| Zeitstempel läuft, kein Zusatz | Alles in Ordnung |
+
+Zwei Entwurfsentscheidungen tragen das:
+
+**Verglichen wird, was der Spieler sieht.** `ItemTableModel.
+content_signature()` bildet die Kennzahl aus den vorgerechneten
+Anzeigewerten (`_rows`) und den Tab-Namen, nicht aus den Item-Objekten.
+Ein API-Feld, das in keiner Spalte auftaucht, soll die Anzeige nicht als
+"geändert" gelten lassen — sonst widerspräche die Statuszeile dem
+Bildschirm. Die Werte liegen aus `set_items()` ohnehin fertig vor, der
+Vergleich kostet also nichts obendrauf, auch bei liga-weiten Aggregaten
+mit zehntausenden Zeilen.
+
+**Gemessen wird bis zum letzten Neuaufbau, nicht bis jetzt.** Ohne
+Neuaufbau haben wir nicht nachgesehen, und "unchanged" würde eine
+Prüfung behaupten, die nicht stattgefunden hat. Dadurch friert im
+Pause-Modus die ganze Anzeige gemeinsam ein, statt dass der Zusatz
+munter weiterzählt, während der Zeitstempel steht. Unterhalb einer
+Minute bleibt er ganz weg: Im Single-Modus liegen ~13 s zwischen zwei
+Abrufen, und dass sich dazwischen nichts geändert hat, ist der
+Normalfall und keine Meldung wert. Der Zusatz soll auffallen, wenn er
+auftaucht.
+
+**Und Pausen zwischen zwei Neuaufbauten zählen ebenfalls nicht mit**
+(Nachtrag 2026-08-05, FALLSTRICKE #64). Der Absatz oben war einen Tag
+lang nur die halbe Konsequenz: Er deckt den Fall ab, dass der letzte
+Neuaufbau lange her ist — aber zwischen ZWEI Neuaufbauten kann ebenfalls
+eine Pause liegen, und die wurde beim nächsten in voller Länge als
+geprüfte Zeit verbucht. Real gemessen: Von einer 9-Minuten-Anzeige waren
+fünf Minuten eine Rate-Limit-Pause. `_tick_unchanged_accounting` schreibt
+am ohnehin laufenden Sekundentakt mit, wie lange nicht abgefragt wurde,
+und `_unchanged_duration_text` zieht das ab.
+
+Entscheidend ist dabei nicht der Zähler, sondern die gemeinsame Quelle:
+`_refresh_idle_reason()` beantwortet "fragt der Hintergrund-Refresh
+gerade gar nicht ab?" für BEIDE Verwerter — die Statuszeilen-
+Beschriftung (`_refresh_state_text`) und die Buchführung. Vorher steckte
+die Bedingung nur in der Beschriftung, und genau ihr Auseinanderlaufen
+war der Fehler: Das eine Segment der Statuszeile meldete "waiting for
+rate-limit headroom", das andere zählte dieselbe Pause als Prüfung mit.
+Dieselbe Bauform wie beim `stale_baseline` in §4.29 — eine Frage, eine
+Antwort, zwei Verwerter.
+
+---
+
 ### 4.32 "Load All Tabs": der Dialog erklärt seine eigenen Zahlen
 
 Letzter offener Punkt aus dem Spielertest (Peter, 2026-08-03, anhand
@@ -3196,69 +3338,6 @@ allein an GGGs Kontingent hängt und einmalig anfällt.
 
 Nicht angefasst: die Zahlen selbst und der Bezugspunkt des Balkens. Beide
 waren korrekt und sind es geblieben.
-
-### 4.31 "unchanged for X": abgeholt ist nicht neu
-
-Der Zeitstempel aus §4.29 beantwortet, wann die Tabelle zuletzt neu
-aufgebaut wurde — nicht, ob dabei etwas Neues ankam. Genau diese Lücke
-war bei Peters Single-Modus-Frage der offene Rest: Die Anzeige lief
-sichtbar mit, die Zahlen blieben trotzdem stehen. Aufgelöst hat das erst
-ein Screenshot-Vergleich von Hand (Portal Scroll 26 → 29 im Spiel, in
-PoE-VIEW2 eine Minute lang 26): GGG veröffentlicht neue Fach-Inhalte
-oft erst nach einem Zonenwechsel (FALLSTRICKE #58). Das Werkzeug
-arbeitete korrekt, die Quelle lieferte Altes.
-
-Der Zusatz macht diese Unterscheidung ablesbar, ohne dass jemand
-Screenshots vergleichen muss. Drei Fälle, sauber getrennt:
-
-| Anzeige | Bedeutung |
-|---|---|
-| Zeitstempel steht still | Wir holen nichts mehr (Pause, Rate-Limit, Token) |
-| Zeitstempel läuft, "unchanged for 12m" | Wir holen, GGG liefert denselben Stand |
-| Zeitstempel läuft, kein Zusatz | Alles in Ordnung |
-
-Zwei Entwurfsentscheidungen tragen das:
-
-**Verglichen wird, was der Spieler sieht.** `ItemTableModel.
-content_signature()` bildet die Kennzahl aus den vorgerechneten
-Anzeigewerten (`_rows`) und den Tab-Namen, nicht aus den Item-Objekten.
-Ein API-Feld, das in keiner Spalte auftaucht, soll die Anzeige nicht als
-"geändert" gelten lassen — sonst widerspräche die Statuszeile dem
-Bildschirm. Die Werte liegen aus `set_items()` ohnehin fertig vor, der
-Vergleich kostet also nichts obendrauf, auch bei liga-weiten Aggregaten
-mit zehntausenden Zeilen.
-
-**Gemessen wird bis zum letzten Neuaufbau, nicht bis jetzt.** Ohne
-Neuaufbau haben wir nicht nachgesehen, und "unchanged" würde eine
-Prüfung behaupten, die nicht stattgefunden hat. Dadurch friert im
-Pause-Modus die ganze Anzeige gemeinsam ein, statt dass der Zusatz
-munter weiterzählt, während der Zeitstempel steht. Unterhalb einer
-Minute bleibt er ganz weg: Im Single-Modus liegen ~13 s zwischen zwei
-Abrufen, und dass sich dazwischen nichts geändert hat, ist der
-Normalfall und keine Meldung wert. Der Zusatz soll auffallen, wenn er
-auftaucht.
-
-**Und Pausen zwischen zwei Neuaufbauten zählen ebenfalls nicht mit**
-(Nachtrag 2026-08-05, FALLSTRICKE #64). Der Absatz oben war einen Tag
-lang nur die halbe Konsequenz: Er deckt den Fall ab, dass der letzte
-Neuaufbau lange her ist — aber zwischen ZWEI Neuaufbauten kann ebenfalls
-eine Pause liegen, und die wurde beim nächsten in voller Länge als
-geprüfte Zeit verbucht. Real gemessen: Von einer 9-Minuten-Anzeige waren
-fünf Minuten eine Rate-Limit-Pause. `_tick_unchanged_accounting` schreibt
-am ohnehin laufenden Sekundentakt mit, wie lange nicht abgefragt wurde,
-und `_unchanged_duration_text` zieht das ab.
-
-Entscheidend ist dabei nicht der Zähler, sondern die gemeinsame Quelle:
-`_refresh_idle_reason()` beantwortet "fragt der Hintergrund-Refresh
-gerade gar nicht ab?" für BEIDE Verwerter — die Statuszeilen-
-Beschriftung (`_refresh_state_text`) und die Buchführung. Vorher steckte
-die Bedingung nur in der Beschriftung, und genau ihr Auseinanderlaufen
-war der Fehler: Das eine Segment der Statuszeile meldete "waiting for
-rate-limit headroom", das andere zählte dieselbe Pause als Prüfung mit.
-Dieselbe Bauform wie beim `stale_baseline` in §4.29 — eine Frage, eine
-Antwort, zwei Verwerter.
-
----
 
 ### 4.33 Ausrüstung "als frisch erkannt" nach einem Zonenwechsel: mitzählende Gem-Erfahrung
 
@@ -4313,7 +4392,7 @@ Ein verzauberter Helm und jede Utility-Flasche verloren beim Export also
 genau das, was sie ausmacht.
 
 Sie kommen über `extra="allow"` roh mit, brauchen deshalb eigenes
-Entfernen des Färbungs-Markups (`_raw_mod_lines`) — die aufbereiteten
+Entfernen des Färbungs-Markups (`models.extra_mod_lines`) — die aufbereiteten
 Eigenschaften `explicit_mods`/`implicit_mods` gibt es nur für die zwei
 deklarierten Felder. Die Verzauberung bekommt einen eigenen Abschnitt
 VOR den impliziten Mods (so zeigt es das Spiel, und PoB zählt sie zu den
@@ -5406,7 +5485,7 @@ Durchlauf 11 ms — und gezählt wird nach jedem eintreffenden Fach, bei
 "Load All Tabs" also über tausendmal hintereinander. Dieselbe Falle wie
 beim Modellaufbau der Großsuche: Was einzeln billig aussieht, wird durch
 die Wiederholung teuer. Aus demselben Grund liefert
-`_items_of_current_league` einen Generator, statt `_league_wide_items`
+`_items_of_league` einen Generator, statt `_league_wide_items`
 zu benutzen — Letzteres baut zusätzlich drei parallele Listen mit
 Fachname, Position und Fach-ID auf, die hier niemand braucht.
 
@@ -5780,298 +5859,6 @@ die TTL.
 An Peters echtem Cache: Allflame 2 h, Hardcore 2 min, SSF Allflame 26 h,
 SSF R Allflame 37 min, Standard 2 min — die Spannweite macht sichtbar,
 was vorher unsichtbar war.
-
----
-
-## 5. UI-Konzept (Oberflächenvorschlag)
-
-Ein Hauptfenster: Navigation links (Charaktere + Stash getrennt), Items
-rechts, Dashboard unten. (Interaktives HTML-Mockup: siehe Artifact-Link im
-Projektverlauf / `docs/ui-mockup.html` — zeigt noch den ursprünglichen
-gemeinsamen Baum, die textliche Beschreibung unten ist aktuell.)
-
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│  PoE-VIEW2                                              [– □ ✕]        │
-├────────────────────────────────────────────────────────────────────────┤
-│ Datei   Account   Ansicht   Hilfe                                      │
-├────────────────────────────────────────────────────────────────────────┤
-│ [🔑 Login] [⟳ Aktualisieren]  Liga: [Settlers ▾]   🔍 [Item-Filter…  ] │
-├──────────────────────┬─────────────────────────────────────────────────┤
-│ Charaktere            │ ITEMS — "Currency 1"          (142 Items)       │
-│  MeinChar (91)        ├──────┬────────────┬─────────┬──────┬──────┬─────┤
-│  Zweitchar (67)       │ Icon │ Name       │ Typ     │ Lvl  │ Qual │ Stk │
-│ Stash          #  ⟳/⬇ ├──────┼────────────┼─────────┼──────┼──────┼─────┤
-│  ▪ Currency 1  45 ⟳heu│ [ø]  │ Divine Orb │ Currency│  –   │  –   │ 12  │
-│  ▪ Currency 2      ⬇  │ [◆]  │ Awakened…  │ Gem     │  5   │ 20%  │  1  │
-│  📁 Gems              │ [▣]  │ Chaos Orb  │ Currency│  –   │  –   │ 843 │
-│    ▪ Leveling  12 ⟳3d │ …    │            │         │      │      │     │
-│  📁 Maps              │      │ (Spalten sortierbar, Filter oben)        │
-│   🗂 Tier 6    58   ⬇ ├──────┴────────────┴─────────┴──────┴──────┴─────┤
-│                       │ ITEM-DETAIL                                     │
-│                       │ ┌────┐  Awakened Multistrike Support            │
-│                       │ │IMG │  Gem · Level 5 · Quality +20%            │
-│                       │ └────┘  Requires Level 72 · corrupted           │
-├──────────────────────┴─────────────────────────────────────────────────┤
-│ RATE-LIMIT   Policy: stash-request-limit                                │
-│ [███████░░] 8/15 · 15 s · next in ~4s  [██░░░░░░] 12/90 · 300 s · ~2:19●│
-│ Warte: – s                                                              │
-├─────────────────────────────────────────────────────────────────────────┤
-│ Bereit · Eingeloggt als PeterM · Not affiliated with Grinding Gear Games│
-└─────────────────────────────────────────────────────────────────────────┘
-```
-
-**Toolbar-Kontextmenü deaktiviert:** `QMainWindow` bietet per Default ein
-Rechtsklick-Kontextmenü über der Toolbar an, mit dem sich diese komplett
-ausblenden lässt (`setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)`
-am Fenster deaktiviert es). Ohne Menüleiste gäbe es dann keinen Weg mehr
-zurück — Login, Refresh, Liga-Wahl, Typ-Filter und Suche wären komplett
-verschwunden.
-
-**Zwei Toolbar-Zeilen** (Peter, 2026-08-01: die erste Zeile wurde bei
-schmalerem Fenster am rechten Rand abgeschnitten — Liga-Wahl, Typ-Filter
-und Suche waren dann unsichtbar). Zwei getrennte `QToolBar`-Instanzen,
-per `self.addToolBarBreak()` zwischen ihnen erzwungen auf zwei Zeilen:
-oben Login/Refresh/Mode/Load-All-Tabs/Export/Settings, darunter
-Liga-Wahl, Typ-Filter, Suchfeld und Regex-Umschalter — die Widgets, die am
-ehesten gleichzeitig gebraucht werden und am meisten horizontalen Platz
-beanspruchen.
-
-**Mindestfenstergröße 800x600** (`setMinimumSize`, Peter, 2026-08-01:
-"pragmatisch auf die bekannte Größe"), damit die zweite Zeile nie in den
-Toolbar-Overflow-Pfeil "…" kollabiert und die Suche verschwinden lässt.
-Die Breiten-Schwelle wurde real am Fenster gemessen (NICHT mit dem
-Offscreen-Test-Setup — dessen fehlende echte Schriftart verzerrt
-Pixelbreiten, siehe FALLSTRICKE #55): Suchfeld weg unterhalb 740px,
-wieder da ab 745px. 800px ist bewusst kein exaktes Mindestmaß, sondern
-der gängige Standard-Wert mit ordentlichem Puffer; die Höhe 600 ist
-ungemessen (kein bekanntes Abschneide-Problem), ebenfalls der übliche
-Standard.
-
-**Elemente & Verhalten:**
-
-| Bereich | Widget | Verhalten |
-|---|---|---|
-| Navigation: Charaktere | `CharacterList` (`QListWidget`) | Bewusst KEIN Tree — Charaktere haben keine Unterstruktur (spart eine Ebene samt Auf- und Zuklapp-Klick). Flach, absteigend nach Level, liga-gefiltert (`MainWindow._apply_character_league_filter`, siehe §5.1). Höhe begrenzt (`setMaximumHeight`), damit der Stash-Baum den meisten Platz bekommt. |
-| Navigation: Stash | `StashTree` (`QTreeWidget`), 3 Spalten, **Header sichtbar** | Kein umschließender "Stash"-Wurzelknoten mehr — die Tabs SIND die Top-Level-Einträge (spart eine weitere Ebene). Ordner rekursiv (children), Map-Fächer zusätzlich nach Sektion gruppiert (§4.10). Namensspalte per `QHeaderView.ResizeMode.Interactive` (NICHT `Stretch` — Stretch-Spalten lassen sich in Qt nicht per Maus verbreitern, das war ein echter Bug) mit großzügiger Startbreite, per Header-Rand manuell nachziehbar. Tab-Farbe aus API als kleines Icon-Quadrat VOR dem Namen, bewusst NICHT als Textfarbe (manche API-Farben sind auf dunklem Grund sonst unlesbar). Klick auf Tab → `FetchStashItems`-Job, sofern nicht bereits im Cache. Spalte 2 (**#**) zeigt die Item-Anzahl (eigene Spalte statt "(N Items)"-Text im Namen; Details §4.7.1). Spalte 3 zeigt GENAU EINEN von DREI sich gegenseitig ausschließenden Zuständen (§4.7.1, §4.12): **⬇**-Text, solange nie geladen; ein **⟳-Button mit Alters-Beschriftung** (exakte Uhrzeit "⟳ 14:32:46" bei heute geladenen Daten, sonst "⟳ vor 3d") sobald mindestens einmal geladen — Klick lädt genau diesen Tab bewusst AM Cache vorbei neu (`stash_refresh_requested`-Signal); oder **📴** statt ⟳, solange GGG nicht erreichbar ist (Offline-Modus, §4.12) — derselbe Button, nur die Beschriftung ändert sich, ein Klick versucht trotzdem ein Neuladen. Rechtsklick öffnet ein Kontextmenü mit "🔍 Rohdaten anzeigen" (`raw_data_requested`-Signal, §4.9) — öffnet/aktualisiert den nicht-modalen Rohdaten-Mini-Viewer — sowie "▸ Expand All"/"▾ Collapse All" für den ganzen Baum (§4.7.3), Letzteres unabhängig davon, worauf geklickt wurde. |
-| Typ-Filter (Toolbar, neben Liga) | 8× `_TypeFilterCheckBox` (eigene `QCheckBox`-Unterklasse) | Normal/Magic/Rare/Unique/Gem/Currency/Div Card + "Sonstige" (§4.11) — Farbe des Käschchens = Typ-Farbe (Pink für "Sonstige"), Name nur im Tooltip. Alle acht standardmäßig an. Drei Gesten statt reinem An/Aus (Peter, 2026-07-28): ein modifierloser Klick zeigt NUR diesen Typ (`solo_requested`-Signal → `_solo_type_filter`) — der weitaus häufigere Wunsch als "nur diesen einen abwählen"; Strg+Klick bleibt das native `QCheckBox`-Einzel-Umschalten (dazu-/wegnehmen aus einer bereits eingeschränkten Ansicht, per `super().mousePressEvent()` durchgereicht); Strg+Umschalt+Klick oder Doppelklick setzen über `reset_requested` wieder alle Typen an. Ein normaler Doppelklick würde von Qt sonst als zwei Einzelklicks gewertet (Haken am Ende unverändert) — deshalb eigene `mouseDoubleClickEvent`-Behandlung. |
-| Item-Tabelle rechts oben | `QTableView` + `QSortFilterProxyModel` | Spalten: Icon, Tab, **Position** ("#3 (4, 7)", Tab-Nummer plus Item-Koordinate, §4.11, unterscheidet gleichnamige Fächer), Name, **Base** (`item.baseType`, z. B. "Sun Plate", "Crimson Jewel" — anders als Name bei Uniques/Rares immer die reine Basis statt des Fantasienamens), Typ, Level, Quality, Stack, iLvl, **Anf.Lvl, Str, Dex, Int** (aus dem `requirements`-Array, §4.11), **Mods** (explicitMods, überwiegend Map-Modifikatoren, Tooltip zeilenweise) und **Value** (poe.ninja-Chaos-Wert × Stack, §4.14; leer bei unbekanntem Preis, unter 1 Chaos dezent Richtung Hintergrund abgeblendet). Klick auf den Spaltenkopf sortiert numerisch über `NUMERIC_SORT_ROLE`, also nach echten Zahlen statt nach Strings; Zeilen ohne Wert ("–") landen unten. Das Suchfeld sucht fächerübergreifend über die ganze Liga und schließt Item-Properties wie "Item Quantity" ein; ein eingebauter Clear-Button leert es, `*` zeigt alles an (gedacht für den Komplett-Export, §4.11). Je Spalte lässt sich über das Header-Rechtsklick-Menü zusätzlich ein Filter-Ausdruck setzen (`>=20`, `<45`, `=Text`, Teilstring), aktive Filter markiert ein 🔍 im Header. Sichtbarkeit UND Reihenfolge sind konfigurierbar (§4.18) — schnelles Ein/Aus per Header-Rechtsklick, volle Kontrolle inkl. Drag&Drop-Reihenfolge über den Settings-Dialog (⚙-Toolbar-Button, Reiter "Columns") — und werden in `%LOCALAPPDATA%/PoE-VIEW2/ui-settings.ini` gespeichert; "Typ" ist standardmäßig aus, da die Rarity bereits die Namensfarbe bestimmt. Die Tab-Spalte verwaltet die Anwendung selbst und ist nicht konfigurierbar: aus bei Einzelfach-Auswahl, an in Aggregat-Ansichten ("Alle Tabs", Spezial-Tab-Elternknoten, liga-weite Suche), wo sie die Herkunft trägt ("Map (Tier 1)"). |
-| Item-Detail rechts unten | eigenes Widget | Großes Icon, Name in Rarity-Farbe (frameType) mit Tag-Suffix `[Unidentified, Corrupted]` (nur die zutreffenden Tags), eigene Zeile mit iLvl/Req.Lvl/Req.Str/Dex/Int (dieselben Helfer wie die Tabellenspalten, §4.11 — hier bewusst NUR im Detail-Panel, nicht zusätzlich in der Tabelle), Properties, Mods. Aktualisiert bei Zeilenauswahl. |
-| Rate-Limit-Dashboard | `QProgressBar` pro Regel + Status-LED + Countdown | Gefüttert über das Signal `rate_limit_changed` und den 1-Sekunden-Tick (§4.8). Farbe je Regel: grün < 60 %, gelb < 90 %, rot ab 90 %/Wartephase. Countdown zeigt verbleibende Wartezeit; `(Paused)` neben dem Policy-Namen, solange der Refresh-Modus "Pause" aktiv ist. Jedes Regel-Label nennt zusätzlich eine grobe Restzeit bis zur nächsten Absenkung des Zählers (`12/30 · 300 s · next in ~2:19`, §4.8, immer mit `~` — GGGs Zähler sinkt blockweise, nicht gleitend pro Treffer, FALLSTRICKE #45 Runde 6) — ohne sie sieht eine völlig normale Phase, in der noch gar nichts frei werden kann, wie ein Hänger aus. *Intention: Der User soll immer sehen, WARUM die App gerade wartet.* |
-| Statusbar | `QStatusBar` + `QProgressBar` (busy) | Login-Status, laufender Job, permanenter GGG-Disclaimer. Die `QProgressBar` läuft mit `setRange(0, 0)` im "busy"-Modus (Qt animiert das eingebaut, kein eigener Timer nötig). Sichtbarkeit hängt am eigenen `busy_changed`-Signal des Workers (`True` rund um jeden Job), NICHT am `status`-Text — siehe §4.5.1 zur Begründung. Ein permanentes **Offline-Banner** ("📴 Offline — GGG nicht erreichbar, zeige zwischengespeicherte Daten", §4.12) erscheint bei Konnektivitätsproblemen — als eigenes Label, damit die nächste "Lade …"-Statusmeldung es nicht überschreibt. Ein zweites permanentes Label (`_stack_sum_label`) zeigt die Summe der Stack-Größe über die aktuell sichtbaren (gefilterten) Zeilen ("Stack total: 12,345") — Items ohne Stack-Größe (Ausrüstung) zählen nicht mit, und die Zeile erscheint NUR, wenn alle stapelbaren Treffer denselben `display_name` tragen (FALLSTRICKE #39: bei "*" oder einer ungefilterten Truhe mit mehreren Currency-Sorten wäre eine Summe über verschiedene Item-Typen hinweg bedeutungslos). Ein drittes permanentes Label (`_value_sum_label`, §4.14) zeigt den Gesamt-Chaos-Wert derselben sichtbaren Zeilen ("Value: 1,234c") — anders als die Stack-Summe AUCH über verschiedene Item-Namen hinweg sinnvoll, erscheint also schon bei einem einzigen Item mit bekanntem Preis. Beide Summen-Labels hängen NUR an `proxy.modelReset` (`_update_summaries`, garantiert genau ein Signal pro `set_items()`) und werden zusätzlich an jeder Stelle, die den Filter ändert, GENAU EINMAL explizit aufgerufen (`_apply_debounced_search_filter`, `_on_type_toggled`, `_apply_column_filter`, `_clear_column_filters`) — NICHT an `layoutChanged`/`rowsInserted`/`-Removed` (FALLSTRICKE #39, zweiter Teil: genau das war der O(n²)-Bug). |
-
-**"Alle Tabs laden" (Bulk) und CSV-Export:** Über den Toolbar-Button "⇊ Alle
-Tabs laden" holt der `ApiWorker` (`FetchAllItemsJob`) die Items sämtlicher
-Nicht-Ordner-Tabs der aktuellen Liga sequenziell — jeder Tab durchläuft
-denselben Rate-Limit-Check wie eine Einzelabfrage, ein `QProgressDialog`
-zeigt Fortschritt (`bulk_progress`-Signal) und erlaubt Abbrechen nach dem
-aktuellen Tab (`ApiWorker.cancel_bulk()`). Die Reihenfolge (`_load_all_items`)
-stellt die ältesten bzw. noch nie geladenen Fächer nach vorne
-(`_last_loaded`, `_NEVER_LOADED`-Sentinel wie bei `_pick_stash_mode_candidate`)
-— bricht der Nutzer über "Abbrechen" vorzeitig ab, sind die dringendsten
-Fächer schon durch, nicht die per Zufall der Truhen-Reihenfolge nach vorne
-gerutschten.
-
-Zwischen zwei Tabs wartet die Schleife einen **gleichmäßigen Takt** aus
-`steady_pace_interval_s()` — dieselbe Rate wie der Stash-Refresh-Modus
-(§4.8, bei 30 Anfragen/300s rund 11s je Tab), nur einmal durch alle Fächer
-statt endlos. Ohne diese Bremse feuerte die Schleife die Tabs so schnell
-wie möglich durch, füllte binnen ~29 Tabs das Rate-Limit-Fenster und lief
-in die 300-Sekunden-Zwangspause (dieselbe Mechanik wie FALLSTRICKE #34).
-Der Durchsatz ist dadurch nicht geringer, nur gleichmäßig statt "Sprint,
-dann fünf Minuten Stillstand" — und der Fortschrittsbalken läuft sichtbar
-weiter. Gewartet wird über `_cancel_bulk.wait(...)` statt `time.sleep`,
-damit "Abbrechen" sofort greift und nicht erst den Takt aussitzen muss.
-**Fortschritt wird in ZWEI Einheiten gemeldet** (`bulk_progress` überträgt
-einen `BulkProgress`-Datensatz statt einzelner Signal-Parameter — bei acht
-Feldern wäre am Empfänger nicht mehr zu erkennen, welche Zahl welche ist),
-weil keine allein genügt:
-
-- **Truhenplätze** beantworten "wie viele meiner Fächer sind durch". Eine
-  Map-/Unique-Sektion braucht zwar einen eigenen Request, teilt sich aber
-  den Platz ihres Eltern-Tabs; `FetchAllItemsJob` bekommt dafür
-  `positions` (`_tab_positions()`) mit. Ohne diese Gruppierung zeigte der
-  Dialog "58/561" (ladbare Einheiten) statt "58/391" (echte Fächer) —
-  FALLSTRICKE #37.
-- **Abrufe** sind die Einheit, in der die Arbeit tatsächlich anfällt, und
-  daher das Maximum des `QProgressDialog`. An Truhenplätzen gemessen
-  stünde der Balken bei einem großen Spezial-Tab sehr lange still: in
-  Peters SSF-Liga bündelt ein MapStash 365 Sektionen auf einem Platz —
-  67 Minuten unveränderte Anzeige, bei insgesamt 1088 Abrufen gegenüber
-  519 Plätzen (FALLSTRICKE #42).
-
-Der Balken läuft also über die Abrufe, das Label nennt beide Zahlen
-("Section 128 of 1088 · tab 3 of 519"). Beide Angaben sind korrekt —
-falsch war nie die Zahl, sondern sie als "stash tabs" zu beschriften.
-
-**Restzeit** kommt aus `max(steady_pace_interval_s(), elapsed /
-done_requests)`. Reines `elapsed / done` wäre am Anfang grob zu
-optimistisch, weil der erste Abruf ohne Taktpause läuft — bei 1088
-Abrufen hätte der Dialog "etwa 5 min" für einen real dreistündigen Lauf
-angezeigt. Der Soll-Takt trägt die Schätzung ab dem ersten Tick, die
-Messung übernimmt, sobald Rate-Limit-Zwangspausen die Lage tatsächlich
-verschlechtert haben.
-
-**Sekunden-Countdown und Baum-Fokus** (Peter, 2026-07-30). Zwischen zwei
-Abrufen liegen ~11s, gelegentlich eine mehrminütige Zwangspause — ohne
-Countdown ist beides von außen nicht von einem Absturz zu unterscheiden
-(dieselbe Rückfrage wie beim Auto-Refresh: "ca. 5 Minuten gewartet ohne
-dass irgendwas passiert ist"). Der Dialog zeigt deshalb eine Zeile
-"Next tab in 8s" bzw. "⏸ Rate limit — resuming in 287s". Zwei Details:
-
-- Der Worker meldet die kommende Taktpause selbst mit (`next_wait_s`) —
-  es ist exakt die Pause, die seine Schleife gleich abwartet, also keine
-  Schätzung der UI. Heruntergezählt wird im ohnehin laufenden
-  1-Sekunden-Tick (`_update_auto_refresh_countdown` → `_update_bulk_label`),
-  ein eigener `QTimer` wäre überflüssig.
-- Die Rate-Limit-Zwangspause kommt NICHT aus `snapshot()`: Sie ist selbst
-  auferlegt (Fenster voll, kein HTTP 429) und steckt deshalb in keinem
-  Header. Einzige Quelle ist der Sekunden-Countdown des
-  `RateLimitManager` über `rate_limit_changed`, den `_on_rate_limit_changed`
-  jetzt mitschneidet, statt ihn nur ans Dashboard durchzureichen. Sie hat
-  Vorrang vor dem 11s-Takt.
-
-Parallel wandert die Auswahl im Stash-Baum auf das gerade abgerufene Fach
-(`StashTree.highlight_stash`, klappt Eltern-Ordner auf und scrollt hin).
-Bewusst über `highlight_stash` und nicht über einen simulierten Klick: das
-löst kein `stash_selected` aus, die Item-Tabelle wird also nicht bei jedem
-Tick umgeschaltet. Dafür trägt `BulkProgress` die `stash_id` mit — Namen
-allein reichen nicht, Map-/Unique-Sektionen tragen dieselben.
-
-Solange der Bulk-Dialog offen ist, pausiert der Refresh-Modus
-(`_drive_refresh_mode`) — sonst liefen beide Taktgeber parallel und
-verdoppelten die Anfragerate. Nach Abschluss zeigt die
-Item-Tabelle alle geladenen Tabs zusammen (`MainWindow._show_aggregate`) —
-dafür trägt jede Zeile in der neuen **Tab-Spalte** ihren Herkunfts-Tab, damit
-der Bezug beim Filtern/Sortieren über den gesamten Stash nicht verloren geht.
-Der Toolbar-Button "💾 CSV exportieren" schreibt die aktuell sichtbaren
-(gefilterten) Zeilen — egal ob Einzeltab oder Aggregat — über
-`services/csv_export.py` als Semikolon-CSV mit UTF-8-BOM (Excel/de-DE-kompatibel);
-Spaltensatz und der zweite Export-Weg per Rechtsklick sind in §4.22
-beschrieben. Der Speicherdialog startet im echten Windows-Downloads-Ordner
-(`config.downloads_dir()`, per Registry ermittelt — respektiert eine vom User
-verschobene Downloads-Location) und schlägt einen Dateinamen vor
-(`MainWindow._default_export_filename(count)`): **immer** die aktuelle
-Liga voran (Items sind nie liga-übergreifend gültig), danach aktiver
-Item-Filtertext, sonst der Name des Tabs bzw. "Alle Tabs" im Aggregat,
-danach die tatsächlich exportierte Item-Anzahl und ein Zeitstempel — z. B.
-`poe-view2-Settlers-Chaos-Orb-12items-2026-08-03_1542.csv`. Anzahl und
-Zeitstempel kamen dazu (Peter, 2026-08-03: "etwas aussagekräftiger"),
-weil "Export selected items" und "Export visible items" (§4.22) aus
-derselben Ansicht sonst denselben Namen vorschlugen — ein 5- und ein
-200-Item-Export derselben Truhe waren im Downloads-Ordner nicht mehr
-unterscheidbar, und ein zweiter Export überschrieb den ersten
-kommentarlos, sobald man den Speichern-Dialog nur bestätigte. Der Zähler
-kommt vom Aufrufer (`_export_rows(rows, ...)` kennt `len(rows)` bereits),
-nicht aus einem erneuten Blick auf die Tabelle — Auswahl- und
-Sichtbar-Export benutzen dieselbe Methode, aber mit unterschiedlicher
-Zählbasis.
-
-**Liga-Dropdown als einzige Quelle der Wahrheit:** Charaktere kommen von
-`/character` ligenübergreifend, werden aber NICHT mehr im Baum nach Liga
-gruppiert — stattdessen filtert `MainWindow._apply_character_league_filter`
-lokal auf `char.league == aktuelle Liga`, gesteuert vom selben Dropdown, das
-auch die Stash-Tabs bestimmt. Ein Wechsel zwischen Ligen ist bei Items/Stash
-ohnehin nicht möglich; die Vereinheitlichung spart eine Baum-Ebene und macht
-Charaktere/Stash konsistent liga-scoped.
-
-**Sortierung/Gliederung des Liga-Dropdowns
-(`MainWindow._rebuild_league_combo`):** Gültige (Live-)
-Ligen stehen oben, abgelaufene — nur noch im Datei-Cache vorhandene, von
-GGG nicht mehr gelistete — Ligen darunter, per einer nicht-anwählbaren
-Überschrift-Zeile ("── Beendete Ligen (nur Cache, kein Online-Zugriff) ──",
-`_ARCHIVED_HEADER`, per `QStandardItem.setEnabled(False)` deaktiviert)
-abgetrennt — bewusst KEIN blanker `insertSeparator`, damit für den Nutzer
-explizit sichtbar ist, WARUM diese Ligen unten stehen ("als Offline-Liga
-anhängen"), nicht nur eine positionelle Trennung.
-Innerhalb der gültigen Ligen sortiert `_sort_by_content` die mit
-tatsächlichem Spielstand (mindestens ein Charakter ODER bereits geladene
-Items in dieser Liga) nach vorn: GGG legt pro Account automatisch leere
-Hardcore-/Ruthless-Varianten an, ohne Sortierung landete der
-Programmstart so zufällig auf einer komplett leeren Liga, nur weil die
-API sie zuerst zurückgab ("Hardcore zuerst, alle Felder leer"). Der Sort
-ist stabil — die relative Reihenfolge innerhalb "hat Inhalt"/"leer" bleibt
-die der API bzw. (alphabetisch) des Caches. Ein Liga-Listen-Refresh
-(`_on_leagues`) behält die aktuell ausgewählte Liga bei (`findText` auf
-den bisherigen Text vor dem Neuaufbau) — bewusst OHNE `findText("")` bei
-leerem Vorwert. Vor der ersten Live-Antwort (`live_leagues=None`,
-Offline-Start §4.12) gilt der GESAMTE Cache als "oben", ohne Abtrennung —
-wir wissen zu diesem Zeitpunkt noch nicht, was inzwischen abgelaufen ist.
-
-**Archivierte Ligen: kein Online-Zugriff mehr (Liga-Start
-— die alte temporäre Liga ist beendet).** `MainWindow._live_leagues`
-merkt sich die letzte `/account/leagues`-Antwort als Set;
-`_current_league_is_archived()` prüft, ob die GERADE angezeigte Liga
-darin fehlt (`None`, also vor der ersten Antwort, gilt NICHT als
-archiviert — sonst würde ein Offline-Start jede gecachte Liga fälschlich
-als tot markieren). Ist eine Liga archiviert, unterdrückt
-`_archived_league_guard()` JEDEN Netzwerk-Versuch dafür und zeigt
-stattdessen eine erklärende Statusmeldung — betrifft `_on_league_changed`
-(kein `FetchStashListJob`), `_on_stash_selected`/`_on_stash_refresh`
-(kein `FetchStashItemsJob`, auch nicht für unentdeckte Spezial-Tab-Kinder),
-`_load_all_items` (zeigt nur den Cache-Aggregat, kein Bulk-Fetch),
-`_refresh()` (kein Stash-Listen-Refresh, `/character` bleibt aber
-liga-unabhängig sinnvoll) und `_maybe_auto_refresh` (kein Kandidat aus
-einer archivierten Liga). Bewusst PRÄVENTIV statt "versuchen und Fehler
-behandeln": unklar (und ohne Netzwerkzugriff in dieser Umgebung nicht
-verifizierbar), ob GGG für eine tote Liga einen HTTP-Fehler liefert oder
-still eine LEERE Erfolgsantwort — Letzteres würde beim bisherigen
-Cache-Ersetzungs-Verhalten (`_on_stash_list` überschreibt `_stash_trees`
-mit der Antwort) den kompletten gecachten Stand der toten Liga
-unwiederbringlich löschen. Ein präventiver Verzicht auf den Versuch
-vermeidet beide möglichen Ausfallarten gleichermaßen. `StashTree` zeigt
-für die aktuell archivierte Liga dasselbe 📴 wie beim globalen
-Offline-Modus (`_update_tree_offline_display` kombiniert beide
-Bedingungen mit ODER) — der Refresh-Button bleibt klickbar, aber
-`_on_stash_refresh` fängt den Klick vorher ab.
-
-**Rarity-Farben** (frameType → Textfarbe im Detail/Namen, `theme.RARITY_COLORS`):
-0 normal (weiß), 1 magic (blau), 2 rare (gelb), 3 unique (orange), 4 gem
-(grün-türkis), 5 currency (gold), 6 divination card (blau-cyan), 9 relic
-(grün). Gem und Divination Card haben einen deutlichen Hue-Abstand: Gem
-zieht Richtung Grün, Divination Card Richtung Blau. Die ursprünglichen
-Töne #3fb8ae und #0ebac5 waren nebeneinander kaum zu unterscheiden.
-
----
-
-## 6. Fehlerbehandlung & Robustheit
-
-- **HTTP 401:** Token abgelaufen → Signal an UI → Login-Dialog anbieten.
-- **HTTP 429:** Sollte durch den Rate-Limiter nie auftreten. Falls doch:
-  `Retry-After`-Header respektieren, State als "gesperrt" markieren,
-  Dashboard rot, einmaliger Retry. Vorfall loggen (Hinweis auf Parser-Lücke).
-- **Netzwerkfehler:** Job schlägt fehl → `error`-Signal → nicht-modale
-  Statusmeldung; kein automatischer Endlos-Retry.
-- **Logging:** `logging`-Modul, Datei in `%LOCALAPPDATA%/PoE-VIEW2/logs/`.
-  Alle Requests werden mit ihren Policy-Headern protokolliert. Diese
-  Logdatei ist die wichtigste Grundlage für Rate-Limit-Analysen und hat
-  bereits mehrfach Fehlerursachen aufgedeckt (FALLSTRICKE #28, #30).
-
-## 7. Security & Open Source
-
-- Client-ID und Kontaktadresse haben funktionierende Standardwerte in
-  `config.py`; `.env` (Vorlage: `.env.example`) überschreibt sie nur bei
-  Bedarf und steht in `.gitignore`. Als *public client* mit PKCE gibt es
-  **kein** Client-Secret — es gibt also nichts Geheimes zu verteilen.
-- Access-Token nur im Windows Credential Manager, nie auf Platte/im Repo.
-- Disclaimer im Hilfe-Fenster (Thema "About") und in der README:
-  *"This product isn't affiliated with or endorsed by Grinding Gear Games in any way."*
-- Lizenz: MIT (siehe `LICENSE`).
-
-### 7.1 Kontaktadresse im User-Agent
-
-GGG schreibt das Format `OAuth {clientId}/{version} (contact: {contact})`
-vor ([Doku](https://www.pathofexile.com/developer/docs)). Der Kontakt
-identifiziert laut Doku und GGGs eigenem Beispiel die **Anwendung bzw.
-deren Betreiber**, nicht den einzelnen Endnutzer — deshalb steht in
-`config.DEFAULT_CONTACT_EMAIL` eine feste, bewusst öffentliche
-Projekt-Adresse, und Nutzer einer fertigen `.exe` müssen nichts
-konfigurieren. Das ist ein eigens angelegter Alias, **keine private
-Adresse** (die Regel aus FALLSTRICKE #3 gilt unverändert weiter).
-
-Wer PoE-VIEW2 forkt und selbst verteilt, sollte `POE_CONTACT_EMAIL` per
-`.env` auf die eigene Adresse setzen — sonst landen GGG-Rückfragen zur
-fremden Distribution beim ursprünglichen Autor.
 
 ### 4.50 Fächer, die es bei GGG nicht gibt (`ApiWorker.stash_missing`)
 
@@ -10455,13 +10242,311 @@ nachgezogen.
 
 ---
 
+## 5. UI-Konzept (Hauptfenster)
+
+Ein Hauptfenster: Navigation links (Charaktere + Stash getrennt), Items
+rechts, Dashboard unten. Die Skizze ist der ursprüngliche Entwurf und
+zeigt nicht jedes spätere Element (Leveling-Feld, Filterleisten, Knöpfe
+für Zonen, Mods und Lab); die einzelnen Bausteine beschreiben die
+Abschnitte in Kapitel 4. `docs/ui-mockup.html` zeigt noch den
+ursprünglichen gemeinsamen Baum.
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│  PoE-VIEW2                                              [– □ ✕]        │
+├────────────────────────────────────────────────────────────────────────┤
+│ Datei   Account   Ansicht   Hilfe                                      │
+├────────────────────────────────────────────────────────────────────────┤
+│ [🔑 Login] [⟳ Aktualisieren]  Liga: [Settlers ▾]   🔍 [Item-Filter…  ] │
+├──────────────────────┬─────────────────────────────────────────────────┤
+│ Charaktere            │ ITEMS — "Currency 1"          (142 Items)       │
+│  MeinChar (91)        ├──────┬────────────┬─────────┬──────┬──────┬─────┤
+│  Zweitchar (67)       │ Icon │ Name       │ Typ     │ Lvl  │ Qual │ Stk │
+│ Stash          #  ⟳/⬇ ├──────┼────────────┼─────────┼──────┼──────┼─────┤
+│  ▪ Currency 1  45 ⟳heu│ [ø]  │ Divine Orb │ Currency│  –   │  –   │ 12  │
+│  ▪ Currency 2      ⬇  │ [◆]  │ Awakened…  │ Gem     │  5   │ 20%  │  1  │
+│  📁 Gems              │ [▣]  │ Chaos Orb  │ Currency│  –   │  –   │ 843 │
+│    ▪ Leveling  12 ⟳3d │ …    │            │         │      │      │     │
+│  📁 Maps              │      │ (Spalten sortierbar, Filter oben)        │
+│   🗂 Tier 6    58   ⬇ ├──────┴────────────┴─────────┴──────┴──────┴─────┤
+│                       │ ITEM-DETAIL                                     │
+│                       │ ┌────┐  Awakened Multistrike Support            │
+│                       │ │IMG │  Gem · Level 5 · Quality +20%            │
+│                       │ └────┘  Requires Level 72 · corrupted           │
+├──────────────────────┴─────────────────────────────────────────────────┤
+│ RATE-LIMIT   Policy: stash-request-limit                                │
+│ [███████░░] 8/15 · 15 s · next in ~4s  [██░░░░░░] 12/90 · 300 s · ~2:19●│
+│ Warte: – s                                                              │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Bereit · Eingeloggt als PeterM · Not affiliated with Grinding Gear Games│
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+**Toolbar-Kontextmenü deaktiviert:** `QMainWindow` bietet per Default ein
+Rechtsklick-Kontextmenü über der Toolbar an, mit dem sich diese komplett
+ausblenden lässt (`setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)`
+am Fenster deaktiviert es). Ohne Menüleiste gäbe es dann keinen Weg mehr
+zurück — Login, Refresh, Liga-Wahl, Typ-Filter und Suche wären komplett
+verschwunden.
+
+**Zwei Toolbar-Zeilen** (Peter, 2026-08-01: die erste Zeile wurde bei
+schmalerem Fenster am rechten Rand abgeschnitten — Liga-Wahl, Typ-Filter
+und Suche waren dann unsichtbar). Zwei getrennte `QToolBar`-Instanzen,
+per `self.addToolBarBreak()` zwischen ihnen erzwungen auf zwei Zeilen:
+oben Login/Refresh/Mode/Load-All-Tabs/Export/Settings, darunter
+Liga-Wahl, Typ-Filter, Suchfeld und Regex-Umschalter — die Widgets, die am
+ehesten gleichzeitig gebraucht werden und am meisten horizontalen Platz
+beanspruchen.
+
+**Mindestfenstergröße 800x600** (`setMinimumSize`, Peter, 2026-08-01:
+"pragmatisch auf die bekannte Größe"), damit die zweite Zeile nie in den
+Toolbar-Overflow-Pfeil "…" kollabiert und die Suche verschwinden lässt.
+Die Breiten-Schwelle wurde real am Fenster gemessen (NICHT mit dem
+Offscreen-Test-Setup — dessen fehlende echte Schriftart verzerrt
+Pixelbreiten, siehe FALLSTRICKE #55): Suchfeld weg unterhalb 740px,
+wieder da ab 745px. 800px ist bewusst kein exaktes Mindestmaß, sondern
+der gängige Standard-Wert mit ordentlichem Puffer; die Höhe 600 ist
+ungemessen (kein bekanntes Abschneide-Problem), ebenfalls der übliche
+Standard.
+
+**Elemente & Verhalten:**
+
+| Bereich | Widget | Verhalten |
+|---|---|---|
+| Navigation: Charaktere | `CharacterList` (`QListWidget`) | Bewusst KEIN Tree — Charaktere haben keine Unterstruktur (spart eine Ebene samt Auf- und Zuklapp-Klick). Flach, absteigend nach Level, liga-gefiltert (`MainWindow._apply_character_league_filter`, siehe unten „Liga-Dropdown als einzige Quelle der Wahrheit“). Höhe begrenzt (`setMaximumHeight`), damit der Stash-Baum den meisten Platz bekommt. |
+| Navigation: Stash | `StashTree` (`QTreeWidget`), 3 Spalten, **Header sichtbar** | Kein umschließender "Stash"-Wurzelknoten mehr — die Tabs SIND die Top-Level-Einträge (spart eine weitere Ebene). Ordner rekursiv (children), Map-Fächer zusätzlich nach Sektion gruppiert (§4.10). Namensspalte per `QHeaderView.ResizeMode.Interactive` (NICHT `Stretch` — Stretch-Spalten lassen sich in Qt nicht per Maus verbreitern, das war ein echter Bug) mit großzügiger Startbreite, per Header-Rand manuell nachziehbar. Tab-Farbe aus API als kleines Icon-Quadrat VOR dem Namen, bewusst NICHT als Textfarbe (manche API-Farben sind auf dunklem Grund sonst unlesbar). Klick auf Tab → `FetchStashItems`-Job, sofern nicht bereits im Cache. Spalte 2 (**#**) zeigt die Item-Anzahl (eigene Spalte statt "(N Items)"-Text im Namen; Details §4.7.1). Spalte 3 zeigt GENAU EINEN von DREI sich gegenseitig ausschließenden Zuständen (§4.7.1, §4.12): **⬇**-Text, solange nie geladen; ein **⟳-Button mit Alters-Beschriftung** (exakte Uhrzeit "⟳ 14:32:46" bei heute geladenen Daten, sonst "⟳ vor 3d") sobald mindestens einmal geladen — Klick lädt genau diesen Tab bewusst AM Cache vorbei neu (`stash_refresh_requested`-Signal); oder **📴** statt ⟳, solange GGG nicht erreichbar ist (Offline-Modus, §4.12) — derselbe Button, nur die Beschriftung ändert sich, ein Klick versucht trotzdem ein Neuladen. Rechtsklick öffnet ein Kontextmenü mit "🔍 Rohdaten anzeigen" (`raw_data_requested`-Signal, §4.9) — öffnet/aktualisiert den nicht-modalen Rohdaten-Mini-Viewer — sowie "▸ Expand All"/"▾ Collapse All" für den ganzen Baum (§4.7.3), Letzteres unabhängig davon, worauf geklickt wurde. |
+| Typ-Filter (Toolbar, neben Liga) | 8× `_TypeFilterCheckBox` (eigene `QCheckBox`-Unterklasse) | Normal/Magic/Rare/Unique/Gem/Currency/Div Card + "Sonstige" (§4.11) — Farbe des Käschchens = Typ-Farbe (Pink für "Sonstige"), Name nur im Tooltip. Alle acht standardmäßig an. Drei Gesten statt reinem An/Aus (Peter, 2026-07-28): ein modifierloser Klick zeigt NUR diesen Typ (`solo_requested`-Signal → `_solo_type_filter`) — der weitaus häufigere Wunsch als "nur diesen einen abwählen"; Strg+Klick bleibt das native `QCheckBox`-Einzel-Umschalten (dazu-/wegnehmen aus einer bereits eingeschränkten Ansicht, per `super().mousePressEvent()` durchgereicht); Strg+Umschalt+Klick oder Doppelklick setzen über `reset_requested` wieder alle Typen an. Ein normaler Doppelklick würde von Qt sonst als zwei Einzelklicks gewertet (Haken am Ende unverändert) — deshalb eigene `mouseDoubleClickEvent`-Behandlung. |
+| Item-Tabelle rechts oben | `QTableView` + `QSortFilterProxyModel` | Spalten: Icon, Tab, **Position** ("#3 (4, 7)", Tab-Nummer plus Item-Koordinate, §4.11, unterscheidet gleichnamige Fächer), Name, **Base** (`item.baseType`, z. B. "Sun Plate", "Crimson Jewel" — anders als Name bei Uniques/Rares immer die reine Basis statt des Fantasienamens), Typ, Level, Quality, Stack, iLvl, **Anf.Lvl, Str, Dex, Int** (aus dem `requirements`-Array, §4.11), **Mods** (explicitMods, überwiegend Map-Modifikatoren, Tooltip zeilenweise) und **Value** (poe.ninja-Chaos-Wert × Stack, §4.14; leer bei unbekanntem Preis, unter 1 Chaos dezent Richtung Hintergrund abgeblendet). Klick auf den Spaltenkopf sortiert numerisch über `NUMERIC_SORT_ROLE`, also nach echten Zahlen statt nach Strings; Zeilen ohne Wert ("–") landen unten. Das Suchfeld sucht fächerübergreifend über die ganze Liga und schließt Item-Properties wie "Item Quantity" ein; ein eingebauter Clear-Button leert es, `*` zeigt alles an (gedacht für den Komplett-Export, §4.11). Je Spalte lässt sich über das Header-Rechtsklick-Menü zusätzlich ein Filter-Ausdruck setzen (`>=20`, `<45`, `=Text`, Teilstring), aktive Filter markiert ein 🔍 im Header. Sichtbarkeit UND Reihenfolge sind konfigurierbar (§4.18) — schnelles Ein/Aus per Header-Rechtsklick, volle Kontrolle inkl. Drag&Drop-Reihenfolge über den Settings-Dialog (⚙-Toolbar-Button, Reiter "Columns") — und werden in `%LOCALAPPDATA%/PoE-VIEW2/ui-settings.ini` gespeichert; "Typ" ist standardmäßig aus, da die Rarity bereits die Namensfarbe bestimmt. Die Tab-Spalte verwaltet die Anwendung selbst und ist nicht konfigurierbar: aus bei Einzelfach-Auswahl, an in Aggregat-Ansichten ("Alle Tabs", Spezial-Tab-Elternknoten, liga-weite Suche), wo sie die Herkunft trägt ("Map (Tier 1)"). |
+| Item-Detail rechts unten | eigenes Widget | Großes Icon, Name in Rarity-Farbe (frameType) mit Tag-Suffix `[Unidentified, Corrupted]` (nur die zutreffenden Tags), eigene Zeile mit iLvl/Req.Lvl/Req.Str/Dex/Int (dieselben Helfer wie die Tabellenspalten, §4.11 — hier bewusst NUR im Detail-Panel, nicht zusätzlich in der Tabelle), Properties, Mods. Aktualisiert bei Zeilenauswahl. |
+| Rate-Limit-Dashboard | `QProgressBar` pro Regel + Status-LED + Countdown | Gefüttert über das Signal `rate_limit_changed` und den 1-Sekunden-Tick (§4.8). Farbe je Regel: grün < 60 %, gelb < 90 %, rot ab 90 %/Wartephase. Countdown zeigt verbleibende Wartezeit; `(Paused)` neben dem Policy-Namen, solange der Refresh-Modus "Pause" aktiv ist. Jedes Regel-Label nennt zusätzlich eine grobe Restzeit bis zur nächsten Absenkung des Zählers (`12/30 · 300 s · next in ~2:19`, §4.8, immer mit `~` — GGGs Zähler sinkt blockweise, nicht gleitend pro Treffer, FALLSTRICKE #45 Runde 6) — ohne sie sieht eine völlig normale Phase, in der noch gar nichts frei werden kann, wie ein Hänger aus. *Intention: Der User soll immer sehen, WARUM die App gerade wartet.* |
+| Statusbar | `QStatusBar` + `QProgressBar` (busy) | Login-Status, laufender Job, permanenter GGG-Disclaimer. Die `QProgressBar` läuft mit `setRange(0, 0)` im "busy"-Modus (Qt animiert das eingebaut, kein eigener Timer nötig). Sichtbarkeit hängt am eigenen `busy_changed`-Signal des Workers (`True` rund um jeden Job), NICHT am `status`-Text — siehe §4.5.1 zur Begründung. Ein permanentes **Offline-Banner** ("📴 Offline — GGG nicht erreichbar, zeige zwischengespeicherte Daten", §4.12) erscheint bei Konnektivitätsproblemen — als eigenes Label, damit die nächste "Lade …"-Statusmeldung es nicht überschreibt. Ein zweites permanentes Label (`_stack_sum_label`) zeigt die Summe der Stack-Größe über die aktuell sichtbaren (gefilterten) Zeilen ("Stack total: 12,345") — Items ohne Stack-Größe (Ausrüstung) zählen nicht mit, und die Zeile erscheint NUR, wenn alle stapelbaren Treffer denselben `display_name` tragen (FALLSTRICKE #39: bei "*" oder einer ungefilterten Truhe mit mehreren Currency-Sorten wäre eine Summe über verschiedene Item-Typen hinweg bedeutungslos). Ein drittes permanentes Label (`_value_sum_label`, §4.14) zeigt den Gesamt-Chaos-Wert derselben sichtbaren Zeilen ("Value: 1,234c") — anders als die Stack-Summe AUCH über verschiedene Item-Namen hinweg sinnvoll, erscheint also schon bei einem einzigen Item mit bekanntem Preis. Beide Summen-Labels hängen NUR an `proxy.modelReset` (`_update_summaries`, garantiert genau ein Signal pro `set_items()`) und werden zusätzlich an jeder Stelle, die den Filter ändert, GENAU EINMAL explizit aufgerufen (`_apply_debounced_search_filter`, `_on_type_toggled`, `_apply_column_filter`, `_clear_column_filters`) — NICHT an `layoutChanged`/`rowsInserted`/`-Removed` (FALLSTRICKE #39, zweiter Teil: genau das war der O(n²)-Bug). |
+
+**"Alle Tabs laden" (Bulk) und CSV-Export:** Über den Toolbar-Button "⇊ Alle
+Tabs laden" holt der `ApiWorker` (`FetchAllItemsJob`) die Items sämtlicher
+Nicht-Ordner-Tabs der aktuellen Liga sequenziell — jeder Tab durchläuft
+denselben Rate-Limit-Check wie eine Einzelabfrage, ein `QProgressDialog`
+zeigt Fortschritt (`bulk_progress`-Signal) und erlaubt Abbrechen nach dem
+aktuellen Tab (`ApiWorker.cancel_bulk()`). Die Reihenfolge (`_load_all_items`)
+stellt die ältesten bzw. noch nie geladenen Fächer nach vorne
+(`_last_loaded`, `_NEVER_LOADED`-Sentinel wie bei `_pick_stash_mode_candidate`)
+— bricht der Nutzer über "Abbrechen" vorzeitig ab, sind die dringendsten
+Fächer schon durch, nicht die per Zufall der Truhen-Reihenfolge nach vorne
+gerutschten.
+
+Zwischen zwei Tabs wartet die Schleife einen **gleichmäßigen Takt** aus
+`steady_pace_interval_s()` — dieselbe Rate wie der Stash-Refresh-Modus
+(§4.8, bei 30 Anfragen/300s rund 11s je Tab), nur einmal durch alle Fächer
+statt endlos. Ohne diese Bremse feuerte die Schleife die Tabs so schnell
+wie möglich durch, füllte binnen ~29 Tabs das Rate-Limit-Fenster und lief
+in die 300-Sekunden-Zwangspause (dieselbe Mechanik wie FALLSTRICKE #34).
+Der Durchsatz ist dadurch nicht geringer, nur gleichmäßig statt "Sprint,
+dann fünf Minuten Stillstand" — und der Fortschrittsbalken läuft sichtbar
+weiter. Gewartet wird über `_cancel_bulk.wait(...)` statt `time.sleep`,
+damit "Abbrechen" sofort greift und nicht erst den Takt aussitzen muss.
+**Fortschritt wird in ZWEI Einheiten gemeldet** (`bulk_progress` überträgt
+einen `BulkProgress`-Datensatz statt einzelner Signal-Parameter — bei acht
+Feldern wäre am Empfänger nicht mehr zu erkennen, welche Zahl welche ist),
+weil keine allein genügt:
+
+- **Truhenplätze** beantworten "wie viele meiner Fächer sind durch". Eine
+  Map-/Unique-Sektion braucht zwar einen eigenen Request, teilt sich aber
+  den Platz ihres Eltern-Tabs; `FetchAllItemsJob` bekommt dafür
+  `positions` (`_tab_positions()`) mit. Ohne diese Gruppierung zeigte der
+  Dialog "58/561" (ladbare Einheiten) statt "58/391" (echte Fächer) —
+  FALLSTRICKE #37.
+- **Abrufe** sind die Einheit, in der die Arbeit tatsächlich anfällt, und
+  daher das Maximum des `QProgressDialog`. An Truhenplätzen gemessen
+  stünde der Balken bei einem großen Spezial-Tab sehr lange still: in
+  Peters SSF-Liga bündelt ein MapStash 365 Sektionen auf einem Platz —
+  67 Minuten unveränderte Anzeige, bei insgesamt 1088 Abrufen gegenüber
+  519 Plätzen (FALLSTRICKE #42).
+
+Der Balken läuft also über die Abrufe, das Label nennt beide Zahlen
+("Section 128 of 1088 · tab 3 of 519"). Beide Angaben sind korrekt —
+falsch war nie die Zahl, sondern sie als "stash tabs" zu beschriften.
+
+**Restzeit** kommt aus `max(steady_pace_interval_s(), elapsed /
+done_requests)`. Reines `elapsed / done` wäre am Anfang grob zu
+optimistisch, weil der erste Abruf ohne Taktpause läuft — bei 1088
+Abrufen hätte der Dialog "etwa 5 min" für einen real dreistündigen Lauf
+angezeigt. Der Soll-Takt trägt die Schätzung ab dem ersten Tick, die
+Messung übernimmt, sobald Rate-Limit-Zwangspausen die Lage tatsächlich
+verschlechtert haben.
+
+**Sekunden-Countdown und Baum-Fokus** (Peter, 2026-07-30). Zwischen zwei
+Abrufen liegen ~11s, gelegentlich eine mehrminütige Zwangspause — ohne
+Countdown ist beides von außen nicht von einem Absturz zu unterscheiden
+(dieselbe Rückfrage wie beim Auto-Refresh: "ca. 5 Minuten gewartet ohne
+dass irgendwas passiert ist"). Der Dialog zeigt deshalb eine Zeile
+"Next tab in 8s" bzw. "⏸ Rate limit — resuming in 287s". Zwei Details:
+
+- Der Worker meldet die kommende Taktpause selbst mit (`next_wait_s`) —
+  es ist exakt die Pause, die seine Schleife gleich abwartet, also keine
+  Schätzung der UI. Heruntergezählt wird im ohnehin laufenden
+  1-Sekunden-Tick (`_update_auto_refresh_countdown` → `_update_bulk_label`),
+  ein eigener `QTimer` wäre überflüssig.
+- Die Rate-Limit-Zwangspause kommt NICHT aus `snapshot()`: Sie ist selbst
+  auferlegt (Fenster voll, kein HTTP 429) und steckt deshalb in keinem
+  Header. Einzige Quelle ist der Sekunden-Countdown des
+  `RateLimitManager` über `rate_limit_changed`, den `_on_rate_limit_changed`
+  jetzt mitschneidet, statt ihn nur ans Dashboard durchzureichen. Sie hat
+  Vorrang vor dem 11s-Takt.
+
+Parallel wandert die Auswahl im Stash-Baum auf das gerade abgerufene Fach
+(`StashTree.highlight_stash`, klappt Eltern-Ordner auf und scrollt hin).
+Bewusst über `highlight_stash` und nicht über einen simulierten Klick: das
+löst kein `stash_selected` aus, die Item-Tabelle wird also nicht bei jedem
+Tick umgeschaltet. Dafür trägt `BulkProgress` die `stash_id` mit — Namen
+allein reichen nicht, Map-/Unique-Sektionen tragen dieselben.
+
+Solange der Bulk-Dialog offen ist, pausiert der Refresh-Modus
+(`_drive_refresh_mode`) — sonst liefen beide Taktgeber parallel und
+verdoppelten die Anfragerate. Nach Abschluss zeigt die
+Item-Tabelle alle geladenen Tabs zusammen (`MainWindow._show_aggregate`) —
+dafür trägt jede Zeile in der neuen **Tab-Spalte** ihren Herkunfts-Tab, damit
+der Bezug beim Filtern/Sortieren über den gesamten Stash nicht verloren geht.
+Der Toolbar-Button "💾 CSV exportieren" schreibt die aktuell sichtbaren
+(gefilterten) Zeilen — egal ob Einzeltab oder Aggregat — über
+`services/csv_export.py` als Semikolon-CSV mit UTF-8-BOM (Excel/de-DE-kompatibel);
+Spaltensatz und der zweite Export-Weg per Rechtsklick sind in §4.22
+beschrieben. Der Speicherdialog startet im echten Windows-Downloads-Ordner
+(`config.downloads_dir()`, per Registry ermittelt — respektiert eine vom User
+verschobene Downloads-Location) und schlägt einen Dateinamen vor
+(`MainWindow._default_export_filename(count)`): **immer** die aktuelle
+Liga voran (Items sind nie liga-übergreifend gültig), danach aktiver
+Item-Filtertext, sonst der Name des Tabs bzw. "Alle Tabs" im Aggregat,
+danach die tatsächlich exportierte Item-Anzahl und ein Zeitstempel — z. B.
+`poe-view2-Settlers-Chaos-Orb-12items-2026-08-03_1542.csv`. Anzahl und
+Zeitstempel kamen dazu (Peter, 2026-08-03: "etwas aussagekräftiger"),
+weil "Export selected items" und "Export visible items" (§4.22) aus
+derselben Ansicht sonst denselben Namen vorschlugen — ein 5- und ein
+200-Item-Export derselben Truhe waren im Downloads-Ordner nicht mehr
+unterscheidbar, und ein zweiter Export überschrieb den ersten
+kommentarlos, sobald man den Speichern-Dialog nur bestätigte. Der Zähler
+kommt vom Aufrufer (`_export_rows(rows, ...)` kennt `len(rows)` bereits),
+nicht aus einem erneuten Blick auf die Tabelle — Auswahl- und
+Sichtbar-Export benutzen dieselbe Methode, aber mit unterschiedlicher
+Zählbasis.
+
+**Liga-Dropdown als einzige Quelle der Wahrheit:** Charaktere kommen von
+`/character` ligenübergreifend, werden aber NICHT mehr im Baum nach Liga
+gruppiert — stattdessen filtert `MainWindow._apply_character_league_filter`
+lokal auf `char.league == aktuelle Liga`, gesteuert vom selben Dropdown, das
+auch die Stash-Tabs bestimmt. Ein Wechsel zwischen Ligen ist bei Items/Stash
+ohnehin nicht möglich; die Vereinheitlichung spart eine Baum-Ebene und macht
+Charaktere/Stash konsistent liga-scoped.
+
+**Sortierung/Gliederung des Liga-Dropdowns
+(`MainWindow._rebuild_league_combo`):** Gültige (Live-)
+Ligen stehen oben, abgelaufene — nur noch im Datei-Cache vorhandene, von
+GGG nicht mehr gelistete — Ligen darunter, per einer nicht-anwählbaren
+Überschrift-Zeile ("── Beendete Ligen (nur Cache, kein Online-Zugriff) ──",
+`_ARCHIVED_HEADER`, per `QStandardItem.setEnabled(False)` deaktiviert)
+abgetrennt — bewusst KEIN blanker `insertSeparator`, damit für den Nutzer
+explizit sichtbar ist, WARUM diese Ligen unten stehen ("als Offline-Liga
+anhängen"), nicht nur eine positionelle Trennung.
+Innerhalb der gültigen Ligen sortiert `_sort_by_content` die mit
+tatsächlichem Spielstand (mindestens ein Charakter ODER bereits geladene
+Items in dieser Liga) nach vorn: GGG legt pro Account automatisch leere
+Hardcore-/Ruthless-Varianten an, ohne Sortierung landete der
+Programmstart so zufällig auf einer komplett leeren Liga, nur weil die
+API sie zuerst zurückgab ("Hardcore zuerst, alle Felder leer"). Der Sort
+ist stabil — die relative Reihenfolge innerhalb "hat Inhalt"/"leer" bleibt
+die der API bzw. (alphabetisch) des Caches. Ein Liga-Listen-Refresh
+(`_on_leagues`) behält die aktuell ausgewählte Liga bei (`findText` auf
+den bisherigen Text vor dem Neuaufbau) — bewusst OHNE `findText("")` bei
+leerem Vorwert. Vor der ersten Live-Antwort (`live_leagues=None`,
+Offline-Start §4.12) gilt der GESAMTE Cache als "oben", ohne Abtrennung —
+wir wissen zu diesem Zeitpunkt noch nicht, was inzwischen abgelaufen ist.
+
+**Archivierte Ligen: kein Online-Zugriff mehr (Liga-Start
+— die alte temporäre Liga ist beendet).** `MainWindow._live_leagues`
+merkt sich die letzte `/account/leagues`-Antwort als Set;
+`_current_league_is_archived()` prüft, ob die GERADE angezeigte Liga
+darin fehlt (`None`, also vor der ersten Antwort, gilt NICHT als
+archiviert — sonst würde ein Offline-Start jede gecachte Liga fälschlich
+als tot markieren). Ist eine Liga archiviert, unterdrückt
+`_archived_league_guard()` JEDEN Netzwerk-Versuch dafür und zeigt
+stattdessen eine erklärende Statusmeldung — betrifft `_on_league_changed`
+(kein `FetchStashListJob`), `_on_stash_selected`/`_on_stash_refresh`
+(kein `FetchStashItemsJob`, auch nicht für unentdeckte Spezial-Tab-Kinder),
+`_load_all_items` (zeigt nur den Cache-Aggregat, kein Bulk-Fetch),
+`_refresh()` (kein Stash-Listen-Refresh, `/character` bleibt aber
+liga-unabhängig sinnvoll) und `_maybe_auto_refresh` (kein Kandidat aus
+einer archivierten Liga). Bewusst PRÄVENTIV statt "versuchen und Fehler
+behandeln": unklar (und ohne Netzwerkzugriff in dieser Umgebung nicht
+verifizierbar), ob GGG für eine tote Liga einen HTTP-Fehler liefert oder
+still eine LEERE Erfolgsantwort — Letzteres würde beim bisherigen
+Cache-Ersetzungs-Verhalten (`_on_stash_list` überschreibt `_stash_trees`
+mit der Antwort) den kompletten gecachten Stand der toten Liga
+unwiederbringlich löschen. Ein präventiver Verzicht auf den Versuch
+vermeidet beide möglichen Ausfallarten gleichermaßen. `StashTree` zeigt
+für die aktuell archivierte Liga dasselbe 📴 wie beim globalen
+Offline-Modus (`_update_tree_offline_display` kombiniert beide
+Bedingungen mit ODER) — der Refresh-Button bleibt klickbar, aber
+`_on_stash_refresh` fängt den Klick vorher ab.
+
+**Rarity-Farben** (frameType → Textfarbe im Detail/Namen, `theme.RARITY_COLORS`):
+0 normal (weiß), 1 magic (blau), 2 rare (gelb), 3 unique (orange), 4 gem
+(grün-türkis), 5 currency (gold), 6 divination card (blau-cyan), 9 relic
+(grün). Gem und Divination Card haben einen deutlichen Hue-Abstand: Gem
+zieht Richtung Grün, Divination Card Richtung Blau. Die ursprünglichen
+Töne #3fb8ae und #0ebac5 waren nebeneinander kaum zu unterscheiden.
+
+---
+
+## 6. Fehlerbehandlung & Robustheit
+
+- **HTTP 401:** Token abgelaufen → Signal an UI → Login-Dialog anbieten.
+- **HTTP 429:** Sollte durch den Rate-Limiter nie auftreten. Falls doch:
+  `Retry-After`-Header respektieren, State als "gesperrt" markieren,
+  Dashboard rot, einmaliger Retry. Vorfall loggen (Hinweis auf Parser-Lücke).
+- **Netzwerkfehler:** Job schlägt fehl → `error`-Signal → nicht-modale
+  Statusmeldung; kein automatischer Endlos-Retry.
+- **Logging:** `logging`-Modul, Datei in `%LOCALAPPDATA%/PoE-VIEW2/logs/`.
+  Alle Requests werden mit ihren Policy-Headern protokolliert. Diese
+  Logdatei ist die wichtigste Grundlage für Rate-Limit-Analysen und hat
+  bereits mehrfach Fehlerursachen aufgedeckt (FALLSTRICKE #28, #30).
+
+## 7. Security & Open Source
+
+- Client-ID und Kontaktadresse haben funktionierende Standardwerte in
+  `config.py`; `.env` (Vorlage: `.env.example`) überschreibt sie nur bei
+  Bedarf und steht in `.gitignore`. Als *public client* mit PKCE gibt es
+  **kein** Client-Secret — es gibt also nichts Geheimes zu verteilen.
+- Access-Token nur im Windows Credential Manager, nie auf Platte/im Repo.
+- Disclaimer im Hilfe-Fenster (Thema "About") und in der README:
+  *"This product isn't affiliated with or endorsed by Grinding Gear Games in any way."*
+- Lizenz: MIT (siehe `LICENSE`).
+
+### 7.1 Kontaktadresse im User-Agent
+
+GGG schreibt das Format `OAuth {clientId}/{version} (contact: {contact})`
+vor ([Doku](https://www.pathofexile.com/developer/docs)). Der Kontakt
+identifiziert laut Doku und GGGs eigenem Beispiel die **Anwendung bzw.
+deren Betreiber**, nicht den einzelnen Endnutzer — deshalb steht in
+`config.DEFAULT_CONTACT_EMAIL` eine feste, bewusst öffentliche
+Projekt-Adresse, und Nutzer einer fertigen `.exe` müssen nichts
+konfigurieren. Das ist ein eigens angelegter Alias, **keine private
+Adresse** (die Regel aus FALLSTRICKE #3 gilt unverändert weiter).
+
+Wer PoE-VIEW2 forkt und selbst verteilt, sollte `POE_CONTACT_EMAIL` per
+`.env` auf die eigene Adresse setzen — sonst landen GGG-Rückfragen zur
+fremden Distribution beim ursprünglichen Autor.
+
+---
+
 ## 8. Entwicklungsstand
 
 Die ursprünglich geplanten Meilensteine (Grundgerüst, Authentifizierung,
 Rate-Limiter, Datenschicht, UI, Politur) sind abgeschlossen. Seither sind
 zahlreiche Funktionen hinzugekommen, die nicht Teil der ersten Planung
 waren: Offline-Modus, Charakter-Ausrüstung, Typ- und Spalten-Filter,
-liga-weite Suche, Auto-Refresh und die Behandlung archivierter Ligen.
+liga-weite Suche, Auto-Refresh und die Behandlung archivierter Ligen;
+später das Leveling-Feld (XP/h, Gem-Fortschritt, Tode), die
+Mod-Sammlung mit echten Tier-Leitern, die Zonen-Tabelle aus der
+`Client.txt`, das Passiv-Baum-Fenster mit Leveling-Plan, Prioritäten
+je Ausrüstungsplatz und die Labyrinth-Bestenliste.
 
 Der aktuelle Stand lässt sich über den [CHANGELOG](../CHANGELOG.md) und
 die Git-Historie nachvollziehen; die technischen Hintergründe einzelner

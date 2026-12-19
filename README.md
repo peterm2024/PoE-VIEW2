@@ -11,7 +11,7 @@ tabs, and keeps the data up to date automatically without exhausting the
 API rate limit. If the GGG API is unreachable, PoE-VIEW2 keeps working
 from the local cache.
 
-Login runs via OAuth2 directly against `api.pathofexile.com`. PoE-VIEW2
+Login runs via OAuth2 directly against GGG (`www.pathofexile.com`). PoE-VIEW2
 never sees your password, and no third party is involved in the login.
 The access token is stored in the Windows Credential Manager. The
 account button in the toolbar offers "Log out" once you're signed in —
@@ -127,12 +127,14 @@ the tree you are in.
   of Exile's own `Client.txt`, which names the area level on every single
   zone entry, and it keeps what it has seen even after the game
   truncates that log. Columns: group, map tier, monster level, visits,
-  entries, deaths, monsters and the average time per visit.
-  **Monsters** is the number killed per visit, worked out from
-  the game's own `/kills` answers in that log: the pace between two
-  readings with exactly one map in between, times the average time per
-  visit; for Labyrinth and Delve speedruns, the kills per run or node. It fills in as you use `/kills` — including any readings you
-  took before installing PoE-VIEW2.
+  entries, deaths, monsters, XP/h, the average time per visit and when
+  you were last there.
+  **Monsters** is the number killed per visit, worked out from the
+  game's own `/kills` answers in that log: the pace between two readings
+  with exactly one map in between, times the average time per visit; for
+  Labyrinth and Delve speedruns, the kills per run or node. It fills in
+  as you use `/kills` — including any readings you took before
+  installing PoE-VIEW2.
   **XP/h** is what your character would earn there *now*: the pace
   measured before the level penalty, times today's penalty, so it stays
   right as you level up. It fills in from now on, from publications that
@@ -408,6 +410,9 @@ the tree you are in.
   since the last update counts, not just the one you left last. The graph
   survives a restart: measured sections are stored per account and drawn
   again next time, so closing the program does not empty it.
+  An orange stripe under the time axis marks when GGG could not be
+  reached (hover for the time and duration), so a bar that is wider than
+  expected, or missing data, explains itself afterwards.
   **Time to the next level** stands under the rate ("⏱ Level 80 in
   ~2 h 34 min"), projected from your pace in the zone you are in — or,
   in your hideout or a town, the last combat zone before it — at that
@@ -566,8 +571,10 @@ the tree you are in.
 
 PoE-VIEW2 contacts these hosts, and no others:
 
-- **`api.pathofexile.com`** — the official GGG API: login, characters,
-  stash tabs, and items.
+- **`www.pathofexile.com`** — GGG's sign-in page and token exchange
+  (the login itself).
+- **`api.pathofexile.com`** — the official GGG API: characters, stash
+  tabs, and items.
 - **`web.poecdn.com`** — GGG's own CDN, for item icons and divination
   card artwork.
 - **`poe.ninja`** — for the optional price display (roughly 1.2 MB per
@@ -581,10 +588,17 @@ PoE-VIEW2 contacts these hosts, and no others:
   (`gems.min.json`, about 14 MB) for what a gem's next level brings.
   Downloaded at start and cached for seven days. The data itself belongs to Grinding Gear
   Games; it is fetched at runtime and never shipped with PoE-VIEW2.
+- **`raw.githubusercontent.com`** — GGG's own `skilltree-export`, the
+  passive tree data (normal and Ruthless) for the tree window and the
+  character sheet. Downloaded at start and cached for seven days.
 - **`api.github.com`** — one request at startup, to see whether a newer
   PoE-VIEW2 release exists (the .exe only; kept for six hours, can be
   switched off under Settings → Updates). It sends nothing about you or
-  your account.
+  your account. When GGG ships a new passive tree, one more request
+  reads the name of the tree version it replaces.
+- **`pobb.in`** and **`pastebin.com`** — only when you paste a build
+  link of theirs (passive tree import, *Fill from build guide…*), to
+  read the Path of Building code behind it.
 
 Beyond that, the item lookups in the right-click menu are **empty out of
 the box**. PoE-VIEW2 deliberately ships without any preconfigured
@@ -690,7 +704,9 @@ the worker, and the UI logic. It requires no network access.
 
 PoE-VIEW2 is in daily use. Login, stash and character views, search,
 filters, CSV export, refresh modes, price display, levelling display,
-the mod collection with its album, and offline mode all work. The project is developed by a single person
+the mod collection with its album, the zone table, the passive tree
+window, priorities per slot and offline mode all work. The project is
+developed by a single person
 and makes no claim to completeness compared to the official PoE website.
 Bug reports and pull requests are welcome. If the program ever closes on
 its own, `logs\crash.log` in `%LOCALAPPDATA%\PoE-VIEW2` records what it

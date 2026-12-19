@@ -357,6 +357,93 @@ hours. Next to the total the status bar names how old the current set
 is — <b>poe.ninja 2 h ago</b> — so you can tell a genuinely cheap item
 from a stale price. Hover it for the exact time it was fetched.</p>
 """),
+    ("Characters", """
+<h3>Characters</h3>
+<p>The list at the top left shows the characters of the league selected
+at the top, highest level first. <b>Click one</b> and its equipment and
+inventory fill the item table, just as searchable and filterable as a
+stash tab.</p>
+<p><b>Double-click</b> a character to open the character viewer. The
+<i>Items</i> tab lays the equipment out as a doll instead of table rows,
+including the jewels socketed in the passive tree; the
+<i>Priorities</i> tab holds the priority lists per slot (see
+<i>Levelling</i>).</p>
+<p><b>Right-click</b> a character for everything else:</p>
+<ul>
+<li><b>⟳ Refresh</b> fetches it now.</li>
+<li><b>📜 Export character sheet…</b> writes a Markdown document laid
+out like an old pen-and-paper sheet: equipment by body slot, the gems in
+each piece grouped by which are actually linked, and the passive tree —
+ascendancy, keystones, notables, masteries, the small passives added up,
+your jewels, and every notable, keystone and jewel socket at most four
+points away, with the path. Paste it into an AI chat or a forum post to
+get advice on your next points. There are no computed stats such as life
+or DPS: the API does not provide them.</li>
+<li><b>🌳 Passive tree…</b> opens the tree window (see <i>Passive
+tree</i>).</li>
+<li><b>📌 Pin for leveling panel</b> keeps that character in the levelling
+panel while you look at other things (see <i>Levelling</i>).</li>
+<li><b>★ Priorities…</b> opens the priority lists directly.</li>
+<li><b>💾 Export visible items</b> saves its items as CSV.</li>
+</ul>
+<p>The character whose items are shown is marked in blue with a bar at
+its left edge. Once you open a stash tab, the mark moves there.</p>
+"""),
+    ("Passive tree", """
+<h3>Passive tree</h3>
+<p>Right-click a character and pick <b>🌳 Passive tree…</b>. The list on
+the left holds the <b>current tree</b>, its <b>history</b> (every change
+PoE-VIEW2 has seen) and your <b>named configurations</b>, such as
+<i>Max fire res</i> for a boss that needs it.</p>
+<p><b>Getting configurations in:</b> <i>Save current as…</i> keeps the
+tree you have now. <i>Import…</i> takes a link from the official tree
+planner, a Path of Building code, or a pobb.in or pastebin link; a build
+with several trees (one per levelling stage, say) becomes one
+configuration per tree you tick, kept together in a collapsible group.
+Ctrl+V in the list imports whatever tree or build link is on the
+clipboard.</p>
+<p><b>Working with them:</b> right-click a configuration to rename,
+duplicate or delete it (Ctrl/Shift-click deletes several at once). The
+usual shortcuts work: Ctrl+S, Ctrl+Z, F2, Del, Ctrl+D. Each configuration
+has its own <i>Notes</i>; a build's Path of Building notes come with the
+import. <i>Open in planner</i> shows it in the official planner, and
+<i>Copy link</i> or <i>Copy as text</i> take it elsewhere.</p>
+<p><b>What a configuration costs:</b> the <i>Respec</i> tab lists what
+to refund, what to allocate and which masteries change, against your
+current tree or, with <i>Compare with</i>, against any other
+configuration — what changes going from <i>Lvl 61-80</i> to <i>Lvl
+81-90</i>, say. It also names the points and the gold the respec costs
+at your level. <i>Overview</i> adds up all allocated nodes by theme
+(defence, minions, offence, utility) with the key values first, and
+<i>Within reach</i> is a filterable table of what is close by.</p>
+<p><b>The Tree tab</b> draws the tree: zoom with the wheel, drag to move,
+search by name or node ID. A configuration's respec shows in
+<b>green</b> (allocate) and <b>red</b> (refund) right on the tree, with
+the points used and the most your level allows. The background marks
+each class's area, and every class's ascendancies sit just outside it,
+yours outlined in gold.</p>
+<p><b>Building in the picture:</b> click a node to allocate it along the
+shortest path, right-click to refund it and whatever would be cut off,
+click a mastery to pick its effect. The tooltip tells you the cost first.
+Changes stay a draft until you <i>Save</i> them or <i>Discard
+changes</i>. Ctrl+C copies the name and ID of the node under the mouse,
+Ctrl+Shift+C with its stats.</p>
+<p><b>Leveling plan:</b> right-click a configuration and pick <i>Level
+towards this</i>. The plan leads there from your class start one point at
+a time, each next to an earlier one: damage first, then defence and
+damage by turns, masteries as soon as they open up. <i>Set order</i> lets
+you click your own order instead. The tree numbers the next ten points,
+and on every level-up (read live from Client.txt) the status bar and a
+small always-on-top window (<i>Mini window</i>) name the point to take.
+Quest points are added with <i>+1 quest</i> / <i>−1 quest</i>; the slider
+lets you watch the tree grow from 0 points to the goal. <i>Stop plan</i>
+ends it.</p>
+<p>When GGG ships a new tree, trees and configurations from the old one
+stay viewable on the tree they were made on, read-only and marked with
+its version (e.g. <i>· 3.29.1</i>). Ruthless characters get GGG's
+Ruthless tree with its own values. The tree data comes from GGG's own
+<code>skilltree-export</code> and is refreshed weekly.</p>
+"""),
     ("Levelling", """
 <h3>Levelling</h3>
 <p>Open a character and the panel to the right of the item detail shows
@@ -491,7 +578,24 @@ restarts. The window is a rolling 24 hours rather than "today", so a
 session running past midnight keeps its count. Both need the Client.txt
 watch (<i>Settings &gt; Zone Refresh</i>); without it they stay hidden
 rather than claim a zero nobody verified.</li>
-<li>The <b>bar in front of a mod line</b> comes from your <b>mod
+<li>The <b>average line</b> is your rate over the stretch you are
+currently in: since your last level-up, or since a break of more than
+half an hour, whichever came later, and never more than the three hours
+on screen. That stretch is drawn as a <b>solid green line</b>, its
+length is written next to the number, and outside it the line thins to a
+dashed one — there it is only a yardstick for the older bars, not a
+measurement.</li>
+</ul>
+<p><b>Closing the program does not empty the graph.</b> Finished sections
+are stored per account and drawn again next time, as long as they still
+fall inside the three-hour window. What does start over is the
+measurement itself: the first rate after a restart needs two
+publications again, because a baseline carried across a break would turn
+whatever you levelled meanwhile into one absurd number.</p>
+"""),
+    ("Mod collection", """
+<h3>Mod collection</h3>
+<p>The <b>bar in front of a mod line</b> comes from your <b>mod
 collection</b>: it shows where this roll sits between the worst and the
 best you have ever seen of that mod, on items of the same rarity and
 league. A full bar is the best you know of, an empty one the worst — and
@@ -555,7 +659,7 @@ at the same rarity, since some corruption outcomes roll from an entirely
 different table. Click a mod to see every rarity and league it has ever
 shown up on — or, with a filter active, just the selected ones, with the
 grand total kept beside the count — and its <b>tiers</b>, one row per
-tier.
+tier.</p>
 
 <p>Where PoE-VIEW2 knows the real ladder, the table is headed <b>Tiers,
 straight from game data</b>: every tier the game can roll, T1 at the
@@ -590,21 +694,7 @@ unlocked — levelling through the campaign is what tells them apart.</p>
 <p>The game data behind all this is fetched in the background when the
 program starts and kept locally for a week. Until it arrives — on a
 first start without a connection, say — every mod falls back to the
-estimated bands.</p></li>
-<li>The <b>average line</b> is your rate over the stretch you are
-currently in: since your last level-up, or since a break of more than
-half an hour, whichever came later, and never more than the three hours
-on screen. That stretch is drawn as a <b>solid green line</b>, its
-length is written next to the number, and outside it the line thins to a
-dashed one — there it is only a yardstick for the older bars, not a
-measurement.</li>
-</ul>
-<p><b>Closing the program does not empty the graph.</b> Finished sections
-are stored per account and drawn again next time, as long as they still
-fall inside the three-hour window. What does start over is the
-measurement itself: the first rate after a restart needs two
-publications again, because a baseline carried across a break would turn
-whatever you levelled meanwhile into one absurd number.</p>
+estimated bands.</p>
 """),
     ("Item history", """
 <h3>Item history</h3>
@@ -667,6 +757,9 @@ next to the <code>backups</code> folder, and replace it.</p>
 <p>There is deliberately no delete or restore function inside the
 program. Both are one click away from destroying data that took hours of
 requests to gather — in Explorer you see exactly what you are doing.</p>
+<p><b>If the program ever closes on its own</b>, <code>logs\\crash.log</code>
+in the same folder records what it was doing at that moment. Please
+attach it to a bug report, together with <code>logs\\poe-view2.log</code>.</p>
 """),
 
     ("Path of Exile 2", """
@@ -704,6 +797,11 @@ value display builds on.</p>
 <p>PoE-VIEW2 is free software under the MIT licence. Source code, issue
 tracker and releases:
 <a href="https://github.com/peterm2024/PoE-VIEW2">github.com/peterm2024/PoE-VIEW2</a></p>
+<p><b>New versions:</b> at startup the .exe asks GitHub once whether a
+newer release exists, and if so a link to it appears at the right end of
+the status bar. Nothing is downloaded or installed on its own. The answer
+is kept for six hours; switch the check off under <i>Settings &gt;
+Updates</i>.</p>
 """),
 )
 

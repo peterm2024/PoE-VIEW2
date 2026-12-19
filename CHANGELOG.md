@@ -98,6 +98,15 @@ nach [SemVer](https://semver.org/lang/de/).
   „Save as…“.
 - **Rechtsklick auf ein Item:** „Open in <Name>“ statt des deutschen
   „<Name> öffnen“.
+- **Hilfe:** neue Kapitel „Characters“ (Rechtsklick-Menü, Paperdoll,
+  Charakterbogen) und „Passive tree“ (das Baum-Fenster fehlte bisher
+  ganz); die Mod-Sammlung hat ein eigenes Kapitel statt eines
+  Listenpunkts im XP-Graphen. Update-Hinweis und `crash.log` sind
+  erklärt.
+- **README:** Die Liste der Server, die PoE-VIEW2 anspricht, war
+  unvollständig. Es fehlten `www.pathofexile.com` (Anmeldung),
+  `raw.githubusercontent.com` (Baumdaten) sowie `pobb.in` und
+  `pastebin.com` (nur beim Einfügen eines Build-Links).
 
 ## [0.30.0] - 2026-12-16
 
