@@ -6,6 +6,8 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [0.31.0] - 2026-12-19
+
 ### Neu
 
 - **Name der Prioritätenliste:** Die Priorities-Seite zeigt, aus welcher
