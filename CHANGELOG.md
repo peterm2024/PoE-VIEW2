@@ -6,6 +6,39 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Neu
+
+- **Wo liegt das Item im Spiel?** Fährt die Maus über eine
+  Zeile, zeigt ein Tooltip das Fach und ein kleines Bild seines Rasters mit
+  dem Item darin (Mods und Prio behalten ihre eigenen Tooltips), bei
+  Charakter-Items den Platz im Inventar, am Körper, im Flaschengürtel oder
+  im Passiv-Baum. Rechtsklick → *Copy search text for
+  the game (Ctrl+F)* legt einen Suchtext in die Zwischenablage, der mit
+  der Truhensuche des Spiels genau dieses Item trifft; die Statuszeile
+  nennt dazu das Fach. Ein Fach im Spiel öffnen kann kein fremdes
+  Programm, das bleibt ein Klick (Peters Idee).
+- **Typ-Filter für Maps:** ein neuntes Kästchen (grau) neben dem
+  Liga-Feld. Maps jeder Seltenheit laufen nur noch darunter, "nur Rare"
+  zeigt damit Ausrüstung statt der Map-Truhe. Logbooks und Fragmente
+  zählen nicht als Map (Peters Wunsch).
+- **Zonen-Tabelle: Spalte "XP %"** neben dem Monsterlevel. Sie zeigt,
+  wie viel Prozent der Erfahrung der Charakter dort mit seinem jetzigen
+  Level bekommt, zugeklappt für die beste Stufe der Zone (Peters Wunsch).
+
+### Geändert
+
+- **Zonen-Tabelle: ein Tooltip für die ganze Zeile.** Level, XP, Monster und
+  Zeit stehen zusammen darin, egal über welcher Spalte die Maus ruht. Bisher
+  hatten vier Spalten je einen eigenen und die übrigen keinen (Peters Wunsch).
+
+### Behoben
+
+- **Tooltips im Hauptfenster und im Zonen-Fenster erscheinen auch, während
+  das Spiel den Fokus hat.** Bisher zeigte Qt sie nur im aktiven Fenster —
+  neben dem Spiel also praktisch nie (FALLSTRICKE #117).
+- **Das offene Zonen-Fenster folgt dem Charakterlevel.** XP/h und die Tönung
+  rechneten nach einem Aufstieg mit dem Level vom Öffnen weiter.
+
 ## [0.31.0] - 2026-12-19
 
 ### Neu

@@ -2710,3 +2710,34 @@ Instanz liegen, ohne Prozessnummern prüfen zu müssen. In Peters Datei
 blieb nur der echte Absturz vom 2026-12-11 21:45 (Zugriffsverletzung,
 #102); die übrigen 58 Starts sind gelöscht. Gegenprobe: 4 Sabotagen,
 alle gefangen.
+
+## 117. Kein Tooltip, während das Spiel den Fokus hat
+
+**Symptom:** Peter, 2026-12-19, beim Spielen: "Ich habe im angefügten
+Truhenfach keinen Tooltip bekommen" — der neue Lage-Tooltip (§4.72)
+blieb über Icon und Position aus. Das Model lieferte ihn: mit einer
+Kopie seines echten Caches in einem echten Hauptfenster erschien er.
+
+**Ursache:** Qt startet den Tooltip-Zeitgeber bei einer Mausbewegung nur,
+wenn das Fenster aktiv ist oder `Qt.WA_AlwaysShowToolTips` trägt. Neben
+dem Spiel hat PoE den Fokus, PoE-VIEW2 ist fast nie das aktive Fenster —
+damit fielen dort ALLE Tooltips aus, nicht nur der neue. Ein von Hand
+geschicktes `QHelpEvent` zeigt den Tooltip trotzdem; deshalb fiel es in
+den Proben nicht auf. Nachstellen lässt es sich offscreen nur mit
+`QTest.mouseMove` (ein selbst geschicktes `QMouseEvent` startet den
+Zeitgeber auch im aktiven Fenster nicht).
+
+**Behoben:** `WA_AlwaysShowToolTips` am Hauptfenster. Test: ein zweites
+Fenster aktiv, `QTest.mouseMove` über die Position-Zelle, der Tooltip muss
+erscheinen. Gegenprobe: ohne das Attribut fällt er. Das Zonen-Fenster
+hat das Attribut ebenfalls. Lab und Baum haben es bewusst nicht: Dort
+stehen in den Qt-Tooltips nur Erklärungen (Peter, 2026-12-19). Die
+Knoten-Infos im Baum zeigt `tree_graph` selbst über `QToolTip.showText`,
+sie hängen nicht daran.
+
+Zwei Stolpersteine des Tests, beide nur im vollen Lauf: Frühere Tests
+lassen modale Fenster offen (`QProgressDialog`, `WelcomeDialog`), die
+die Maus für alle anderen Fenster sperren — der Test blendet sie vorher
+aus. Und nach `QTest.mouseDClick` hält QTest die linke Taste intern noch
+für gedrückt; mit gedrückter Taste startet Qt keinen Tooltip. Ein
+`QTest.mouseClick` ins andere Fenster setzt das zurück.

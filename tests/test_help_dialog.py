@@ -113,6 +113,19 @@ def test_the_help_covers_the_character_menu_and_the_passive_tree(qapp) -> None:
     assert "settings &gt; updates" in text
 
 
+def test_the_help_names_the_search_text_entry_as_the_menu_shows_it(qapp) -> None:
+    """Die Hilfe muss die Beschriftung nennen, die im Rechtsklick-Menü
+    steht — sonst sucht man den Eintrag vergeblich."""
+    import inspect
+    import re
+
+    from poe_view.ui.main_window import MainWindow
+
+    quelle = inspect.getsource(MainWindow._search_text_action)
+    beschriftung = re.search(r'QAction\("([^"]+)"', quelle).group(1)
+    assert beschriftung.lower() in re.sub(r"\s+", " ", _all_text())
+
+
 def test_the_help_says_where_the_backups_are_and_how_to_use_one(qapp) -> None:
     """Eine Sicherung, von der niemand weiss, ist keine. Es gibt bewusst
     keinen Wiederherstellen-Knopf (dieselbe Ueberlegung wie beim

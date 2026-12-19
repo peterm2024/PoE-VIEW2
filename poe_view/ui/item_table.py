@@ -51,10 +51,10 @@ Suchindex, ebenso die Namen der Sockel-Gems. Ein unfertiges Muster fällt
 für seinen Begriff still auf die Teilstring-Suche zurück, statt die Liste
 zu leeren. Siehe ``SearchQuery``.
 
-Acht Typ-Checkboxen (MainWindow, neben dem Liga-Feld) filtern zusätzlich
+Neun Typ-Checkboxen (MainWindow, neben dem Liga-Feld) filtern zusätzlich
 nach frameType — und-verknüpft mit allem anderen: die vier PoE-Rarities
-(Normal/Magic/Rare/Unique), dazu Gem/Currency/Divination Card, und eine
-letzte "Sonstige"-Checkbox (Pink) für alles ohne eigene Kategorie (Quest,
+(Normal/Magic/Rare/Unique), dazu Gem/Currency/Divination Card, Maps (jeder
+Seltenheit, an der Basis erkannt) und eine letzte "Sonstige"-Checkbox (Pink) für alles ohne eigene Kategorie (Quest,
 Prophecy, Relic, unbekannte frameTypes) — siehe ``_type_key``.
 
 Die Value-Spalte zeigt den poe.ninja-Chaos-Wert × Stack-Größe, sobald
@@ -74,13 +74,14 @@ from PySide6.QtCore import (QAbstractTableModel, QModelIndex,
 from PySide6.QtGui import (QBrush, QColor, QFont, QGuiApplication, QPalette,
                            QPixmap)
 
-from poe_view.api.models import (Item, gem_level, gem_quality, map_tier,
+from poe_view.api.models import (Item, gem_level, gem_quality, is_map, map_tier,
                                  mod_blocks, req_attribute, req_level)
 from poe_view.ui.column_filter import expression_matches, first_number
 from poe_view.api.ninja import PriceIndex
 from poe_view.services import priority_score
+from poe_view.ui import item_location
 from poe_view.ui.priority_column import RATING_ROLE
-from poe_view.ui.theme import (OTHER_TYPE, RARITY_COLORS, ROW_CHANGED_COLOR,
+from poe_view.ui.theme import (MAP_TYPE, OTHER_TYPE, RARITY_COLORS, ROW_CHANGED_COLOR,
                                ROW_FIND_COLOR, ROW_FIND_GOOD_MIX, ROW_FIND_GREAT_MIX,
                                ROW_GEM_LEVELED_COLOR, blend, dimmed_text)
 
@@ -89,8 +90,13 @@ from poe_view.ui.theme import (OTHER_TYPE, RARITY_COLORS, ROW_CHANGED_COLOR,
 _EXPLICIT_TYPES = frozenset({0, 1, 2, 3, 4, 5, 6})
 
 
-def _type_key(frame_type: int) -> int:
-    return frame_type if frame_type in _EXPLICIT_TYPES else OTHER_TYPE
+def _type_key(item: Item) -> int:
+    """Die EINE Checkbox, unter der das Item läuft. Maps zählen nur als Map,
+    nicht zusätzlich unter ihrer Seltenheit — sonst zeigte "nur Rare"
+    weiter die ganze Map-Truhe."""
+    if is_map(item):
+        return MAP_TYPE
+    return item.frameType if item.frameType in _EXPLICIT_TYPES else OTHER_TYPE
 
 COLUMNS = ("Icon", "Tab", "Position", "Name", "Base", "Type", "Level", "Qual.", "Stack", "iLvl",
            "Req.Lvl", "Str", "Dex", "Int", "Mods", "Value", "Prio")
@@ -199,8 +205,8 @@ def _mods_cell(item: Item) -> str:
 
 def _mods_tooltip(item: Item) -> str | None:
     """Dasselbe zeilenweise, Blöcke durch eine Leerzeile getrennt —
-    ``None``, wenn das Item keinen einzigen Mod trägt (Qt zeigt dann gar
-    keinen Tooltip statt eines leeren Kastens)."""
+    ``None``, wenn das Item keinen einzigen Mod trägt (die Zelle zeigt dann
+    den Fundort wie der Rest der Zeile)."""
     bloecke = ["\n".join(line for _, line in block)
                for block in mod_blocks(item) if block]
     return "\n\n".join(bloecke) or None
@@ -258,6 +264,11 @@ class ItemTableModel(QAbstractTableModel):
         self.rater_source: Callable[[], Callable[[Item], object] | None] = lambda: None
         self._rater: Callable[[Item], object] | None = None
         self._ratings: dict[int, object] = {}
+        # Fachtyp zu einer Tab-ID ("QuadStash", "CurrencyStash", …) — für
+        # das Mini-Raster im Tooltip (``item_location``). Das Hauptfenster
+        # kennt die Truhenbäume, das Model nicht; ``None`` heißt "kein
+        # Truhenfach", also ein Charakter-Item.
+        self.tab_type_source: Callable[[str], str | None] = lambda stash_id: None
 
     # --- Daten setzen -------------------------------------------------- #
 
@@ -456,6 +467,39 @@ class ItemTableModel(QAbstractTableModel):
     def stash_id_at(self, row: int) -> str | None:
         return self._stash_ids[row] if 0 <= row < len(self._stash_ids) else None
 
+    def tab_index_at(self, row: int) -> int | None:
+        return self._tab_indices[row] if 0 <= row < len(self._tab_indices) else None
+
+    def tab_type_at(self, row: int) -> str | None:
+        stash_id = self.stash_id_at(row)
+        return self.tab_type_source(stash_id) if stash_id else None
+
+    def place_text_at(self, row: int) -> str:
+        """Wo das Item der Zeile liegt, als eine Zeile Text."""
+        item = self.item_at(row)
+        if item is None:
+            return ""
+        return item_location.place_text(item, self.source_at(row), self.tab_index_at(row),
+                                        self.tab_type_at(row))
+
+    def _tooltip(self, row: int, col: int, item: Item) -> str | None:
+        """Mods und Prio erklären ihre Zelle, sonst steht überall in der
+        Zeile, wo das Item liegt: Fach bzw. Inventarplatz mit Mini-Raster.
+        Anfangs nur über Icon, Tab und Position — die Tab-Spalte ist bei
+        einem einzelnen Fach aber aus, und Position kann weit hinten stehen,
+        übrig blieb das Icon (Peter, 2026-12-19)."""
+        if col == MODS_COL:
+            # Mods können lang werden — Tooltip zeigt sie zeilenweise komplett.
+            mods = _mods_tooltip(item)
+            if mods:
+                return mods
+        elif col == PRIORITY_COL:
+            rating = self.rating_at(row)
+            if rating is not None:
+                return priority_score.explain(rating)
+        return item_location.tooltip_html(item, self.source_at(row),
+                                          self.tab_index_at(row), self.tab_type_at(row))
+
     def set_icon(self, url: str, pixmap: QPixmap) -> None:
         self._pixmaps[url] = pixmap
         for row, item in enumerate(self._items):
@@ -544,14 +588,10 @@ class ItemTableModel(QAbstractTableModel):
                 number = _first_number(text)
                 return number if number is not None else float("-inf")
             return text.lower()
-        if col == PRIORITY_COL and role in (RATING_ROLE, Qt.ItemDataRole.ToolTipRole):
-            rating = self.rating_at(index.row())
-            if role == RATING_ROLE or rating is None:
-                return rating
-            return priority_score.explain(rating)
-        if role == Qt.ItemDataRole.ToolTipRole and col == MODS_COL:
-            # Mods können lang werden — Tooltip zeigt sie zeilenweise komplett.
-            return _mods_tooltip(item)
+        if col == PRIORITY_COL and role == RATING_ROLE:
+            return self.rating_at(index.row())
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return self._tooltip(index.row(), col, item)
         if role == Qt.ItemDataRole.DecorationRole and col == ICON_COL:
             pm = self._pixmaps.get(item.icon)
             if pm:
@@ -697,7 +737,7 @@ class ItemFilterProxy(QSortFilterProxyModel):
         self._search_text_lower = ""
         self._regex_enabled = True
         self._search_query = SearchQuery([])
-        self._hidden_types: set[int] = set()  # _type_key(frameType), per Checkbox abgewählt
+        self._hidden_types: set[int] = set()  # _type_key(item), per Checkbox abgewählt
 
     def set_regex_enabled(self, enabled: bool) -> None:
         self.beginFilterChange()
@@ -735,8 +775,8 @@ class ItemFilterProxy(QSortFilterProxyModel):
     # --- Typ-Checkboxen --------------------------------- #
 
     def set_type_visible(self, type_key: int, visible: bool) -> None:
-        """``type_key`` ist ein frameType (0–6) oder ``theme.OTHER_TYPE``
-        (Sammel-Kategorie "Sonstige")."""
+        """``type_key`` ist ein frameType (0–6), ``theme.MAP_TYPE`` oder
+        ``theme.OTHER_TYPE`` (Sammel-Kategorie "Sonstige")."""
         self.beginFilterChange()
         if visible:
             self._hidden_types.discard(type_key)
@@ -798,7 +838,7 @@ class ItemFilterProxy(QSortFilterProxyModel):
         item = model.item_at(row)
         if item is None:
             return True
-        if _type_key(item.frameType) in self._hidden_types:
+        if self._hidden_types and _type_key(item) in self._hidden_types:
             return False
         for col, expr in self._column_filters.items():
             if not expression_matches(expr, model.display_text(row, col)):

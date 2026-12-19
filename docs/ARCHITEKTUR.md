@@ -155,6 +155,7 @@ PoE-VIEW2/
 │       ├── mod_bar.py          # Balken vor den Mod-Zeilen (§4.52.2)
 │       ├── item_zoom.py        # vergrößerte Item-Ansicht (§4.17)
 │       ├── item_history.py     # Item-Verlauf unter der Tabelle (§4.21, §4.26)
+│       ├── item_location.py    # Suchtext fürs Spiel, Fach mit Mini-Raster (§4.72)
 │       ├── offline_bar.py      # rote Leiste, solange GGG nicht antwortet (§4.12)
 │       ├── leveling_panel.py   # Leveling-Feld rechts (§4.39)
 │       ├── xp_graph.py         # XP/h-Verlauf (§4.40)
@@ -1568,18 +1569,25 @@ statt eines simulierten Klicks. Qt löst `itemClicked` (das Signal, an dem
 bei programmatischen Selektionsänderungen. Die laufende Suche oder
 Aggregat-Ansicht in der Item-Tabelle bleibt dadurch unverändert.
 
-**Typ-Filter** (8 Checkboxen neben dem Liga-Feld,
+**Typ-Filter** (9 Checkboxen neben dem Liga-Feld,
 `MainWindow.TYPE_FILTER_ENTRIES`; ursprünglich ein "Rarity-Filter" mit
 vier Checkboxen, später um Gem, Currency, Divination Card und eine
 Sammel-Kategorie erweitert): Normal/Magic/Rare/Unique/Gem/Currency/Div Card
 (frameType 0–6) sowie **"Sonstige"** (`theme.OTHER_TYPE = -1`, pink) für
 alles ohne eigene Kategorie, also Quest, Prophecy, Relic und unbekannte
-frameTypes (`item_table._type_key()` bildet jeden frameType auf sich
-selbst oder auf `OTHER_TYPE` ab). Die Checkboxen tragen keine Textlabel,
+frameTypes (`item_table._type_key()` ordnet jedem Item genau eine
+Kategorie zu). Seit 2026-12-19 gibt es dazu **Map** (`theme.MAP_TYPE = -2`,
+grau wie die Map-Symbole im Spiel; Peter: "wir bräuchten hier auch einen Filter für Maps"). Maps
+haben keinen eigenen frameType, sondern den ihrer Seltenheit. Sie zählen
+NUR als Map und nicht zusätzlich als Normal/Magic/Rare/Unique, sonst zeigte
+"nur Rare" weiter die Map-Truhe. `models.is_map()` erkennt sie an der
+Basis ("… Map" oder "… Map (Tier N)"), weil Guardian-, Vaal-Temple-,
+Nightmare- und Valdo-Maps keine Tier tragen; gemessen an 62.155 Items in
+Peters Cache. Die Checkboxen tragen keine Textlabel,
 da die Typnamen dafür zu lang wären; stattdessen ist die Rand- und
-Füllfarbe der Checkbox die Typ-Farbe (`theme.RARITY_COLORS`, für
-"Sonstige" `theme.TYPE_FILTER_COLOR`), der Name steht im Tooltip. Alle
-acht sind standardmäßig aktiv. Abwählen blendet ausschließlich die
+Füllfarbe der Checkbox die Typ-Farbe (`theme.TYPE_FILTER_COLORS`), der
+Name steht im Tooltip. Alle
+neun sind standardmäßig aktiv. Abwählen blendet ausschließlich die
 betreffende Kategorie aus (`ItemFilterProxy.set_type_visible`),
 UND-verknüpft mit Text- und Spalten-Filtern.
 
@@ -7409,7 +7417,12 @@ zerreißen würde.
 
 Die Level-Spalte zeigt eine **Spanne**, wo ein Gebiet mehrere Level
 hatte (`70–77`); der Tooltip nennt die Einzelwerte und, sofern ein
-Charakter bekannt ist, was dort noch zu holen wäre. Der CSV-Export
+Charakter bekannt ist, was dort noch zu holen wäre. Seit 2026-12-19 ist es
+EIN Tooltip für die ganze Zeile (`_row_tooltip`: Level, XP, Monster, Zeit,
+je ein Absatz): Vorher hatten vier Spalten je einen eigenen, und Peter
+wusste nicht, dass es sie gibt. Die Erklärungen der Spaltenköpfe bleiben
+je Spalte. Das Fenster trägt `WA_AlwaysShowToolTips` (FALLSTRICKE #117).
+Der CSV-Export
 schreibt die Level dagegen einzeln in eigene Spalten: Eine
 Tabellenkalkulation soll damit rechnen können, und `70–77` ist dort
 Text.
@@ -7906,6 +7919,15 @@ in den Grund gemischt — gerechnet gegen die echte Palette: dunkel Text
 Eine zugeklappte Zone zeigt ihre BESTE Stufe (die Frage ist "lohnt es
 sich hier irgendwo"), Ruhezonen und eine unbekannte Charakterstufe
 bleiben ungetönt.
+
+**Spalte "XP %"** (Peter, 2026-12-19: "noch eine Spalte mit den aktuellen
+prozentualen XP"): derselbe Anteil als Zahl, neben dem Monsterlevel.
+Tönung, Spalte und Tooltip nehmen eine Quelle (`_share`) und zugeklappt
+dieselbe Stufe (`_best_level`); der Tooltip nannte vorher die höchste, die
+für einen niedrigen Charakter nicht die beste ist. "Aktuell" gilt auch bei
+offenem Fenster: `MainWindow._update_open_zone_table_level` reicht den
+Level nach jeder XP-Veröffentlichung nach, früher kam er nur beim Öffnen
+hinein. Nicht im CSV-Export, der nur Zahlen ohne Charakterbezug enthält.
 
 **XP/h wird vor der Strafe gespeichert** (`LevelStats.xp_base`,
 `xp_seconds`; `zone_catalog.add_experience`), gezeigt wird Tempo ×
@@ -10256,6 +10278,67 @@ Fenster trotz abgeschalteter Liste), eine weitere, weil der Test seine
 Fälle aus der sabotierten Liste selbst ableitete; die Tests sind
 nachgezogen.
 
+### 4.72 Wo liegt das Item im Spiel? (`ui/item_location.py`)
+
+Peter, 2026-12-19: "Kann man eigentlich ein Truhenfach per
+Slash-Command oder so direkt in PoE öffnen?" Nein. Die Trade-Seite kann
+es, weil GGGs eigener Server den Auftrag ans Spiel schickt; die
+öffentliche API kann nur lesen. Ein Programm, das das Fach per
+simulierter Eingabe öffnete, verstieße gegen GGGs Regeln. Die alten
+Trade-Helfer haben deshalb auch nichts geöffnet, sondern nur einen Rahmen
+über das Raster gelegt. Peter: "Es reicht ja in der Regel, das
+Truhenfach bzw. Char-Inventar zu wissen und wo der Gegenstand ungefähr
+ist. Und das Gitter ist ja bekannt."
+
+**Suchtext für Ctrl+F** (`search_text`, Rechtsklick-Menü direkt unter
+"Copy item text"). Der Name in Anführungszeichen, damit er EIN Begriff
+bleibt (Spielregel wie §4.11): identifizierte Uniques und Rares über den
+Eigennamen, alles andere über `typeLine`. Unidentifizierte und
+Normal-Items tragen keinen Eigennamen, ihre Basis trifft viele — dort
+grenzt `ilvl:N` ein. Zwei Eigenheiten der Spielsuche:
+
+- Sie liest Begriffe als regulären Ausdruck. Regex-Sonderzeichen werden
+  zum Punkt, der auf jedes Zeichen passt, also auch auf das
+  ursprüngliche. Real betrifft das nur die Klammern in "Map (Tier 10)",
+  10.281 Items in Peters Cache.
+- Sie nimmt höchstens 50 Zeichen — so kennen es die Regex-Seiten wie
+  poe.re, nicht selbst gemessen. Ein zu langer Name wird gekürzt, der
+  Anfang trifft weiter; `ilvl:N` bleibt stehen. Betrifft real kaum etwas:
+  29 von gut 60.000 Namen in Peters Cache sind 50 Zeichen oder länger.
+
+Die Statuszeile nennt beim Kopieren das Fach (`place_text`), denn die
+Suche wirkt nur im gerade offenen Fach.
+
+**Tooltip mit Mini-Raster** (`tooltip_html`) über der ganzen Zeile. Nur
+Mods und Prio zeigen ihre eigene Erklärung, sofern die Zelle eine hat
+(`ItemTableModel._tooltip`). Die erste Fassung hing nur an Icon, Tab und
+Position, damit der Tooltip über dem Namen nicht stört. Die Tab-Spalte ist
+bei einem einzelnen Fach aber aus und Position stand bei Peter an elfter
+Stelle, übrig blieb das Icon — er hielt den Tooltip für kaputt. Das
+Raster ist ein gemaltes PNG, als `data:`-URL ins Tooltip-HTML gelegt —
+Qts Rich-Text zeigt das nativ, geprüft. Die Rastergrößen sind an Peters
+Cache gemessen (gut 70.000 Truhen-Items): Normal- und Premium-Fach
+12×12, Quad-Fach 24×24, Charakter-Inventar 12×5; jedes Item trägt `w`
+und `h`. Spezialfächer (Währung, Fragmente, Maps, Uniques, Gems, …)
+zählen mit `x` nur ihre Plätze durch, bis 254 — ein Raster daraus wäre
+erfunden, dort steht stattdessen ein Hinweis auf Ctrl+F. Den Fachtyp
+kennt nur das Hauptfenster (`_tab_type_of` über `_stash_trees`); das
+Model fragt ihn über `tab_type_source` ab, wie `rater_source` (§4.69).
+Keine Tab-ID heißt Charakter-Item: Rucksack, angelegt (Beschriftungen
+aus `paperdoll.DOLL_SLOTS`), Flaschenplatz oder Juwel im Passiv-Baum.
+
+Damit der Tooltip auch erscheint, während das Spiel den Fokus hat,
+trägt das Hauptfenster `WA_AlwaysShowToolTips` (FALLSTRICKE #117).
+
+Normal- und Quad-Fach erscheinen gleich groß (144 px), wie im Spiel.
+Farben gerechnet: leere Zelle gegen Gitterlinie 1,75:1, Item gegen leere
+Zelle 4,56:1. Das Bild bringt seinen eigenen Grund mit und hängt damit
+nicht an der Tooltip-Palette.
+
+Gegenprobe: 8 Sabotagen (Regex-Ersatz, ilvl, 50-Zeichen-Grenze,
+Quad-Größe, Itemgröße, Tooltip-Spalten, Menüplatz, Verdrahtung des
+Fachtyps), alle gefangen.
+
 ---
 
 ## 5. UI-Konzept (Hauptfenster)
@@ -10331,7 +10414,7 @@ Standard.
 |---|---|---|
 | Navigation: Charaktere | `CharacterList` (`QListWidget`) | Bewusst KEIN Tree — Charaktere haben keine Unterstruktur (spart eine Ebene samt Auf- und Zuklapp-Klick). Flach, absteigend nach Level, liga-gefiltert (`MainWindow._apply_character_league_filter`, siehe unten „Liga-Dropdown als einzige Quelle der Wahrheit“). Höhe begrenzt (`setMaximumHeight`), damit der Stash-Baum den meisten Platz bekommt. |
 | Navigation: Stash | `StashTree` (`QTreeWidget`), 3 Spalten, **Header sichtbar** | Kein umschließender "Stash"-Wurzelknoten mehr — die Tabs SIND die Top-Level-Einträge (spart eine weitere Ebene). Ordner rekursiv (children), Map-Fächer zusätzlich nach Sektion gruppiert (§4.10). Namensspalte per `QHeaderView.ResizeMode.Interactive` (NICHT `Stretch` — Stretch-Spalten lassen sich in Qt nicht per Maus verbreitern, das war ein echter Bug) mit großzügiger Startbreite, per Header-Rand manuell nachziehbar. Tab-Farbe aus API als kleines Icon-Quadrat VOR dem Namen, bewusst NICHT als Textfarbe (manche API-Farben sind auf dunklem Grund sonst unlesbar). Klick auf Tab → `FetchStashItems`-Job, sofern nicht bereits im Cache. Spalte 2 (**#**) zeigt die Item-Anzahl (eigene Spalte statt "(N Items)"-Text im Namen; Details §4.7.1). Spalte 3 zeigt GENAU EINEN von DREI sich gegenseitig ausschließenden Zuständen (§4.7.1, §4.12): **⬇**-Text, solange nie geladen; ein **⟳-Button mit Alters-Beschriftung** (exakte Uhrzeit "⟳ 14:32:46" bei heute geladenen Daten, sonst "⟳ vor 3d") sobald mindestens einmal geladen — Klick lädt genau diesen Tab bewusst AM Cache vorbei neu (`stash_refresh_requested`-Signal); oder **📴** statt ⟳, solange GGG nicht erreichbar ist (Offline-Modus, §4.12) — derselbe Button, nur die Beschriftung ändert sich, ein Klick versucht trotzdem ein Neuladen. Rechtsklick öffnet ein Kontextmenü mit "🔍 Rohdaten anzeigen" (`raw_data_requested`-Signal, §4.9) — öffnet/aktualisiert den nicht-modalen Rohdaten-Mini-Viewer — sowie "▸ Expand All"/"▾ Collapse All" für den ganzen Baum (§4.7.3), Letzteres unabhängig davon, worauf geklickt wurde. |
-| Typ-Filter (Toolbar, neben Liga) | 8× `_TypeFilterCheckBox` (eigene `QCheckBox`-Unterklasse) | Normal/Magic/Rare/Unique/Gem/Currency/Div Card + "Sonstige" (§4.11) — Farbe des Käschchens = Typ-Farbe (Pink für "Sonstige"), Name nur im Tooltip. Alle acht standardmäßig an. Drei Gesten statt reinem An/Aus (Peter, 2026-07-28): ein modifierloser Klick zeigt NUR diesen Typ (`solo_requested`-Signal → `_solo_type_filter`) — der weitaus häufigere Wunsch als "nur diesen einen abwählen"; Strg+Klick bleibt das native `QCheckBox`-Einzel-Umschalten (dazu-/wegnehmen aus einer bereits eingeschränkten Ansicht, per `super().mousePressEvent()` durchgereicht); Strg+Umschalt+Klick oder Doppelklick setzen über `reset_requested` wieder alle Typen an. Ein normaler Doppelklick würde von Qt sonst als zwei Einzelklicks gewertet (Haken am Ende unverändert) — deshalb eigene `mouseDoubleClickEvent`-Behandlung. |
+| Typ-Filter (Toolbar, neben Liga) | 9× `_TypeFilterCheckBox` (eigene `QCheckBox`-Unterklasse) | Normal/Magic/Rare/Unique/Gem/Currency/Div Card/Map + "Sonstige" (§4.11) — Farbe des Käschchens = Typ-Farbe (Pink für "Sonstige"), Name nur im Tooltip. Alle neun standardmäßig an. Drei Gesten statt reinem An/Aus (Peter, 2026-07-28): ein modifierloser Klick zeigt NUR diesen Typ (`solo_requested`-Signal → `_solo_type_filter`) — der weitaus häufigere Wunsch als "nur diesen einen abwählen"; Strg+Klick bleibt das native `QCheckBox`-Einzel-Umschalten (dazu-/wegnehmen aus einer bereits eingeschränkten Ansicht, per `super().mousePressEvent()` durchgereicht); Strg+Umschalt+Klick oder Doppelklick setzen über `reset_requested` wieder alle Typen an. Ein normaler Doppelklick würde von Qt sonst als zwei Einzelklicks gewertet (Haken am Ende unverändert) — deshalb eigene `mouseDoubleClickEvent`-Behandlung. |
 | Item-Tabelle rechts oben | `QTableView` + `QSortFilterProxyModel` | Spalten: Icon, Tab, **Position** ("#3 (4, 7)", Tab-Nummer plus Item-Koordinate, §4.11, unterscheidet gleichnamige Fächer), Name, **Base** (`item.baseType`, z. B. "Sun Plate", "Crimson Jewel" — anders als Name bei Uniques/Rares immer die reine Basis statt des Fantasienamens), Typ, Level, Quality, Stack, iLvl, **Anf.Lvl, Str, Dex, Int** (aus dem `requirements`-Array, §4.11), **Mods** (explicitMods, überwiegend Map-Modifikatoren, Tooltip zeilenweise) und **Value** (poe.ninja-Chaos-Wert × Stack, §4.14; leer bei unbekanntem Preis, unter 1 Chaos dezent Richtung Hintergrund abgeblendet). Klick auf den Spaltenkopf sortiert numerisch über `NUMERIC_SORT_ROLE`, also nach echten Zahlen statt nach Strings; Zeilen ohne Wert ("–") landen unten. Das Suchfeld sucht fächerübergreifend über die ganze Liga und schließt Item-Properties wie "Item Quantity" ein; ein eingebauter Clear-Button leert es, `*` zeigt alles an (gedacht für den Komplett-Export, §4.11). Je Spalte lässt sich über das Header-Rechtsklick-Menü zusätzlich ein Filter-Ausdruck setzen (`>=20`, `<45`, `=Text`, Teilstring), aktive Filter markiert ein 🔍 im Header. Sichtbarkeit UND Reihenfolge sind konfigurierbar (§4.18) — schnelles Ein/Aus per Header-Rechtsklick, volle Kontrolle inkl. Drag&Drop-Reihenfolge über den Settings-Dialog (⚙-Toolbar-Button, Reiter "Columns") — und werden in `%LOCALAPPDATA%/PoE-VIEW2/ui-settings.ini` gespeichert; "Typ" ist standardmäßig aus, da die Rarity bereits die Namensfarbe bestimmt. Die Tab-Spalte verwaltet die Anwendung selbst und ist nicht konfigurierbar: aus bei Einzelfach-Auswahl, an in Aggregat-Ansichten ("Alle Tabs", Spezial-Tab-Elternknoten, liga-weite Suche), wo sie die Herkunft trägt ("Map (Tier 1)"). |
 | Item-Detail rechts unten | eigenes Widget | Großes Icon, Name in Rarity-Farbe (frameType) mit Tag-Suffix `[Unidentified, Corrupted]` (nur die zutreffenden Tags), eigene Zeile mit iLvl/Req.Lvl/Req.Str/Dex/Int (dieselben Helfer wie die Tabellenspalten, §4.11 — hier bewusst NUR im Detail-Panel, nicht zusätzlich in der Tabelle), Properties, Mods. Aktualisiert bei Zeilenauswahl. |
 | Rate-Limit-Dashboard | `QProgressBar` pro Regel + Status-LED + Countdown | Gefüttert über das Signal `rate_limit_changed` und den 1-Sekunden-Tick (§4.8). Farbe je Regel: grün < 60 %, gelb < 90 %, rot ab 90 %/Wartephase. Countdown zeigt verbleibende Wartezeit; `(Paused)` neben dem Policy-Namen, solange der Refresh-Modus "Pause" aktiv ist. Jedes Regel-Label nennt zusätzlich eine grobe Restzeit bis zur nächsten Absenkung des Zählers (`12/30 · 300 s · next in ~2:19`, §4.8, immer mit `~` — GGGs Zähler sinkt blockweise, nicht gleitend pro Treffer, FALLSTRICKE #45 Runde 6) — ohne sie sieht eine völlig normale Phase, in der noch gar nichts frei werden kann, wie ein Hänger aus. *Intention: Der User soll immer sehen, WARUM die App gerade wartet.* |

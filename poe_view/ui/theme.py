@@ -134,7 +134,15 @@ STACK_COLORS = {
 # alles ohne eigene Checkbox (Quest, Prophecy, Relic, Unbekanntes) landet
 # hier — Pink, weil in RARITY_COLORS noch frei.
 OTHER_TYPE = -1
-TYPE_FILTER_COLOR = "#e05fae"
+# Ebenfalls kein frameType: Maps tragen den ihrer Seltenheit (Peter,
+# 2026-12-19: "wir bräuchten hier auch einen Filter für Maps").
+MAP_TYPE = -2
+# Farben der Typ-Kästchen. Maps sind grau wie ihre Symbole im Spiel (Peter,
+# 2026-12-19). Der Ton ist gerechnet: Abstand zur nächsten Nachbarfarbe
+# (Currency) ΔE 22,6, mehr als zwischen den bisherigen Kästchen (kleinster
+# 18,4), Kontrast gegen den gemalten Grund #1e1e1e 3,9:1. Heller rückt er
+# an Normal und Currency heran, dunkler an den Grund.
+TYPE_FILTER_COLORS = {**RARITY_COLORS, MAP_TYPE: "#7a7a7a", OTHER_TYPE: "#e05fae"}
 
 # Zeilen-Hervorhebung beim Beobachten des Charakter-Inventars (Peter
 # 2026-08-01: "die Zeilen hervorgehoben (Türkis), welche sich geändert

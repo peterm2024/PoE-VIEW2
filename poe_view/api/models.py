@@ -478,6 +478,23 @@ def map_tier(item: "Item") -> int | None:
     return int(treffer.group(1)) if treffer else None
 
 
+# "Map (Tier 6)", "Blighted Map (Tier 12)", aber auch die Maps ohne Tier im
+# Namen: "Shaper Guardian Map", "Vaal Temple Map", "Nightmare Map", "Valdo
+# Map". Gemessen am 2026-12-19 an 62.155 Items in Peters Bestand: trifft
+# alle 13.954 Maps mit Tier und rund 110 ohne, aber weder Logbooks noch
+# Fragmente, deren Icons teils ebenfalls unter "Maps" liegen.
+_MAP_BASE_RE = re.compile(r"\bMap(?: \(Tier \d+\))?$")
+
+
+def is_map(item: "Item") -> bool:
+    """Ob das Item eine Map ist. ``map_tier`` reicht dafür nicht: Guardian-,
+    Nightmare- und Valdo-Maps tragen keine Tier im Namen.
+
+    Geprüft wird die Basis, weil magische Maps im ``typeLine`` noch ein
+    Suffix haben ("Map (Tier 5) of Venom")."""
+    return _MAP_BASE_RE.search(item.baseType or item.typeLine or "") is not None
+
+
 def extra_mod_lines(item: "Item", field: str) -> list[str]:
     """Eine der Listen aus ``ENCHANT_MOD_FIELD``/``EXTRA_MOD_FIELDS`` als
     Klartext. Das Färbungs-Markup muss hier eigens weg — die aufbereiteten

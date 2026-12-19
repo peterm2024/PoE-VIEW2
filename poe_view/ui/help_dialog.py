@@ -12,7 +12,7 @@ Oberfläche wäre für die Zielgruppe wertlos.
 
 Aufbau bewusst schlicht: Themenliste links, Text rechts, keine
 Navigation, keine Suche. Der Inhalt steht als HTML in ``TOPICS`` und ist
-damit an einer Stelle pflegbar. Farben kommen aus ``theme.RARITY_COLORS``
+damit an einer Stelle pflegbar. Farben kommen aus ``theme.TYPE_FILTER_COLORS``
 statt aus fest eingetippten Werten — sonst liefe die Legende der
 Typ-Filter beim nächsten Farbwechsel aus dem Ruder.
 """
@@ -26,8 +26,8 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout,
 
 from poe_view import __version__, config
 from poe_view.ui.theme import (LED_OFFLINE, LED_ONLINE, LED_UNKNOWN,
-                               RARITY_COLORS, ROW_CHANGED_COLOR,
-                               ROW_GEM_LEVELED_COLOR)
+                               MAP_TYPE, OTHER_TYPE, ROW_CHANGED_COLOR,
+                               ROW_GEM_LEVELED_COLOR, TYPE_FILTER_COLORS)
 
 
 def _icon_src() -> str:
@@ -55,10 +55,11 @@ def _swatch(colour: str, label: str, glyph: str = "&#9632;") -> str:
 
 
 _TYPE_LEGEND = "<table>" + "".join(
-    _swatch(RARITY_COLORS.get(key, "#cc66aa"), name) for key, name in (
+    _swatch(TYPE_FILTER_COLORS[key], name) for key, name in (
         (0, "Normal"), (1, "Magic"), (2, "Rare"), (3, "Unique"), (4, "Gem"),
         (5, "Currency"), (6, "Divination Card"),
-        (None, "Other — quest items, relics, anything without its own category"),
+        (MAP_TYPE, "Map — of any rarity; maps do not show under Normal, Magic, Rare or Unique"),
+        (OTHER_TYPE, "Other — quest items, relics, anything without its own category"),
     )) + "</table>"
 
 
@@ -154,6 +155,10 @@ naming which league contributed which level. Which league a zone visit
 belonged to is worked out from the character named in level-up and death
 lines; times before the running season are marked <i>(earlier)</i>,
 because characters move to the permanent league once a season ends.</p>
+<p>Hover anywhere on a row for the details behind its numbers: every
+level seen, the experience your character still gets there, the XP and
+kill rates with how long they were measured, and the total time. Hover
+over a column header to read what the column means.</p>
 <p><b>Tier</b>, <b>Deaths</b> and <b>Avg. time</b> come from the same
 log. <b>Monsters</b> counts the monsters killed per visit from the answers
 to <code>/kills</code>: two readings with exactly one map in between give
@@ -162,7 +167,8 @@ with two maps in between cannot be split and are left out.
 <b>XP/h</b> is what your character would get there now: the pace measured
 before the level penalty, times today's penalty. The <b>Monster Level</b>
 cell is shaded green where you still get all the experience, yellow from
-50 %, red below. A stay longer than an hour counts as a visit but not towards the
+50 %, red below, and <b>XP %</b> next to it gives the exact share at your
+current level — for a collapsed zone, that of its best level. A stay longer than an hour counts as a visit but not towards the
 average — the game writes nothing when you quit, so the last zone of an
 evening would otherwise run until the next start.
 The zone display next to it names the level of the zone you are in, and
@@ -182,6 +188,14 @@ and pick it to filter that column down to exactly the value you clicked
 on. Right-clicking <code>MainInventory</code> in the Tab column leaves
 only items from there. The pinned value then shows in that column's
 field.</p>
+<p><b>Finding an item in the game:</b> hover anywhere on its row to see
+where it lies — the stash tab with a small picture of its grid and the
+item marked, or its place on the character. Only Mods and Prio show
+their own details instead, if there are any. Then
+right-click and pick <b>🔍 Copy search text for the game (Ctrl+F)</b>:
+open that tab in the game, press Ctrl+F and paste, and the item lights
+up. Currency, map and other special tabs have fixed slots rather than a
+free grid, so there the search does the work alone.</p>
 """),
     ("Type filters", """
 <h3>Type filters</h3>

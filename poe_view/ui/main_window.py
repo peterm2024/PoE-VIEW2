@@ -57,7 +57,7 @@ from poe_view.services.api_worker import (ApiWorker, BootstrapJob,
                                           LOGIN_NO_TOKEN, LoginJob,
                                           LogoutJob, Poe2ProbeJob)
 from poe_view.services.csv_export import export_items, sanitize_filename
-from poe_view.ui import external_tools, mod_bar
+from poe_view.ui import external_tools, item_location, mod_bar
 from poe_view.ui.help_dialog import HelpDialog
 from poe_view.ui.login_prompts import SessionExpiredDialog, WelcomeDialog
 from poe_view.ui.character_list import CharacterList
@@ -98,8 +98,8 @@ from poe_view.ui.raw_data_viewer import RawDataViewer
 from poe_view.ui.slot_priorities import WishDialog
 from poe_view.ui.stash_tree import StashTree
 from poe_view.ui.theme import (LED_OFFLINE, LED_ONLINE, OFFLINE_COLOR,
-                               LED_UNKNOWN, OTHER_TYPE, RARITY_COLORS,
-                               TYPE_FILTER_COLOR)
+                               LED_UNKNOWN, MAP_TYPE, OTHER_TYPE,
+                               TYPE_FILTER_COLORS)
 
 log = logging.getLogger(__name__)
 
@@ -554,12 +554,12 @@ class MainWindow(QMainWindow):
     # Favoriten-Markierung gelöst werden, nicht über einen festen Index.
 
     # Typ-Filter-Checkboxen: die vier PoE-Rarities, dazu
-    # Gem/Currency/Divination Card, und "Sonstige" (OTHER_TYPE) für den
+    # Gem/Currency/Divination Card, Maps und "Sonstige" (OTHER_TYPE) für den
     # Rest (Quest, Prophecy, Relic, Unbekanntes).
     TYPE_FILTER_ENTRIES = (
         (0, "Normal"), (1, "Magic"), (2, "Rare"), (3, "Unique"),
         (4, "Gem"), (5, "Currency"), (6, "Div Card"),
-        (OTHER_TYPE, "Other"),
+        (MAP_TYPE, "Map"), (OTHER_TYPE, "Other"),
     )
 
     # Pause zwischen letztem Tastendruck im Suchfeld und dem tatsächlichen
@@ -600,6 +600,11 @@ class MainWindow(QMainWindow):
         self._start_fraction: Callable[[float], None] = (
             progress_fraction or (lambda anteil: None))
         self.setWindowTitle(f"PoE-VIEW2 v{__version__}")
+        # Tooltips auch, wenn das Spiel den Fokus hat. Qt zeigt sie sonst
+        # nur im AKTIVEN Fenster — und neben dem Spiel ist PoE-VIEW2 fast
+        # nie aktiv (Peter, 2026-12-19: "Ich habe im angefügten Truhenfach
+        # keinen Tooltip bekommen", während er spielte).
+        self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)
         self.resize(1200, 700)
         # Liga/Typ-Filter/Suche sitzen seit 2026-08-01 in einer eigenen
         # zweiten Toolbar-Zeile (siehe _build_ui). Unter ~740px (real am
@@ -1517,7 +1522,7 @@ class MainWindow(QMainWindow):
         filter_toolbar.addWidget(self._league_combo)
 
         filter_toolbar.addWidget(QLabel("  Type: "))
-        # 8 Checkboxen statt Namen (Namen wären zu lang) —
+        # 9 Checkboxen statt Namen (Namen wären zu lang) —
         # die Farbe des Käschchens IST das Label, Tooltip trägt den Namen.
         # Die letzte ("Sonstige", Pink) fängt alles ohne eigene Kategorie
         # auf: Quest, Prophecy, Relic, unbekannte frameTypes (§4.11).
@@ -1529,7 +1534,7 @@ class MainWindow(QMainWindow):
                           f"click: show only this type\n"
                           f"Ctrl+click: add/remove this type\n"
                           f"Ctrl+Shift+click or double-click: show all types")
-            colour = RARITY_COLORS.get(type_key, TYPE_FILTER_COLOR)
+            colour = TYPE_FILTER_COLORS[type_key]
             box.setStyleSheet(
                 f"QCheckBox::indicator {{ width: 13px; height: 13px; border-radius: 3px; "
                 f"border: 2px solid {colour}; }} "
@@ -1678,6 +1683,7 @@ class MainWindow(QMainWindow):
         self._priority_delegate = PriorityDelegate(self.table)
         self.table.setItemDelegateForColumn(PRIORITY_COL, self._priority_delegate)
         self.table_model.rater_source = self._rater_for_view
+        self.table_model.tab_type_source = self._tab_type_of
         self.table_model.modelReset.connect(self._show_priority_column)
         self.table.selectionModel().currentRowChanged.connect(self._on_row_selected)
         # Rechtsklick auf eine Zeile: die selbst konfigurierten
@@ -4681,6 +4687,7 @@ class MainWindow(QMainWindow):
                                             level=level, current_experience=experience,
                                             last_snapshot_at=now,
                                             history=self._history_from_disk(name))
+            self._update_open_zone_table_level()
             self._add_estimated_points(name, level, experience, now)
             # Den Anker sofort auf diesen Stand setzen: Bräche das
             # Programm gleich wieder ab, stünde sonst der Stand der
@@ -4690,6 +4697,7 @@ class MainWindow(QMainWindow):
             return
         watch.level = level
         watch.last_snapshot_at = now
+        self._update_open_zone_table_level()
         # VOR dem Fortschreiben von ``current_experience``: Der Zuwachs
         # ist die Differenz zum zuletzt veröffentlichten Stand, und die
         # Beute des Abrufs liegt seit ``_on_character_items`` bereit
@@ -6719,6 +6727,13 @@ class MainWindow(QMainWindow):
         if item is None:
             return
         menu = self._build_item_tools_menu(item)
+        # Direkt unter "Copy item text", vor dem Trennstrich der Nachschlagewerke.
+        suche = self._search_text_action(menu, source_idx.row())
+        aktionen = menu.actions()
+        if len(aktionen) > 1:
+            menu.insertAction(aktionen[1], suche)
+        else:
+            menu.addAction(suche)
         self._add_favourite_action(menu, item)
         self._add_pin_action(menu, index.column(), source_idx.row())
         self._add_export_actions(menu)
@@ -6808,6 +6823,29 @@ class MainWindow(QMainWindow):
             hint = menu.addAction("No item tools configured — see Settings")
             hint.setEnabled(False)
         return menu
+
+    def _tab_type_of(self, stash_id: str) -> str | None:
+        """Fachtyp einer Tab-ID in der aktuellen Liga ("QuadStash", …) —
+        für das Mini-Raster im Lage-Tooltip (``item_location``)."""
+        stash = self._find_stash(self._stash_trees.get(self._current_league, []), stash_id)
+        return stash.type if stash is not None else None
+
+    def _search_text_action(self, menu: QMenu, row: int) -> QAction:
+        """Menüeintrag: Suchtext für Ctrl+F im Spiel kopieren (Peter,
+        2026-12-19). Ein Fach im Spiel öffnen kann kein fremdes Programm —
+        dieser Weg tut es mit einem Einfügen. Die Statuszeile nennt dazu
+        das Fach, in dem man suchen muss."""
+        item = self.table_model.item_at(row)
+        text = item_location.search_text(item)
+        ort = self.table_model.place_text_at(row)
+
+        def kopieren() -> None:
+            QGuiApplication.clipboard().setText(text)
+            self._status_msg.setText(f"Copied search text {text}" + (f" — {ort}" if ort else ""))
+
+        action = QAction("🔍 Copy search text for the game (Ctrl+F)", menu)
+        action.triggered.connect(kopieren)
+        return action
 
     def _copy_item_text(self, item: Item) -> None:
         """Item im Textformat des Spiels in die Zwischenablage — das, was
@@ -7146,6 +7184,15 @@ class MainWindow(QMainWindow):
         except Exception:  # noqa: BLE001 — siehe Docstring
             log.exception("Zonen-Tabelle: Aktualisieren beim Zonenwechsel "
                           "fehlgeschlagen")
+
+    def _update_open_zone_table_level(self) -> None:
+        """Die offene Zonen-Tabelle rechnet "XP %", "XP/h" und die Tönung
+        mit dem Charakterlevel. Er kam früher nur beim Öffnen hinein und
+        blieb nach einem Aufstieg stehen (bemerkt am 2026-12-19)."""
+        dialog = getattr(self, "_zone_table_dialog", None)
+        level = self._active_character_level()
+        if dialog is not None and dialog.isVisible() and level:
+            dialog.set_character_level(level)
 
     def _league_lookup(self, log_path: Path):
         """Eine Funktion "Zeitpunkt → Liga" (§league_log).

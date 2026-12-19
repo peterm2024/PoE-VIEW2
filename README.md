@@ -135,8 +135,8 @@ did before installing PoE-VIEW2 are already in it.
   places without monsters, and exportable as CSV. It is built from Path
   of Exile's own `Client.txt`, which names the area level on every single
   zone entry, and it keeps what it has seen even after the game
-  truncates that log. Columns: group, map tier, monster level, visits,
-  entries, deaths, monsters, XP/h, the average time per visit and when
+  truncates that log. Columns: group, map tier, monster level, the
+  share of experience you get there at your current level, visits, entries, deaths, monsters, XP/h, the average time per visit and when
   you were last there.
   **Monsters** is the number killed per visit, worked out from the
   game's own `/kills` answers in that log: the pace between two readings
@@ -149,7 +149,9 @@ did before installing PoE-VIEW2 are already in it.
   right as you level up. It fills in from now on, from publications that
   cover exactly one zone. The **monster level** cell is shaded by how
   much experience you still get there: green at 100 %, yellow from 50 %,
-  red below.
+  red below. **Hover anywhere on a row** for the details: every level
+  seen, the experience you still get, and how long the rates were
+  measured.
   **A visit is one map**, however often you went in and out of it:
   walking to a vendor and back through the portal is still the same
   visit. The game writes a seed for every area it generates, and the
@@ -201,8 +203,9 @@ did before installing PoE-VIEW2 are already in it.
   `*` as the search text lists the entire holdings, useful for
   exporting a whole league.
 - **Type filters** for Normal, Magic, Rare, Unique, Gem, Currency,
-  Divination Card, and Other, shown as color-coded checkboxes next to
-  the league selector.
+  Divination Card, Map, and Other, shown as color-coded checkboxes next
+  to the league selector. Maps of every rarity sit under Map, so Rare
+  shows your gear and not your map tabs.
 - **Multi-selection in the stash tree**: Ctrl- or Shift-click several
   tabs, or pick a folder, to view their items together. This shows only
   what is already cached and never triggers a fetch of its own; tabs
@@ -303,6 +306,13 @@ did before installing PoE-VIEW2 are already in it.
   clipboard in the game's own item text format, ready to paste into PoB.
   Aimed at stash items in particular — PoB imports characters by itself,
   but cannot reach your stash.
+- **Find it in the game**: hovering anywhere on an item's row shows
+  which stash tab it is in and a small picture of that tab's grid with
+  the item marked (Mods and Prio keep their own tooltips) — or, for a character's items, the place in the
+  inventory, the flask belt or the gear slot. Right-click → *Copy search
+  text for the game* puts a search on the clipboard that finds exactly
+  this item with the game's own stash search (Ctrl+F). Opening the tab in
+  the game stays your click: no outside program may do that for you.
 - **Configurable item lookups**: right-clicking an item can open it in
   reference sites you define yourself (name, a URL template with a
   `{slug}` placeholder, and how the site writes names: `Chaos_Orb`,

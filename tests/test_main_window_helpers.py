@@ -21,7 +21,7 @@ from poe_view.services.api_worker import (FetchModKnowledgeJob, FetchPricesJob,
                                           LOGIN_NO_TOKEN)
 from poe_view.services.poe2_probe import Probe, ProbeCall
 from poe_view.ui import external_tools, mod_bar, xp_graph
-from poe_view.ui.item_table import CONFIGURABLE_COLUMNS
+from poe_view.ui.item_table import CONFIGURABLE_COLUMNS, POSITION_COL
 from poe_view.ui.main_window import (MainWindow, _stable_item_dump, _XpWatch,
                                     _ZoneStay)
 
@@ -4375,9 +4375,9 @@ def test_search_filter_recomputes_stack_sum_exactly_once(qapp, monkeypatch) -> N
 # --- Typ-Filter-Checkboxen ------------------------------- #
 
 def test_type_checkboxes_exist_checked_by_default(qapp) -> None:
-    from poe_view.ui.theme import OTHER_TYPE
+    from poe_view.ui.theme import MAP_TYPE, OTHER_TYPE
     win = MainWindow()
-    assert set(win._type_checks) == {0, 1, 2, 3, 4, 5, 6, OTHER_TYPE}
+    assert set(win._type_checks) == {0, 1, 2, 3, 4, 5, 6, MAP_TYPE, OTHER_TYPE}
     assert all(box.isChecked() for box in win._type_checks.values())
 
     win.worker.stop()
@@ -6593,6 +6593,84 @@ def test_right_click_inside_a_multi_selection_keeps_it(qapp, monkeypatch) -> Non
     win._on_table_row_menu(pos)
     assert len(win.table.selectionModel().selectedRows()) == 2
 
+    win.worker.stop()
+    win.worker.wait(5000)
+
+
+def test_the_row_menu_copies_a_search_text_for_the_game(qapp, monkeypatch) -> None:
+    """Rechtsklick → Suchtext für Ctrl+F im Spiel, direkt unter "Copy item
+    text"; die Statuszeile nennt das Fach, in dem man suchen muss."""
+    from PySide6.QtGui import QGuiApplication
+
+    win = _window_with_two_items(monkeypatch)
+    menues = []
+
+    def _menu(item):
+        menu = _NoExecMenu(win.table)
+        menu.addAction("📋 Copy item text (for Path of Building)")
+        menu.addSeparator()
+        menues.append(menu)
+        return menu
+
+    monkeypatch.setattr(win, "_build_item_tools_menu", _menu)
+    row = 0
+    pos = win.table.visualRect(win.proxy.index(row, 0)).center()
+    win._on_table_row_menu(pos)
+    texte = [a.text() for a in menues[0].actions()]
+    assert texte[1] == "🔍 Copy search text for the game (Ctrl+F)"
+
+    item = win.table_model.item_at(win.proxy.mapToSource(win.proxy.index(row, 0)).row())
+    menues[0].actions()[1].trigger()
+    assert QGuiApplication.clipboard().text() == f'"{item.typeLine}"'
+    assert win._status_msg.text().endswith('— Stash tab #1 "Currency 1"')
+
+    win.worker.stop()
+    win.worker.wait(5000)
+
+
+def test_tooltips_show_while_another_window_is_active(qapp, monkeypatch) -> None:
+    """Neben dem Spiel ist PoE-VIEW2 fast nie das aktive Fenster, und Qt
+    zeigt Tooltips sonst nur im aktiven (Peter, 2026-12-19: kein
+    Lage-Tooltip, während er spielte). Simuliert mit QTest — im
+    Offscreen-Betrieb bewegt das keinen echten Mauszeiger."""
+    import time
+
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QToolTip, QWidget
+
+    # Frühere Tests lassen modale Fenster offen (QProgressDialog,
+    # WelcomeDialog) — ein offenes modales Fenster sperrt die Maus für
+    # alle anderen, dann käme hier nie ein Tooltip.
+    for rest in QApplication.topLevelWidgets():
+        if rest.isVisible():
+            rest.hide()
+    win = _window_with_two_items(monkeypatch)
+    win.show()
+    anderes = QWidget()
+    anderes.show()
+    anderes.windowHandle().requestActivate()
+    ende = time.monotonic() + 0.5
+    while time.monotonic() < ende:
+        qapp.processEvents()
+    assert not win.isActiveWindow()
+
+    # Ein Klick ins andere Fenster: Nach ``QTest.mouseDClick`` in einem
+    # früheren Test hält QTest die linke Taste sonst noch für gedrückt,
+    # und mit gedrückter Taste startet Qt keinen Tooltip.
+    QTest.mouseClick(anderes, Qt.MouseButton.LeftButton)
+    viewport = win.table.viewport()
+    mitte = win.table.visualRect(win.proxy.index(0, POSITION_COL)).center()
+    QTest.mouseMove(viewport, mitte + QPoint(5, 0))
+    QTest.mouseMove(viewport, mitte)
+    ende = time.monotonic() + 2.0
+    while time.monotonic() < ende and not QToolTip.isVisible():
+        qapp.processEvents()
+    assert QToolTip.isVisible()
+    assert 'Stash tab #1 "Currency 1"' in QToolTip.text()
+
+    QToolTip.hideText()
+    anderes.close()
     win.worker.stop()
     win.worker.wait(5000)
 
@@ -11086,6 +11164,27 @@ def test_the_open_zone_table_follows_every_zone_change(qapp, tmp_path) -> None:
 
         port = next(r for r in dialog._model._records if r.area_id == "MapWorldsPort")
         assert (port.stats(None).visits, port.stats(None).entries) == (1, 2)
+    finally:
+        win._zone_table_dialog.close()
+        win.worker.stop()
+        win.worker.wait(5000)
+
+
+def test_the_open_zone_table_follows_the_character_level(qapp, tmp_path) -> None:
+    """"XP %" heißt: jetzt. Der Level kam früher nur beim Öffnen in die
+    Tabelle und blieb nach einem Aufstieg stehen."""
+    log = tmp_path / "Client.txt"
+    _zonen_log(log, [("20:00:00", 70, "MapWorldsPort", "Port", "77"),
+                     ("20:05:00", 60, "HideoutSlum", "Hideout", "1")])
+    win = MainWindow()
+    try:
+        win._client_log_path = log
+        win._account_name = "TestAccount#1234"
+        win._open_zone_table()
+        modell = win._zone_table_dialog._model
+        for level, experience in ((90, 1_000_000), (91, 2_000_000)):
+            win._on_character_snapshot_xp("WitchOfPeter", level, experience)
+            assert modell._character_level == level
     finally:
         win._zone_table_dialog.close()
         win.worker.stop()

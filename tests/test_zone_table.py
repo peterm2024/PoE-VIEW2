@@ -11,27 +11,28 @@ import json
 
 import pytest
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QModelIndex, Qt
 
 from poe_view.services.league_log import UNKNOWN
 from poe_view.services.zone_catalog import (MAP, REST, SIDE_AREA, STORY,
                                             LeagueStats, LevelStats,
                                             ZoneRecord)
 from poe_view.ui.zone_table import (NUMERIC_SORT_ROLE, ZoneFilterProxy,
-                                    ZoneTreeModel, _dauer_text,
+                                    ZoneTableDialog, ZoneTreeModel, _dauer_text,
                                     _league_choices, export_zones)
 
 _GROUP_COL = 0
 _NAME_COL = 1
 _TIER_COL = 2
 _LEVEL_COL = 3
-_VISITS_COL = 4
-_ENTRIES_COL = 5
-_DEATHS_COL = 6
-_MONSTERS_COL = 7
-_XP_COL = 8
-_TIME_COL = 9
-_ID_COL = 11
+_SHARE_COL = 4
+_VISITS_COL = 5
+_ENTRIES_COL = 6
+_DEATHS_COL = 7
+_MONSTERS_COL = 8
+_XP_COL = 9
+_TIME_COL = 10
+_ID_COL = 12
 
 ALLFLAME = "Allflame"
 MIRAGE = "SSF Ruthless (earlier)"
@@ -1037,7 +1038,7 @@ def test_without_readings_the_monsters_column_stays_empty_and_sorts_last(qapp) -
     zelle = model.index(0, _MONSTERS_COL)
     assert zelle.data() == ""
     assert zelle.data(NUMERIC_SORT_ROLE) == -1
-    assert zelle.data(Qt.ItemDataRole.ToolTipRole) is None
+    assert "kills" not in (zelle.data(Qt.ItemDataRole.ToolTipRole) or "")
 
 
 def test_the_csv_carries_the_kill_columns(tmp_path) -> None:
@@ -1157,3 +1158,92 @@ def test_the_csv_carries_the_runs(tmp_path) -> None:
     export_zones(str(pfad), [plaza], league=ALLFLAME)
     zeilen = list(csv.DictReader(pfad.open(encoding="utf-8-sig"), delimiter=";"))
     assert (zeilen[0]["Runs counted"], zeilen[0]["Kills per run"]) == ("4", "250")
+
+
+# --- Ein Tooltip für die ganze Zeile (Peter, 2026-12-19) ----------------- #
+
+def test_every_column_shows_the_same_combined_tooltip(qapp) -> None:
+    """Zone und Levelzeile: Level, XP, Monster und Zeit zusammen, über jeder
+    Spalte gleich."""
+    bazaar = _bazaar_mit_xp()
+    stufe = bazaar.leagues[ALLFLAME].by_level[71]
+    stufe.kills, stufe.kill_seconds = 500, 300.0
+    model = ZoneTreeModel([bazaar], character_level=85, league=ALLFLAME)
+    eltern = model.index(0, 0)
+    for elternteil in (QModelIndex(), eltern):
+        tips = {model.index(0, col, elternteil).data(Qt.ItemDataRole.ToolTipRole)
+                for col in range(model.columnCount())}
+        assert len(tips) == 1
+        tip = tips.pop()
+        for teil in ("yields", "XP per hour", "kills per minute", "in total"):
+            assert teil in tip
+    assert "Levels seen: 71, 72" in eltern.data(Qt.ItemDataRole.ToolTipRole)
+
+
+def test_long_tooltip_lines_are_wrapped(qapp) -> None:
+    mine = record("Delve_Main", "Azurite Mine", "Delve",
+                  {ALLFLAME: (set(range(40, 84)), 1, "2026-09-30T20:00:00")})
+    model = ZoneTreeModel([mine], league=ALLFLAME)   # Referenz halten, der Index tut es nicht
+    tip = model.index(0, 0).data(Qt.ItemDataRole.ToolTipRole)
+    assert "83" in tip
+    assert max(len(zeile) for zeile in tip.split("\n")) <= 90
+
+
+def test_a_hideout_says_nothing_about_experience(qapp) -> None:
+    hideout = record("Hideout", "Hideout", REST,
+                     {ALLFLAME: ({60}, 3, "2026-09-30T20:00:00")})
+    model = ZoneTreeModel([hideout], character_level=92, league=ALLFLAME)
+    assert "yields" not in model.index(0, 0).data(Qt.ItemDataRole.ToolTipRole)
+
+
+def test_the_zone_window_shows_tooltips_next_to_the_game(qapp) -> None:
+    """Das Attribut allein; dass es im inaktiven Fenster wirkt, prüft der
+    Test des Hauptfensters (test_tooltips_show_while_another_window_is_active)."""
+    dialog = ZoneTableDialog(beispiel(), league=ALLFLAME)
+    try:
+        assert dialog.testAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)
+    finally:
+        dialog.deleteLater()
+
+
+# --- Spalte "XP %" (Peter, 2026-12-19) ----------------------------------- #
+
+def test_the_share_column_shows_what_the_character_gets_now(qapp) -> None:
+    from poe_view.services.experience import experience_multiplier
+    zonen = [record("MapWorldsCells", "Cells", MAP, {ALLFLAME: ({80}, 1, "2026-09-26T10:00:00")}),
+             record("2_9_1", "The Blood Aqueduct", STORY, {ALLFLAME: ({61}, 1, "2026-09-26T10:00:00")}),
+             record("HideoutSlum", "Hideout", REST, {ALLFLAME: ({60}, 1, "2026-09-26T10:00:00")})]
+    model = ZoneTreeModel(zonen, character_level=80, league=ALLFLAME)
+    erwartet = experience_multiplier(80, 61)
+    assert [model.index(r, _SHARE_COL).data() for r in range(3)] == ["100%", f"{erwartet:.1%}", ""]
+    assert [model.index(r, _SHARE_COL).data(NUMERIC_SORT_ROLE)
+            for r in range(3)] == [1.0, pytest.approx(erwartet), -1]
+    ohne = ZoneTreeModel(zonen, league=ALLFLAME)
+    assert [ohne.index(r, _SHARE_COL).data() for r in range(3)] == ["", "", ""]
+
+
+def test_a_collapsed_zone_names_its_best_level_not_its_highest(qapp) -> None:
+    """Auch zu starke Monster kosten: Für Level 60 ist 62 besser als 83.
+    Zelle und Tooltip nennen dieselbe Stufe."""
+    from poe_view.services.experience import experience_multiplier
+    siege = record_by_level("MapWorldsSiege", "Siege", MAP, {ALLFLAME: {
+        62: LevelStats(visits=1), 83: LevelStats(visits=1)}})
+    model = ZoneTreeModel([siege], character_level=60, league=ALLFLAME)
+    zelle = model.index(0, _SHARE_COL)
+    assert zelle.data() == "100%"
+    assert "level 62 yields 100.0%" in zelle.data(Qt.ItemDataRole.ToolTipRole)
+    eltern = model.index(0, 0)
+    assert [model.index(r, _SHARE_COL, eltern).data() for r in range(2)] == [
+        "100%", f"{experience_multiplier(60, 83):.1%}"]
+
+
+def test_a_new_character_level_refreshes_share_and_xp_cells(qapp) -> None:
+    """Auch in den aufgeklappten Zeilen, und über die Proxy-Sortierung."""
+    model = ZoneTreeModel([_bazaar_mit_xp()], character_level=85, league=ALLFLAME)
+    gemeldet = []
+    model.dataChanged.connect(lambda a, b, *_: gemeldet.append(
+        (a.parent().isValid(), a.column(), b.column(), b.row())))
+    vorher = model.index(0, _SHARE_COL).data()
+    model.set_character_level(95)
+    assert model.index(0, _SHARE_COL).data() != vorher
+    assert sorted(gemeldet) == [(False, _LEVEL_COL, _XP_COL, 0), (True, _LEVEL_COL, _XP_COL, 1)]

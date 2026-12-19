@@ -36,6 +36,7 @@ zeigt, was sie hat.
 from __future__ import annotations
 
 import csv
+import textwrap
 from collections.abc import Callable
 from pathlib import Path
 
@@ -57,6 +58,11 @@ from poe_view.ui.theme import DASH_BAD, DASH_OK, DASH_WARN, blend
 from poe_view.services.zone_catalog import (CATEGORIES, DELVE, LABYRINTH, NO_LEVEL, REST,
                                             TIER_CATEGORIES, ZoneRecord,
                                             map_tier_from_level)
+
+
+# Zeichen je Tooltip-Zeile: Reinen Text bricht Qt nicht selbst um, und die
+# Einzellevel der Azurite Mine ergäben eine Zeile von rund 140 Zeichen.
+_TOOLTIP_BREITE = 90
 
 
 def _dauer_text(sekunden: float) -> str:
@@ -94,10 +100,13 @@ def _league_choices(records: list[ZoneRecord]) -> list[str]:
 # "Visits" zählt Karten, "Entries" jeden Eintritt (Peter, 2026-10-01:
 # "wird hier jeder Besuch gezählt (auch Händlerbesuche) oder die gesamte
 # Map?" — und dann: "Ja bitte beide Spalten", §zone_catalog.LevelStats).
-COLUMNS = ("Group", "Zone", "Tier", "Monster Level", "Visits", "Entries",
+#
+# "XP %" ist der Anteil, den der Charakter dort JETZT noch bekommt (Peter,
+# 2026-12-19) — direkt neben dem Level, dessen Tönung dasselbe grob sagt.
+COLUMNS = ("Group", "Zone", "Tier", "Monster Level", "XP %", "Visits", "Entries",
            "Deaths", "Monsters", "XP/h", "Avg. time", "Last seen", "Area id")
-(_GROUP_COL, _NAME_COL, _TIER_COL, _LEVEL_COL, _VISITS_COL, _ENTRIES_COL,
- _DEATHS_COL, _MONSTERS_COL, _XP_COL, _TIME_COL, _SEEN_COL, _ID_COL) = range(12)
+(_GROUP_COL, _NAME_COL, _TIER_COL, _LEVEL_COL, _SHARE_COL, _VISITS_COL, _ENTRIES_COL,
+ _DEATHS_COL, _MONSTERS_COL, _XP_COL, _TIME_COL, _SEEN_COL, _ID_COL) = range(13)
 
 _HEADER_TOOLTIPS = {
     _VISITS_COL: "Separate runs. Going back into the same map — after a "
@@ -114,6 +123,8 @@ _HEADER_TOOLTIPS = {
     _LEVEL_COL: "Shaded by how much experience your character still gets "
                 "here:\ngreen 100 %, yellow 50 % or more, red below. A "
                 "collapsed zone shows its best level.",
+    _SHARE_COL: "Share of the experience your character gets here at its "
+                "current level.\nA collapsed zone shows its best level.",
     _MONSTERS_COL: "Monsters killed per visit, from your /kills readings in "
                    "Client.txt:\nthe pace measured between two readings with "
                    "exactly one map in between,\ntimes the average time per "
@@ -152,6 +163,10 @@ def _xp_now(by_level: dict, character_level: int) -> tuple[float, float]:
              for lv, w in by_level.items() if lv != NO_LEVEL)
     sekunden = sum(w.xp_seconds for lv, w in by_level.items() if lv != NO_LEVEL)
     return (xp * 3600 / sekunden if sekunden else 0.0), sekunden
+
+
+def _share_text(anteil: float | None) -> str:
+    return "" if anteil is None else "100%" if anteil >= 0.9995 else f"{anteil:.1%}"
 
 
 def _xp_text(rate: float, sekunden: float) -> str:
@@ -235,15 +250,22 @@ class ZoneTreeModel(QAbstractItemModel):
         return self._league
 
     def set_character_level(self, level: int) -> None:
-        """Färbt die Level-Spalte danach ein, was dort noch zu holen ist
-        — ohne Charakter bleibt sie ungefärbt."""
+        """Tönung, "XP %" und "XP/h" hängen am Charakterlevel — ohne
+        Charakter bleiben die ersten beiden leer. Auch bei offenem Fenster
+        gerufen, wenn der Charakter aufsteigt."""
         if level == self._character_level:
             return
         self._character_level = level
-        if self._records:
-            self.dataChanged.emit(self.index(0, _LEVEL_COL, QModelIndex()),
-                                  self.index(len(self._records) - 1, _LEVEL_COL,
-                                             QModelIndex()))
+        if not self._records:
+            return
+        for zeile in range(len(self._records)):
+            eltern = self.index(zeile, 0, QModelIndex())
+            kinder = self.rowCount(eltern)
+            if kinder:
+                self.dataChanged.emit(self.index(0, _LEVEL_COL, eltern),
+                                      self.index(kinder - 1, _XP_COL, eltern))
+        self.dataChanged.emit(self.index(0, _LEVEL_COL, QModelIndex()),
+                              self.index(len(self._records) - 1, _XP_COL, QModelIndex()))
 
     # --- Baumgerüst ---------------------------------------------------- #
 
@@ -347,6 +369,7 @@ class ZoneTreeModel(QAbstractItemModel):
         if role == Qt.ItemDataRole.DisplayRole:
             return (record.category, record.name or "–", tier,
                     record.level_text(self._league),
+                    _share_text(self._share(record, self._best_level(record))),
                     str(zahlen.visits), str(zahlen.entries),
                     str(zahlen.deaths) if zahlen.deaths else "",
                     _monster_text(zahlen),
@@ -361,6 +384,9 @@ class ZoneTreeModel(QAbstractItemModel):
                 return record.tier(self._league) or -1
             if col == _LEVEL_COL:
                 return record.max_level(self._league)
+            if col == _SHARE_COL:
+                anteil = self._share(record, self._best_level(record))
+                return -1 if anteil is None else anteil
             if col == _VISITS_COL:
                 return zahlen.visits
             if col == _ENTRIES_COL:
@@ -376,28 +402,54 @@ class ZoneTreeModel(QAbstractItemModel):
                 return zahlen.average_seconds
             return (self._zone_data(record, col, Qt.ItemDataRole.DisplayRole)
                     or "").lower()
-        if role == Qt.ItemDataRole.ToolTipRole and col == _LEVEL_COL:
-            return self._level_tooltip(record)
-        if role == Qt.ItemDataRole.ToolTipRole and col == _MONSTERS_COL:
-            return _monster_tooltip(zahlen, record.category)
-        if role == Qt.ItemDataRole.ToolTipRole and col == _XP_COL:
-            return self._xp_tooltip(zahlen.by_level)
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return self._row_tooltip(record, zahlen, zahlen.by_level,
+                                     self._level_tooltip(record))
         if role == Qt.ItemDataRole.BackgroundRole and col == _LEVEL_COL:
-            anteile = [experience_multiplier(self._character_level, lv)
-                       for lv in record.stats(self._league).levels]
-            return self._shade(record, max(anteile, default=None))
-        if role == Qt.ItemDataRole.ToolTipRole and col == _TIME_COL:
-            return (f"{zahlen.visits} visits ({zahlen.entries} entries), "
-                    f"{_dauer_text(zahlen.seconds) or '0 s'} in total"
-                    if zahlen.seconds else None)
+            return self._shade(record, self._best_level(record))
         return None
 
-    def _shade(self, record: ZoneRecord, anteil: float | None):
-        """Tönung nur mit bekannter Charakterstufe und nur für Zonen mit
-        Monstern — Hideout und Städte bleiben ungefärbt."""
-        if not self._character_level or anteil is None or record.category == REST:
+    def _row_tooltip(self, record: ZoneRecord, zahlen, by_level: dict,
+                     level_teil: str | None) -> str | None:
+        """Derselbe Tooltip über jeder Spalte: Level, XP, Monster und Zeit,
+        je ein Absatz, Unbekanntes fehlt. Anfangs hatte jede dieser Spalten
+        ihren eigenen, die übrigen keinen — Peter wusste gar nicht, dass es
+        sie gibt (2026-12-19: "für jede Spalte die gleiche Information")."""
+        teile = [level_teil, self._xp_tooltip(by_level),
+                 _monster_tooltip(zahlen, record.category),
+                 (f"{zahlen.visits} visits ({zahlen.entries} entries), "
+                  f"{_dauer_text(zahlen.seconds) or '0 s'} in total"
+                  if zahlen.seconds else None)]
+        zeilen = "\n\n".join(t for t in teile if t).split("\n")
+        return "\n".join(textwrap.fill(z, _TOOLTIP_BREITE, subsequent_indent="    ")
+                         for z in zeilen) or None
+
+    def _best_level(self, record: ZoneRecord) -> int:
+        """Die Stufe einer zugeklappten Zone, auf der am meisten ankommt —
+        für Tönung, "XP %" und Tooltip dieselbe. Nicht einfach die höchste:
+        Zu starke Monster kosten genauso."""
+        return max(record.stats(self._league).levels, default=NO_LEVEL,
+                   key=lambda lv: (experience_multiplier(self._character_level, lv), lv))
+
+    def _share(self, record: ZoneRecord, level: int) -> float | None:
+        """Der Anteil der Erfahrung, den der Charakter auf diesem Level noch
+        bekommt. ``None`` ohne bekannten Charakter oder Level und für
+        Hideout und Städte: Dort gibt es keine Monster."""
+        if not self._character_level or level == NO_LEVEL or record.category == REST:
             return None
-        return _ampel_brush(anteil)
+        return experience_multiplier(self._character_level, level)
+
+    def _yield_text(self, record: ZoneRecord, level: int) -> str | None:
+        anteil = self._share(record, level)
+        if anteil is None:
+            return None
+        return (f"At character level {self._character_level}, level "
+                f"{level} yields {anteil:.1%} experience")
+
+    def _shade(self, record: ZoneRecord, level: int):
+        """Tönung nur, wo es einen Anteil gibt (§_share)."""
+        anteil = self._share(record, level)
+        return None if anteil is None else _ampel_brush(anteil)
 
     def _xp_tooltip(self, by_level: dict) -> str | None:
         rate, sekunden = _xp_now(by_level, self._character_level)
@@ -423,6 +475,7 @@ class ZoneTreeModel(QAbstractItemModel):
         if role == Qt.ItemDataRole.DisplayRole:
             return ("", "", str(tier) if tier else "",
                     str(level) if level != NO_LEVEL else "–",
+                    _share_text(self._share(record, level)),
                     str(zahlen.visits), str(zahlen.entries),
                     str(zahlen.deaths) if zahlen.deaths else "",
                     _monster_text(zahlen),
@@ -434,6 +487,9 @@ class ZoneTreeModel(QAbstractItemModel):
                 return tier if tier else -1
             if col == _LEVEL_COL:
                 return level
+            if col == _SHARE_COL:
+                anteil = self._share(record, level)
+                return -1 if anteil is None else anteil
             if col == _VISITS_COL:
                 return zahlen.visits
             if col == _ENTRIES_COL:
@@ -448,22 +504,11 @@ class ZoneTreeModel(QAbstractItemModel):
             if col == _TIME_COL:
                 return zahlen.average_seconds
             return level
-        if role == Qt.ItemDataRole.ToolTipRole and col == _TIME_COL:
-            return (f"{zahlen.visits} visits ({zahlen.entries} entries), "
-                    f"{_dauer_text(zahlen.seconds) or '0 s'} in total"
-                    if zahlen.seconds else None)
-        if role == Qt.ItemDataRole.ToolTipRole and col == _MONSTERS_COL:
-            return _monster_tooltip(zahlen, record.category)
-        if role == Qt.ItemDataRole.ToolTipRole and col == _XP_COL:
-            return self._xp_tooltip({level: zahlen})
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return self._row_tooltip(record, zahlen, {level: zahlen},
+                                     self._yield_text(record, level))
         if role == Qt.ItemDataRole.BackgroundRole and col == _LEVEL_COL:
-            return self._shade(record, experience_multiplier(self._character_level, level)
-                               if level != NO_LEVEL else None)
-        if role == Qt.ItemDataRole.ToolTipRole and col == _LEVEL_COL \
-                and self._character_level and level != NO_LEVEL:
-            anteil = experience_multiplier(self._character_level, level)
-            return (f"At character level {self._character_level}, level "
-                    f"{level} yields {anteil:.1%} experience")
+            return self._shade(record, level)
         return None
 
     def _level_tooltip(self, record: ZoneRecord) -> str | None:
@@ -484,11 +529,9 @@ class ZoneTreeModel(QAbstractItemModel):
                        + ", ".join(str(x) for x in sorted(werte.levels))
                        for name, werte in sorted(record.leagues.items())
                        if werte.levels]
-        if self._character_level:
-            hoechster = record.max_level(self._league)
-            anteil = experience_multiplier(self._character_level, hoechster)
-            zeilen.append(f"At character level {self._character_level}, level "
-                          f"{hoechster} yields {anteil:.1%} experience")
+        ertrag = self._yield_text(record, self._best_level(record))
+        if ertrag:
+            zeilen.append(ertrag)
         return "\n".join(zeilen)
 
 
@@ -684,6 +727,9 @@ class ZoneTableDialog(QDialog):
         Zonenwechsel ``refresh`` ruft, solange die Tabelle offen ist."""
         super().__init__(parent)
         self.setWindowTitle("Zones")
+        # Das Fenster liegt beim Spielen daneben und ist dann nie aktiv —
+        # ohne das Attribut zeigte Qt keinen Tooltip (FALLSTRICKE #117).
+        self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)
         self.resize(880, 560)
         # Wie beim Mod-Album: Ein QDialog bekommt unter Windows sonst
         # keinen Maximieren-Knopf, und 381 Zeilen wollen Platz.
@@ -928,6 +974,12 @@ class ZoneTableDialog(QDialog):
             self.restoreGeometry(QByteArray.fromBase64(fenster.encode("ascii")))
 
     # --- Aktualisieren ------------------------------------------------- #
+
+    def set_character_level(self, level: int) -> None:
+        """Der Charakter ist aufgestiegen (oder ein anderer spielt)."""
+        self._model.set_character_level(level)
+        self._update_suggestions()
+        self._update_count()
 
     def refresh(self) -> None:
         """Frischen Stand holen und einsetzen. Ohne ``reload`` (oder wenn

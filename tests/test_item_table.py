@@ -1,5 +1,6 @@
 """Tests für die Tab-Herkunfts- und Mods-Spalte der ItemTableModel."""
 
+import pytest
 from PySide6.QtCore import Qt
 
 from poe_view.api.models import Item
@@ -140,13 +141,13 @@ def test_mods_column_shows_enchant_first_and_utility_with_the_explicits(qapp) ->
 
 
 def test_mods_column_stays_empty_without_any_mod(qapp) -> None:
-    """Kein Mod, keine Zelle und KEIN Tooltip — ein leerer gelber Kasten
-    unter dem Mauszeiger wäre schlechter als gar keiner."""
+    """Kein Mod, leere Zelle, und der Tooltip zeigt den Fundort wie im Rest
+    der Zeile statt eines leeren Kastens."""
     model = ItemTableModel()
     model.set_items([make_item("Chaos Orb")], ["Currency"])
     idx = model.index(0, MODS_COL)
     assert model.data(idx, Qt.ItemDataRole.DisplayRole) == ""
-    assert model.data(idx, Qt.ItemDataRole.ToolTipRole) is None
+    assert "Currency" in model.data(idx, Qt.ItemDataRole.ToolTipRole)
 
 
 def test_filter_matches_utility_mods(qapp) -> None:
@@ -410,15 +411,54 @@ def test_type_filter_other_bucket_covers_quest_prophecy_relic(qapp) -> None:
     assert proxy.data(proxy.index(0, 3), Qt.ItemDataRole.DisplayRole) == "Chaos Orb"
 
 
-def test_type_filter_combines_with_text_search(qapp) -> None:
+@pytest.mark.parametrize(("base", "type_line", "map_"), [
+    ("Map (Tier 16)", "Map (Tier 16)", True),
+    ("Map (Tier 5)", "Ceremonial Map (Tier 5) of Venom", True),
+    ("Blighted Map (Tier 12)", "Blighted Map (Tier 12)", True),
+    ("Shaper Guardian Map", "Shaper Guardian Map", True),
+    ("Nightmare Map", "Nightmare Map", True),
+    ("Valdo Map", "Valdo Map", True),
+    ("Expedition Logbook", "Expedition Logbook", False),
+    ("Fragment of the Hydra", "Fragment of the Hydra", False),
+    ("Sun Plate", "Sun Plate", False),
+])
+def test_is_map_recognises_every_kind_of_map(base, type_line, map_) -> None:
+    from poe_view.api.models import is_map
+    assert is_map(Item.model_validate({"baseType": base, "typeLine": type_line})) is map_
+
+
+def test_maps_run_under_their_own_type_and_not_under_their_rarity(qapp) -> None:
+    from poe_view.ui.theme import MAP_TYPE, OTHER_TYPE
     model = ItemTableModel()
     model.set_items([
-        Item.model_validate({"typeLine": "Beach Map", "frameType": 0}),
-        Item.model_validate({"typeLine": "Beach Map", "frameType": 2}),
+        Item.model_validate({"typeLine": "Map (Tier 16)", "baseType": "Map (Tier 16)",
+                             "frameType": 2}),
+        Item.model_validate({"typeLine": "Valdo Map", "baseType": "Valdo Map", "frameType": 10}),
+        Item.model_validate({"typeLine": "Sun Plate", "baseType": "Sun Plate", "frameType": 2}),
     ])
     proxy = ItemFilterProxy()
     proxy.setSourceModel(model)
-    proxy.setFilterFixedString("beach")
+
+    def sichtbar() -> list[str]:
+        return [proxy.data(proxy.index(r, 3)) for r in range(proxy.rowCount())]
+
+    proxy.set_type_visible(MAP_TYPE, False)
+    assert sichtbar() == ["Sun Plate"]
+    proxy.set_type_visible(MAP_TYPE, True)
+    proxy.set_type_visible(2, False)
+    proxy.set_type_visible(OTHER_TYPE, False)
+    assert sichtbar() == ["Map (Tier 16)", "Valdo Map"]
+
+
+def test_type_filter_combines_with_text_search(qapp) -> None:
+    model = ItemTableModel()
+    model.set_items([
+        Item.model_validate({"typeLine": "Sun Plate", "frameType": 0}),
+        Item.model_validate({"typeLine": "Sun Plate", "frameType": 2}),
+    ])
+    proxy = ItemFilterProxy()
+    proxy.setSourceModel(model)
+    proxy.setFilterFixedString("sun")
     proxy.set_type_visible(0, False)
 
     assert proxy.rowCount() == 1
