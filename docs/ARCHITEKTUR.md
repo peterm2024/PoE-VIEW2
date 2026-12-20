@@ -10491,6 +10491,16 @@ Frigid Recess, ein Smuggler's Stash), acht kein Zeichen, vier davon ungelesen.
 - Der Spaltenkopf erklärt die Zeichen (`NODE_LEGEND`). Qt behält die
   Kopfzellen beim Umbenennen samt Tooltip, unter "All events" wird er
   deshalb ausdrücklich geleert.
+- Farbig (`SYMBOL_COLORS`, `SymbolDelegate`; Peter: "Kannst du Symbole
+  farbig machen?"): Azurite blau wie im Spiel, Boss rot, Stadtboss gold,
+  Fossilien orange, je Helligkeit ein Satz. Gegen die nativ gemalten
+  Zeilen (dunkel #2d2d2d/#393939, hell #ffffff/#f6f6f6) mindestens 4,8
+  bzw. 4,4 : 1; CIEDE2000 zwischen Gold, Rot und Blau 30–58, Orange zu Gold
+  und Rot nur 15–18, dort trennt die Form. Eine Zelle kennt nur eine
+  Schriftfarbe, deshalb malt ein Delegate die Zeichen einzeln. Eine
+  gewählte Zeile malt weiter der Stil: Windows 11 hell schreibt dort
+  schwarz, nicht in `HighlightedText`, der eigene Weg ergab in der Zeile
+  weiß neben schwarz (nativ gesehen 2026-12-21).
 
 **Eingabe von Hand** (`ReadingDialog`, Peter: "Eingabefelder ins Menü"):
 Sulphite und Tiefe hinter "Add reading…" statt im Kopf, seit der Ring beides

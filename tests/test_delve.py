@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -236,6 +237,52 @@ def test_the_node_column_draws_symbols_from_the_symbol_font(qapp) -> None:
     assert dw.SYMBOL_FONT not in (fenster.table.item(zeile, 0).font().families() or [])
     fenster.all_events_check.setChecked(True)
     assert fenster.table.horizontalHeaderItem(1).toolTip() == ""
+
+
+def _farbige_punkte(fenster: dw.DelveWindow, zeile: int, farbe: str) -> tuple[int, int]:
+    """Gemalte Punkte der Knotenzelle nahe ``farbe``, und solche in
+    Schriftfarbe rechts davon (der Name)."""
+    tabelle = fenster.table
+    fenster.show()
+    QApplication.processEvents()
+    bild = tabelle.viewport().grab().toImage()
+    feld = tabelle.visualItemRect(tabelle.item(zeile, 1))
+    ziel, schrift = QColor(farbe), tabelle.palette().text().color()
+    nah = lambda a, b, d: max(abs(a.red() - b.red()), abs(a.green() - b.green()),
+                              abs(a.blue() - b.blue())) <= d
+    farbig = name = 0
+    for x in range(feld.left(), feld.right()):
+        for y in range(feld.top(), feld.bottom()):
+            punkt = QColor(bild.pixel(x, y))
+            farbig += nah(punkt, ziel, 40)
+            name += nah(punkt, schrift, 40) and x > feld.left() + 20
+    return farbig, name
+
+
+def test_symbols_are_painted_in_their_colour(qapp) -> None:
+    """Peter, 2026-12-21: "Kannst du Symbole farbig machen?" """
+    trip = _ausflug_mit_kills((101, 1000), (201, 1300))
+    quelle = _Quelle(dl.DelveData([trip], [], _karte(100, 900, 217, "Azurite Fissure, Mines")))
+    fenster = quelle.fenster()
+    fenster.resize(900, 500)
+    zeile = next(z for z, row in enumerate(fenster._rows) if row.remove)
+    dunkel = fenster.table.palette().base().color().lightnessF() < 0.5
+    rot, blau = dw.SYMBOL_COLORS[dunkel][BOSS], dw.SYMBOL_COLORS[dunkel][AZURITE]
+    farbig, name = _farbige_punkte(fenster, zeile, blau)
+    assert farbig >= 4 and name >= 20                   # ◆ blau, der Name daneben
+    assert _farbige_punkte(fenster, zeile, rot)[0] >= 4                # ⚔ rot
+    andere = [z for z, row in enumerate(fenster._rows) if not row.remove]
+    assert _farbige_punkte(fenster, andere[0], blau)[0] == 0      # "Entered the mine"
+    # Gewählt gilt die Farbe der Auswahl; ihr Grund ist selbst blau, also rot prüfen.
+    fenster.table.selectRow(zeile)
+    assert _farbige_punkte(fenster, zeile, rot)[0] == 0
+    fenster.close()
+
+
+def test_symbol_colours_differ_and_cover_every_symbol() -> None:
+    for dunkel in (True, False):
+        farben = dw.SYMBOL_COLORS[dunkel]
+        assert set(farben) == set(dw.NODE_SYMBOLS) and len(set(farben.values())) == len(farben)
 
 
 def test_every_graph_names_the_nodes() -> None:

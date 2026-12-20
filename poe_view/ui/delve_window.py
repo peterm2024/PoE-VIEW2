@@ -25,12 +25,14 @@ from pathlib import Path
 from typing import NamedTuple
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import (QColor, QCursor, QFont, QImage, QKeySequence, QPainter, QPalette,
-                           QPen, QShortcut)
+from PySide6.QtGui import (QColor, QCursor, QFont, QFontMetrics, QImage, QKeySequence, QPainter,
+                           QPalette, QPen, QShortcut)
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
-                               QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu,
-                               QMessageBox, QPushButton, QSplitter, QTableWidget,
-                               QTableWidgetItem, QToolButton, QToolTip, QVBoxLayout, QWidget)
+                               QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
+                               QHeaderView, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton,
+                               QSplitter, QStyle, QStyledItemDelegate, QStyleOptionViewItem,
+                               QTableWidget, QTableWidgetItem, QToolButton, QToolTip, QVBoxLayout,
+                               QWidget)
 
 from poe_view.services import delve_log as dl
 from poe_view.services.delve_bosses import AZURITE, BOSS, CITY, FOSSILS, boss_of, node_kinds
@@ -514,10 +516,56 @@ NODE_LEGEND = ("  ·  ".join(f"{z} {was}" for z, was in NODE_SYMBOLS.values())
 # Grund verblasst, und ♛ aus "MS UI Gothic", bei 9 pt ein Klecks
 # (nativ gemessen 2026-12-21). Fehlt sie, sucht Qt wie bisher selbst.
 SYMBOL_FONT = "Segoe UI Symbol"
+# Peter, 2026-12-21: "Kannst du Symbole farbig machen?" Azurite blau wie im
+# Spiel, Boss rot, Stadtboss gold, Fossilien orange. Gegen die nativ
+# gemalten Zeilen (dunkel #2d2d2d/#393939, hell #ffffff/#f6f6f6) mindestens
+# 4,8 bzw. 4,4 : 1. Gold, Rot und Blau trennt CIEDE2000 30–58; Orange liegt
+# mit 15–18 näher an Gold und Rot, dort unterscheidet die Form ✦.
+SYMBOL_COLORS = {True: {CITY: "#e6c35c", BOSS: "#ff8a7a", AZURITE: "#5fb0ff", FOSSILS: "#e0975a"},
+                 False: {CITY: "#7a5a00", BOSS: "#b3261e", AZURITE: "#1f6fe0", FOSSILS: "#9a4a00"}}
+_ART_JE_ZEICHEN = {zeichen: art for art, (zeichen, _was) in NODE_SYMBOLS.items()}
 
 
 def node_symbols(name: str) -> str:
     return "".join(NODE_SYMBOLS[a][0] for a in node_kinds(name))
+
+
+class SymbolDelegate(QStyledItemDelegate):
+    """Malt die Zeichen vor dem Knotennamen je in ihrer Farbe, den Rest wie
+    jede Zelle. Eine Zelle kennt nur eine Schriftfarbe. Eine gewählte Zeile
+    malt der Stil selbst: Blau auf dem blauen Balken verschwände, und welche
+    Schriftfarbe er dort nimmt, ist je Stil verschieden (Windows 11 hell:
+    schwarz, nicht HighlightedText; nativ gesehen 2026-12-21)."""
+
+    def paint(self, painter: QPainter, option, index) -> None:
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        zeichen, _, rest = opt.text.partition(" ")
+        if (not rest or any(z not in _ART_JE_ZEICHEN for z in zeichen)
+                or opt.state & QStyle.StateFlag.State_Selected):
+            super().paint(painter, option, index)
+            return
+        stil = opt.widget.style() if opt.widget else QStyle()
+        opt.text = ""
+        stil.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+        rand = stil.pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, opt.widget) + 1
+        feld = stil.subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt,
+                                   opt.widget).adjusted(rand, 0, -rand, 0)
+        dunkel = opt.palette.color(QPalette.ColorRole.Base).lightnessF() < 0.5
+        schrift = opt.palette.color(QPalette.ColorRole.Text)
+        masse = QFontMetrics(opt.font)
+        painter.save()
+        painter.setFont(opt.font)
+        links = feld.left()
+        ausrichtung = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        for z in zeichen:
+            painter.setPen(QColor(SYMBOL_COLORS[dunkel][_ART_JE_ZEICHEN[z]]))
+            painter.drawText(feld.adjusted(links - feld.left(), 0, 0, 0), ausrichtung, z)
+            links += masse.horizontalAdvance(z)
+        painter.setPen(schrift)
+        text = masse.elidedText(" " + rest, Qt.TextElideMode.ElideRight, feld.right() - links)
+        painter.drawText(feld.adjusted(links - feld.left(), 0, 0, 0), ausrichtung, text)
+        painter.restore()
 
 
 def _knoten_tip(name: str, boss: str) -> str:
@@ -800,6 +848,8 @@ class DelveWindow(QDialog):
         self.table = QTableWidget(0, 0)
         self._symbolschrift = QFont(self.table.font())
         self._symbolschrift.setFamilies([self._symbolschrift.family(), SYMBOL_FONT])
+        # Unter "All events" beginnt die Spalte nie mit einem der Zeichen.
+        self.table.setItemDelegateForColumn(1, SymbolDelegate(self.table))
         self._ansicht: tuple = ()
         self._rows: list[Row] = []
         self.table.verticalHeader().hide()
