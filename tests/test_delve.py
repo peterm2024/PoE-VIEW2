@@ -11,6 +11,7 @@ from PySide6.QtTest import QTest
 
 from poe_view.services import delve_log as dl
 from poe_view.services.delve_bosses import boss_of
+from poe_view.services.delve_map import MineMap, Section
 from poe_view.services.delve_ocr import ScreenReading, Supplies
 from poe_view.ui import delve_window as dw
 from poe_view.ui.delve_ring import CursorRing
@@ -839,3 +840,61 @@ def test_the_key_is_ours_only_while_the_window_is_open_and_the_game_in_front(
     assert belegt == ["F8"]
     fenster.close()
     assert belegt == [None] and not fenster._wache.isActive()
+
+
+# --- Mini-Karte (§delve_map) --------------------------------------------- #
+
+class _Karten:
+    def __init__(self) -> None:
+        self.mine, self.dazu = MineMap(), []
+
+    def load(self) -> MineMap:
+        return self.mine
+
+    def add(self, section) -> bool:
+        self.dazu.append(section)
+        self.mine = MineMap({(0, 620)}, {(0, 620)}, (10, 620))
+        return True
+
+    def clear(self) -> None:
+        self.mine = MineMap()
+
+
+def test_a_click_on_the_ring_adds_to_the_map(qapp) -> None:
+    karten, quelle = _Karten(), _Quelle(_daten())
+    teil = Section(frozenset({(0, 0)}), frozenset(), (-1, -1, 1, 1))
+    fenster = quelle.fenster(grab=lambda ganz: "Bild", maps=karten,
+                             read=lambda bild, ganz: BILD._replace(chart=teil if ganz else None))
+    fenster.read_from_game()
+    _abwarten(fenster)
+    assert karten.dazu == [] and fenster.minimap._mine.empty
+    fenster.read_from_game(whole=True)
+    _abwarten(fenster)
+    assert karten.dazu == [teil]
+    assert fenster.minimap._mine.here == (10, 620)
+    fenster._karte_leeren()
+    assert fenster.minimap._mine.empty
+
+
+def test_a_narrow_window_keeps_the_room_for_the_table(qapp) -> None:
+    fenster = _Quelle(_daten()).fenster(grab=lambda ganz: None, maps=_Karten())
+    fenster.show()
+    assert fenster.minimap.isVisible()
+    tabelle = fenster.table.width()
+    fenster.resize(100, 600)                # so schmal, wie es geht
+    qapp.processEvents()
+    assert not fenster.minimap.isVisible()
+    assert fenster.table.width() > fenster.width() - 40 and fenster.width() > 400
+    fenster.resize(fenster.width() + 200, 600)
+    qapp.processEvents()
+    assert fenster.minimap.isVisible() and fenster.table.width() < tabelle + 200
+    fenster.close()
+
+
+def test_the_notice_says_when_a_node_is_already_visited() -> None:
+    text, gut = dw.notice_text(ScreenReading(sulphite=56, visited=True))
+    assert text == "✓ 56 Sulphite\nalready visited" and gut
+
+
+def test_without_the_ring_there_is_no_map(qapp) -> None:
+    assert _Quelle(_daten()).fenster(maps=_Karten()).minimap is None

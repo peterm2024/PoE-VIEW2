@@ -33,6 +33,77 @@ def test_the_tooltip_is_read_by_position() -> None:
     assert o._name_im_tooltip(TOOLTIP) == "Azurite Cavity, Fungal Caverns"
 
 
+# So kam am 2026-12-20 um 12:12:51 ein Knoten an, der dann verloren war.
+VERSCHLUCKT = [w("AZURITE", 1382, 211, 90), w("CAVITY", 1479, 211, 70),
+               w("SULPHUR", 1383, 250, 95), w("VENTS", 1487, 250), w("D", 1383, 299, 14),
+               w("TH:", 1421, 302, 34), w("74", 1465, 301, 24), w("M", 1383, 338, 18),
+               w("NSTER", 1421, 341), w("LEVEL:", 1492, 338, 62), w("77", 1564, 340, 24),
+               w("C", 1382, 377, 14), w("NTAINS", 1413, 380, 74), w("AZURITE", 1495, 377, 90),
+               w("C", 1382, 427, 14), w("T:", 1421, 430, 18), w("288", 1448, 427, 36),
+               w("SULPHITE", 1520, 427, 98)]
+
+
+def test_a_tooltip_with_swallowed_letters_is_still_read() -> None:
+    assert o.parse_tooltip(VERSCHLUCKT) == {"node_depth": 74, "node_level": 77, "node_cost": 288}
+    assert o._name_im_tooltip(VERSCHLUCKT) == "Azurite Cavity, Sulphur Vents"
+    tooltip = o.find_tooltip(VERSCHLUCKT)
+    assert (tooltip.depth.y, tooltip.last.y, tooltip.visited) == (299, 427, False)
+
+
+# Ein besuchter Knoten, so angekommen am 2026-12-20 um 17:58:37.
+BESUCHT = [w("AZURITE", 945, 591), w("VAULT", 1041, 591), w("ABYSSAL", 945, 630),
+           w("DEPTHS", 1037, 630), w("DEPTH:", 945, 679), w("39", 1028, 682, 24),
+           w("MONSTER", 946, 718, 100), w("LEVEL:", 1055, 718), w("69", 1127, 718, 24),
+           w("CONTAINS", 945, 757, 100), w("AZURITE", 1058, 757)]
+
+
+def test_a_visited_node_names_no_cost() -> None:
+    tooltip = o.find_tooltip(BESUCHT)
+    assert tooltip.visited and (tooltip.depth.y, tooltip.last.y) == (679, 757)
+    # Kosten da, nur nicht ganz gelesen: dann ist er NICHT besucht.
+    assert o.find_tooltip([*BESUCHT, w("SULPHITE", 1083, 807)]) is None
+    karte = [w("Delve", 1870, 72), w("Depth:", 1945, 72), w("Monster", 1945, 104)]
+    assert o.find_tooltip(karte) is None
+
+
+def test_a_visited_node_is_no_new_one_but_helps_the_map(qapp, monkeypatch) -> None:
+    gefragt = []
+    monkeypatch.setattr(o, "read_chart", lambda *a: gefragt.append(a[1:]))
+
+    def erkennen(bild: QImage) -> list[Word]:
+        if bild.width() in (116, 174):
+            return [w("56", 80, 300)]
+        if bild.width() == 3840:
+            return [Word(x.text, *(1.5 * v for v in x[1:])) for x in BESUCHT]
+        # In Originalgröße gehen Wörter verloren.
+        return BESUCHT if bild.width() not in (400, 800, 1200, 2560) else []
+    gelesen = o.read_image(_bild(), erkennen)
+    assert gelesen == o.ScreenReading(sulphite=56, visited=True)
+    assert gefragt == [((945, 679), 757, 39)]
+    assert gelesen.missing(True) == []              # also kein Bild im Log-Ordner
+
+
+def test_a_depth_that_lost_its_first_digit_is_no_depth(qapp) -> None:
+    """Real: "Depth: 38, Monster Level: 68" kam mehrheitlich als 8 an."""
+    woerter = [x._replace(text={"39": "8", "69": "68"}.get(x.text, x.text)) for x in BESUCHT]
+    gelesen = o.read_node(_bild(), o.find_tooltip(BESUCHT), lambda bild: woerter)
+    assert gelesen["node_depth"] is None and gelesen["node_level"] == 68
+
+
+def test_sulphite_without_a_tooltip_makes_none() -> None:
+    assert o.find_tooltip([w("SULPHITE", 1520, 427), w("288", 1448, 427)]) is None
+    assert o.find_tooltip([w("LEVEL:", 1492, 338), w("SULPHITE", 1520, 427)]) is None
+
+
+def test_a_chart_that_fails_costs_no_numbers(qapp, monkeypatch) -> None:
+    def kaputt(*_):
+        raise ValueError
+    monkeypatch.setattr(o, "read_chart", kaputt)
+    gelesen = o.read_image(_bild(), lambda bild: [w("118", 80, 300)]
+                           if bild.width() in (116, 174) else [])
+    assert gelesen == o.ScreenReading(sulphite=118)
+
+
 def test_the_overlay_does_not_take_a_number_from_another_line() -> None:
     woerter = [w("Monster", 10, 40, 70), w("Level:", 85, 40), w("74", 150, 40, 20),
                w("Delve", 40, 72, 50), w("Depth:", 95, 72), w("Covens", 70, 104)]
@@ -64,23 +135,24 @@ def test_the_regions_fit_the_screenshot() -> None:
 
     def erkennen(bild: QImage) -> list[Word]:
         gesehen.append((bild.width(), bild.height()))
-        if bild.width() == 2560:
-            return [w(x.text, x.x + 1042, x.y + 92, x.w) for x in TOOLTIP]
+        if bild.width() == 3840:        # das ganze Bild, anderthalbfach
+            return [Word(x.text, *(1.5 * v for v in (x.x + 1042, x.y + 92, x.w, x.h)))
+                    for x in TOOLTIP]
         return []
 
     assert o.read_image(_bild(), erkennen) == o.ScreenReading()
-    assert 1980 + gesehen[0][0] < 2099 and gesehen[0] == (118, 360)
+    assert 1980 + gesehen[0][0] < 2099 and gesehen[0] == (116, 360)
     assert (400, 360) in gesehen
-    stelle = o.find_tooltip([w(x.text, x.x + 1042, x.y + 92, x.w) for x in TOOLTIP])
+    stelle = o.find_tooltip([w(x.text, x.x + 1042, x.y + 92, x.w) for x in TOOLTIP]).rect
     assert stelle.left() < 1054 and stelle.right() > 1042 + 190 + 24
     assert stelle.top() < 92 + 12 and stelle.bottom() > 92 + 229 + 20
 
 
 def test_everything_together() -> None:
     def erkennen(bild: QImage) -> list[Word]:
-        if bild.width() == 2560:
-            return TOOLTIP
-        if bild.width() in (118, 177):
+        if bild.width() == 3840:
+            return [Word(x.text, *(1.5 * v for v in x[1:])) for x in TOOLTIP]
+        if bild.width() in (116, 174):
             return [w("118", 80, 300)]
         return TOOLTIP if bild.width() not in (400, 800, 1200) else [
             w("Delve", 40, 72, 50), w("Depth:", 95, 72), w("o", 160, 72, 10)]
@@ -102,7 +174,7 @@ def test_the_corner_alone_is_enough_for_the_sulphite() -> None:
 
     def erkennen(bild: QImage) -> list[Word]:
         groessen.add(bild.width())
-        return [w("118", 80, 300)] if bild.width() in (118, 177) else []
+        return [w("118", 80, 300)] if bild.width() in (116, 174) else []
 
     assert o.read_corner(_bild().copy(ecke), erkennen) == o.ScreenReading(sulphite=118)
     assert max(groessen) < 2560
@@ -191,8 +263,9 @@ def test_a_cost_that_lost_its_first_digit_does_not_win_the_vote(qapp) -> None:
                 w("DEPTH:", 12 * f, 101 * f, 60 * f, 20 * f), w("64", 94 * f, 101 * f, 24 * f, 20 * f),
                 w("LEVELs75", 118 * f, 141 * f, 60 * f, 20 * f),
                 w("COST:", 12 * f, 229 * f, 60 * f, 20 * f), w(kosten, 78 * f, 229 * f, 36 * f, 20 * f)]
-    stelle = o.find_tooltip(erkennen_einmal := [w("DEPTH:", 12, 101), w("COST:", 12, 229)])
+    stelle = o.find_tooltip(erkennen_einmal := [w("DEPTH:", 12, 101), w("COST:", 12, 229)]).rect
     BREIT = [stelle.intersected(_bild().rect()).width()]
-    assert erkennen_einmal and o.read_node(_bild(), erkennen) == {
+    assert erkennen_einmal and o.read_node(
+            _bild(), o.find_tooltip(erkennen_einmal), erkennen) == {
         "node_depth": 64, "node_level": 75, "node_cost": 217,
         "node_name": "Azurite Fissure, Fungal Caverns"}

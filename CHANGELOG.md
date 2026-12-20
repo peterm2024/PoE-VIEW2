@@ -60,9 +60,16 @@ nach [SemVer](https://semver.org/lang/de/).
 - **Delve: Azurite, Flares und Dynamit** liest der Ring mit. Ist der Vorrat
   im Lager nicht aufgefüllt, wird er rot und hält den zweiten Klick auf.
   Das Fenster zeigt oben den zuletzt gelesenen Stand (Peters Ideen).
+- **Delve: eine Mini-Karte der eigenen Mine** am rechten Rand des Fensters,
+  mit Tiefe, Monsterlevel und bestem Bereich. Jeder Klick auf den Ring liest die
+  gegangenen Wege mit und setzt sie maßstabsgetreu an, je Liga eine Karte
+  (Peters Idee).
 - **Delve: Tabelle und Graph-Tooltips nennen Knoten, Tiefe und Boss.** Nicht
   vollständig gelesene Bilder bleiben für die Fehlersuche im Log-Ordner
-  (die letzten 20, nie verschickt).
+  (die letzten 20, nie verschickt). Ein Tooltip, von dessen grauer Schrift
+  Windows nur "D" und "C" erkennt, wird trotzdem gelesen, und bei besuchten
+  Knoten steht "already visited" statt einer Fehlermeldung. Behoben: Sulphite
+  kam manchmal mit einer Ziffer zu viel an (567 statt 56).
 
 ### Geändert
 

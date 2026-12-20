@@ -57,6 +57,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 
 from poe_view import config
 from poe_view.services.delve_depth import base_cost, monster_level
+from poe_view.services.delve_map import Section, read_chart
 
 log = logging.getLogger(__name__)
 
@@ -70,13 +71,19 @@ _TIMEOUT_S = 5.0
 # Der Bereich oben rechts, gemessen bei 1440 Pixeln Höhe: PoE skaliert
 # seine Oberfläche mit der Fensterhöhe und hängt sie an den rechten Rand.
 _HOEHE = 1440
-_SAEULE = (580, 118, 360)        # Abstand vom rechten Rand, Breite, Höhe
+# Breite 116: Bei 118 ragte das Gold-Symbol in zwei von 20 Bildern herein,
+# aus 56 wurde 567 (2026-12-20).
+_SAEULE = (580, 116, 360)        # Abstand vom rechten Rand, Breite, Höhe
 _KARTENTEXT = (400, 360)         # Breite (vom rechten Rand), Höhe
 # Für die eine kleine Zahl ohne Beschriftung: mehr Größen, und jede noch
 # einmal mit einem dunklen Rand ringsum. Bei fünf Auflösungen × vier Bildern
 # (2026-12-20) 19-mal richtig, einmal nichts, nie falsch.
 _SKALEN_ZAHL = (1, 1.5, 2, 3)
 _SKALEN_TOOLTIP = (1, 2, 3, 4)
+# Fürs Finden des Tooltips im ganzen Bild. In Originalgröße drehte Windows
+# das Bild manchmal leicht und verlor ganze Wörter; bei 1,5 standen "Dept…"
+# und "Monst…" in allen 16 Bildern mit Tooltip (2026-12-20).
+_SKALEN_GANZ = (1.5, 1)
 # Auf der Karte, gemessen von der MITTE des Fensters, wieder bei 1440 Pixeln
 # Höhe: Azurite, Flares, Dynamit untereinander (ohne die Symbole daneben),
 # und oben links "Visit: …".
@@ -112,6 +119,8 @@ class ScreenReading(NamedTuple):
     node_level: int | None = None
     node_cost: int | None = None
     node_name: str = ""
+    visited: bool = False               # unter der Maus ein besuchter Knoten
+    chart: Section | None = None        # die Wege auf der Karte (§delve_map)
 
     @property
     def empty(self) -> bool:
@@ -122,7 +131,7 @@ class ScreenReading(NamedTuple):
         Ende eines Ausflugs fehlt er zu Recht, das lässt sich nicht
         unterscheiden."""
         felder = {"sulphite": self.sulphite}
-        if whole:
+        if whole and not self.visited:
             felder |= {"node_depth": self.node_depth, "node_level": self.node_level,
                        "node_cost": self.node_cost,
                        # Zwei Zeilen: Knoten und Biom.
@@ -225,22 +234,90 @@ def parse_overlay(woerter: list[Word]) -> dict[str, int | None]:
             "level": _beschriftet(woerter, "level")}
 
 
-def find_tooltip(woerter: list[Word]) -> QRect | None:
+def _ganze_woerter(woerter: list[Word]) -> list[Word]:
+    """"Depth:" und "Cost:" wiederherstellen. Von der grauen Schrift kam
+    einmal nur "D" und "C" an (2026-12-20, 12:12:51), "Level:" und "Sulphite"
+    dagegen immer: "Cost" steht ganz links in der Zeile von "Sulphite",
+    "Depth" ganz links in der Zeile über "Level"."""
+    def ganz_links(anker: Word, hoch: float) -> Word | None:
+        zeile = [w for w in woerter if w.x <= anker.x
+                 and abs(w.y - (anker.y - hoch)) < anker.h * 0.6 and anker.x - w.x < anker.h * 14]
+        return min(zeile, key=lambda w: w.x, default=None)
+
+    for s in woerter:
+        if not re.match(r"s.lphite", s.text, re.IGNORECASE):
+            continue
+        for lv in woerter:
+            if not (lv.text.lower().startswith("lev") and 0 < s.y - lv.y < s.h * 8):
+                continue
+            kosten = ganz_links(s, 0)
+            # Zeilenabstand: zwei Zeilen und ein Trennstrich bis zu den Kosten.
+            tiefe = ganz_links(lv, (s.y - lv.y) * 0.43)
+            if kosten and tiefe and abs(kosten.x - tiefe.x) < s.h:
+                return [w._replace(text="Cost:") if w is kosten and w.text[:1] in "cC"
+                        else w._replace(text="Depth:") if w is tiefe and w.text[:1] in "dD"
+                        else w for w in woerter]
+    return woerter
+
+
+class Tooltip(NamedTuple):
+    """Wo "Depth:" und die letzte Zeile im ganzen Bild stehen. Das sind die
+    Kosten, außer der Knoten ist schon besucht: Dann nennt er keine."""
+
+    depth: Word
+    last: Word
+    visited: bool = False
+
+    @property
+    def rect(self) -> QRect:
+        d, k = self.depth, self.last
+        zeile = max(d.h, 1)
+        return QRect(int(d.x - zeile), int(d.y - zeile * 6.5), int(zeile * 22),
+                     int(k.y + k.h - d.y + zeile * 8))
+
+
+def find_tooltip(woerter: list[Word]) -> Tooltip | None:
     """Der Knoten-Tooltip der Karte, gefunden an "Depth:" und "Cost:" links
     untereinander. Darüber stehen zwei Namenszeilen."""
-    tiefen = [w for w in woerter if w.text.lower().startswith("depth")]
+    woerter = _ganze_woerter(woerter)
+    tiefen = [w for w in woerter if w.text.lower().startswith("dept")]
     kosten = [w for w in woerter if w.text.lower().startswith("cost")]
     for d in tiefen:
         for k in kosten:
             zeile = max(d.h, 1)
             if abs(d.x - k.x) < zeile * 2 and 0 < k.y - d.y < zeile * 12:
-                return QRect(int(d.x - zeile), int(d.y - zeile * 6.5), int(zeile * 22),
-                             int(k.y + k.h - d.y + zeile * 8))
+                return Tooltip(d, k)
+    return _besuchter(woerter, tiefen)
+
+
+def _besuchter(woerter: list[Word], tiefen: list[Word]) -> Tooltip | None:
+    """Der Tooltip eines besuchten Knotens: "Depth:", direkt darunter und
+    linksbündig "Monster Level:", keine Kosten. Danach noch ein, zwei Zeilen
+    Text."""
+    for d in tiefen:
+        h = max(d.h, 1)
+        # "Delve Depth: 62" der Übersichtskarte steht nicht am Zeilenanfang.
+        if any(w.text.lower().startswith("delve") and abs(w.y - d.y) < h for w in woerter):
+            continue
+        darin = sorted((w for w in woerter if d.x - h < w.x < d.x + h * 20 and w.y > d.y + h),
+                       key=lambda w: w.y)
+        if not any(w.text.lower().startswith("monst") and w.y - d.y < h * 3
+                   and abs(w.x - d.x) < h for w in darin):
+            continue
+        letzte = d
+        for w in darin:
+            if w.y - letzte.y > h * 3:
+                break
+            if re.match(r"s.lphite|cost", w.text, re.IGNORECASE):
+                return None         # Kosten gibt es, nur nicht ganz gelesen
+            letzte = w
+        return Tooltip(d, letzte, visited=True)
     return None
 
 
 def parse_tooltip(woerter: list[Word]) -> dict[str, int | None]:
-    return {"node_depth": _beschriftet(woerter, "depth"),
+    woerter = _ganze_woerter(woerter)
+    return {"node_depth": _beschriftet(woerter, "dept"),
             # "Level" ist einmal als "LEV" angekommen.
             "node_level": _beschriftet(woerter, "lev"),
             "node_cost": _beschriftet(woerter, "cost")}
@@ -248,7 +325,8 @@ def parse_tooltip(woerter: list[Word]) -> dict[str, int | None]:
 
 def _name_im_tooltip(woerter: list[Word]) -> str:
     """Die zwei Namenszeilen über "Depth:" — "Azurite Cavity, Fungal Caverns"."""
-    tiefe = next((w for w in woerter if w.text.lower().startswith("depth")), None)
+    woerter = _ganze_woerter(woerter)
+    tiefe = next((w for w in woerter if w.text.lower().startswith("dept")), None)
     if tiefe is None:
         return ""
     oben = sorted((w for w in woerter if w.y + w.h < tiefe.y and w.x >= tiefe.x - tiefe.h),
@@ -288,12 +366,29 @@ def corner_rect(breite: int, hoehe: int) -> QRect:
 
 
 def read_image(bild: QImage, erkennen: Recognizer | None = None) -> ScreenReading:
-    """Ecke UND Knoten, aus einem Bild des ganzen Spielfensters.
-    ``erkennen`` ist für Tests austauschbar."""
+    """Ecke, Knoten und die Wege der Karte, aus einem Bild des ganzen
+    Spielfensters. ``erkennen`` ist für Tests austauschbar."""
     if bild.isNull():
         return ScreenReading()
     ecke = read_corner(bild.copy(corner_rect(bild.width(), bild.height())), erkennen)
-    return ecke._replace(**read_node(bild, erkennen))
+    tooltip = None
+    for skala in _SKALEN_GANZ:
+        woerter = (erkennen or recognize)(_skaliert(bild, skala))
+        tooltip = find_tooltip([Word(w.text, *(wert / skala for wert in w[1:]))
+                                for w in woerter])
+        if tooltip is not None:
+            break
+    knoten = read_node(bild, tooltip, erkennen)
+    try:
+        karte = read_chart(bild, tooltip and (tooltip.depth.x, tooltip.depth.y),
+                           tooltip.last.y if tooltip else 0, knoten.get("node_depth"))
+    except Exception:  # noqa: BLE001 — Schmuck, darf die Zahlen nicht kosten
+        log.exception("Delve: Karte nicht gelesen")
+        karte = None
+    if tooltip is not None and tooltip.visited:
+        # Seine Tiefe hilft der Karte, er ist aber kein neuer Knoten.
+        return ecke._replace(visited=True, chart=karte)
+    return ecke._replace(**knoten, chart=karte)
 
 
 def read_corner(bild: QImage, erkennen: Recognizer | None = None) -> ScreenReading:
@@ -361,18 +456,23 @@ def _schwarzweiss(bild: QImage, schwelle: int) -> QImage:
     return gross
 
 
-def read_node(bild: QImage, erkennen: Recognizer | None = None) -> dict:
+def read_node(bild: QImage, tooltip: Tooltip | None,
+              erkennen: Recognizer | None = None) -> dict:
     """Die ``node_*``-Felder aus dem Tooltip der Karte, leer ohne Tooltip."""
     erkennen = erkennen or recognize
-    stelle = find_tooltip(erkennen(bild))
-    if stelle is None:
+    if tooltip is None:
         return {}
-    ausschnitt = bild.copy(stelle.intersected(bild.rect()))
+    ausschnitt = bild.copy(tooltip.rect.intersected(bild.rect()))
     lesungen = [erkennen(_skaliert(ausschnitt, s)) for s in _SKALEN_TOOLTIP]
     namen = Counter(n for n in map(_name_im_tooltip, lesungen) if n)
     werte = [parse_tooltip(w) for w in lesungen]
     tiefe = vote(werte)["node_depth"]
-    if tiefe is not None:
+    level = vote(werte)["node_level"]
+    if tiefe is not None and level is not None and level != monster_level(tiefe):
+        # Verlorene erste Ziffer: "Depth: 38" kam mehrheitlich als 8 an.
+        for w in werte:
+            w["node_depth"] = None
+    elif tiefe is not None:
         for w in werte:
             # Verlorene erste Ziffer: 217 kam in zwei von drei Größen als 17
             # an (2026-12-20, Tiefe 64) und hätte die Abstimmung gewonnen.

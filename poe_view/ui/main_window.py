@@ -36,6 +36,7 @@ from poe_view.services import (cache_backup, cache_writer, data_cache, delve_log
                                icon_cache, mod_collection, mod_knowledge,
                                lab_runs, league_log, poe2_probe, price_cache,
                                season_log, xp_history, zone_catalog)
+from poe_view.services.delve_map import MapStore
 from poe_view.services.experience import (death_loss, experience_multiplier, penalty_caption,
                                           time_to_next_level)
 from poe_view.services.instance_lock import InstanceLock
@@ -6753,7 +6754,8 @@ class MainWindow(QMainWindow):
             kills_on=self._settings().value(self._DELVE_KILLS_KEY, False, type=bool),
             save_kills_on=lambda an: self._settings().setValue(self._DELVE_KILLS_KEY, an),
             character_level=self._active_character_level,
-            read_supplies=delve_ocr.read_supplies, at_base=self._at_delve_base)
+            read_supplies=delve_ocr.read_supplies, at_base=self._at_delve_base,
+            maps=MapStore(lambda: self._account_name or "", self._active_league))
         self._delve_window.show()
 
     _DELVE_HOTKEY_KEY = "delve/hotkey"
@@ -7369,6 +7371,15 @@ class MainWindow(QMainWindow):
         if not watches:
             return 0
         return max(watches, key=lambda w: w.last_snapshot_at).level
+
+    def _active_league(self) -> str:
+        """Die Liga des Charakters, der gerade spielt, aus demselben Grund wie
+        oben. Ohne veröffentlichte Erfahrung die des angepinnten, sonst die
+        gewählte."""
+        namen = sorted(self._xp_watch, key=lambda n: self._xp_watch[n].last_snapshot_at,
+                       reverse=True)
+        ligen = {c.name: c.league for c in self._all_characters}
+        return next((ligen[n] for n in namen if ligen.get(n)), "") or self._favourites_league()
 
     def _open_zone_table(self) -> None:
         """Die Zonen-Tabelle (§4.56). Wie das Mod-Album eine neue Instanz

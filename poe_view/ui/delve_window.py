@@ -27,14 +27,16 @@ from typing import NamedTuple
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QImage, QKeySequence, QPainter, QPen, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog,
-                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton,
-                               QSplitter, QTableWidget, QTableWidgetItem, QToolTip, QVBoxLayout,
-                               QWidget)
+                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu,
+                               QMessageBox, QPushButton, QSplitter, QTableWidget,
+                               QTableWidgetItem, QToolTip, QVBoxLayout, QWidget)
 
 from poe_view.services import delve_log as dl
 from poe_view.services.delve_depth import best_range, depth_range
+from poe_view.services.delve_map import MapStore
 from poe_view.services.delve_ocr import ScreenReading, Supplies
 from poe_view.services.lab_runs import format_duration
+from poe_view.ui.delve_minimap import MineMapView
 from poe_view.ui.delve_ring import NOTICE_MS, CursorRing, Notice
 from poe_view.ui.game_capture import HOTKEYS, LEFT_OF_ONE, GlobalHotkey, game_is_foreground
 from poe_view.ui.taskbar import show_in_taskbar
@@ -476,7 +478,8 @@ def notice_text(r: ScreenReading) -> tuple[str, bool]:
     else:
         # Tiefe ohne Kosten: ein Tooltip war da, nur nicht ganz lesbar.
         knoten = r.node_depth is None and r.node_level is None
-        zeilen.append("no node under the mouse" if knoten else "✗ the cost was not read")
+        zeilen.append("already visited" if r.visited else
+                      "no node under the mouse" if knoten else "✗ the cost was not read")
     return "\n".join(zeilen), r.sulphite is not None and knoten
 
 
@@ -497,14 +500,17 @@ class DelveWindow(QDialog):
                  save_kills_on: Callable[[bool], None] | None = None,
                  character_level: Callable[[], int] = lambda: 0,
                  read_supplies: Callable[[QImage], Supplies] | None = None,
-                 at_base: Callable[[], bool] = lambda: False) -> None:
+                 at_base: Callable[[], bool] = lambda: False,
+                 maps: MapStore | None = None) -> None:
         """``grab(ganz)`` nimmt ein Bild auf, die Ecke oder das ganze
         Spielfenster, ``None`` ohne Spiel; ``read(bild, ganz)`` liest es und
         läuft im Hintergrund. Fehlt ``grab``, gibt es weder Knopf noch
         Ring. ``send_kills()`` schickt einmal ``/kills`` und nennt den Grund,
         wenn nicht (§game_command). ``read_supplies(bild)`` liest Flares und
         Dynamit sofort beim Klick; ``at_base()`` sagt, ob der Charakter laut
-        Log in der Basis steht, falls die Karte es nicht verrät."""
+        Log in der Basis steht, falls die Karte es nicht verrät. ``maps`` hält
+        die Mini-Karte am rechten Rand, die aus den Bildern des Rings wächst
+        (§delve_map); ohne ``grab`` bliebe sie leer und fehlt."""
         super().__init__(parent)
         self.setWindowTitle("Delve")
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint
@@ -536,6 +542,7 @@ class DelveWindow(QDialog):
         self._character_level = character_level
         self._read_supplies, self._at_base = read_supplies, at_base
         self._vorrat = Supplies()
+        self._maps = maps if grab is not None else None
         self._data = dl.DelveData()
         self._events: list[dl.Event] = []
 
@@ -604,7 +611,14 @@ class DelveWindow(QDialog):
         teiler.addWidget(self.table)
         teiler.setStretchFactor(1, 1)
         teiler.setSizes([170, 330])
-        aufbau = QVBoxLayout(self)
+        ganz = QHBoxLayout(self)
+        aufbau = QVBoxLayout()
+        ganz.addLayout(aufbau, stretch=1)
+        self.minimap = None
+        if self._maps is not None:
+            self.minimap = MineMapView(self._karte_leeren)
+            ganz.addWidget(self.minimap)
+        self._inhalt = aufbau
         aufbau.addLayout(kopf)
         if grab is not None:
             aufbau.addLayout(self._lese_zeile(hotkey, kills_on))
@@ -614,6 +628,8 @@ class DelveWindow(QDialog):
         self.refresh()
         self._spaltenbreiten()
         self.resize(900, 600)
+        if self.minimap is not None:
+            self.resize(max(900, self._ohne_karte()) + self._karte_breite(), 600)
 
     # --- Vom Bildschirm lesen (§delve_ocr) ------------------------------- #
 
@@ -727,6 +743,9 @@ class DelveWindow(QDialog):
             log.error("Delve: Lesen vom Bildschirm fehlgeschlagen", exc_info=ergebnis)
             self._melden("Text recognition failed, please type the numbers in.", False, stelle)
             return
+        if self._maps is not None and ergebnis.chart is not None:
+            if self._maps.add(ergebnis.chart):
+                self._karte_zeigen()
         vorrat = self._vorrat if stelle is not None else Supplies()
         ablesungen = readings_from_screen(ergebnis, jetzt, vorrat)
         if not ablesungen:
@@ -867,6 +886,7 @@ class DelveWindow(QDialog):
         self.summary_label.setText(" · ".join(
             t for t in (summary(data), range_text(self._character_level())) if t))
         self._graph_zeigen()
+        self._karte_zeigen()
         # Jüngstes oben: Beim Beobachten interessiert, was gerade passiert.
         self._events = list(reversed(dl.events(data)))
         balken = self.table.verticalScrollBar()
@@ -880,6 +900,37 @@ class DelveWindow(QDialog):
                                            | Qt.AlignmentFlag.AlignVCenter)
                 self.table.setItem(zeile, spalte, zelle)
         balken.setValue(scroll)
+
+    def _karte_zeigen(self) -> None:
+        if self.minimap is not None:
+            self.minimap.set_map(self._maps.load(), best_range(self._character_level()))
+
+    def _karte_leeren(self) -> None:
+        self._maps.clear()
+        self._karte_zeigen()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 — Qt-Name
+        """Im schmalen Fenster geht die Tabelle vor."""
+        super().resizeEvent(event)
+        self._karte_passt()
+
+    def _karte_passt(self) -> None:
+        if self.minimap is None:
+            return
+        # Von Hand: Das Layout rechnete die Leiste mit, und das Fenster würde
+        # nie schmal genug, um sie auszublenden.
+        rand = self.layout().contentsMargins()
+        self.setMinimumSize(self._ohne_karte(),
+                            self._inhalt.minimumSize().height() + rand.top() + rand.bottom())
+        self.minimap.setVisible(self.width() >= self._ohne_karte() + self._karte_breite())
+
+    def _ohne_karte(self) -> int:
+        """So breit muss das Fenster ohne die Mini-Karte mindestens sein."""
+        rand = self.layout().contentsMargins()
+        return self._inhalt.minimumSize().width() + rand.left() + rand.right()
+
+    def _karte_breite(self) -> int:
+        return self.layout().spacing() + self.minimap.width()
 
     def _graph_zeigen(self) -> None:
         m = METRICS[max(0, self.metric_combo.currentIndex())]

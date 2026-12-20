@@ -10777,6 +10777,21 @@ def test_the_penalty_follows_the_character_that_published_last(qapp) -> None:
         win.worker.wait(5000)
 
 
+def test_the_mine_map_belongs_to_the_league_being_played(qapp) -> None:
+    """Jede Liga hat ihre eigene Mine; die offene Ansicht zaehlt nicht."""
+    win = MainWindow()
+    try:
+        win._current_league = "Standard"
+        win._all_characters = [Character(name="PeterM", league="Covens", level=72),
+                               Character(name="WitchOfPeter", league="Standard", level=96)]
+        assert win._active_league() == "Standard"
+        win._on_character_snapshot("PeterM", 72, 500_000)
+        assert win._active_league() == "Covens"
+    finally:
+        win.worker.stop()
+        win.worker.wait(5000)
+
+
 # --- Beute-Mitschrift: welcher Zone gehoert, was gerade veroeffentlicht
 # wurde (Peter, 2026-09-27: "Einfach mal beobachten") ------------------ #
 

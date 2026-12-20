@@ -130,6 +130,7 @@ PoE-VIEW2/
 │   │   ├── delve_bosses.py     # Boss zum Namen eines Delve-Knotens (§4.73)
 │   │   ├── delve_depth.py      # Welche Tiefe sich lohnt (§4.73)
 │   │   ├── delve_log.py        # Delve-Ausflüge, XP, Ablesungen (§4.73)
+│   │   ├── delve_map.py        # Gegangene Wege von der Minenkarte (§4.73)
 │   │   ├── delve_ocr.py        # Sulphite/Tiefe aus einem Bild lesen (§4.73)
 │   │   ├── zone_loot_log.py    # Beute je Zone, nur Entwicklung (§4.56.6)
 │   │   ├── gem_xp_log.py       # Gem-XP-Mitschrift, nur Entwicklung (§4.35)
@@ -177,6 +178,7 @@ PoE-VIEW2/
 │       ├── zone_table.py       # Zonen-Tabelle (§4.56.2)
 │       ├── kills_reminder.py   # Gong und Fenster für /kills (§4.59)
 │       ├── lab_board.py        # Lab-Bestenliste und Stoppuhr (§4.71)
+│       ├── delve_minimap.py    # Mini-Karte am Rand des Delve-Fensters (§4.73)
 │       ├── delve_ring.py       # Ring um den Mauszeiger, Rückmeldung im Spiel (§4.73)
 │       ├── delve_window.py     # Delve-Fenster: Rohdaten und Graph (§4.73)
 │       ├── game_capture.py     # Bild des Spielfensters, globale Taste (§4.73)
@@ -10579,6 +10581,50 @@ stehen auf der Karte, gelesen wird beim DRÜCKEN des ersten Klicks, rund
 an und gewann die Abstimmung. Ein Preis unter der Hälfte des Grundpreises
 dieser Tiefe (`delve_depth.base_cost`) zählt nicht mehr. Der Monsterlevel
 folgt aus der Tiefe und wird nicht mehr gelesen.
+
+**Die Mini-Karte** (`services/delve_map.py`, `ui/delve_minimap.py`, Peter:
+"eine Art Mini-Map von unserer Mine […] Reines Eye-Candy", und: "Die
+seitliche Lage der Knoten bekommen wir doch aus der Minenkarte"). Es wird
+kein Verlauf erkannt, sondern Gelb übertragen: Die Karte ist ein Raster,
+auf dem Schacht liegen die Knoten exakt 130 Pixel auseinander (bei 1440
+Pixeln Höhe, herausgezoomt 65), und eine Reihe ist eine Tiefe. Die gelben
+Pixel landen in einem Raster mit zehn Punkten je Tiefe ab Schachtmitte,
+zwei Bilder passen dann unabhängig von Zoom und Ausschnitt aufeinander, und
+Zusammensetzen heißt Vereinigen.
+
+- *Schacht:* die senkrechte Linie, die in gleichen Abständen von Knoten
+  unterbrochen ist. Die Länge der Lücke muss zum Abstand passen, das hält
+  Tooltip-Kanten heraus. Ohne Schacht im Bild wird nichts übernommen.
+- *Tiefe:* aus dem Tooltip, sein Knoten liegt genau unter seiner Mitte. Auch
+  ein besuchter Knoten hilft; er nennt keine Kosten (`Tooltip.visited`) und
+  zählt nicht als neuer. Ohne Tooltip entscheiden die bekannten Seitenwege:
+  der größere Teil muss passen, und zwar nur an einer Stelle. Ein bekannter
+  Weg, der im Bild fehlt, spricht dagegen, außer Tooltip oder Bedienung
+  verdecken ihn. Widersprechen sich beide, wird das Bild verworfen.
+- *Bedienung:* Kerze, Info-Knopf, Vorrat und Säule haben stellenweise
+  dasselbe Gelb. Ihre festen Plätze (`_BEDIENUNG`) werden ausgespart.
+- *Geprüft* (2026-12-20) an elf Bildern: Die Wege lagen deckungsgleich auf
+  den Linien des Screenshots, und die Knoten auf 72, 74 und 75 dort, wo die
+  Ablesungen sie nennen. 30 bis 60 ms je Bild, im Hintergrund. Im ersten
+  Lauf füllte Peter die Karte mit 20 Klicks von Tiefe 0 bis 79.
+- *Skala:* rechts die Tiefe, links der Monsterlevel (`monster_level`, Peters
+  Wunsch), in denselben Zeilen.
+- *Ablage* `delve-map-<Konto>.json`, eine Karte je Liga: der Liga des
+  Charakters, der gerade spielt (`_active_league`), nicht der angezeigten.
+- Der graue Schacht reicht immer von 0 bis zum tiefsten Schachtknoten, auch
+  wo nie ein Bild war. Unter der nötigen Fensterbreite verschwindet die
+  Leiste; sie darf deshalb nicht in die Mindestgröße des Layouts eingehen.
+
+**Verschluckte Buchstaben:** Von "Depth:" und "Cost:" kam einmal nur "D" und
+"C" an, der Knoten war verloren. `_ganze_woerter` stellt beide über ihre
+Lage zu "Level" und "Sulphite" wieder her, die immer lesbar waren. Gesucht
+wird der Tooltip seither zuerst bei anderthalbfacher Größe: In Originalgröße
+drehte Windows das Bild manchmal leicht und verlor ganze Wörter.
+
+**Zahlen, die nicht sein können:** "Depth: 38" kam mehrheitlich als 8 an;
+passt die Tiefe nicht zum gelesenen Monsterlevel, gilt sie als nicht gelesen.
+Und aus 56 Sulphite wurde 567, weil der Ausschnitt zwei Pixel in das
+Gold-Symbol ragte: 116 statt 118 Pixel Breite lasen alle 23 Bilder richtig.
 
 **`/kills` mit demselben Klick** (`ui/game_command.py`, Peter: "Dürfen wir
 nach Betätigen des Ring Buttons auch ein /kills an PoE schicken?"). Ab Werk
