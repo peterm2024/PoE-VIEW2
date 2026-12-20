@@ -23,7 +23,10 @@ from poe_view.ui.theme import DASH_OK
 
 GROUND = "#15130f"
 PATH = "#e0b93a"
-TEXT = "#d8d4c8"
+# Die beiden Skalen (Peter: Tiefe "eher blau-grau-grün", Monsterlevel
+# "rot-braun"). Kontrast zum Grund 8,1 und 6,7, auf dem grünen Band 5,7 und
+# 4,6.
+DEPTH_TEXT, LEVEL_TEXT = "#8db3ae", "#d08a6c"
 SHAFT = "#4a443a"
 HERE = "#ff6a45"
 WIDTH = 164
@@ -133,18 +136,17 @@ class MineMapView(QWidget):
         hoch = self.fontMetrics().height()
         rechts, links = flaeche.right(), flaeche.left()
         mitte = Qt.AlignmentFlag.AlignVCenter
-        maler.setPen(QColor(TEXT))
-        maler.drawText(QRectF(4, 3, links, hoch), Qt.AlignmentFlag.AlignLeft | mitte, LEVEL_TITLE)
-        maler.drawText(QRectF(0, 3, self.width() - 4, hoch), Qt.AlignmentFlag.AlignRight | mitte,
-                       DEPTH_TITLE)
-        for tiefe in range(0, int(self.deepest()) + 1, stufe):
-            y = oben + tiefe * je
-            maler.drawLine(QPointF(rechts - 3, y), QPointF(rechts + 1, y))
-            maler.drawLine(QPointF(links - 1, y), QPointF(links + 3, y))
-            maler.drawText(QRectF(rechts, y - hoch / 2, self.width() - rechts - 4, hoch),
-                           Qt.AlignmentFlag.AlignRight | mitte, str(tiefe))
-            maler.drawText(QRectF(4, y - hoch / 2, links, hoch),
-                           Qt.AlignmentFlag.AlignLeft | mitte, str(monster_level(tiefe)))
+        for x, farbe, seite, titel, wert in (
+                (links - 1, LEVEL_TEXT, Qt.AlignmentFlag.AlignLeft, LEVEL_TITLE, monster_level),
+                (rechts - 3, DEPTH_TEXT, Qt.AlignmentFlag.AlignRight, DEPTH_TITLE, int)):
+            maler.setPen(QColor(farbe))
+            spalte = QRectF(4, 3, self.width() - 8, hoch)
+            maler.drawText(spalte, seite | mitte, titel)
+            for tiefe in range(0, int(self.deepest()) + 1, stufe):
+                y = oben + tiefe * je
+                maler.drawLine(QPointF(x, y), QPointF(x + 4, y))
+                spalte.moveTop(y - hoch / 2)
+                maler.drawText(spalte, seite | mitte, str(wert(tiefe)))
 
     # --- Maus ------------------------------------------------------------- #
 

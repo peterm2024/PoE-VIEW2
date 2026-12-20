@@ -10611,7 +10611,7 @@ Zusammensetzen heißt Vereinigen.
   den Linien des Screenshots, und die Knoten auf 72, 74 und 75 dort, wo die
   Ablesungen sie nennen. 30 bis 60 ms je Bild, im Hintergrund. Im ersten
   Lauf füllte Peter die Karte mit 20 Klicks von Tiefe 0 bis 79.
-- *Skala:* rechts die Tiefe, links der Monsterlevel (`monster_level`, Peters
+- *Skala:* rechts die Tiefe (blaugrün), links der Monsterlevel (rotbraun, Peters
   Wunsch), in denselben Zeilen.
 - *Ablage* `delve-map-<Konto>.json`, eine Karte je Liga: der Liga des
   Charakters, der gerade spielt (`_active_league`), nicht der angezeigten.

@@ -243,3 +243,13 @@ def test_paths_and_the_last_node_are_painted(qapp) -> None:
     nah = [bild.pixelColor(round(leiste.point(-40, 700).x()), round(leiste.point(0, 700).y()) + d)
            for d in (-1, 0, 1)]
     assert max(c.red() for c in nah) > 120
+
+
+def test_level_and_depth_have_their_own_colour(qapp) -> None:
+    bild = _leiste(dm.MineMap()).grab().toImage()
+
+    def farben(von, bis):
+        return {bild.pixelColor(x, y).name() for x in range(von, bis) for y in range(bild.height())}
+    links, rechts = farben(0, 40), farben(mm.WIDTH - 40, mm.WIDTH)
+    assert mm.LEVEL_TEXT in links and mm.DEPTH_TEXT not in links
+    assert mm.DEPTH_TEXT in rechts and mm.LEVEL_TEXT not in rechts
