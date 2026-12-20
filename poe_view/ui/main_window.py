@@ -4890,7 +4890,7 @@ class MainWindow(QMainWindow):
                 watch.uncertain_point = punkt
             elif punkt is not None:
                 self._note_zone_experience(name, punkt)
-                self._note_delve_xp(punkt)
+                self._note_delve_xp(punkt, name)
             self._log_xp_publication(name, watch)
             # ERST den Stand fortschreiben, dann speichern: In die Datei
             # gehört der Stand, der jetzt gilt, nicht der davor.
@@ -6761,6 +6761,7 @@ class MainWindow(QMainWindow):
             save_kills_on=lambda an: self._settings().setValue(self._DELVE_KILLS_KEY, an),
             character_level=self._active_character_level,
             read_supplies=delve_ocr.read_supplies, leads_home=self._delve_click_leads_home,
+            league=self._active_league, league_lookup=self._delve_league_lookup,
             maps=MapStore(lambda: self._account_name or "", self._active_league))
         self._delve_window.show()
 
@@ -6786,6 +6787,11 @@ class MainWindow(QMainWindow):
         delve_ocr.keep_unread(bild, gelesen, ganz)
         return gelesen
 
+    def _delve_league_lookup(self):
+        """Wie bei der Zonen-Tabelle (§_league_lookup); 50 ms auf Peters Log."""
+        pfad = self._client_log_path
+        return self._league_lookup(pfad) if pfad is not None else (lambda zeit: "")
+
     def _load_delve_data(self) -> delve_log.DelveData:
         return delve_log.refresh(self._client_log_path, self._account_name or "")
 
@@ -6800,7 +6806,7 @@ class MainWindow(QMainWindow):
         except Exception:  # noqa: BLE001 — siehe Docstring
             log.exception("Delve-Fenster: Aktualisieren fehlgeschlagen")
 
-    def _note_delve_xp(self, point: XpPoint) -> None:
+    def _note_delve_xp(self, point: XpPoint, character: str = "") -> None:
         """Einen XP-Zuwachs aus Delve mitschreiben — auch bei geschlossenem
         Fenster, er lässt sich nicht nachholen. Lag eine Map dazwischen, ist
         er nicht teilbar und fällt weg, außer sie war nur ein Abstecher
@@ -6815,7 +6821,7 @@ class MainWindow(QMainWindow):
         try:
             delve_log.add_xp(self._account_name or "", delve_log.XpGain(
                 datetime.now().replace(microsecond=0), point.gain, point.seconds,
-                max(zone[2] for zone in mine), point.level))
+                max(zone[2] for zone in mine), point.level, character))
         except Exception:  # noqa: BLE001 — die XP-Rechnung geht vor
             log.exception("Delve-XP nicht gespeichert")
             return

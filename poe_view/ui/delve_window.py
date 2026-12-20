@@ -52,8 +52,9 @@ COLUMNS = ("Time", "Event", "Monster Level", "Duration", "XP", "XP/h", "Sulphite
 _NUMBERS = range(2, 8)
 # Eine Zeile je Knoten (Peter, 2026-12-20: "fang mit einer Zeile je Knoten
 # an"); die Rohdaten oben gibt es weiter unter "All events".
-NODE_COLUMNS = ("Time", "Node", "Depth", "Level", "Duration", "Kills", "XP", "XP/h", "Sulphite")
-_NODE_NUMBERS = range(2, 9)
+NODE_COLUMNS = ("Time", "Node", "Depth", "Level", "Duration", "Kills", "Azurite", "XP", "XP/h",
+                "Sulphite")
+_NODE_NUMBERS = range(2, 10)
 _LATEST, _ALL = "latest", "all"
 # Die Antwort steht nach 0,1 s im Log, das im Takt von zwei Sekunden gelesen wird.
 KILLS_ANSWER_MS = 5000
@@ -453,6 +454,7 @@ def node_rows(data: dl.DelveData, datum: bool = False) -> list[Row]:
             _uhr(n.start, datum), _knoten_text(n.name, n.boss, n.deaths),
             "" if n.depth is None else str(n.depth), str(n.level) if n.level else "",
             format_duration(n.seconds), "" if n.kills is None else f"{n.kills:,}",
+            "" if n.azurite is None else f"{n.azurite:,}",
             "" if n.xp is None else _menge(n.xp),
             "" if n.xp is None or not n.seconds else _menge(n.xp * 3600 / n.seconds),
             f"{n.spent:,}"), ((n.start, True), (n.start, False)))))
@@ -462,14 +464,14 @@ def node_rows(data: dl.DelveData, datum: bool = False) -> list[Row]:
         zeilen.append((1, Row(laufend.at, (
             _uhr(laufend.at, datum), _knoten_text(laufend.note, boss_of(laufend.note)),
             "" if laufend.depth is None else str(laufend.depth), str(level) if level else "",
-            "running", "", "", "", f"{laufend.cost:,}"),
+            "running", "", "", "", "", f"{laufend.cost:,}"),
             ((laufend.at, True), (laufend.at, False)))))
     for e in dl.events(data):
         if e.kind in (dl.ENTERED, dl.LEFT, dl.DEATH, dl.VENDOR):
             text = {dl.DEATH: "☠ Death", dl.VENDOR: f"Vendor · {e.note}"}.get(e.kind, e.kind)
             dauer = format_duration(e.seconds) if e.kind == dl.LEFT and e.seconds else ""
             zeilen.append((_RANG.get(e.kind, 2), Row(e.at, (
-                _uhr(e.at, datum), text, "", "", dauer, "", "", "", ""))))
+                _uhr(e.at, datum), text, "", "", dauer, "", "", "", "", ""))))
     return [z for _rang, z in sorted(zeilen, key=lambda rz: (rz[1].at, rz[0]))]
 
 
@@ -555,6 +557,8 @@ class DelveWindow(QDialog):
                  character_level: Callable[[], int] = lambda: 0,
                  read_supplies: Callable[[QImage], Supplies] | None = None,
                  leads_home: Callable[[QImage], bool] = lambda bild: False,
+                 league: Callable[[], str] = lambda: "",
+                 league_lookup: Callable[[], Callable[[datetime], str]] | None = None,
                  maps: MapStore | None = None) -> None:
         """``grab(ganz)`` nimmt ein Bild auf, die Ecke oder das ganze
         Spielfenster, ``None`` ohne Spiel; ``read(bild, ganz)`` liest es und
@@ -562,7 +566,9 @@ class DelveWindow(QDialog):
         Ring. ``send_kills()`` schickt einmal ``/kills`` und nennt den Grund,
         wenn nicht (§game_command). ``read_supplies(bild)`` liest Flares und
         Dynamit sofort beim Klick, ``leads_home(bild)`` sagt, ob er zurück ins
-        Lager führt. ``maps`` hält die Mini-Karte am rechten Rand, die aus den
+        Lager führt. ``league()`` ist die Liga, in der gespielt wird, und
+        ``league_lookup()`` liefert "Zeitpunkt → Liga": Gezeigt werden nur die
+        Ausflüge dieser Liga, denn jede hat ihre eigene Mine. ``maps`` hält die Mini-Karte am rechten Rand, die aus den
         Bildern des Rings wächst (§delve_map); ohne ``grab`` bliebe sie leer und fehlt."""
         super().__init__(parent)
         self.setWindowTitle("Delve")
@@ -594,6 +600,7 @@ class DelveWindow(QDialog):
             self._wache.timeout.connect(self._taste_abgleichen)
         self._character_level = character_level
         self._read_supplies, self._leads_home = read_supplies, leads_home
+        self._league, self._league_lookup = league, league_lookup
         self._heimweg = False
         self._vorrat = Supplies()
         self._maps = maps if grab is not None else None
@@ -916,13 +923,18 @@ class DelveWindow(QDialog):
     def refresh(self) -> None:
         """Frisch laden; Auswahl, Markierung und Scrollposition bleiben."""
         self._data = self._load()
+        liga = self._league()
+        if liga and self._league_lookup is not None:
+            self._data = dl.of_league(self._data, liga, self._league_lookup())
         gewaehlt = self.trip_combo.currentData() or _LATEST
         self.trip_combo.blockSignals(True)
         self.trip_combo.clear()
         # "Latest trip" folgt dem jüngsten Ausflug — beim Spielen soll
         # niemand umschalten müssen.
         self.trip_combo.addItem("Latest trip", _LATEST)
-        self.trip_combo.addItem(f"All {len(self._data.trips)} trips", _ALL)
+        anzahl = len(self._data.trips)
+        self.trip_combo.addItem(f"All {anzahl} {'trip' if anzahl == 1 else 'trips'}"
+                                + (f" in {liga}" if liga else ""), _ALL)
         for trip in reversed(self._data.trips):
             self.trip_combo.addItem(trip_label(trip), trip.started.isoformat())
         self.trip_combo.setCurrentIndex(max(0, self.trip_combo.findData(gewaehlt)))
@@ -961,7 +973,7 @@ class DelveWindow(QDialog):
             alle = self.trip_combo.currentData() == _ALL
             muster = ("2026-12-18 15:51" if alle else "88:88:88",
                       "Azurite Cavity, Fungal Caverns · boss: Rogue Exiles", "888", "88",
-                      "1:02:05", "8,888", "-888.8M", "-888.8M", "8,888")
+                      "1:02:05", "8,888", "8,888", "-888.8M", "-888.8M", "8,888")
             self._rows = list(reversed(node_rows(data, alle)))
         neu = (spalten, muster) != self._ansicht
         if neu:

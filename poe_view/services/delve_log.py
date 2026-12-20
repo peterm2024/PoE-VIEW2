@@ -35,6 +35,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -108,6 +109,9 @@ class XpGain(NamedTuple):
     seconds: float
     level: int = 0              # Monsterlevel
     character_level: int = 0
+    # Wer: Die Mine teilen sich alle Charaktere einer Liga (poewiki.net,
+    # Delve), XP und Tode nicht. Leer bei Einträgen vor dem 2026-12-20.
+    character: str = ""
 
     @property
     def per_hour(self) -> float:
@@ -255,6 +259,9 @@ class Node(NamedTuple):
     deaths: int = 0
     # Der Level des Charakters damals, aus den XP; 0, wo keine dabei waren.
     character_level: int = 0
+    # Azurite, das der Knoten brachte: der Vorrat beim nächsten Klick minus
+    # der beim eigenen. ``None`` ohne beide oder wenn er sank (aufgefüllt).
+    azurite: int | None = None
 
     @property
     def depths(self) -> tuple[int, int] | None:
@@ -294,6 +301,8 @@ def nodes(data: DelveData) -> list[Node]:
     gerechnet: Dazwischen liegen Maps, und eine Auffüllung, die kleiner ist
     als der Verbrauch, sähe man nicht."""
     strecken: list[tuple[Trip, Node]] = []
+    azurite = {r.at: n for r in data.readings
+               if (n := azurite_in(r.note)) is not None}
     for ausflug, marken in _marken(data):
         for a, b in zip(marken, [*marken[1:], None]):
             if b is not None:
@@ -306,12 +315,15 @@ def nodes(data: DelveData) -> list[Node]:
             if not verbraucht or ende is None or ende <= a.at:
                 continue        # nur angesehen, nicht losgegangen, oder noch unterwegs
             von, bis = _kills_bei(ausflug.kills, a.at), _kills_bei(ausflug.kills, ende)
+            az_a, az_b = azurite.get(a.at), azurite.get(b.at) if b is not None else None
             strecken.append((ausflug, Node(
                 a.at, ende, verbraucht, None if von is None or bis is None else bis - von,
                 name=a.note if a.is_node else "", depth=(tiefe := a.depth if a.is_node else None),
                 level=monster_level(tiefe) if tiefe is not None
                 else _abschnitt_level(ausflug, a.at, ende),
-                deaths=sum(a.at <= tod <= ende for tod in ausflug.deaths))))
+                deaths=sum(a.at <= tod <= ende for tod in ausflug.deaths),
+                azurite=az_b - az_a if az_a is not None and az_b is not None
+                and az_b >= az_a else None)))
     xp = _xp_verteilen(data.xp, strecken)
     return [n._replace(xp=x, character_level=_charakter(data.xp, n))
             for (_t, n), x in zip(strecken, xp)]
@@ -345,6 +357,15 @@ def running_node(data: DelveData) -> Reading | None:
         return None
     letzter = laufend[-1][1][-1]
     return letzter if letzter.is_node else None
+
+
+_AZURITE = re.compile(r"Azurite ([\d,]+)")
+
+
+def azurite_in(note: str) -> int | None:
+    """Der Azurite-Vorrat aus dem Text einer Ablesung ("Azurite 1,827 · …")."""
+    treffer = _AZURITE.search(note)
+    return int(treffer.group(1).replace(",", "")) if treffer else None
 
 
 def _marken(data: DelveData) -> list[tuple[Trip, list[Reading]]]:
@@ -527,9 +548,28 @@ def _xp_trip(data_trips: list[Trip], x: XpGain) -> Trip | None:
 
 def only_trip(data: DelveData, trip: Trip) -> DelveData:
     """Dieselben Daten, auf einen Ausflug beschränkt."""
-    return DelveData(trips=[trip],
-                     xp=[x for x in data.xp if _xp_trip(data.trips, x) is trip],
-                     readings=[r for r in data.readings if trip_of(data.trips, r.at) is trip])
+    return only_trips(data, [trip])
+
+
+def only_trips(data: DelveData, trips: list[Trip]) -> DelveData:
+    """Dieselben Daten, auf diese Ausflüge beschränkt."""
+    def drin(t: Trip | None) -> bool:
+        return any(t is x for x in trips)
+    return DelveData(trips=list(trips),
+                     xp=[x for x in data.xp if drin(_xp_trip(data.trips, x))],
+                     readings=[r for r in data.readings if drin(trip_of(data.trips, r.at))])
+
+
+def of_league(data: DelveData, league: str, league_at: Callable[[datetime], str]) -> DelveData:
+    """Nur die Ausflüge dieser Liga: Jede Liga hat ihre eigene Mine
+    (poewiki.net, Delve). Peter, 2026-12-20: "Ich bin mir nicht sicher, ob
+    die Mine Characterübergreifend in der aktuellen Liga ist" — sie ist es,
+    aber nicht über Ligen hinweg, und "All 59 trips" mischte seit April alle.
+    Ein laufender Ausflug gehört immer dazu; leer ``league`` heißt: alle."""
+    if not league:
+        return data
+    return only_trips(data, [t for t in data.trips
+                             if t.ended is None or league_at(t.started) == league])
 
 
 # --- Ablage -------------------------------------------------------------- #
@@ -571,7 +611,7 @@ def load(path: Path) -> DelveData:
             vendor=[(lesen(z), str(was)) for z, was in e.get("vendor") or []],
             kills=[(lesen(z), int(n)) for z, n in e.get("kills") or []])),
         xp=alle("xp", lambda e: XpGain(lesen(e[0]), float(e[1]), float(e[2]), int(e[3]),
-                                       int(e[4]))),
+                                       int(e[4]), str(e[5]) if len(e) > 5 else "")),
         # Die ersten drei Felder sind Pflicht, der Rest kam mit dem Lesen vom
         # Bild dazu.
         readings=alle("readings", lambda e: Reading(
@@ -593,8 +633,8 @@ def save(path: Path, data: DelveData) -> None:
                    "vendor": [[_zeit(z), was] for z, was in t.vendor],
                    "kills": [[_zeit(z), n] for z, n in t.kills]}
                   for t in data.trips if t.ended],
-        "xp": [[_zeit(x.at), round(x.gain), round(x.seconds, 1), x.level, x.character_level]
-               for x in data.xp],
+        "xp": [[_zeit(x.at), round(x.gain), round(x.seconds, 1), x.level, x.character_level,
+                x.character] for x in data.xp],
         "readings": [[_zeit(r.at), r.sulphite, r.depth, r.level, r.cost, r.note]
                      for r in data.readings]})
 

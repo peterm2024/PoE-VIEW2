@@ -10512,6 +10512,23 @@ Rohdaten bleiben unter "All events", der CSV-Export schreibt sie immer.
 - Den Knoten, in dem man steckt, kennt `nodes` erst nach dem nächsten
   Klick; `running_node` zeigt ihn vorher als "running".
 - Löschen entfernt beide Ablesungen des Klicks (Stand und Knoten).
+- Spalte *Azurite* (Peter: "die gefarmten Azurite im jeweiligen Abschnitt"):
+  Vorrat beim nächsten Klick minus der beim eigenen, aus dem Text der
+  Ablesung (`azurite_in`). Sinkt er, wurde in der Basis aufgefüllt oder
+  aufgerüstet, dann steht nichts da.
+
+**Je Liga** (`of_league`). Peter fragte, ob die Mine charakterübergreifend
+ist. poewiki.net (Delve): "Progress through the mine is shared among all a
+player's characters in a league; different leagues will have different
+Azurite Mines", ebenso Sulphite und die Tiefe des Schachts. "All 59 trips"
+mischte aber alle Ligen seit April. Jetzt zählen nur Ausflüge der Liga, in
+der gespielt wird (`_active_league`, wie die Mini-Karte), zugeordnet wie in
+der Zonen-Tabelle (`_league_lookup`, rund 50 ms). An Peters Daten: 21 von
+59 Ausflügen in Covens, alle aus dem Dezember dabei. Ein laufender Ausflug
+gehört immer dazu. XP, Tode und der Level sind dagegen Sache des
+Charakters; seit dem 2026-12-20 trägt jeder XP-Eintrag seinen Namen
+(`XpGain.character`). Gefiltert wird danach noch nicht: In Covens spielt
+bisher nur einer.
 
 **Kacheln** (`ui/delve_tiles.py`, Peter: "ja, mach die Kopfzeile mit
 Kacheln"): links der Ausflug (Zeit in der Mine, XP/h, Sulphite, Tode, beste

@@ -359,10 +359,56 @@ def test_one_row_per_node_and_a_held_back_click_is_none() -> None:
         ("15:42:30", "Vendor · 2 Items identified"), ("15:42:40", "☠ Death"),
         ("15:56:40", dl.LEFT)]
     knoten = zeilen[2]
-    assert knoten.texts[2:] == ("62", "74", "1:25", "300", "6.0M", "254.1M", "217")
+    assert knoten.texts[2:] == ("62", "74", "1:25", "300", "", "6.0M", "254.1M", "217")
     assert knoten.remove == ((t(115), True), (t(115), False))
     assert zeilen[-1].texts[4] == "16:40" and zeilen[0].remove == ()
     assert dw.node_rows(data, datum=True)[1].texts[0] == "2026-12-18 15:41"
+
+
+def test_the_azurite_a_node_brought() -> None:
+    """Peter, 2026-12-20: "wir sollten die gefarmten Azurite im jeweiligen
+    Abschnitt mit in die Tabelle aufnehmen"."""
+    def klick(s, stand, azurite, kosten=None):
+        rs = [dl.Reading(t(s), stand, note=f"Azurite {azurite:,} · flares 9/9")]
+        return rs + ([dl.Reading(t(s), None, 62, 74, kosten, "Azurite Vault")] if kosten else [])
+    data = dl.DelveData([_trip(0, 3000, 74)], [],
+                        klick(100, 900, 1_259, 217) + klick(200, 683, 1_651, 288)
+                        + klick(300, 395, 411, 288) + klick(400, 107, 900)
+                        + [dl.Reading(t(500), 50), dl.Reading(t(500), None, 62, 74, 57, "X"),
+                           dl.Reading(t(600), 0)])
+    erster, zweiter, dritter, *ohne = dl.nodes(data)
+    assert (erster.azurite, zweiter.azurite, dritter.azurite) == (392, None, 489)  # aufgefüllt
+    assert [n.azurite for n in ohne] == [None, None]          # ohne gelesenen Vorrat
+    assert dw.node_rows(data)[0].texts[6] == "392"
+    assert dl.azurite_in("Azurite 12,345 · flares 3/10") == 12345
+    assert dl.azurite_in("flares 3/10") is None
+
+
+def test_each_league_has_its_own_mine() -> None:
+    """poewiki.net, Delve: "Progress through the mine is shared among all a
+    player's characters in a league; different leagues will have different
+    Azurite Mines"."""
+    alt, neu, laufend = _trip(0, 600, 70), _trip(5000, 5600, 75), _trip(9000, None, 76)
+    data = dl.DelveData([alt, neu, laufend],
+                        [dl.XpGain(t(500), 1, 100, 70), dl.XpGain(t(5500), 2, 100, 75)],
+                        [dl.Reading(t(100), 4000), dl.Reading(t(5100), 3000),
+                         dl.Reading(t(9100), 2000)])
+    liga = {alt.started: "Standard (earlier)", neu.started: "Covens"}
+    covens = dl.of_league(data, "Covens", lambda zeit: liga.get(zeit, "unknown"))
+    assert covens.trips == [neu, laufend]           # der laufende gehört immer dazu
+    assert [x.gain for x in covens.xp] == [2]
+    assert [r.sulphite for r in covens.readings] == [3000, 2000]
+    assert dl.of_league(data, "", lambda zeit: "x") is data
+
+
+def test_the_window_shows_the_league_being_played(qapp) -> None:
+    quelle = _Quelle(_daten())          # zwei Ausflüge
+    liga = {quelle.data.trips[1].started: "Covens"}
+    fenster = quelle.fenster(league=lambda: "Covens",
+                             league_lookup=lambda: lambda zeit: liga.get(zeit, "Standard"))
+    assert fenster.trip_combo.itemText(1) == "All 1 trip in Covens"
+    assert fenster._data.trips == [quelle.data.trips[1]]
+    assert quelle.fenster().trip_combo.itemText(1) == "All 2 trips"     # ohne Liga: alle
 
 
 def test_the_node_you_are_in_shows_as_running() -> None:
@@ -370,7 +416,7 @@ def test_the_node_you_are_in_shows_as_running() -> None:
     data = dl.DelveData([laufend], [], _karte(100, 900, 217, "Azurite Vault, Frozen Hollow"))
     zeile, = dw.node_rows(data)
     assert zeile.texts == ("15:41:40", "Azurite Vault, Frozen Hollow", "62", "74", "running",
-                           "", "", "", "217")
+                           "", "", "", "", "217")
     assert zeile.remove == ((t(100), True), (t(100), False))
     # Ein Klick ohne Knoten beendet ihn, und ein beendeter Ausflug hat keinen laufenden.
     assert dl.running_node(dl.DelveData([laufend], [], data.readings + [dl.Reading(t(300), 683)])) is None
@@ -437,11 +483,15 @@ def test_everything_survives_the_file(tmp_path) -> None:
     trip, = dl.trips_from_lines(_mine(0, 34) + _mine(5, 70) + [
         _zeile(10, ": Trade accepted."), _zeile(11, ": You have killed 5 monsters."),
         _zeile(12, ": WitchOfPeter has been slain.")] + _zone(60, *HIDEOUT))
-    data = dl.DelveData([trip], [dl.XpGain(t(60), -5000, 55.0, 70, 90)],
+    data = dl.DelveData([trip], [dl.XpGain(t(60), -5000, 55.0, 70, 90, "WitchOfPeter")],
                         [dl.Reading(t(1), 5000, 60), dl.Reading(t(2), None, 61),
                          dl.Reading(t(2), None, 62, 74, 217, "Azurite Cavity")])
     dl.save(tmp_path / "d.json", data)
     assert dl.load(tmp_path / "d.json") == data
+    # Einträge von vor dem 2026-12-20 haben keinen Namen.
+    (tmp_path / "alt.json").write_text(
+        '{"xp": [["2026-12-18T15:41:00", 5000, 55.0, 70, 90]]}', encoding="utf-8")
+    assert dl.load(tmp_path / "alt.json").xp == [dl.XpGain(t(60), 5000, 55.0, 70, 90)]
 
 
 def test_a_broken_entry_costs_only_itself(tmp_path) -> None:

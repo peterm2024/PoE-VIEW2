@@ -75,6 +75,10 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Geändert
 
+- **Delve-Fenster nur für die laufende Liga:** Jede Liga hat ihre eigene
+  Mine, bisher standen alle Ausflüge seit April zusammen. Neue Spalte
+  *Azurite* mit dem, was ein Knoten gebracht hat. XP-Einträge merken sich
+  ab jetzt den Charakter (Peters Wünsche).
 - **Delve-Fenster: Kacheln statt Textzeilen** oben: Zeit in der Mine, XP/h,
   Sulphite, Tode und beste Tiefe, rechts der zuletzt gelesene Vorrat.
   Fehlen Flares oder Dynamit, wird die Zahl gelb, unter der Hälfte rot

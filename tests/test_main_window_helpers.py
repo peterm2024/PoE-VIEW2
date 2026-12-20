@@ -11282,10 +11282,11 @@ def test_the_delve_window_follows_the_game_and_records_xp(qapp, tmp_path) -> Non
         for zonen, geschaetzt in (((mine,), False), ((mine, port), False), ((), False),
                                   ((mine,), True), ((mine, kurz), False), ((port,), False)):
             win._note_delve_xp(XpPoint(at=0.0, seconds=150.0, rate=24_000_000, level=90,
-                                       zones=zonen, estimated=geschaetzt))
+                                       zones=zonen, estimated=geschaetzt), "WitchOfPeter")
         gespeichert = delve_log.load(delve_log.data_path("TestAccount#1234")).xp
-        assert [(round(x.gain), x.level, x.character_level) for x in gespeichert] == [
-            (1_000_000, 70, 90)] * 2         # allein, und mit fünf Sekunden Map dabei
+        assert [(round(x.gain), x.level, x.character_level, x.character)
+                for x in gespeichert] == [
+            (1_000_000, 70, 90, "WitchOfPeter")] * 2     # allein, und mit fünf Sekunden Map
         assert len(fenster._data.xp) == 2
     finally:
         win._delve_window.close()
@@ -11317,6 +11318,9 @@ def test_the_delve_ring_reads_the_whole_window_the_button_only_the_corner(
         assert fenster._send_kills is mw.send_kills
         assert fenster._character_level == win._active_character_level
         assert fenster._read_supplies is delve_ocr.read_supplies
+        assert fenster._league == win._active_league
+        win._client_log_path = None
+        assert win._delve_league_lookup()(datetime.now()) == ""
         maus = [None]
         monkeypatch.setattr(mw, "cursor_in_game", lambda: maus[0])
         monkeypatch.setattr(delve_ocr, "leads_home", lambda *was: was)
@@ -11355,13 +11359,14 @@ def test_every_measured_xp_point_reaches_the_delve_log(qapp, monkeypatch) -> Non
     from poe_view.ui.xp_graph import XpPoint
     win = MainWindow()
     gemeldet = []
-    monkeypatch.setattr(win, "_note_delve_xp", gemeldet.append)
+    monkeypatch.setattr(win, "_note_delve_xp", lambda p, wer: gemeldet.append((p, wer)))
     jetzt = [1000.0]
     monkeypatch.setattr("poe_view.ui.main_window.time.monotonic", lambda: jetzt[0])
     for experience in (1_000_000, 2_000_000, 3_000_000):
         win._on_character_snapshot_xp("WitchOfPeter", 90, experience)
         jetzt[0] += 120
-    assert gemeldet and all(isinstance(p, XpPoint) for p in gemeldet)
+    assert gemeldet and all(isinstance(p, XpPoint) and wer == "WitchOfPeter"
+                            for p, wer in gemeldet)
     win.worker.stop()
     win.worker.wait(5000)
 

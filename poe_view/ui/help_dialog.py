@@ -313,9 +313,10 @@ the toolbar opens it at any time. An optional stopwatch on the left
 edge of the screen shows the running time of the current run; both are
 switched on and off on the same tab of the Settings.</p>
 <p><b>Delve:</b> the <b>⛏ Delve</b> button in the toolbar opens your trips
-into the Azurite Mine, newest first: one line per node with its depth,
-monster level, time, kills, XP and Sulphite, the node you are in marked
-"running". Tick <b>All events</b> for the raw data: every area the game
+into the Azurite Mine in the league you are playing, newest first (every
+league has its own mine): one line per node with its depth, monster level,
+time, kills, the Azurite it brought, XP and Sulphite, the node you are in
+marked "running". Tick <b>All events</b> for the raw data: every area the game
 loaded with its monster level and time, deaths, vendor stops,
 <code>/kills</code> and XP. Earlier trips come from the game log; XP is recorded
 while PoE-VIEW2 is running. An area is a loading screen, not a node:
