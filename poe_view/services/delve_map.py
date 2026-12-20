@@ -27,6 +27,7 @@ import json
 import logging
 import math
 import re
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -79,6 +80,26 @@ class Section(NamedTuple):
     depth: int | None = None                # … und seine Tiefe laut Tooltip
     # Verdeckt: vom Tooltip und von der Bedienung (wie ``window``).
     hidden: tuple[tuple[int, int, int, int], ...] = ()
+
+
+class _Ansicht(NamedTuple):
+    """Was ein Bild zeigt, wenn zwei Schachtknoten ``abstand`` Pixel
+    auseinander liegen. Alles in Pixeln des Ausschnitts."""
+
+    abstand: float
+    nodes: list[tuple[float, float]]
+    target: tuple[float, float] | None
+
+
+class Fragment(NamedTuple):
+    """Ein Bild, auf dem der Schacht fehlt: Die Karte ist zur Seite geschoben.
+    Wohin es gehört, sagen erst die bekannten Wege (``place``)."""
+
+    yellow: list[tuple[int, int]]
+    views: list[_Ansicht]                   # eine je möglicher Zoomstufe
+    size: tuple[int, int]
+    boxes: list[tuple[int, int, int, int]]
+    depth: int | None = None
 
 
 @dataclass
@@ -223,9 +244,9 @@ def _ohne(m: bytes, w: int, kaesten) -> bytes:
 
 
 def read_chart(bild: QImage, depth_word: tuple[float, float] | None = None,
-               last_line: float = 0.0, depth: int | None = None) -> Section | None:
+               last_line: float = 0.0, depth: int | None = None) -> Section | Fragment | None:
     """Die gelben Wege auf einem Bild des ganzen Spielfensters, ``None`` ohne
-    Karte oder ohne sichtbaren Schacht. ``depth_word`` ist die Stelle von
+    Karte, ein ``Fragment`` ohne sichtbaren Schacht. ``depth_word`` ist die Stelle von
     "Depth" im Tooltip, ``last_line`` seine letzte Zeile, ``depth`` die
     gelesene Tiefe (§delve_ocr)."""
     if bild.isNull():
@@ -239,42 +260,56 @@ def read_chart(bild: QImage, depth_word: tuple[float, float] | None = None,
             for a, b, c, d in _BEDIENUNG]
     m = _ohne(m, w, fest)
     schacht = _shaft(m, w, h, f)
-    if schacht is None:
-        return None
-    sx, sy, abstand = schacht
-    z, punkt = abstand / _ABSTAND, abstand / STEP
-
-    def raster(x: float, y: float) -> Cell:
-        return round((x - sx) / punkt), round((y - sy) / punkt)
-
-    zahl: dict[Cell, int] = {}
+    gelb = []
     stelle = m.find(1)
     while stelle >= 0:
-        y, x = divmod(stelle, w)
-        c = raster(x, y)
-        zahl[c] = zahl.get(c, 0) + 1
+        gelb.append((stelle % w, stelle // w))
         stelle = m.find(1, stelle + 1)
-    genug = max(3.0, 8 * z * z)
-    alle = _knoten(_ohne(_maske(teil, _RING)[0], w, fest), w, h, z)
-    ziel = None
+    ringe = _ohne(_maske(teil, _RING)[0], w, fest)
     if depth_word is not None:
-        tx, ty = depth_word[0] - round(x0), depth_word[1] - round(y0)
-        mitte, kante = tx + _TOOLTIP_MITTE * f, last_line - round(y0)
-        # Genau dort, sonst wäre es bei einem Tooltip am Rand der Karte, den
-        # das Spiel verschiebt, irgendein anderer Knoten.
-        soll = kante + _BIS_RING * f + _BIS_RING_Z * z       # z enthält f schon
-        nah = [(abs(x - mitte) + abs(y - soll), x, y) for x, y, _besucht in alle
-               if abs(x - mitte) < 10 * f and abs(y - soll) < 25 * f]
-        if nah:
-            ziel = raster(*min(nah)[1:])
-        fest.append((round(tx - 14 * f), round(ty - 125 * f),
-                     round(tx + 415 * f), round(kante + 35 * f)))
+        depth_word = depth_word[0] - round(x0), depth_word[1] - round(y0)
+        last_line -= round(y0)
+        fest.append((round(depth_word[0] - 14 * f), round(depth_word[1] - 125 * f),
+                     round(depth_word[0] + 415 * f), round(last_line + 35 * f)))
+
+    def ansicht(abstand: float) -> _Ansicht:
+        z = abstand / _ABSTAND
+        alle = _knoten(ringe, w, h, z)
+        ziel = None
+        if depth_word is not None:
+            mitte = depth_word[0] + _TOOLTIP_MITTE * f
+            # Genau dort, sonst wäre es bei einem Tooltip am Rand der Karte,
+            # den das Spiel verschiebt, irgendein anderer Knoten.
+            soll = last_line + _BIS_RING * f + _BIS_RING_Z * z      # z enthält f schon
+            nah = [(abs(x - mitte) + abs(y - soll), x, y) for x, y, _besucht in alle
+                   if abs(x - mitte) < 10 * f and abs(y - soll) < 25 * f]
+            ziel = min(nah)[1:] if nah else None
+        return _Ansicht(abstand, [(x, y) for x, y, besucht in alle if besucht], ziel)
+
+    if schacht is not None:
+        return _raster(gelb, ansicht(schacht[2]), schacht[:2], (w, h), fest, depth)
+    ansichten = [a for a in (ansicht(_ABSTAND * z * f) for z in _ZOOM)
+                 if a.nodes]
+    return Fragment(gelb, ansichten, (w, h), fest, depth) if ansichten else None
+
+
+def _raster(gelb: list[tuple[int, int]], ansicht: _Ansicht, null: tuple[float, float],
+            groesse: tuple[int, int], kaesten, depth: int | None) -> Section:
+    """Pixel zu Rasterpunkten; ``null`` ist das Pixel von (0, 0)."""
+    punkt, z = ansicht.abstand / STEP, ansicht.abstand / _ABSTAND
+
+    def raster(x: float, y: float) -> Cell:
+        return round((x - null[0]) / punkt), round((y - null[1]) / punkt)
+
+    zahl = Counter(raster(x, y) for x, y in gelb)
+    genug = max(3.0, 8 * z * z)
+    ziel = ansicht.target and raster(*ansicht.target)
     return Section(
         cells=_ohne_krumen({c for c, n in zahl.items() if n >= genug}),
-        nodes=frozenset(raster(x, y) for x, y, besucht in alle if besucht),
-        window=(*raster(0, 0), *raster(w - 1, h - 1)), target=ziel,
+        nodes=frozenset(raster(x, y) for x, y in ansicht.nodes),
+        window=(*raster(0, 0), *raster(groesse[0] - 1, groesse[1] - 1)), target=ziel,
         depth=depth if ziel is not None else None,
-        hidden=tuple((*raster(a, b), *raster(c, d)) for a, b, c, d in fest))
+        hidden=tuple((*raster(a, b), *raster(c, d)) for a, b, c, d in kaesten))
 
 
 # --- Vom Raster zur Karte ------------------------------------------------- #
@@ -282,6 +317,10 @@ def read_chart(bild: QImage, depth_word: tuple[float, float] | None = None,
 # Näher am Schacht sieht jede Tiefe gleich aus, das taugt nicht zum Erkennen.
 _SEITLICH = 4
 _MIN_TREFFER = 12
+# Dasselbe für ein Bild ohne Schacht. Der Anteil ist kleiner, weil der Rest
+# der Strecke neu ist; dafür darf nichts Bekanntes fehlen (``place``).
+_MIN_TREFFER_FREI, _TEIL_FREI = 20, 0.4
+_ZOOM = (1.0, 0.5)              # die beiden Stufen, die vorkamen
 
 
 def _nah(cells) -> set[Cell]:
@@ -327,9 +366,60 @@ def known_depth(section: Section, mine: MineMap) -> int | None:
     return tiefe
 
 
-def merge(mine: MineMap, section: Section) -> bool:
+def place(teil: Fragment, mine: MineMap) -> Section | None:
+    """Ein Bild ohne Schacht an die bekannte Karte anlegen, in beiden
+    Richtungen; Zeile 0 ist danach Tiefe 0. Anlass (2026-12-20): Auf Peters
+    letztem Klick lag der Schacht rechts außerhalb, und der eben gegangene Weg
+    fehlte auf der Karte.
+
+    Versucht wird jede Lage, in der ein Knoten auf einen bekannten fällt. Der
+    Schacht zählt mit: Müsste er zu sehen sein und ist es nicht, stimmt sie
+    nicht. Auch hier gibt es ohne eindeutige Stelle nichts."""
+    bekannt = mine.nodes | ({mine.here} if mine.here else set())
+    alt_nah = _nah(mine.cells)
+    werte: list[tuple[int, int, int, int]] = []     # Wert, Ansicht, quer, abwärts
+    for i, ansicht in enumerate(teil.views):
+        grob = _raster(teil.yellow, ansicht, (0.0, 0.0), teil.size, teil.boxes, None)
+        neu, neu_nah, (l, o, r, u) = grob.cells, _nah(grob.cells), grob.window
+        for dx, dy in {(a - x, b - y) for a, b in bekannt for x, y in grob.nodes}:
+            if teil.depth and ansicht.target is not None and abs(
+                    ansicht.target[1] / ansicht.abstand + dy / STEP - teil.depth) > 0.5:
+                continue
+            treffer = sum((x + dx, y + dy) in alt_nah for x, y in neu)
+            if treffer < max(_MIN_TREFFER_FREI, _TEIL_FREI * len(neu)):
+                continue
+            fehlt = sum(1 for x, y in ((x - dx, y - dy) for x, y in mine.cells)
+                        if l < x < r and o < y < u and (x, y) not in neu_nah
+                        and not any(_darin((x, y), k) for k in grob.hidden))
+            fehlt += sum(y + dy < -1 for _x, y in neu)      # über der Mine ist nichts
+            if treffer - 2 * fehlt >= 0.6 * treffer:
+                werte.append((treffer - 2 * fehlt, i, dx, dy))
+    if not werte:
+        return None
+    wert, i, dx, dy = max(werte)
+    if any(w > 0.6 * wert for w, j, x, y in werte
+           if j != i or abs(x - dx) > 3 or abs(y - dy) > 3):
+        return None
+    # Bis hierher auf ganze Rasterpunkte genau, jetzt auf Bruchteile: Bekanntes
+    # soll genau aufeinander fallen und nicht daneben, sonst würden die Wege
+    # mit jedem Bild breiter.
+    punkt = teil.views[i].abstand / STEP
+    feine = (_raster(teil.yellow, teil.views[i],
+                     (-(dx + a / 4) * punkt, -(dy + b / 4) * punkt),
+                     teil.size, teil.boxes, teil.depth)
+             for a in range(-4, 5) for b in range(-4, 5))
+    return max(feine, key=lambda s: 2 * len(s.cells & mine.cells) - len(s.cells & alt_nah))
+
+
+def merge(mine: MineMap, section: Section | Fragment) -> bool:
     """Ein Bild in die Karte aufnehmen; falsch, wenn unklar ist, wohin."""
-    tiefe = known_depth(section, mine)
+    if isinstance(section, Fragment):
+        angelegt = place(section, mine)
+        if angelegt is None:
+            return False
+        section, tiefe = angelegt, 0
+    else:
+        tiefe = known_depth(section, mine)
     if section.target is not None and section.depth:
         laut_tooltip = section.depth - round(section.target[1] / STEP)
         if tiefe is not None and tiefe != laut_tooltip:
@@ -398,7 +488,7 @@ class MapStore:
         except OSError as fehler:
             log.warning("Delve-Karte nicht speicherbar (%s): %s", pfad, fehler)
 
-    def add(self, section: Section) -> bool:
+    def add(self, section: Section | Fragment) -> bool:
         mine = self.load()
         if not merge(mine, section):
             return False

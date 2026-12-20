@@ -10598,7 +10598,15 @@ Zusammensetzen heißt Vereinigen.
 
 - *Schacht:* die senkrechte Linie, die in gleichen Abständen von Knoten
   unterbrochen ist. Die Länge der Lücke muss zum Abstand passen, das hält
-  Tooltip-Kanten heraus. Ohne Schacht im Bild wird nichts übernommen.
+  Tooltip-Kanten heraus.
+- *Ohne Schacht* (Karte zur Seite geschoben; Peters letzter Klick eines
+  Ausflugs, dessen Weg deshalb fehlte) bleibt das Bild erst ein `Fragment`
+  in Pixeln. `place` legt es in beiden Richtungen an die bekannten Knoten und
+  Wege an, für beide Zoomstufen. Bedingungen: mindestens 20 Punkte und 40 %
+  des Bildes bekannt, kaum Widerspruch, eine einzige Stelle, nichts über
+  Tiefe 0. Geprüft an echten Bildern mit künstlich weggeschobenem Schacht:
+  elf wurden angelegt, alle neun nachprüfbaren Tiefen stimmten; im Zweifel
+  wird nichts übernommen.
 - *Tiefe:* aus dem Tooltip, sein Knoten liegt genau unter seiner Mitte. Auch
   ein besuchter Knoten hilft; er nennt keine Kosten (`Tooltip.visited`) und
   zählt nicht als neuer. Ohne Tooltip entscheiden die bekannten Seitenwege:

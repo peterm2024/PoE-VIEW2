@@ -57,7 +57,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 
 from poe_view import config
 from poe_view.services.delve_depth import base_cost, monster_level
-from poe_view.services.delve_map import Section, read_chart
+from poe_view.services.delve_map import Fragment, Section, read_chart
 
 log = logging.getLogger(__name__)
 
@@ -120,7 +120,7 @@ class ScreenReading(NamedTuple):
     node_cost: int | None = None
     node_name: str = ""
     visited: bool = False               # unter der Maus ein besuchter Knoten
-    chart: Section | None = None        # die Wege auf der Karte (§delve_map)
+    chart: Section | Fragment | None = None     # die Wege auf der Karte (§delve_map)
 
     @property
     def empty(self) -> bool:

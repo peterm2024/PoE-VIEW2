@@ -100,9 +100,93 @@ def test_no_chart_no_section(qapp) -> None:
     assert dm.read_chart(leer) is None and dm.read_chart(QImage()) is None
     # Zwei Knoten untereinander können auch ein Seitenweg sein.
     zwei = {(0, 0): True, (0, 1): True}
-    assert dm.read_chart(male(zwei, [[(0, -0.8), (0, 1)]])) is None
-    # Nur ein Seitenweg, der Schacht ist nicht im Bild.
-    assert dm.read_chart(male({(0, 0): True, (1, 0): True}, [[(0, 0), (1, 0)]])) is None
+    # Und ein Seitenweg allein ist ohne bekannte Karte nutzlos.
+    for knoten, weg in ((zwei, [(0, -0.8), (0, 1)]),
+                        ({(0, 0): True, (1, 0): True}, [(0, 0), (1, 0)])):
+        teil = dm.read_chart(male(knoten, [weg]))
+        assert isinstance(teil, dm.Fragment)
+        mine = dm.MineMap()
+        assert not dm.merge(mine, teil) and mine.empty
+
+
+# --- Bilder ohne Schacht -------------------------------------------------- #
+
+# Ein Ast links vom Schacht, in Tiefen ab Knoten (0, 0).
+AST = {(-2, 0): True, (-3, 1): True, (-5, 1): True}
+AST_WEG = [[(0, 0), (-3, 0), (-3, 1), (-5, 1)], [(-2, 0), (-2, -1.5)]]
+NEU = {(-5, 1): True, (-6, 2): True}
+NEU_WEG = [[(-5, 1), (-5, 2), (-6, 2)]]
+
+
+def _mine(*anfaenge: int) -> dm.MineMap:
+    """Schacht und in jeder dieser Tiefen derselbe Ast, gelesen wie im Spiel."""
+    mine = dm.MineMap()
+    for tiefe in anfaenge:
+        s = dm.read_chart(male(SCHACHT | AST, [WEGE[0], *AST_WEG], mitte=(1500, 600)))
+        k = tiefe * 10 - min(y for x, y in s.nodes if x == -20)
+        mine.cells |= {(x, y + k) for x, y in s.cells}
+        mine.nodes |= {(x, y + k) for x, y in s.nodes}
+    return mine
+
+
+def _ohne_schacht(**mehr) -> dm.Fragment:
+    """Derselbe Ast, der Schacht rechts außerhalb, dazu ein neuer Weg."""
+    teil = dm.read_chart(male(AST | NEU, [*AST_WEG, *NEU_WEG],
+                              **{"mitte": (2030, 700), **mehr}))
+    assert isinstance(teil, dm.Fragment)
+    return teil
+
+
+@pytest.mark.parametrize("mehr", [{}, {"mitte": (2037, 655)},
+                                  {"z": 0.5, "mitte": (2000, 800)},
+                                  {"hoehe": 1080}])
+def test_a_picture_without_the_shaft_finds_its_place(qapp, mehr) -> None:
+    """Peters letzter Klick am 2026-12-20: Der Schacht lag rechts außerhalb,
+    und der eben gegangene Weg fehlte auf der Karte."""
+    mine = _mine(40)
+    assert not any(x < -52 for x, _y in mine.cells)
+    assert dm.merge(mine, _ohne_schacht(**mehr))
+    assert any(abs(x + 60) <= 1 and abs(y - 420) <= 1 for x, y in mine.nodes)
+    for x, y in ((-50, 415), (-55, 420)):
+        assert {(x, y)} & dm._nah(mine.cells)
+    # Nichts ist doppelt: Das Bekannte liegt genau auf dem Bekannten.
+    assert mine.cells <= dm._nah(_mine(40).cells) | {(x, y) for x, y in mine.cells
+                                                    if x <= -47 and 409 <= y <= 421}
+
+
+@pytest.mark.parametrize("mitte", [(2030, 700), (2031, 697), (2025, 697)])
+def test_known_paths_do_not_grow_thicker(qapp, mitte) -> None:
+    """Ein Rasterpunkt daneben, und jeder bekannte Weg wäre doppelt so breit."""
+    mine = _mine(40)
+    vorher = set(mine.cells)
+    assert dm.merge(mine, _ohne_schacht(mitte=mitte))
+    assert len({c for c in mine.cells - vorher if c[0] > -47}) <= 6
+
+
+def test_without_the_shaft_it_must_be_the_only_place(qapp) -> None:
+    mine = _mine(40, 60)
+    vorher = set(mine.cells)
+    assert not dm.merge(mine, _ohne_schacht()) and mine.cells == vorher
+
+
+def test_a_tooltip_decides_between_two_places(qapp) -> None:
+    mine, teil = _mine(40, 60), _ohne_schacht()
+    ziel = min(teil.views[0].nodes)                 # (-6, 2), also Tiefe 62
+    teil = teil._replace(depth=62, views=[v._replace(target=ziel) for v in teil.views[:1]])
+    assert dm.merge(mine, teil)
+    assert abs(mine.here[0] + 60) <= 1 and abs(mine.here[1] - 620) <= 1
+
+
+def test_a_known_path_that_should_be_visible_speaks_against_the_place(qapp) -> None:
+    mine = _mine(40)
+    mine.cells |= {(x, y) for x in range(-45, -25) for y in (425, 430, 435)}
+    assert not dm.merge(mine, _ohne_schacht())
+
+
+def test_nothing_is_placed_above_the_mine(qapp) -> None:
+    mine = _mine(0)                                 # der Ast nach oben läge über Tiefe 0
+    mine.cells = {c for c in mine.cells if c[1] >= 0}
+    assert not dm.merge(mine, _ohne_schacht())
 
 
 def _mit_tooltip(mitte=(1100, 500), hoehe=1440) -> dm.Section:
