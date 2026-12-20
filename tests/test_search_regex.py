@@ -5,6 +5,8 @@ veiset/poe-vendor-string, src/utils/OutputString.ts), dass die dort
 zusammengeklickten Strings hier unverändert funktionieren.
 """
 
+import pytest
+
 from poe_view.api.models import Item
 from poe_view.ui.item_table import (ItemFilterProxy, ItemTableModel,
                                     compile_search, split_search_terms)
@@ -290,3 +292,33 @@ def test_field_search_works_with_the_regex_toggle_off_too() -> None:
     Umschalter darf daran nichts aendern."""
     assert compile_search("ilvl:84", regex_enabled=False).matches(_ilvl_item(84))
     assert not compile_search("ilvl:84", regex_enabled=False).matches(_ilvl_item(840))
+
+
+# --- Zustandszeilen (Peter, 2026-12-20: "corrupted" fand nichts) ------------ #
+
+@pytest.mark.parametrize("merkmal, suche", [
+    ({"corrupted": True}, "corrupted"),
+    ({"corrupted": True, "doubleCorrupted": True}, '"double corrupted"'),
+    ({"doubleCorrupted": True}, "corrupted"),
+    ({"identified": False}, "unidentified"),
+    ({"duplicated": True}, "mirrored"),
+    ({"split": True}, "split"),
+    ({"fractured": True}, '"fractured item"'),
+    ({"synthesised": True}, '"synthesised item"'),
+    ({"searing": True}, '"searing exarch item"'),
+    ({"tangled": True}, '"eater of worlds item"'),
+    ({"influences": {"shaper": True, "hunter": True}}, '"shaper item" "hunter item"'),
+])
+def test_states_are_searchable_as_the_game_words_them(merkmal, suche) -> None:
+    """Die API liefert sie als Merkmal statt als Text."""
+    def text(**felder) -> str:
+        return ItemTableModel._build_haystack(
+            Item.model_validate({"typeLine": "Cobalt Jewel", **felder}), "Jewels")
+
+    for regex in (True, False):
+        anfrage = compile_search(suche, regex_enabled=regex)
+        assert anfrage.matches(text(**merkmal))
+        assert not anfrage.matches(text())
+        assert not anfrage.matches(text(**{k: (not v if isinstance(v, bool) else
+                                               {n: False for n in v})
+                                           for k, v in merkmal.items()}))

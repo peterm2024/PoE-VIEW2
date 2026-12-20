@@ -255,6 +255,33 @@ def _field_tokens(item: Item) -> str:
     return " ".join(tokens)
 
 
+# Zustände, die das Spiel als eigene Zeile auf dem Item zeigt. Die API
+# liefert sie als Merkmal, nicht als Text (§_state_text).
+_STATE_LINES = (
+    ("corrupted", "Corrupted"),
+    ("double_corrupted", "Double Corrupted"),
+    ("duplicated", "Mirrored"),          # GGG nennt gespiegelte Items "duplicated"
+    ("split", "Split"),
+    ("fractured", "Fractured Item"),
+    ("synthesised", "Synthesised Item"),
+    ("searing", "Searing Exarch Item"),
+    ("tangled", "Eater of Worlds Item"),
+)
+
+
+def _state_text(item: Item) -> str:
+    """"Corrupted Fractured Item Shaper Item" — was auf dem Item im Spiel
+    als Zeile steht und dort über die Suche zu finden ist. Peter,
+    2026-12-20: die Suche nach "corrupted" fand nichts."""
+    zeilen = [text for feld, text in _STATE_LINES if getattr(item, feld, None) is True]
+    if not item.identified:
+        zeilen.append("Unidentified")
+    einfluss = getattr(item, "influences", None)
+    if isinstance(einfluss, dict):
+        zeilen += [f"{name} Item" for name, an in einfluss.items() if an]
+    return " ".join(zeilen)
+
+
 _FIELD_TERM_RE = re.compile(rf"^({'|'.join(_SEARCH_FIELDS)}):(\d+)$")
 
 
@@ -417,7 +444,7 @@ class ItemTableModel(QAbstractTableModel):
         return (f"{item.display_name} {item.typeLine} {item.baseType} "
                f"{item.rarity} {source} {item.socket_string} "
                f"{' '.join(line for block in mod_blocks(item) for _, line in block)} "
-               f"{prop_text} {gem_names} {_field_tokens(item)}").lower()
+               f"{prop_text} {gem_names} {_state_text(item)} {_field_tokens(item)}").lower()
 
     def set_price_index(self, index: PriceIndex | None) -> None:
         """Preise treffen meist ASYNCHRON nach ``set_items()`` ein (poe.ninja

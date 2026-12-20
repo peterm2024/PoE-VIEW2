@@ -1370,6 +1370,14 @@ Chance nicht in `explicitMods` stehen, sondern als eigene
 Suchindex, obwohl im Datenmodell längst vorhanden — eine Suche nach
 einem Implicit (z. B. einem Ring-Widerstand) fand entsprechend nichts.
 
+Seit 2026-12-20 gehören auch die **Zustandszeilen** dazu (`_state_text`):
+(Double) Corrupted, Unidentified, Mirrored, Split, Fractured/Synthesised Item und
+die Einflüsse ("Shaper Item"). Die API liefert sie als Merkmal statt als
+Text, deshalb fehlten sie. Gemessen an Peters Bestand: 4632 von 4714
+korrumpierten und alle 798 unidentifizierten Items waren mit dem Wort
+nicht zu finden. Wie im Spiel trifft "corrupted" auch Items, deren Mods
+oder Beschreibung das Wort enthalten (335 Stück).
+
 **Regex-Suche und Socket-Muster (Umschalter ".*", standardmäßig AN).**
 PoE hat keinen eigenen Socket-Filter: Spieler suchen im Spiel per
 regulärem Ausdruck über den Item-Text und klicken sich diese Muster

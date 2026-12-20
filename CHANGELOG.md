@@ -77,6 +77,9 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Behoben
 
+- **Die Suche findet Items nach ihrem Zustand:** `corrupted`,
+  `unidentified`, `mirrored`, `split`, `fractured` und Einflüsse wie
+  `shaper` — wie im Spiel. Bisher fehlten diese Zeilen im Suchtext.
 - **Suche verlassen:** Leeren des Suchfelds führt jetzt auch zu dem
   Charakter zurück, der vorher zu sehen war. In sehr großen Ligen blieb
   die Trefferliste leer, wenn mitten in der Suche eine frische

@@ -232,8 +232,11 @@ example <code>r-r-g|r-g-r|g-r-r</code>. Each keyword is its own pattern,
 so a regex that contains a space belongs in quotation marks. Turn the
 toggle off for plain text search.</p>
 <p>Searched is everything the item says about itself: name, base, rarity,
-sockets, all its mods and properties, the tab it sits in — and the names
-of the <b>gems socketed into it</b>.</p>
+sockets, all its mods and properties, the tab it sits in, the names of
+the <b>gems socketed into it</b> — and its state, as the game words it:
+<code>corrupted</code>, <code>"double corrupted"</code>,
+<code>unidentified</code>, <code>mirrored</code>,
+<code>fractured</code>, <code>"shaper item"</code>.</p>
 <p>Two shorthands from the game work as well: <code>ilvl:84</code> finds
 item level exactly 84, <code>tier:16</code> map tier exactly 16. Both
 combine with everything else (<code>ilvl:84 ring</code>). For ranges use

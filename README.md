@@ -198,7 +198,7 @@ did before installing PoE-VIEW2 are already in it.
   are indexed in the in-game notation (`R-R-G`), making link patterns
   such as `r-r-g|r-g-r|g-r-r` work directly. Searched is everything the
   item says about itself, down to the names of the gems socketed into
-  it.
+  it and states such as `corrupted`, `unidentified` or `shaper`.
 - **League-wide search** across all loaded tabs and characters at once.
   `*` as the search text lists the entire holdings, useful for
   exporting a whole league. Tick **Selection only** to search just the
