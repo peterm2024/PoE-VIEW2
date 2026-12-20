@@ -70,7 +70,8 @@ nach [SemVer](https://semver.org/lang/de/).
   (die letzten 20, nie verschickt). Ein Tooltip, von dessen grauer Schrift
   Windows nur "D" und "C" erkennt, wird trotzdem gelesen, und bei besuchten
   Knoten steht "already visited" statt einer Fehlermeldung. Behoben: Sulphite
-  kam manchmal mit einer Ziffer zu viel an (567 statt 56).
+  kam manchmal mit einer Ziffer zu viel an (567 statt 56), zweistellige
+  Werte wie 99 manchmal gar nicht.
 
 ### Geändert
 

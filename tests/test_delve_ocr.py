@@ -162,6 +162,24 @@ def test_everything_together() -> None:
         118, 0, None, 62, 74, 217, "Azurite Cavity, Fungal Caverns")
 
 
+def test_a_short_number_gets_a_second_attempt_in_black_and_white(qapp) -> None:
+    """Real am 2026-12-20: "99" rechtsbündig am Rand, von acht Lesungen kam
+    eine an. Schwarz-weiß gehen die Graustufen verloren."""
+    ecke = _bild().copy(o.corner_rect(2560, 1440))
+    gefragt = []
+
+    def erkennen(bild: QImage) -> list[Word]:
+        sw = bild.format() == QImage.Format.Format_ARGB32 and bild.pixelColor(0, 0).name() == "#ffffff"
+        gefragt.append(sw)
+        return [w("99", 80, 300)] if sw and bild.width() < 600 else []
+    assert o.read_corner(ecke, erkennen).sulphite == 99
+    assert sum(gefragt) == len(o._ZAHL_SW)
+    # Wer gleich gelesen wird, bekommt keinen zweiten Anlauf.
+    gefragt.clear()
+    assert o.read_corner(ecke, lambda bild: gefragt.append(1) or [w("118", 80, 300)]).sulphite == 118
+    assert len(gefragt) == 2 * len(o._SKALEN_ZAHL) + len(o._SKALEN)
+
+
 def test_the_exe_never_offers_it(monkeypatch) -> None:
     monkeypatch.setattr(config, "RUNNING_AS_EXE", True)
     assert o.available() is False

@@ -10654,6 +10654,10 @@ drehte Windows das Bild manchmal leicht und verlor ganze Wörter.
 passt die Tiefe nicht zum gelesenen Monsterlevel, gilt sie als nicht gelesen.
 Und aus 56 Sulphite wurde 567, weil der Ausschnitt zwei Pixel in das
 Gold-Symbol ragte: 116 statt 118 Pixel Breite lasen alle 23 Bilder richtig.
+Die Kehrseite: Eine kurze Zahl wie "99" steht rechtsbündig dicht am Rand und
+kam nur in einer von acht Lesungen an. Fehlt die Zahl, folgt deshalb ein
+zweiter Anlauf in Schwarz-Weiß (`_ZAHL_SW`); an den 28 bisher gelesenen
+Bildern ergab er nie eine andere Zahl.
 
 **`/kills` mit demselben Klick** (`ui/game_command.py`, Peter: "Dürfen wir
 nach Betätigen des Ring Buttons auch ein /kills an PoE schicken?"). Ab Werk

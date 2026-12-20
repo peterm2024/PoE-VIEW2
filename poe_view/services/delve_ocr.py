@@ -79,6 +79,11 @@ _KARTENTEXT = (400, 360)         # Breite (vom rechten Rand), Höhe
 # einmal mit einem dunklen Rand ringsum. Bei fünf Auflösungen × vier Bildern
 # (2026-12-20) 19-mal richtig, einmal nichts, nie falsch.
 _SKALEN_ZAHL = (1, 1.5, 2, 3)
+# Der zweite Anlauf, schwarz-weiß: Größe (bei 1440 Pixeln Höhe) und Schwelle.
+# "99" am 2026-12-20 stand rechtsbündig dicht am Rand und kam oben nur
+# einmal an, hier dreimal. Bei 28 gelesenen Bildern nie eine andere Zahl
+# als vorher.
+_ZAHL_SW = tuple((s, t) for s in (2, 3, 4) for t in (100, 140, 180))
 _SKALEN_TOOLTIP = (1, 2, 3, 4)
 # Fürs Finden des Tooltips im ganzen Bild. In Originalgröße drehte Windows
 # das Bild manchmal leicht und verlor ganze Wörter; bei 1,5 standen "Dept…"
@@ -401,8 +406,13 @@ def read_corner(bild: QImage, erkennen: Recognizer | None = None) -> ScreenReadi
     faktor = bild.height() / _SAEULE[2]
     abstand, breite, hoehe = (round(x * faktor) for x in _SAEULE)
     saeule = bild.copy(QRect(bild.width() - abstand, 0, breite, hoehe))
-    felder = vote([parse_sulphite(erkennen(_skaliert(b, s)))
-                   for b in (saeule, _mit_rand(saeule)) for s in _SKALEN_ZAHL])
+    lesungen = [parse_sulphite(erkennen(_skaliert(b, s)))
+                for b in (saeule, _mit_rand(saeule)) for s in _SKALEN_ZAHL]
+    felder = vote(lesungen)
+    if felder["sulphite"] is None:
+        felder = vote(lesungen + [
+            parse_sulphite(erkennen(_schwarzweiss(_skaliert(saeule, s / faktor), t)))
+            for s, t in _ZAHL_SW])
     breite, hoehe = (round(x * faktor) for x in _KARTENTEXT)
     text = bild.copy(QRect(bild.width() - breite, 0, breite, hoehe))
     felder |= vote([parse_overlay(erkennen(_skaliert(text, s))) for s in _SKALEN])
