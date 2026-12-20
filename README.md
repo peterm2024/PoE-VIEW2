@@ -552,6 +552,13 @@ did before installing PoE-VIEW2 are already in it.
   running time during a run (*Settings > Zone Refresh*). Moving on to
   the next chamber briefly shows how long the last one took against your
   best in that chamber.
+- **Delve window** (toolbar button "⛏ Delve"): the raw data of every trip
+  into the Azurite Mine — areas loaded, monster level, time, deaths,
+  vendor stops, `/kills` and XP — with a graph for XP per hour, areas per
+  hour or minutes per area, and CSV export. Earlier trips come from
+  `Client.txt`; XP is recorded while PoE-VIEW2 is running. The game tells
+  no program your Sulphite or your depth, so you can type them in: two
+  readings in one trip show how much XP each Sulphite brought.
 - **Offline mode**: during GGG maintenance or a lost connection, the
   app shows the last known state from the cache, clearly marked as such
   (📴), with a red bar above the item list that says since when GGG has

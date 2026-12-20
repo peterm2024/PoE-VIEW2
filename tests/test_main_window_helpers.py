@@ -11206,6 +11206,87 @@ def test_the_open_zone_table_follows_every_zone_change(qapp, tmp_path) -> None:
         win.worker.wait(5000)
 
 
+def test_the_delve_window_follows_the_game_and_records_xp(qapp, tmp_path) -> None:
+    """Öffnen, Zonenwechsel, Ablesung und XP über die echte Verdrahtung."""
+    from poe_view.services import delve_log
+    from poe_view.ui.xp_graph import XpPoint
+    log = tmp_path / "Client.txt"
+    eintritte = [("20:00:00", 34, "Delve_Main", "Azurite Mine", "1"),
+                 ("20:00:30", 70, "Delve_Main", "Azurite Mine", "2")]
+    _zonen_log(log, eintritte)
+    win = MainWindow()
+    try:
+        win._client_log_path = log
+        win._account_name = "TestAccount#1234"
+        win._delve_action.trigger()
+        fenster = win._delve_window
+        assert fenster.isVisible() and len(fenster._data.trips[0].delved) == 1
+
+        _zonen_log(log, eintritte + [("20:03:00", 71, "Delve_Main", "Azurite Mine", "3")])
+        win._on_zone_changed("Azurite Mine")
+        assert len(fenster._data.trips[0].delved) == 2
+
+        fenster.sulphite_edit.setText("5000")
+        fenster.add_button.click()
+        assert [r.sulphite for r in fenster._data.readings] == [5000]
+        win._delve_action.trigger()
+        assert win._delve_window is fenster      # kein zweites Fenster
+
+        mine = ("Azurite Mine", "Delve_Main", 70, 150.0)
+        port = ("Port", "MapWorldsPort", 70, 60.0)
+        for zonen, geschaetzt in (((mine,), False), ((mine, port), False), ((), False),
+                                  ((mine,), True)):
+            win._note_delve_xp(XpPoint(at=0.0, seconds=150.0, rate=24_000_000, level=90,
+                                       zones=zonen, estimated=geschaetzt))
+        gespeichert = delve_log.load(delve_log.data_path("TestAccount#1234")).xp
+        assert [(round(x.gain), x.level, x.character_level) for x in gespeichert] == [
+            (1_000_000, 70, 90)]
+        assert len(fenster._data.xp) == 1
+    finally:
+        win._delve_window.close()
+        win.worker.stop()
+        win.worker.wait(5000)
+
+
+def test_the_delve_ring_reads_the_whole_window_the_button_only_the_corner(
+        qapp, tmp_path, monkeypatch) -> None:
+    from poe_view.services import delve_ocr
+    from poe_view.ui import main_window as mw
+    monkeypatch.setattr(delve_ocr, "available", lambda: True)
+    monkeypatch.setattr(delve_ocr, "read_image", lambda bild: ("ganz", bild))
+    monkeypatch.setattr(delve_ocr, "read_corner", lambda bild: ("ecke", bild))
+    monkeypatch.setattr(mw, "grab_game_window", lambda bereich=None: bereich)
+    win = MainWindow()
+    try:
+        win._client_log_path = tmp_path / "Client.txt"
+        win._account_name = "TestAccount#1234"
+        win._open_delve_window()
+        fenster = win._delve_window
+        assert fenster._grab(True) is None and fenster._grab(False) is delve_ocr.corner_rect
+        assert fenster._read("b", True) == ("ganz", "b")
+        assert fenster._read("b", False) == ("ecke", "b")
+        assert fenster.hotkey_combo.currentData() == "^"
+    finally:
+        win._delve_window.close()
+        win.worker.stop()
+        win.worker.wait(5000)
+
+
+def test_every_measured_xp_point_reaches_the_delve_log(qapp, monkeypatch) -> None:
+    from poe_view.ui.xp_graph import XpPoint
+    win = MainWindow()
+    gemeldet = []
+    monkeypatch.setattr(win, "_note_delve_xp", gemeldet.append)
+    jetzt = [1000.0]
+    monkeypatch.setattr("poe_view.ui.main_window.time.monotonic", lambda: jetzt[0])
+    for experience in (1_000_000, 2_000_000, 3_000_000):
+        win._on_character_snapshot_xp("WitchOfPeter", 90, experience)
+        jetzt[0] += 120
+    assert gemeldet and all(isinstance(p, XpPoint) for p in gemeldet)
+    win.worker.stop()
+    win.worker.wait(5000)
+
+
 def test_the_open_zone_table_follows_the_character_level(qapp, tmp_path) -> None:
     """"XP %" heißt: jetzt. Der Level kam früher nur beim Öffnen in die
     Tabelle und blieb nach einem Aufstieg stehen."""

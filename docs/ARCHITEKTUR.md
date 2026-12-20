@@ -127,6 +127,8 @@ PoE-VIEW2/
 │   │   ├── xp_history.py       # XP-Verlauf über den Neustart (§4.44)
 │   │   ├── kills_log.py        # /kills-Antworten (§4.59)
 │   │   ├── lab_runs.py         # Labyrinth-Runs und Kammerzeiten (§4.71)
+│   │   ├── delve_log.py        # Delve-Ausflüge, XP, Ablesungen (§4.73)
+│   │   ├── delve_ocr.py        # Sulphite/Tiefe aus einem Bild lesen (§4.73)
 │   │   ├── zone_loot_log.py    # Beute je Zone, nur Entwicklung (§4.56.6)
 │   │   ├── gem_xp_log.py       # Gem-XP-Mitschrift, nur Entwicklung (§4.35)
 │   │   ├── gem_knowledge.py    # was die nächste Gem-Stufe bringt (§4.63)
@@ -173,6 +175,9 @@ PoE-VIEW2/
 │       ├── zone_table.py       # Zonen-Tabelle (§4.56.2)
 │       ├── kills_reminder.py   # Gong und Fenster für /kills (§4.59)
 │       ├── lab_board.py        # Lab-Bestenliste und Stoppuhr (§4.71)
+│       ├── delve_ring.py       # Ring um den Mauszeiger, Rückmeldung im Spiel (§4.73)
+│       ├── delve_window.py     # Delve-Fenster: Rohdaten und Graph (§4.73)
+│       ├── game_capture.py     # Bild des Spielfensters, globale Taste (§4.73)
 │       ├── settings_dialog.py  # Settings-Dialog
 │       ├── external_tools.py   # eigene Nachschlageseiten (§4.15)
 │       ├── help_dialog.py      # Hilfe-Fenster (§4.28)
@@ -10353,6 +10358,114 @@ nicht an der Tooltip-Palette.
 Gegenprobe: 8 Sabotagen (Regex-Ersatz, ilvl, 50-Zeichen-Grenze,
 Quad-Größe, Itemgröße, Tooltip-Spalten, Menüplatz, Verdrahtung des
 Fachtyps), alle gefangen.
+
+### 4.73 Delve beobachten (`services/delve_log.py`, `ui/delve_window.py`)
+
+Peter, 2026-12-20: "Kannst du dir nochmal den Delve-Bereich anschauen …
+Momentan fühlt sich das irgendwie leer an", dann: "Wir könnten erstmal ein
+Fenster mit den Rohdaten bauen und Delve beobachten. Also nicht über dem
+Spiel als Hud sondern ein ganz normales Fenster. Meine Idee geht eher
+Richtung Sulphite-Verbrauch und Delve-Geschwindigkeit mit Graph."
+
+**Was die Quellen hergeben** (nachgesehen am 2026-12-20): Die Client.txt
+kennt Laden, Monsterlevel, Tode, Verkäufe und `/kills`, die API den
+XP-Zuwachs. Tiefe, Azurite, Sulphite, Biom und Knotentyp stehen nirgends;
+Niko kommentiert einen Sulphite-Fund, nennt aber keine Menge. Ausrechnen
+lässt sich der Verbrauch nicht, er hängt an Entfernung und Zieltiefe.
+Deshalb trägt der Spieler Stände ein, nach dem Muster von `/kills`: Erst
+zwei Ablesungen ergeben eine Aussage.
+
+**Ausflug** = vom Betreten der Mine bis zur ersten anderen Zone, nur mit
+mindestens einem Abschnitt außerhalb der Basis. Er endet außerdem, wenn das
+Spiel geschlossen wird (letzte Logzeile davor), und nach mehr als einer
+Stunde AFK: In Peters Log stand er über Nacht in der Mine, 1449 Minuten.
+45 Ausflüge seit April, gelesen in 0,12 s. **Abschnitt** = Ladevorgang,
+kein Knoten (poe-verhalten.md).
+
+**XP** schreibt `MainWindow._note_delve_xp` mit, auch bei geschlossenem
+Fenster. Nur Zuwächse, deren Kampfzonen ALLE Delve sind; eine Map
+dazwischen ließe sich nicht abtrennen. Anders als bei der Zonen-Tabelle
+(§4.56) zählen Tode und Verluste mit, es sind Rohdaten.
+
+**XP pro Sulphite** (`sulphite_spans`): zwei aufeinanderfolgende
+Ablesungen DESSELBEN Ausflugs (5 Minuten Spielraum davor und danach).
+Steigt der Stand, wurde aufgefüllt, das Paar fällt weg. Über Ausflüge
+hinweg wird nie gerechnet: Dazwischen liegen Maps, und eine Auffüllung,
+die kleiner ist als der Verbrauch, fiele nicht auf. Ein XP-Zuwachs, der
+über eine Ablesung hinausreicht, zählt anteilig — GGG veröffentlicht erst
+beim nächsten Laden, wer vor dem Verlassen abliest, verlöre sonst den
+letzten Abschnitt.
+
+**Graph** ohne Zeitachse: Zwischen Ausflügen liegen Tage, auf einer echten
+Achse wäre jeder ein Strich. Ausflüge unter zwei Minuten bekommen keinen
+Tempo-Balken (29 Sekunden mit einem Abschnitt ergaben 124 je Stunde).
+
+**Ablage** `delve-<Konto>.json`: beendete Ausflüge (überleben eine geleerte
+Client.txt), XP und Ablesungen. Das Fenster bekommt drei Funktionen statt
+Log und Konto und ist damit ohne Hauptfenster prüfbar.
+
+**Sulphite und Tiefe vom Bildschirm lesen** (`services/delve_ocr.py`,
+`ui/game_capture.py`). Peter: "Wir holen uns den Sulphite-Wert per
+Screencapture direkt aus PoE, falls das erlaubt ist." Das ist es, und
+GGG sagt auch wie: "Reading from the screen or clipboard may only be
+performed once per manual key press", und der Nutzer muss wissen, was mit
+den Daten geschieht (ggg-api.md, "GGGs Regeln für Programme neben dem
+Spiel"). Deshalb:
+
+- nur auf Knopf oder Ring (unten), ein Druck ist EIN Bild. **Laufend mitlesen
+  scheidet damit aus** ("bzw. beobachten", Peters Idee), auch ausgelöst
+  durch das Log oder einen Timer;
+- der Tooltip des Knopfs sagt, was aufgenommen wird und was damit
+  geschieht;
+- das Bild wird weder gespeichert noch verschickt noch geloggt;
+- nie eine Eingabe ans Spiel;
+- noch **nicht in der .exe** (`available()`, dazu `excludes` im
+  Build-Rezept): erst, wenn das Lesen sich im Alltag bewährt hat. Im
+  Quellcode-Betrieb nur mit `requirements-ocr.txt`.
+
+Aufgenommen wird nur die Ecke oben rechts (Peter: "Es würde denke ich
+ausreichen, nur diesen Bereich zu screenshoten"). Beim Klick auf den Ring
+das ganze Fenster: Der Tooltip der Subterranean Chart steht überall
+und nennt als einzige Stelle im Spiel die KOSTEN eines Knotens, dazu
+Tiefe und Monsterlevel. Diese Tiefe ist nicht der Standort, sie bekommt
+eine eigene Ereignisart und zählt nicht für die Tiefe pro Stunde.
+
+Gelesen wird mit der in Windows eingebauten Erkennung, rund 0,2 s je Bild.
+Sie irrt: An Peters Screenshots wurde aus 118 einmal 778 und, mit dem
+Gold-Symbol daneben, 1183. Deshalb liegt das Symbol außerhalb des
+Ausschnitts, jede Stelle wird mehrfach in verschiedenen Größen gelesen,
+und eine Zahl gilt erst ab zwei Stimmen und mit Mehrheit. Gemessen an vier
+Bildern in drei Auflösungen: alle Werte richtig, ein Truhenbild ergibt
+nichts. Im Spiel bestätigt (2026-12-20): 5306, 5089 und 4872 gelesen,
+dazwischen zwei Knoten zu je 217, beide Differenzen genau 217. Nicht
+gemessen: eine volle Säule.
+
+**Der Ring** (`ui/delve_ring.py`, Peters Idee): Solange `^` gehalten wird,
+liegt ein Ring um den Mauszeiger. Der erste Klick trifft ihn und macht das
+Bild, der zweite geht ans Spiel und startet die Delve. Genau dann stehen
+Stand, Tiefe und Kosten zusammen auf dem Bildschirm; wer vor jedem Knoten
+liest, bekommt den Verbrauch je Knoten statt nur je Ausflug. Die XP kommen
+weiter nur beim Laden und werden anteilig auf die Knoten verteilt.
+
+- Der Ring ist ein eigenes Fenster ohne Fokus, kein abgefangener Klick
+  (Maus-Hook): Sonst liefe jede Mausbewegung durch Python, und ein Hänger
+  hier hielte die Maus im Kampf an. Im Spiel erprobt (Peter, 2026-12-20):
+  Der Tooltip bleibt stehen, der erste Klick kommt im Spiel nicht an.
+- Aufgenommen wird beim DRÜCKEN (32 ms), weg ist der Ring beim LOSLASSEN,
+  sonst bekäme das Spiel einen halben Klick. Gelesen wird im Hintergrund,
+  der zweite Klick wartet auf nichts.
+- Ring und Rückmeldung fehlen auf der Aufnahme
+  (`WDA_EXCLUDEFROMCAPTURE`, nativ geprüft: 408 Ringpixel gegen 0).
+- Danach steht kurz unter dem Zeiger, was gelesen wurde und was fehlt.
+  Unter, weil der Tooltip über dem Knoten steht. Klicks gehen hindurch.
+- Die Taste (`RegisterHotKey`) gehört PoE-VIEW2 nur, solange das
+  Delve-Fenster offen UND PoE im Vordergrund ist, sonst ließe sich in
+  keinem Programm mehr ein "^" tippen. Windows gibt sie nicht ans Spiel
+  weiter. Gemeint ist ihre Lage links neben der 1, auf englischen
+  Tastaturen "`".
+
+Gegenprobe: 14 Sabotagen, für das Lesen vom Bildschirm weitere 11, für den
+Ring weitere 17, alle gefangen.
 
 ---
 

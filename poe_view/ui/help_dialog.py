@@ -305,6 +305,18 @@ and it is kept even if the log is cleared. The <b>🏆 Lab</b> button in
 the toolbar opens it at any time. An optional stopwatch on the left
 edge of the screen shows the running time of the current run; both are
 switched on and off on the same tab of the Settings.</p>
+<p><b>Delve:</b> the <b>⛏ Delve</b> button in the toolbar opens the raw
+data of your trips into the Azurite Mine: every area the game loaded with
+its monster level and time, deaths, vendor stops, <code>/kills</code> and
+XP, newest first. Earlier trips come from the game log; XP is recorded
+while PoE-VIEW2 is running. An area is a loading screen, not a node:
+neighbouring nodes do not load again. The game tells no program how much
+<b>Sulphite</b> you have or how <b>deep</b> you are, so type them in at
+the top, once at the start of a trip and again later. Two readings in the
+same trip give the Sulphite spent and the XP it brought; if the amount
+went up in between, that pair is ignored. Right-click a reading to remove
+it. The graph can show XP per hour, XP per Sulphite, areas per hour,
+minutes per area and depth per hour; hover over a bar for the details.</p>
 <p><b>Chamber times:</b> moving on to the next chamber shows, for six
 seconds at the top left, how long the last one took against your best
 in that very chamber (<i>best 0:27 · +0:02</i>, gold for a new best),

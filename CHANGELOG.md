@@ -33,6 +33,19 @@ nach [SemVer](https://semver.org/lang/de/).
   154c", ab einem Divine zusätzlich in Chaos: "2.1div (500c)" (Peters
   Idee).
 
+- **Delve-Fenster (⛏ Delve in der Werkzeugleiste):** die Rohdaten jedes
+  Ausflugs in die Mine — geladene Abschnitte, Monsterlevel, Dauer, Tode,
+  Händler, `/kills` und XP —, auch rückwirkend aus der Client.txt. Sulphite
+  und Tiefe verrät das Spiel keinem Programm; wer sie zweimal je Ausflug
+  einträgt, bekommt XP pro Sulphite. Dazu ein Graph (XP/h, XP pro Sulphite,
+  Abschnitte pro Stunde, Minuten je Abschnitt, Tiefe pro Stunde) und
+  CSV-Export (Peters Idee).
+- **Delve: Sulphite, Tiefe und Knotenkosten vom Bildschirm lesen**, per
+  Knopf oder im Spiel: `^` halten zeigt einen Ring um den Mauszeiger, der
+  erste Klick liest, der zweite startet die Delve (Peters Idee). Ein Druck
+  ist ein Bild, so erlaubt es GGG. Vorerst nur im Quellcode-Betrieb, noch
+  nicht in der .exe (ARCHITEKTUR §4.73).
+
 ### Geändert
 
 - **Zonen-Tabelle: ein Tooltip für die ganze Zeile.** Level, XP, Monster und

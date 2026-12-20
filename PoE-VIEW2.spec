@@ -38,7 +38,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=['winrt'],   # Lese-Knopf im Delve-Fenster: nicht in der .exe (§4.73)
     noarchive=False,
     optimize=0,
 )

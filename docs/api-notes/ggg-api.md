@@ -115,6 +115,30 @@ vermutlich ein Überbleibsel eines älteren Baums. Folge im Programm: Die
 Prüfung auf unbekannte Knoten (ARCHITEKTUR §4.60.15) lädt einmal je
 Sitzung die Baumdaten neu, ohne Ergebnis. Harmlos, deshalb so belassen.
 
+### GGGs Regeln für Programme neben dem Spiel
+
+Abschnitt "API Policies and Third-Party Requirements" auf
+https://www.pathofexile.com/developer/docs#policy, gelesen am 2026-12-20
+(Peter hat ihn gefunden). "Executable apps that run independently from the
+game" — das sind wir — sind erlaubt, wenn auch "not encouraged". Verstöße
+"can result in account termination for you as well as your users". Im
+Wortlaut, was uns betrifft:
+
+- "Apps that use information sourced from the screen, the clipboard, or the
+  game's logs must follow our overlay rules:"
+  - "You may only read this information as long as the user is aware of what
+    you are doing with that data."
+  - "Reading from the screen or clipboard may only be performed **once per
+    manual key press**."
+- Makros (Eingaben ans Spiel): nur von Hand ausgelöst, "automated
+  invocations such as but not limited to: timers, reacting to file changes,
+  or from reading the screen are not allowed"; eine Aktion je Auslösung.
+  PoE-VIEW2 sendet gar keine.
+- Programme, die das Spiel oder seine Dateien verändern, führen zur
+  sofortigen Kündigung des Kontos.
+
+Für das Log gilt nur die erste Regel, es darf laufend gelesen werden.
+
 ### Realm (PoE2, Konsolen)
 
 Welches Spiel und welche Plattform gemeint ist, steuert ein

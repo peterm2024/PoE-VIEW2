@@ -1,0 +1,461 @@
+"""Tests für das Delve-Fenster (``services/delve_log``, ``ui/delve_window``)."""
+
+import csv
+import threading
+import time
+from datetime import datetime, timedelta
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+
+from poe_view.services import delve_log as dl
+from poe_view.services.delve_ocr import ScreenReading
+from poe_view.ui import delve_window as dw
+from poe_view.ui.delve_ring import CursorRing
+
+T0 = datetime(2026, 12, 18, 15, 40, 0)
+
+
+def t(sekunden: int) -> datetime:
+    return T0 + timedelta(seconds=sekunden)
+
+
+def _zeile(sekunden: int, rest: str) -> str:
+    return f"{t(sekunden):%Y/%m/%d %H:%M:%S} 123 abc [INFO Client 1] {rest}"
+
+
+def _zone(sekunden: int, level: int, area: str, name: str) -> list[str]:
+    return [_zeile(sekunden, f'Generating level {level} area "{area}" with seed 7'),
+            _zeile(sekunden, f": You have entered {name}.")]
+
+
+def _mine(sekunden: int, level: int) -> list[str]:
+    return _zone(sekunden, level, "Delve_Main", "Azurite Mine")
+
+
+HIDEOUT = (60, "HideoutSlum", "Backstreet Hideout")
+
+
+def test_a_trip_runs_from_the_base_to_the_next_other_zone() -> None:
+    zeilen = (_zone(0, *HIDEOUT) + _mine(10, 34) + _mine(30, 67)
+              + [_zeile(60, ": WitchOfPeter has been slain."), _zeile(70, ": Trade accepted."),
+                 _zeile(71, ": 12 Items identified"), _zeile(80, ": You have killed 1.234 monsters.")]
+              + _mine(130, 69) + _zone(250, *HIDEOUT)
+              + [_zeile(260, ": Trade accepted.")])
+    trip, = dl.trips_from_lines(zeilen)
+    assert (trip.started, trip.ended) == (t(10), t(250))
+    assert [(a.level, a.seconds) for a in trip.areas] == [(34, 20), (67, 100), (69, 120)]
+    assert [a.level for a in trip.delved] == [67, 69]
+    assert trip.deaths == [t(60)]
+    assert trip.vendor == [(t(70), "Trade accepted"), (t(71), "12 Items identified")]
+    assert trip.kills == [(t(80), 1234)]
+
+
+def test_only_visiting_the_base_is_no_trip() -> None:
+    assert dl.trips_from_lines(_mine(0, 34) + _zone(20, *HIDEOUT)) == []
+
+
+def test_closing_the_game_ends_the_trip_at_the_last_line() -> None:
+    zeilen = (_mine(0, 70) + [_zeile(90, ": Trade accepted."),
+                              f"{t(80000):%Y/%m/%d %H:%M:%S} ***** LOG FILE OPENING *****"]
+              + _zone(80100, *HIDEOUT))
+    trip, = dl.trips_from_lines(zeilen)
+    assert trip.ended == t(90)
+
+
+@pytest.mark.parametrize(("pause", "ausfluege"), [(600, 1), (7200, 2)])
+def test_a_long_afk_splits_the_trip(pause, ausfluege) -> None:
+    """In Peters Log stand er über Nacht AFK in der Mine: 1449 Minuten."""
+    zeilen = (_mine(0, 68) + [_zeile(100, ': AFK mode is now ON. Autoreply "…"'),
+                              _zeile(100 + pause, ": AFK mode is now OFF.")]
+              + _mine(150 + pause, 69) + _zone(300 + pause, *HIDEOUT))
+    trips = dl.trips_from_lines(zeilen)
+    assert len(trips) == ausfluege
+    if ausfluege == 2:
+        assert trips[0].ended == t(100) and trips[1].started == t(150 + pause)
+
+
+def test_a_running_trip_has_no_end() -> None:
+    trip, = dl.trips_from_lines(_mine(0, 70))
+    assert trip.ended is None and trip.areas[0].seconds is None
+
+
+def _trip(anfang: int, ende: int | None, *level: int) -> dl.Trip:
+    return dl.Trip(t(anfang), t(ende) if ende is not None else None,
+                   [dl.Area(t(anfang), t(ende) if ende is not None else None, lv) for lv in level])
+
+
+def test_sulphite_and_xp_between_two_readings() -> None:
+    data = dl.DelveData(
+        trips=[_trip(0, 600, 70)],
+        xp=[dl.XpGain(t(200), 1_000_000, 200, 70),        # ganz dazwischen
+            dl.XpGain(t(610), 2_000_000, 400, 70)],       # reicht 10 s über die Ablesung hinaus
+        readings=[dl.Reading(t(0), 5000), dl.Reading(t(600), 4000)])
+    spanne, = dl.sulphite_spans(data)
+    assert spanne.spent == 1000
+    assert spanne.xp == pytest.approx(1_000_000 + 2_000_000 * 390 / 400)
+    assert spanne.xp_per_sulphite == pytest.approx(spanne.xp / 1000)
+
+
+@pytest.mark.parametrize("readings", [
+    [dl.Reading(t(0), 4000), dl.Reading(t(500), 5000)],          # aufgefüllt
+    [dl.Reading(t(0), 4000), dl.Reading(t(500), None, 50)],      # nur Tiefe
+    [dl.Reading(t(0), 4000), dl.Reading(t(5000), 3000)],         # anderer Ausflug
+    [dl.Reading(t(2500), 4000), dl.Reading(t(2600), 3000)],      # in keinem
+])
+def test_readings_that_say_nothing_about_the_spending(readings) -> None:
+    trips = [_trip(0, 600, 70), _trip(4800, 5400, 70)]
+    assert dl.sulphite_spans(dl.DelveData(trips, [], readings)) == []
+
+
+def test_depth_per_hour_within_a_trip() -> None:
+    data = dl.DelveData([_trip(0, 1800, 70)], [],
+                        [dl.Reading(t(0), None, 50), dl.Reading(t(900), 10, 53)])
+    assert dl.depth_speeds(data) == [(t(900), 12.0)]
+
+
+def test_readings_of_the_same_second_do_not_break_the_order() -> None:
+    data = dl.DelveData([_trip(0, 1800, 70)], [],
+                        [dl.Reading(t(5), 100), dl.Reading(t(5), None, 3)])
+    assert dl.sulphite_spans(data) == [] == dl.depth_speeds(data)
+
+
+def test_the_last_gain_belongs_to_the_trip_just_left() -> None:
+    """GGG veröffentlicht die XP des letzten Abschnitts erst danach."""
+    erster, zweiter = _trip(0, 600, 70), _trip(2000, 2600, 71)
+    data = dl.DelveData([erster, zweiter], [dl.XpGain(t(900), 5.0, 100, 70)], [])
+    assert [e.kind for e in dl.events(data, erster)] == [dl.LOADED, dl.LEFT, dl.XP]
+    assert dl.only_trip(data, zweiter).xp == []
+
+
+def test_everything_survives_the_file(tmp_path) -> None:
+    trip, = dl.trips_from_lines(_mine(0, 34) + _mine(5, 70) + [
+        _zeile(10, ": Trade accepted."), _zeile(11, ": You have killed 5 monsters."),
+        _zeile(12, ": WitchOfPeter has been slain.")] + _zone(60, *HIDEOUT))
+    data = dl.DelveData([trip], [dl.XpGain(t(60), -5000, 55.0, 70, 90)],
+                        [dl.Reading(t(1), 5000, 60), dl.Reading(t(2), None, 61),
+                         dl.Reading(t(2), None, 62, 74, 217, "Azurite Cavity")])
+    dl.save(tmp_path / "d.json", data)
+    assert dl.load(tmp_path / "d.json") == data
+
+
+def test_a_broken_entry_costs_only_itself(tmp_path) -> None:
+    (tmp_path / "d.json").write_text(
+        '{"xp": [["kaputt"], ["2026-12-18T15:40:00", 5, 10, 70, 90]],'
+        ' "readings": [["2026-12-18T15:40:00", 4000, null]]}', encoding="utf-8")
+    data = dl.load(tmp_path / "d.json")
+    assert len(data.xp) == 1
+    assert data.readings == [dl.Reading(t(0), 4000)]      # die erste Fassung, drei Felder
+    assert dl.load(tmp_path / "fehlt.json") == dl.DelveData()
+
+
+def test_trips_stay_when_the_game_log_is_emptied(tmp_path) -> None:
+    logdatei = tmp_path / "Client.txt"
+    logdatei.write_text("\n".join(_mine(0, 70) + _zone(60, *HIDEOUT)), encoding="utf-8")
+    dl.add_reading("TestAccount#1234", dl.Reading(t(5), 4000))
+    assert len(dl.refresh(logdatei, "TestAccount#1234").trips) == 1
+    logdatei.write_text("", encoding="utf-8")
+    data = dl.refresh(logdatei, "TestAccount#1234")
+    assert len(data.trips) == 1 and data.readings == [dl.Reading(t(5), 4000)]
+    dl.remove_reading("TestAccount#1234", t(5))
+    assert dl.refresh(logdatei, "TestAccount#1234").readings == []
+
+
+# --- Fenster ------------------------------------------------------------- #
+
+class _Quelle:
+    """Ersetzt Client.txt und Datei."""
+
+    def __init__(self, data: dl.DelveData) -> None:
+        self.data = data
+
+    def eintragen(self, ablesung) -> None:
+        """Mit erfundener Uhrzeit, passend zum Ausflug."""
+        self.data.readings.append(
+            ablesung._replace(at=t(10 + 300 * len(self.data.readings))))
+
+    def loeschen(self, at, knoten) -> None:
+        self.data.readings = [r for r in self.data.readings
+                              if (r.at, r.is_node) != (at, knoten)]
+
+    def fenster(self, **mehr) -> dw.DelveWindow:
+        return dw.DelveWindow(lambda: self.data, self.eintragen, self.loeschen, **mehr)
+
+
+def _daten() -> dl.DelveData:
+    return dl.DelveData([_trip(-9000, -8000, 60), _trip(0, 600, 34, 70, 72)],
+                        [dl.XpGain(t(400), 3_000_000, 300, 72, 90)], [])
+
+
+def test_two_typed_readings_give_xp_per_sulphite(qapp) -> None:
+    quelle = _Quelle(_daten())
+    fenster = quelle.fenster()
+    fenster.metric_combo.setCurrentText("XP per Sulphite")
+    assert fenster.chart.bars() == []
+    for stand, tiefe in (("5.000", "60"), ("4,000", "")):
+        fenster.sulphite_edit.setText(stand)
+        fenster.depth_edit.setText(tiefe)
+        QTest.keyClick(fenster.sulphite_edit, Qt.Key.Key_Return)
+    assert [(r.sulphite, r.depth) for r in quelle.data.readings] == [(5000, 60), (4000, None)]
+    assert fenster.sulphite_edit.text() == "" == fenster.depth_edit.text()
+    balken, = fenster.chart.bars()
+    assert balken.value == pytest.approx(3_000_000 * 210 / 300 / 1000)   # 100–310 s von 100–400
+    assert "1,000 Sulphite" in fenster.summary_label.text()
+
+
+@pytest.mark.parametrize(("sulphite", "tiefe"), [("", ""), ("abc", ""), ("5000", "x")])
+def test_nonsense_is_not_recorded(qapp, sulphite, tiefe) -> None:
+    quelle = _Quelle(_daten())
+    fenster = quelle.fenster()
+    fenster.sulphite_edit.setText(sulphite)
+    fenster.depth_edit.setText(tiefe)
+    fenster._ablesung_eintragen()
+    assert quelle.data.readings == []
+    assert fenster.sulphite_edit.text() == sulphite
+
+
+def test_only_readings_can_be_removed(qapp) -> None:
+    quelle = _Quelle(_daten())
+    quelle.eintragen(dl.Reading(t(0), 5000))
+    fenster = quelle.fenster()
+    arten = [e.kind for e in fenster._events]
+    geloescht = []
+    echt, fenster._remove = fenster._remove, lambda *a: geloescht.append(a)
+    fenster._loeschen(arten.index(dl.XP))
+    fenster._loeschen(-1)                       # keine Zeile markiert
+    assert geloescht == []
+    fenster._remove = echt
+    fenster._loeschen(arten.index(dl.READING))
+    assert quelle.data.readings == [] and dl.READING not in [e.kind for e in fenster._events]
+
+
+def test_latest_follows_a_new_trip_and_a_chosen_one_stays(qapp) -> None:
+    quelle = _Quelle(_daten())
+    fenster = quelle.fenster()
+    assert fenster.trip_combo.currentText() == "Latest trip"
+    assert fenster.table.item(0, 1).text() == dl.LEFT
+    quelle.data.trips.append(_trip(5000, None, 75))
+    fenster.refresh()
+    assert fenster.table.rowCount() == 1 and fenster.table.item(0, 2).text() == "75"
+    fenster.trip_combo.setCurrentIndex(fenster.trip_combo.count() - 1)      # der älteste
+    quelle.data.trips.append(_trip(9000, None, 80))
+    fenster.refresh()
+    assert fenster.table.item(1, 2).text() == "60"
+
+
+def test_all_trips_and_every_metric_can_be_drawn(qapp) -> None:
+    quelle = _Quelle(_daten())
+    quelle.data.xp.append(dl.XpGain(t(500), -900_000, 100, 72, 90))   # Tod
+    fenster = quelle.fenster()
+    fenster.trip_combo.setCurrentIndex(1)
+    anzahl = {}
+    for i, (name, *_rest) in enumerate(dw.METRICS):
+        fenster.metric_combo.setCurrentIndex(i)
+        fenster.chart.resize(400, 150)
+        fenster.chart.grab()
+        anzahl[name] = len(fenster.chart.bars())
+        rects = fenster.chart._rects()
+        assert all(fenster.chart.bar_at(r.center().x()) == n for n, r in enumerate(rects))
+    assert anzahl == {"XP per hour": 2, "XP per Sulphite": 0, "Areas per hour, by trip": 2,
+                      "Minutes per area": 3, "Depth per hour": 0}
+
+
+def test_an_aborted_trip_does_not_count_as_fast() -> None:
+    data = dl.DelveData([_trip(0, 29, 70), _trip(1000, 1600, 70, 71)])
+    balken, = dw.areas_per_hour_bars(data)
+    assert balken.value == pytest.approx(12)
+
+
+def test_negative_bars_hang_below_the_zero_line(qapp) -> None:
+    graph = dw.BarChart()
+    graph.resize(300, 120)
+    graph.set_bars([dw.Bar(10, ""), dw.Bar(-5, "")], str, "")
+    hoch, tief = graph._rects()
+    assert hoch.bottom() == pytest.approx(tief.top())
+    assert hoch.height() == pytest.approx(2 * tief.height())
+
+
+def test_the_csv_has_every_event_with_plain_numbers(tmp_path) -> None:
+    data = _daten()
+    data.readings.append(dl.Reading(t(20), 5000, 60))
+    pfad = tmp_path / "delve.csv"
+    dw.export_events(str(pfad), dl.events(data))
+    zeilen = list(csv.DictReader(pfad.open(encoding="utf-8-sig"), delimiter=";"))
+    assert len(zeilen) == len(dl.events(data))
+    assert [z["XP"] for z in zeilen if z["Event"] == dl.XP] == ["3000000"]
+    assert [(z["Sulphite"], z["Depth"]) for z in zeilen if z["Event"] == dl.READING] == [
+        ("5000", "60")]
+
+
+# --- Vom Bildschirm lesen ------------------------------------------------ #
+
+BILD = ScreenReading(sulphite=118, depth=0, level=34, node_depth=62, node_level=74, node_cost=217,
+                     node_name="Azurite Cavity, Fungal Caverns")
+
+
+def _warten_bis(bedingung, hoechstens_ms: int) -> bool:
+    ende = time.monotonic() + hoechstens_ms / 1000
+    while not bedingung() and time.monotonic() < ende:
+        QTest.qWait(10)
+    return bedingung()
+
+
+def _abwarten(fenster) -> None:
+    """Gelesen wird im Hintergrund."""
+    assert _warten_bis(lambda: fenster._in_arbeit == 0, 5000)
+
+
+def test_the_first_click_reads_and_the_second_goes_to_the_game(qapp, monkeypatch) -> None:
+    quelle = _Quelle(_daten())
+    bilder, gelesen, threads = [], [], []
+
+    def lesen(bild, ganz):
+        threads.append(threading.current_thread())
+        gelesen.append((bild, ganz))
+        return BILD
+    fenster = quelle.fenster(grab=lambda ganz: bilder.append(ganz) or f"Bild {len(bilder)}",
+                             read=lesen)
+    monkeypatch.setattr(fenster._hotkey, "held", lambda: True)
+    ring = fenster._ring
+    ring.start()
+    QTest.qWait(50)
+    assert ring.isVisible() and bilder == []         # der Ring allein nimmt nichts auf
+    QTest.mousePress(ring, Qt.MouseButton.LeftButton)
+    assert bilder == [True] and ring.isVisible()     # erst mit dem Loslassen weg
+    QTest.mouseRelease(ring, Qt.MouseButton.LeftButton)
+    assert not ring.isVisible()
+    QTest.qWait(50)
+    assert not ring.isVisible()                      # Taste noch unten: kein zweites Bild
+    _abwarten(fenster)
+    assert gelesen == [("Bild 1", True)] and threads[0] is not threading.main_thread()
+    assert fenster._notice.isVisible()
+    assert fenster._notice.label.text() == (
+        "✓ 118 Sulphite\nAzurite Cavity, Fungal Caverns\n✓ depth 62 · costs 217")
+    stand, knoten = quelle.data.readings
+    assert (stand.sulphite, stand.depth, stand.level, stand.is_node) == (118, 0, 34, False)
+    assert (knoten.sulphite, knoten.depth, knoten.level, knoten.cost) == (None, 62, 74, 217)
+    zeile = next(e for e in fenster._events if e.kind == dl.NODE)
+    assert zeile.note == "Azurite Cavity, Fungal Caverns · costs 217 Sulphite"
+    assert "118 Sulphite, depth 0" in fenster.read_status.text()
+
+
+def test_the_depth_of_a_node_or_the_base_is_not_where_you_are() -> None:
+    data = dl.DelveData([_trip(0, 1800, 70)], [], [
+        dl.Reading(t(0), None, 0, 34), dl.Reading(t(60), None, 62, 74, 217),
+        dl.Reading(t(120), None, 50), dl.Reading(t(480), None, 51)])
+    assert dl.depth_speeds(data) == [(t(480), 10.0)]
+
+
+def test_removing_a_node_keeps_the_reading_of_the_same_second(tmp_path) -> None:
+    konto = "TestAccount#1234"
+    for r in dw.readings_from_screen(BILD, t(0)):
+        dl.add_reading(konto, r)
+    dl.remove_reading(konto, t(0), node=True)
+    assert [r.sulphite for r in dl.load(dl.data_path(konto)).readings] == [118]
+
+
+@pytest.mark.parametrize(("antwort", "meldung"), [
+    ((lambda ganz: None, None), "not open"), ((lambda ganz: 1 / 0, None), "failed"),
+    ((lambda ganz: "Bild", lambda bild, ganz: ScreenReading()), "no numbers"),
+    ((lambda ganz: "Bild", lambda bild, ganz: 1 / 0), "failed")])
+def test_a_failed_picture_says_why_and_records_nothing(qapp, antwort, meldung) -> None:
+    quelle = _Quelle(_daten())
+    fenster = quelle.fenster(grab=antwort[0], read=antwort[1])
+    fenster.read_from_game(whole=True)
+    _abwarten(fenster)
+    assert meldung in fenster.read_status.text()
+    assert fenster._notice.isVisible()               # auch im Spiel zu sehen
+    assert quelle.data.readings == []
+
+
+def test_the_button_takes_only_the_corner_and_shows_nothing_in_the_game(qapp) -> None:
+    quelle = _Quelle(_daten())
+    bilder = []
+    fenster = quelle.fenster(grab=lambda ganz: bilder.append(ganz) or "Bild",
+                             read=lambda bild, ganz: ScreenReading(sulphite=118))
+    schilder = []
+    fenster._notice.pop = lambda *was: schilder.append(was)
+    fenster.read_button.click()
+    _abwarten(fenster)
+    assert bilder == [False] and schilder == []
+    assert [x.sulphite for x in quelle.data.readings] == [118]
+
+
+@pytest.mark.parametrize(("gelesen", "zeilen", "gut"), [
+    (BILD._replace(sulphite=None), ["✗ your Sulphite was not read"], False),
+    (BILD._replace(node_cost=None), ["✓ 118 Sulphite", "✗ the cost was not read"], False),
+    (ScreenReading(sulphite=1234), ["✓ 1,234 Sulphite", "no node under the mouse"], True)])
+def test_the_notice_names_what_is_missing(gelesen, zeilen, gut) -> None:
+    text, ok = dw.notice_text(gelesen)
+    assert ok is gut and all(z in text.split("\n") for z in zeilen)
+
+
+def test_the_ring_goes_when_the_key_is_released(qapp) -> None:
+    unten = [True]
+    ring = CursorRing(lambda: unten[0], lambda: None)
+    ring.start()
+    QTest.qWait(40)
+    assert ring.isVisible()
+    QTest.mousePress(ring, Qt.MouseButton.LeftButton)
+    unten[0] = False
+    QTest.qWait(40)
+    assert ring.isVisible()          # mitten im Klick nicht, das Spiel bekäme die Hälfte
+    QTest.mouseRelease(ring, Qt.MouseButton.LeftButton)
+    assert not ring.isVisible()
+    unten[0] = True
+    ring.start()
+    unten[0] = False
+    QTest.qWait(40)
+    assert not ring.isVisible()
+
+
+def test_without_text_recognition_there_is_no_button(qapp) -> None:
+    assert not hasattr(_Quelle(_daten()).fenster(), "read_button")
+
+
+def test_the_key_is_ours_only_while_the_window_is_open_and_the_game_in_front(
+        qapp, monkeypatch) -> None:
+    """Sonst ließe sich in keinem Programm mehr ein "^" tippen."""
+    vorn, belegt, gemerkt = [False], [None], []
+
+    class _Taste:
+        def __init__(self, _callback) -> None:
+            pass
+
+        active = property(lambda self: belegt[0] is not None)
+
+        def register(self, name) -> bool:
+            if name == "F9":
+                return False
+            belegt[0] = name
+            return True
+
+        def unregister(self) -> None:
+            belegt[0] = None
+    monkeypatch.setattr(dw, "GlobalHotkey", _Taste)
+    monkeypatch.setattr(dw, "game_is_foreground", lambda: vorn[0])
+    fenster = _Quelle(_daten()).fenster(grab=lambda ganz: None, save_hotkey=gemerkt.append)
+    vorn[0] = True
+    fenster._taste_abgleichen()
+    assert belegt == [None]                          # Fenster noch zu
+    vorn[0] = False
+    fenster.show()
+    assert belegt == [None]
+    vorn[0] = True
+    assert _warten_bis(lambda: belegt == ["^"], 2000)     # die Vorgabe, von selbst
+    vorn[0] = False
+    assert _warten_bis(lambda: belegt == [None], 2000)
+    fenster.hotkey_combo.setCurrentText("F9")
+    assert gemerkt == ["F9"] and "already used" in fenster.read_status.text()
+    fenster.hotkey_combo.setCurrentText("F8")
+    assert belegt == [None] and fenster.read_status.text() == ""
+    vorn[0] = True
+    fenster._taste_abgleichen()
+    assert belegt == ["F8"]
+    fenster.hotkey_combo.setCurrentIndex(0)
+    assert gemerkt[-1] == "" and belegt == [None]
+    fenster.hotkey_combo.setCurrentText("F8")
+    assert belegt == ["F8"]
+    fenster.close()
+    assert belegt == [None] and not fenster._wache.isActive()

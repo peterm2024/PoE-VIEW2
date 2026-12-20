@@ -1,0 +1,308 @@
+"""Sulphite, Tiefe und Knotenkosten aus EINEM Bild des Spiels lesen.
+
+Peter, 2026-12-20: "Wir holen uns den Sulphite-Wert per Screencapture
+direkt aus PoE, falls das erlaubt ist." Die Regeln, an die sich alles hier
+hält (ARCHITEKTUR §4.73):
+
+- **Nur auf Klick, ein Druck ist ein Bild** (Knopf oder Ring, §delve_ring). Nie per Zeit,
+  nie als Reaktion auf etwas. GGGs Regel: "Reading from the screen or
+  clipboard may only be performed once per manual key press"
+  (docs/api-notes/ggg-api.md).
+- **Nie eine Eingabe ans Spiel.**
+- **Nur die Ecke oben rechts** (Peter: "Es würde denke ich ausreichen, nur
+  diesen Bereich zu screenshoten"). Das ganze Fenster nur beim Klick auf
+  den Ring: Der Tooltip des Knotens steht überall auf der Karte.
+- **Das Bild verlässt diese Funktion nicht**: nicht gespeichert, nicht
+  verschickt, nicht geloggt.
+- **Noch nicht in der .exe** (``available``), bis es sich im Alltag
+  bewährt hat. Im Quellcode-Betrieb nur mit den Paketen aus
+  ``requirements-ocr.txt``.
+
+Gelesen wird mit der in Windows eingebauten Texterkennung. An Peters
+Screenshots (2560×1440, 2026-12-20) las sie alle Zahlen, aber nicht jede
+beim ersten Versuch: 118 einmal als 778, einmal gar nicht, "Cost: 217" im
+ganzen Bild als 17. Deshalb wird jede Stelle mehrfach in verschiedenen
+Größen gelesen, und eine Zahl gilt erst, wenn zwei Lesungen übereinstimmen
+und keine andere gleich oft vorkommt. Keine Zahl ist besser als
+eine falsche, sie verdürbe den ganzen Verbrauch.
+
+**Wo die Zahlen stehen:**
+
+- Sulphite: oben rechts neben der Säule, in der Mine immer zu sehen. Die
+  Zahl steht auf Höhe des FÜLLSTANDS, wandert also über die ganze Säule.
+  Der Ausschnitt endet VOR dem Gold-Symbol daneben: Das las die Erkennung
+  als "3", aus 118 wurde 1183.
+- Tiefe und Monsterlevel: Text rechts davon, nur bei geöffneter
+  Übersichtskarte (Tab).
+- Tiefe, Monsterlevel und Kosten eines Knotens: im Tooltip der
+  Subterranean Chart, dort, wo die Maus gerade steht.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import logging
+import re
+import sys
+from collections import Counter
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from typing import NamedTuple
+
+from PySide6.QtCore import QRect, Qt
+from PySide6.QtGui import QColor, QImage, QPainter
+
+from poe_view import config
+
+log = logging.getLogger(__name__)
+
+_PAKETE = ("winrt.windows.media.ocr", "winrt.windows.graphics.imaging",
+           "winrt.windows.storage.streams", "winrt.windows.foundation.collections",
+           "winrt.windows.globalization")
+_SKALEN = (1, 2, 3)
+# So lange darf eine Erkennung dauern (gemessen: 80 ms fürs ganze Bild).
+_TIMEOUT_S = 5.0
+
+# Der Bereich oben rechts, gemessen bei 1440 Pixeln Höhe: PoE skaliert
+# seine Oberfläche mit der Fensterhöhe und hängt sie an den rechten Rand.
+_HOEHE = 1440
+_SAEULE = (580, 118, 360)        # Abstand vom rechten Rand, Breite, Höhe
+_KARTENTEXT = (400, 360)         # Breite (vom rechten Rand), Höhe
+# Für die eine kleine Zahl ohne Beschriftung: mehr Größen, und jede noch
+# einmal mit einem dunklen Rand ringsum. Bei fünf Auflösungen × vier Bildern
+# (2026-12-20) 19-mal richtig, einmal nichts, nie falsch.
+_SKALEN_ZAHL = (1, 1.5, 2, 3)
+_RAND = 40
+
+
+class Word(NamedTuple):
+    """Ein erkanntes Wort mit seiner Lage im gelesenen Bild."""
+
+    text: str
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+class ScreenReading(NamedTuple):
+    """Was auf dem Bild stand; ``None``, wo nichts sicher zu lesen war.
+    ``node_*`` gehören zum Knoten unter der Maus, nicht zum Standort."""
+
+    sulphite: int | None = None
+    depth: int | None = None
+    level: int | None = None
+    node_depth: int | None = None
+    node_level: int | None = None
+    node_cost: int | None = None
+    node_name: str = ""
+
+    @property
+    def empty(self) -> bool:
+        return self == ScreenReading()
+
+
+def available() -> bool:
+    """Ob es den Lese-Knopf überhaupt gibt (siehe Modulkopf)."""
+    if config.RUNNING_AS_EXE or sys.platform != "win32":
+        return False
+    try:
+        return all(importlib.util.find_spec(p) is not None for p in _PAKETE)
+    except ModuleNotFoundError:
+        return False
+
+
+# --- Aus Wörtern werden Zahlen ------------------------------------------- #
+
+# Was die Erkennung in einer Zahl gern verwechselt: "Delve Depth: o".
+_ZIFFERN = str.maketrans({"o": "0", "O": "0", "l": "1", "I": "1", "|": "1"})
+
+
+def number(text: str) -> int | None:
+    """"12.345", "496" oder "o" (= 0) — sonst ``None``. "3/3" ist keine."""
+    roh = re.sub(r"[.,\u00a0' ]", "", text).translate(_ZIFFERN)
+    return int(roh) if roh.isascii() and roh.isdigit() else None
+
+
+def _rechts_daneben(woerter: list[Word], anker: Word) -> int | None:
+    """Die nächste Zahl rechts vom Anker auf derselben Höhe. Über die Lage
+    statt über die erkannte Zeile: "Depth:" und "62" kommen als zwei Zeilen,
+    in wechselnder Reihenfolge."""
+    mitte = anker.y + anker.h / 2
+    kandidaten = [(w.x, number(w.text)) for w in woerter
+                  if w.x >= anker.x + anker.w * 0.8
+                  and abs(w.y + w.h / 2 - mitte) < max(anker.h, w.h) * 0.6]
+    zahlen = sorted((x, n) for x, n in kandidaten if n is not None)
+    return zahlen[0][1] if zahlen else None
+
+
+def _beschriftet(woerter: list[Word], anfang: str) -> int | None:
+    for w in woerter:
+        if w.text.lower().startswith(anfang):
+            wert = _rechts_daneben(woerter, w)
+            if wert is not None:
+                return wert
+    return None
+
+
+def parse_sulphite(woerter: list[Word]) -> dict[str, int | None]:
+    """Neben der Säule steht genau eine Zahl — zwei sind eine Fehllesung."""
+    zahlen = [n for n in (number(w.text) for w in woerter) if n is not None]
+    return {"sulphite": zahlen[0] if len(zahlen) == 1 else None}
+
+
+def parse_overlay(woerter: list[Word]) -> dict[str, int | None]:
+    """"Delve Depth: 62" und "Monster Level: 74" der Übersichtskarte."""
+    return {"depth": _beschriftet(woerter, "depth"),
+            "level": _beschriftet(woerter, "level")}
+
+
+def find_tooltip(woerter: list[Word]) -> QRect | None:
+    """Der Knoten-Tooltip der Karte, gefunden an "Depth:" und "Cost:" links
+    untereinander. Darüber stehen zwei Namenszeilen."""
+    tiefen = [w for w in woerter if w.text.lower().startswith("depth")]
+    kosten = [w for w in woerter if w.text.lower().startswith("cost")]
+    for d in tiefen:
+        for k in kosten:
+            zeile = max(d.h, 1)
+            if abs(d.x - k.x) < zeile * 2 and 0 < k.y - d.y < zeile * 12:
+                return QRect(int(d.x - zeile), int(d.y - zeile * 6.5), int(zeile * 22),
+                             int(k.y + k.h - d.y + zeile * 8))
+    return None
+
+
+def parse_tooltip(woerter: list[Word]) -> dict[str, int | None]:
+    return {"node_depth": _beschriftet(woerter, "depth"),
+            # "Level" ist einmal als "LEV" angekommen.
+            "node_level": _beschriftet(woerter, "lev"),
+            "node_cost": _beschriftet(woerter, "cost")}
+
+
+def _name_im_tooltip(woerter: list[Word]) -> str:
+    """Die zwei Namenszeilen über "Depth:" — "Azurite Cavity, Fungal Caverns"."""
+    tiefe = next((w for w in woerter if w.text.lower().startswith("depth")), None)
+    if tiefe is None:
+        return ""
+    oben = sorted((w for w in woerter if w.y + w.h < tiefe.y and w.x >= tiefe.x - tiefe.h),
+                  key=lambda w: w.y)
+    zeilen: list[list[Word]] = []
+    for w in oben:
+        if zeilen and abs(zeilen[-1][0].y - w.y) < w.h * 0.6:
+            zeilen[-1].append(w)
+        else:
+            zeilen.append([w])
+    texte = [" ".join(w.text for w in sorted(z, key=lambda w: w.x)) for z in zeilen[-2:]]
+    return ", ".join(t.title() for t in texte if re.fullmatch(r"[A-Za-z' \-]{4,}", t))
+
+
+def vote(lesungen: list[dict[str, int | None]]) -> dict[str, int | None]:
+    """Je Feld der Wert, den mindestens zwei Lesungen nennen und der öfter
+    vorkommt als jeder andere."""
+    ergebnis: dict[str, int | None] = {}
+    for feld in lesungen[0] if lesungen else ():
+        zaehler = Counter(x[feld] for x in lesungen if x[feld] is not None)
+        (wert, stimmen), (_, zweite) = (zaehler.most_common(2) + [(None, 0)] * 2)[:2]
+        ergebnis[feld] = wert if stimmen >= 2 and stimmen > zweite else None
+    return ergebnis
+
+
+# --- Das Bild ------------------------------------------------------------ #
+
+Recognizer = Callable[[QImage], list[Word]]
+
+
+def corner_rect(breite: int, hoehe: int) -> QRect:
+    """Die Ecke oben rechts eines Spielfensters dieser Größe: Säule und
+    Kartentext, mehr braucht ``read_corner`` nicht."""
+    faktor = hoehe / _HOEHE
+    b, h = round(_SAEULE[0] * faktor), round(_SAEULE[2] * faktor)
+    return QRect(breite - b, 0, b, h)
+
+
+def read_image(bild: QImage, erkennen: Recognizer | None = None) -> ScreenReading:
+    """Ecke UND Knoten, aus einem Bild des ganzen Spielfensters.
+    ``erkennen`` ist für Tests austauschbar."""
+    if bild.isNull():
+        return ScreenReading()
+    ecke = read_corner(bild.copy(corner_rect(bild.width(), bild.height())), erkennen)
+    return ecke._replace(**read_node(bild, erkennen))
+
+
+def read_corner(bild: QImage, erkennen: Recognizer | None = None) -> ScreenReading:
+    """Sulphite, Tiefe und Monsterlevel aus dem Ausschnitt ``corner_rect``."""
+    erkennen = erkennen or recognize
+    if bild.isNull():
+        return ScreenReading()
+    faktor = bild.height() / _SAEULE[2]
+    abstand, breite, hoehe = (round(x * faktor) for x in _SAEULE)
+    saeule = bild.copy(QRect(bild.width() - abstand, 0, breite, hoehe))
+    felder = vote([parse_sulphite(erkennen(_skaliert(b, s)))
+                   for b in (saeule, _mit_rand(saeule)) for s in _SKALEN_ZAHL])
+    breite, hoehe = (round(x * faktor) for x in _KARTENTEXT)
+    text = bild.copy(QRect(bild.width() - breite, 0, breite, hoehe))
+    felder |= vote([parse_overlay(erkennen(_skaliert(text, s))) for s in _SKALEN])
+    return ScreenReading(**felder)
+
+
+def read_node(bild: QImage, erkennen: Recognizer | None = None) -> dict:
+    """Die ``node_*``-Felder aus dem Tooltip der Karte, leer ohne Tooltip."""
+    erkennen = erkennen or recognize
+    stelle = find_tooltip(erkennen(bild))
+    if stelle is None:
+        return {}
+    ausschnitt = bild.copy(stelle.intersected(bild.rect()))
+    lesungen = [erkennen(_skaliert(ausschnitt, s)) for s in _SKALEN]
+    namen = Counter(n for n in map(_name_im_tooltip, lesungen) if n)
+    return {**vote([parse_tooltip(w) for w in lesungen]),
+            "node_name": namen.most_common(1)[0][0] if namen else ""}
+
+
+def _mit_rand(bild: QImage) -> QImage:
+    """Schrift am Bildrand erkennt Windows schlechter."""
+    gross = QImage(bild.width() + 2 * _RAND, bild.height() + 2 * _RAND,
+                   QImage.Format.Format_ARGB32)
+    gross.fill(QColor("#101010"))
+    maler = QPainter(gross)
+    maler.drawImage(_RAND, _RAND, bild)
+    maler.end()
+    return gross
+
+
+def _skaliert(bild: QImage, faktor: float) -> QImage:
+    if faktor == 1:
+        return bild
+    return bild.scaled(round(bild.width() * faktor), round(bild.height() * faktor),
+                       Qt.AspectRatioMode.IgnoreAspectRatio,
+                       Qt.TransformationMode.SmoothTransformation)
+
+
+# Windows' Texterkennung ist asynchron und darf im Qt-Thread nicht
+# blockierend abgewartet werden — deshalb ein eigener Thread.
+_pool: ThreadPoolExecutor | None = None
+
+
+def recognize(bild: QImage) -> list[Word]:
+    """Ein Bild durch die Texterkennung von Windows."""
+    global _pool
+    if _pool is None:
+        _pool = ThreadPoolExecutor(1, thread_name_prefix="delve-ocr")
+    roh = bild.convertToFormat(QImage.Format.Format_ARGB32)     # im Speicher BGRA
+    daten = bytes(roh.constBits())
+    return _pool.submit(_recognize, daten, roh.width(), roh.height()).result(_TIMEOUT_S)
+
+
+def _recognize(daten: bytes, breite: int, hoehe: int) -> list[Word]:
+    from winrt.windows.graphics.imaging import BitmapPixelFormat, SoftwareBitmap
+    from winrt.windows.media.ocr import OcrEngine
+    from winrt.windows.storage.streams import DataWriter
+
+    engine = OcrEngine.try_create_from_user_profile_languages()
+    if engine is None:
+        raise RuntimeError("Windows hat keine Sprache mit Texterkennung installiert")
+    schreiber = DataWriter()
+    schreiber.write_bytes(daten)
+    bitmap = SoftwareBitmap.create_copy_from_buffer(
+        schreiber.detach_buffer(), BitmapPixelFormat.BGRA8, breite, hoehe)
+    ergebnis = engine.recognize_async(bitmap).get()
+    return [Word(w.text, w.bounding_rect.x, w.bounding_rect.y, w.bounding_rect.width,
+                 w.bounding_rect.height) for zeile in ergebnis.lines for w in zeile.words]

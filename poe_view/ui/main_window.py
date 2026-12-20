@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable, Iterator
 
 from PySide6.QtCore import QByteArray, QSettings, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import (QAction, QDesktopServices, QGuiApplication,
+from PySide6.QtGui import (QAction, QDesktopServices, QGuiApplication, QImage,
                            QKeySequence, QMouseEvent, QPixmap, QShortcut)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout,
                                QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressBar,
@@ -31,7 +31,8 @@ from poe_view import __version__, config
 from poe_view.api.models import (Character, Item, StashTab,
                                  dominant_category, is_ggg_suffix, item_category)
 from poe_view.api.ninja import PriceIndex
-from poe_view.services import (cache_backup, cache_writer, data_cache, gem_xp_log,
+from poe_view.services import (cache_backup, cache_writer, data_cache, delve_log,
+                               delve_ocr, gem_xp_log,
                                icon_cache, mod_collection, mod_knowledge,
                                lab_runs, league_log, poe2_probe, price_cache,
                                season_log, xp_history, zone_catalog)
@@ -69,6 +70,8 @@ from poe_view.ui.leveling_panel import LevelingPanel
 from poe_view.ui.mod_album import ModAlbumDialog
 from poe_view.ui.xp_graph import GRAPH_SPAN_S, XpPoint, pace_for_next_level
 from poe_view.ui import kills_reminder, lab_board
+from poe_view.ui.delve_window import DelveWindow
+from poe_view.ui.game_capture import LEFT_OF_ONE, grab_game_window
 from poe_view.ui.zone_table import ZoneTableDialog
 from poe_view.ui.column_filter import PLACEHOLDER, FilterBar, FilterHeader
 from poe_view.ui.offline_bar import OfflineBar
@@ -797,6 +800,7 @@ class MainWindow(QMainWindow):
         self._lab_stopwatch = None
         self._lab_split = None
         self._lab_previous_area = ""
+        self._delve_window = None
         # Wann hat GGG fuer diesen Charakter zuletzt etwas
         # veroeffentlicht? Der Anfang des Abschnitts, den die naechste
         # Zeile der Beute-Mitschrift abdeckt (§zone_loot_log.Row.interval).
@@ -1469,6 +1473,13 @@ class MainWindow(QMainWindow):
             "per difficulty, from the game log")
         self._lab_action.triggered.connect(self._open_lab_board)
         toolbar.addAction(self._lab_action)
+
+        self._delve_action = QAction("⛏ Delve", self)
+        self._delve_action.setToolTip(
+            "Your Delve trips from the game log: areas, monster levels, XP and "
+            "the Sulphite you spent, with a graph")
+        self._delve_action.triggered.connect(self._open_delve_window)
+        toolbar.addAction(self._delve_action)
 
         self._help_action = QAction("❓ Help", self)
         self._help_action.setToolTip("What the columns, filters and modes mean")
@@ -4751,6 +4762,7 @@ class MainWindow(QMainWindow):
                 watch.uncertain_point = punkt
             elif punkt is not None:
                 self._note_zone_experience(name, punkt)
+                self._note_delve_xp(punkt)
             self._log_xp_publication(name, watch)
             # ERST den Stand fortschreiben, dann speichern: In die Datei
             # gehört der Stand, der jetzt gilt, nicht der davor.
@@ -6574,6 +6586,74 @@ class MainWindow(QMainWindow):
         if getattr(self, "_lab_split", None) is not None:
             self._lab_split.hide()
 
+    # --- Delve beobachten (§delve_log, §delve_window) ------------------- #
+
+    def _open_delve_window(self) -> None:
+        if self._client_log_path is None:
+            QMessageBox.information(
+                self, "Delve",
+                "Your Delve trips are read from Path of Exile's Client.txt, "
+                "and the zone watcher is currently off.\n\n"
+                "Turn it on under Settings > Zone Refresh; the window then "
+                "fills itself from your game log, including every trip you "
+                "made before.")
+            return
+        if self._delve_window is not None and self._delve_window.isVisible():
+            # Kein zweites: Die Lese-Taste kann nur einem gehören.
+            self._delve_window.showNormal()
+            self._delve_window.raise_()
+            self._delve_window.activateWindow()
+            return
+        self._delve_window = DelveWindow(
+            self._load_delve_data,
+            lambda ablesung: delve_log.add_reading(self._account_name or "", ablesung),
+            lambda at, knoten: delve_log.remove_reading(self._account_name or "", at, knoten),
+            self,
+            grab=self._grab_delve_screen if delve_ocr.available() else None,
+            read=lambda bild, ganz: (delve_ocr.read_image if ganz
+                                     else delve_ocr.read_corner)(bild),
+            hotkey=str(self._settings().value(self._DELVE_HOTKEY_KEY, LEFT_OF_ONE)),
+            save_hotkey=lambda name: self._settings().setValue(self._DELVE_HOTKEY_KEY, name))
+        self._delve_window.show()
+
+    _DELVE_HOTKEY_KEY = "delve/hotkey"
+
+    @staticmethod
+    def _grab_delve_screen(ganz: bool) -> QImage | None:
+        """Nur die Ecke oben rechts, außer der Knoten soll mit."""
+        return grab_game_window(None if ganz else delve_ocr.corner_rect)
+
+    def _load_delve_data(self) -> delve_log.DelveData:
+        return delve_log.refresh(self._client_log_path, self._account_name or "")
+
+    def _refresh_open_delve_window(self) -> None:
+        """Bei jedem Zonenwechsel und jedem Delve-Zuwachs. Ein Fehler hier
+        darf beides nicht aufhalten (wie bei der Zonen-Tabelle)."""
+        fenster = getattr(self, "_delve_window", None)
+        if fenster is None or not fenster.isVisible():
+            return
+        try:
+            fenster.refresh()
+        except Exception:  # noqa: BLE001 — siehe Docstring
+            log.exception("Delve-Fenster: Aktualisieren fehlgeschlagen")
+
+    def _note_delve_xp(self, point: XpPoint) -> None:
+        """Einen XP-Zuwachs mitschreiben, der nur Delve abdeckt — auch bei
+        geschlossenem Fenster, er lässt sich nicht nachholen. Lag eine Map
+        dazwischen, ist er nicht teilbar und fällt weg. Anders als bei der
+        Zonen-Tabelle zählen Abschnitte mit Tod und Verlust: Rohdaten."""
+        if (point.estimated or not point.zones or point.seconds <= 0
+                or not all(delve_log.is_delve(zone[1]) for zone in point.zones)):
+            return
+        try:
+            delve_log.add_xp(self._account_name or "", delve_log.XpGain(
+                datetime.now().replace(microsecond=0), point.gain, point.seconds,
+                max(zone[2] for zone in point.zones), point.level))
+        except Exception:  # noqa: BLE001 — die XP-Rechnung geht vor
+            log.exception("Delve-XP nicht gespeichert")
+            return
+        self._refresh_open_delve_window()
+
     def _open_lab_board(self) -> None:
         pfad = self._client_log_path
         if pfad is None:
@@ -7066,6 +7146,7 @@ class MainWindow(QMainWindow):
         beliebig viele Abrufe aus."""
         self._zone_label.setText(self._zone_caption(zone_name))
         self._refresh_open_zone_table()
+        self._refresh_open_delve_window()
         # VOR den Abbruchbedingungen: Für die Messung zählt, dass ein
         # Zonenwechsel stattgefunden hat — nicht, ob daraufhin ein
         # Refresh lief (§_PublishWatch, gleiche Begründung wie beim

@@ -1,0 +1,151 @@
+"""Der Ring um den Mauszeiger und die kurze Rückmeldung daneben.
+
+Peter, 2026-12-20: "Wenn ich die '^' Taste gedrückt halte bekommt der
+Cursor von uns einen 'Ring' als transparenten Button sozusagen. Wenn ich
+diesen Button einmal klicke wird der Ring ausgeblendet und ich kann den
+dahinter liegenden Knoten anklicken." Der erste Klick macht das Bild, der
+zweite startet die Delve: genau der Moment, in dem Stand, Tiefe und Kosten
+zusammen auf dem Bildschirm stehen.
+
+**Der Ring ist ein eigenes Fenster, kein abgefangener Klick.** Dafür müsste
+jede Mausbewegung durch PoE-VIEW2 laufen, und hinge es, hinge die Maus im
+Kampf. So trifft der Klick schlicht ein Fenster, das gerade oben liegt. Im
+Spiel erprobt: Der Tooltip des Knotens bleibt stehen, das Spiel merkt vom
+ersten Klick nichts.
+
+Ein Tastendruck gibt höchstens ein Bild: Nach dem Klick kommt der Ring erst
+mit dem nächsten Druck wieder.
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+from collections.abc import Callable
+
+from PySide6.QtCore import QPoint, QPointF, Qt, QTimer
+from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPen
+from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+
+from poe_view.ui.theme import DASH_BAD, DASH_OK
+
+log = logging.getLogger(__name__)
+
+RING_PX = 76
+_FARBE = "#5adcff"
+NOTICE_MS = 2500
+_WDA_EXCLUDEFROMCAPTURE = 0x11
+
+
+def hide_from_capture(fenster: QWidget) -> bool:
+    """Das Fenster ist zu sehen, fehlt aber auf jeder Aufnahme: Ring und
+    Rückmeldung sollen keine Zahl verdecken. Ab Windows 10 2004; klappt es
+    nicht, liegt der Ring eben mit im Bild."""
+    if sys.platform != "win32" or QGuiApplication.platformName() != "windows":
+        return False
+    import ctypes
+    from ctypes import wintypes
+    setzen = ctypes.windll.user32.SetWindowDisplayAffinity
+    setzen.argtypes = [wintypes.HWND, wintypes.DWORD]
+    return bool(setzen(int(fenster.winId()), _WDA_EXCLUDEFROMCAPTURE))
+
+
+_ART = (Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
+        | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowDoesNotAcceptFocus)
+
+
+class CursorRing(QWidget):
+    """Folgt dem Mauszeiger, solange ``held()`` wahr ist. Der Linksklick ruft
+    ``clicked`` sofort beim Drücken, weg ist der Ring beim Loslassen — sonst
+    bekäme das Spiel einen halben Klick."""
+
+    def __init__(self, held: Callable[[], bool], clicked: Callable[[], None]) -> None:
+        super().__init__(None, _ART)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setFixedSize(RING_PX, RING_PX)
+        self._held, self._clicked = held, clicked
+        self._gedrueckt = False
+        self._takt = QTimer(self)
+        self._takt.setTimerType(Qt.TimerType.PreciseTimer)
+        self._takt.setInterval(8)
+        self._takt.timeout.connect(self._folgen)
+
+    def start(self) -> None:
+        self._gedrueckt = False
+        self._an_den_zeiger()
+        self.show()
+        hide_from_capture(self)
+        self._takt.start()
+
+    def stop(self) -> None:
+        self._takt.stop()
+        self.hide()
+
+    def _an_den_zeiger(self) -> None:
+        self.move(QCursor.pos() - QPoint(RING_PX // 2, RING_PX // 2))
+
+    def _folgen(self) -> None:
+        if not self._gedrueckt and not self._held():
+            self.stop()
+            return
+        self._an_den_zeiger()
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 — Qt-Name
+        event.accept()
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._gedrueckt = True
+            self._clicked()
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 — Qt-Name
+        event.accept()
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.stop()
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 — Qt-Name
+        maler = QPainter(self)
+        maler.setRenderHint(QPainter.RenderHint.Antialiasing)
+        mitte, radius = QPointF(RING_PX / 2, RING_PX / 2), RING_PX / 2 - 5
+        # Durch ganz durchsichtige Pixel klickt Windows hindurch, deshalb
+        # ist die Fläche mit Deckkraft 3 von 255 gefüllt.
+        maler.setBrush(QColor(255, 255, 255, 3))
+        maler.setPen(QPen(QColor(0, 0, 0, 170), 7))
+        maler.drawEllipse(mitte, radius, radius)
+        maler.setBrush(Qt.BrushStyle.NoBrush)
+        maler.setPen(QPen(QColor(_FARBE), 3))
+        maler.drawEllipse(mitte, radius, radius)
+
+
+class Notice(QWidget):
+    """Was gelesen wurde, kurz unter dem Zeiger: Der Tooltip eines Knotens
+    steht darüber. Lässt jeden Klick durch."""
+
+    def __init__(self) -> None:
+        super().__init__(None, _ART | Qt.WindowType.WindowTransparentForInput)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.label = QLabel()
+        self.label.setTextFormat(Qt.TextFormat.PlainText)
+        aufbau = QVBoxLayout(self)
+        aufbau.setContentsMargins(0, 0, 0, 0)
+        aufbau.addWidget(self.label)
+        self._ende = QTimer(self)
+        self._ende.setSingleShot(True)
+        self._ende.setInterval(NOTICE_MS)
+        self._ende.timeout.connect(self.hide)
+
+    def pop(self, text: str, ok: bool, stelle: QPoint) -> None:
+        self.label.setText(text)
+        self.label.setStyleSheet(
+            "background: #14181d; color: #ffffff; padding: 6px 10px; font-size: 11pt;"
+            f"border: 2px solid {DASH_OK if ok else DASH_BAD};")
+        self.adjustSize()
+        ziel = stelle + QPoint(-self.width() // 2, RING_PX // 2 + 10)
+        bildschirm = QGuiApplication.screenAt(stelle)
+        if bildschirm is not None:
+            rand = bildschirm.geometry()
+            ziel.setX(max(rand.left(), min(ziel.x(), rand.right() - self.width())))
+            ziel.setY(min(ziel.y(), rand.bottom() - self.height()))
+        self.move(ziel)
+        self.show()
+        hide_from_capture(self)
+        self._ende.start()

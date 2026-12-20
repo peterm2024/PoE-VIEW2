@@ -149,6 +149,10 @@ two drift apart. Read off the in-game Subterranean Chart:
 | 0 (the base) | 34 |
 | 24 | 57 |
 | 53 | 72 |
+| 62 | 74 |
+
+The chart's tooltip is also the only place that names a node's Sulphite
+cost (2026-12-20: 217 for one at depth 62).
 
 23 levels over the first 24 depths, 15 more over the next 29 — the curve
 flattens, so deeper down several depths share one monster level. That

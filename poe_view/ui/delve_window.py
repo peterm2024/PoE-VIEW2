@@ -1,0 +1,652 @@
+"""Das Delve-Fenster: Rohdaten, Ablesungen und ein Graph dazu.
+
+Peter, 2026-12-20: "Wir könnten erstmal ein Fenster mit den Rohdaten bauen
+und Delve beobachten. Also nicht über dem Spiel als Hud sondern ein ganz
+normales Fenster. Meine Idee geht eher Richtung Sulphite-Verbrauch und
+Delve-Geschwindigkeit mit Graph."
+
+Ein Werkzeug zum Beobachten, keine fertige Auswertung: Die Tabelle zeigt
+jedes Ereignis, wie es kam, der Graph rechnet genau das, was sein Name
+sagt. Woher die Daten kommen und was sie nicht wissen: §delve_log.
+
+Das Fenster kennt weder die Client.txt noch das Konto noch das Spiel. Es
+bekommt Funktionen (laden, Ablesung eintragen, Ablesung löschen, auf Wunsch
+ein Bild aufnehmen und lesen) und ist damit ohne Hauptfenster prüfbar.
+"""
+
+from __future__ import annotations
+
+import csv
+import logging
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from pathlib import Path
+from typing import NamedTuple
+
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QCursor, QImage, QKeySequence, QPainter, QPen, QShortcut
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFileDialog,
+                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton,
+                               QSplitter, QTableWidget, QTableWidgetItem, QToolTip, QVBoxLayout,
+                               QWidget)
+
+from poe_view.services import delve_log as dl
+from poe_view.services.delve_ocr import ScreenReading
+from poe_view.services.lab_runs import format_duration
+from poe_view.ui.delve_ring import CursorRing, Notice
+from poe_view.ui.game_capture import HOTKEYS, LEFT_OF_ONE, GlobalHotkey, game_is_foreground
+from poe_view.ui.taskbar import show_in_taskbar
+from poe_view.ui.theme import DASH_BAD, DASH_OK
+from poe_view.ui.xp_graph import axis_label
+
+log = logging.getLogger(__name__)
+
+COLUMNS = ("Time", "Event", "Monster Level", "Duration", "XP", "XP/h", "Sulphite", "Depth",
+           "Details")
+_NUMBERS = range(2, 8)
+_LATEST, _ALL = "latest", "all"
+
+
+# --- Graph --------------------------------------------------------------- #
+
+class Bar(NamedTuple):
+    value: float
+    tooltip: str
+
+
+def _wann(at: datetime) -> str:
+    return at.strftime("%Y-%m-%d %H:%M")
+
+
+def xp_per_hour_bars(data: dl.DelveData) -> list[Bar]:
+    return [Bar(x.per_hour, f"{_wann(x.at)}\n{axis_label(x.per_hour)} XP/h: {x.gain:,.0f} XP "
+                            f"in {format_duration(x.seconds)}\nMonster level {x.level}")
+            for x in sorted(data.xp) if x.seconds > 0]
+
+
+# Kürzere Ausflüge bekommen keinen Tempo-Balken: 29 Sekunden mit einem
+# Abschnitt ergaben 124 je Stunde und drückten alle echten Balken platt.
+MIN_TRIP_S = 120
+
+
+def areas_per_hour_bars(data: dl.DelveData) -> list[Bar]:
+    """Ein Balken je beendetem Ausflug ab ``MIN_TRIP_S``."""
+    balken = []
+    for t in data.trips:
+        sekunden = (t.ended - t.started).total_seconds() if t.ended else 0
+        if sekunden < MIN_TRIP_S:
+            continue
+        tempo = len(t.delved) * 3600 / sekunden
+        balken.append(Bar(tempo, f"{_wann(t.started)}\n{tempo:.0f} areas per hour: "
+                                 f"{len(t.delved)} in {format_duration(sekunden)}"))
+    return balken
+
+
+def minutes_per_area_bars(data: dl.DelveData) -> list[Bar]:
+    return [Bar(a.seconds / 60, f"{_wann(a.entered)}\n{format_duration(a.seconds)} in this area\n"
+                                f"Monster level {a.level}")
+            for t in data.trips for a in t.delved if a.seconds]
+
+
+def depth_per_hour_bars(data: dl.DelveData) -> list[Bar]:
+    return [Bar(tempo, f"until {_wann(at)}\n{tempo:+.0f} depth per hour")
+            for at, tempo in dl.depth_speeds(data)]
+
+
+def xp_per_sulphite_bars(data: dl.DelveData) -> list[Bar]:
+    return [Bar(s.xp_per_sulphite, f"{_wann(s.start)} – {s.end:%H:%M}\n"
+                                   f"{axis_label(s.xp_per_sulphite)} XP per Sulphite: "
+                                   f"{s.xp:,.0f} XP for {s.spent:,} Sulphite")
+            for s in dl.sulphite_spans(data)]
+
+
+# Name in der Auswahl, Balken, Achsenbeschriftung, Text ohne Daten.
+METRICS: tuple[tuple[str, Callable[[dl.DelveData], list[Bar]], Callable[[float], str], str], ...] = (
+    ("XP per hour", xp_per_hour_bars, axis_label,
+     "No XP yet. It arrives with each newly loaded area while PoE-VIEW2 is running."),
+    ("XP per Sulphite", xp_per_sulphite_bars, axis_label,
+     "Enter your Sulphite at least twice during one trip to see this."),
+    ("Areas per hour, by trip", areas_per_hour_bars, lambda w: f"{w:.0f}", "No finished trip yet."),
+    ("Minutes per area", minutes_per_area_bars, lambda w: f"{w:.1f}", "No finished area yet."),
+    ("Depth per hour", depth_per_hour_bars, lambda w: f"{w:.0f}",
+     "Enter your depth at least twice during one trip to see this."),
+)
+
+# So viele Balken passen noch lesbar nebeneinander; gezeigt werden die jüngsten.
+MAX_BARS = 60
+
+
+class BarChart(QWidget):
+    """Balken in zeitlicher Reihenfolge, jeder mit Tooltip. Bewusst ohne
+    Zeitachse: Zwischen zwei Ausflügen liegen Tage, auf einer echten Achse
+    wäre jeder Ausflug ein Strich."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setMinimumHeight(120)
+        self.setMouseTracking(True)
+        self._bars: list[Bar] = []
+        self._format: Callable[[float], str] = str
+        self._empty = ""
+
+    def set_bars(self, bars: list[Bar], fmt: Callable[[float], str], empty: str) -> None:
+        self._bars, self._format, self._empty = bars[-MAX_BARS:], fmt, empty
+        self.update()
+
+    def bars(self) -> list[Bar]:
+        return self._bars
+
+    def _plot(self) -> QRectF:
+        links = self.fontMetrics().horizontalAdvance("-888.8M") + 8
+        return QRectF(links, 10, max(1, self.width() - links - 8), max(1, self.height() - 20))
+
+    def _rects(self) -> list[QRectF]:
+        """Die Balken, nach oben ab der Nulllinie, negative nach unten."""
+        if not self._bars:
+            return []
+        flaeche = self._plot()
+        oben = max(0.0, max(b.value for b in self._bars))
+        unten = min(0.0, min(b.value for b in self._bars))
+        spanne = (oben - unten) or 1.0
+        null = flaeche.top() + oben / spanne * flaeche.height()
+        # Höchstens 40 px breit, sonst füllt ein einzelner Balken alles.
+        schritt = min(40.0, flaeche.width() / len(self._bars))
+        rects = []
+        for i, b in enumerate(self._bars):
+            hoehe = max(1.0, abs(b.value) / spanne * flaeche.height())
+            rects.append(QRectF(flaeche.left() + i * schritt, null - hoehe if b.value >= 0 else null,
+                                max(1.0, schritt - 2), hoehe))
+        return rects
+
+    def bar_at(self, x: float) -> int | None:
+        """Die ganze Spalte zählt, nicht nur der gemalte Balken."""
+        for i, r in enumerate(self._rects()):
+            if r.left() <= x < r.right() + 2:
+                return i
+        return None
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 — Qt-Name
+        maler = QPainter(self)
+        text = self.palette().windowText().color()
+        if not self._bars:
+            maler.setPen(text)
+            maler.drawText(self.rect().adjusted(12, 8, -12, -8),
+                           Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self._empty)
+            return
+        flaeche = self._plot()
+        rects = self._rects()
+        for b, r in zip(self._bars, rects):
+            maler.fillRect(r, QColor(DASH_OK if b.value >= 0 else DASH_BAD))
+        oben = max(0.0, max(b.value for b in self._bars))
+        unten = min(0.0, min(b.value for b in self._bars))
+        linie = QColor(text)
+        linie.setAlphaF(0.35)
+        for wert, y in ((oben, flaeche.top()), (unten, flaeche.bottom())):
+            maler.setPen(QPen(linie))
+            maler.drawLine(QPointF(flaeche.left(), y), QPointF(flaeche.right(), y))
+            maler.setPen(text)
+            maler.drawText(QRectF(0, y - 10, flaeche.left() - 6, 20),
+                           Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                           self._format(wert))
+
+    def event(self, event) -> bool:
+        if event.type() == QEvent.Type.ToolTip:
+            i = self.bar_at(event.pos().x())
+            if i is None:
+                QToolTip.hideText()
+            else:
+                QToolTip.showText(event.globalPos(), self._bars[i].tooltip, self)
+            return True
+        return super().event(event)
+
+
+# --- Texte --------------------------------------------------------------- #
+
+def trip_label(trip: dl.Trip) -> str:
+    """"2026-12-18 15:40 · 11:00 · 7 areas · level 67–71"."""
+    stufen = [a.level for a in trip.delved]
+    level = f"{min(stufen)}–{max(stufen)}" if min(stufen) != max(stufen) else str(stufen[0])
+    dauer = (format_duration((trip.ended - trip.started).total_seconds()) if trip.ended
+             else "running")
+    return f"{_wann(trip.started)} · {dauer} · {len(stufen)} areas · level {level}"
+
+
+def summary(data: dl.DelveData) -> str:
+    """Eine Zeile über dem Graphen: was die Auswahl zusammen ergibt."""
+    if not data.trips:
+        return "No Delve trips in the game log yet."
+    abschnitte = sum(len(t.delved) for t in data.trips)
+    teile = [f"{abschnitte} areas"]
+    sekunden = sum((t.ended - t.started).total_seconds() for t in data.trips if t.ended)
+    if sekunden:
+        teile.append(f"{format_duration(sekunden)} in the mine")
+    teile.append(f"{sum(len(t.deaths) for t in data.trips)} deaths")
+    if data.xp:
+        xp = sum(x.gain for x in data.xp)
+        zeit = sum(x.seconds for x in data.xp)
+        teile.append(f"{axis_label(xp)} XP"
+                     + (f" ({axis_label(xp * 3600 / zeit)}/h)" if zeit else ""))
+    spannen = dl.sulphite_spans(data)
+    if spannen:
+        verbrauch = sum(s.spent for s in spannen)
+        teile.append(f"{verbrauch:,} Sulphite "
+                     f"({axis_label(sum(s.xp for s in spannen) / verbrauch)} XP each)")
+    return " · ".join(teile)
+
+
+def row_texts(e: dl.Event) -> tuple[str, ...]:
+    """Eine Tabellenzeile als Text."""
+    return (e.at.strftime("%Y-%m-%d %H:%M:%S"), e.kind, str(e.level) if e.level else "",
+            format_duration(e.seconds) if e.seconds is not None else "",
+            f"{e.xp:,.0f}" if e.xp is not None else "",
+            axis_label(e.xp * 3600 / e.seconds) if e.xp is not None and e.seconds else "",
+            f"{e.sulphite:,}" if e.sulphite is not None else "",
+            str(e.depth) if e.depth is not None else "", e.note)
+
+
+def export_events(path: str, events: list[dl.Event]) -> None:
+    """CSV wie die übrigen Exporte (Semikolon, UTF-8-BOM), Zahlen roh."""
+    with open(path, "w", encoding="utf-8-sig", newline="") as datei:
+        schreiber = csv.writer(datei, delimiter=";")
+        schreiber.writerow(["Time", "Event", "Monster level", "Seconds", "XP", "Sulphite",
+                            "Depth", "Details"])
+        for e in events:
+            schreiber.writerow([e.at.strftime("%Y-%m-%d %H:%M:%S"), e.kind, e.level or "",
+                                "" if e.seconds is None else round(e.seconds),
+                                "" if e.xp is None else round(e.xp),
+                                "" if e.sulphite is None else e.sulphite,
+                                "" if e.depth is None else e.depth, e.note])
+
+
+def parse_number(text: str) -> int | None:
+    """"12,345", "12.345" oder "12345 " — leer und Unsinn sind ``None``."""
+    ziffern = "".join(z for z in text if z not in " .,\u00a0'")
+    return int(ziffern) if ziffern.isascii() and ziffern.isdigit() else None
+
+
+def readings_from_screen(r: ScreenReading, at: datetime) -> list[dl.Reading]:
+    """Ein Bild kann zweierlei hergeben: den Stand und den Knoten unter der
+    Maus. Getrennt, weil die Tiefe des Knotens nicht der Standort ist."""
+    liste = []
+    if r.sulphite is not None or r.depth is not None:
+        liste.append(dl.Reading(at, r.sulphite, r.depth, r.level or 0))
+    if r.node_cost is not None:
+        liste.append(dl.Reading(at, None, r.node_depth, r.node_level or 0, r.node_cost,
+                                r.node_name))
+    return liste
+
+
+def describe_screen(r: ScreenReading) -> str:
+    teile = []
+    if r.sulphite is not None:
+        teile.append(f"{r.sulphite:,} Sulphite")
+    if r.depth is not None:
+        teile.append(f"depth {r.depth}")
+    if r.node_cost is not None:
+        tiefe = f" at depth {r.node_depth}" if r.node_depth is not None else ""
+        teile.append(f"{r.node_name or 'node'}{tiefe} for {r.node_cost:,} Sulphite")
+    return ", ".join(teile)
+
+
+def notice_text(r: ScreenReading) -> tuple[str, bool]:
+    """(Rückmeldung im Spiel, alles in Ordnung?). Sagt auch, was FEHLT: Nur so
+    merkt man vor dem zweiten Klick, dass sich ein neuer Versuch lohnt."""
+    zeilen = [f"✓ {r.sulphite:,} Sulphite" if r.sulphite is not None
+              else "✗ your Sulphite was not read"]
+    if r.node_cost is not None:
+        if r.node_name:
+            zeilen.append(r.node_name)
+        tiefe = f"depth {r.node_depth} · " if r.node_depth is not None else ""
+        zeilen.append(f"✓ {tiefe}costs {r.node_cost:,}")
+        knoten = True
+    else:
+        # Tiefe ohne Kosten: ein Tooltip war da, nur nicht ganz lesbar.
+        knoten = r.node_depth is None and r.node_level is None
+        zeilen.append("no node under the mouse" if knoten else "✗ the cost was not read")
+    return "\n".join(zeilen), r.sulphite is not None and knoten
+
+
+# --- Fenster ------------------------------------------------------------- #
+
+class DelveWindow(QDialog):
+    _fertig = Signal(object, object, object)       # Zeitpunkt, Mausstelle, Ergebnis
+
+    def __init__(self, load: Callable[[], dl.DelveData],
+                 add_reading: Callable[[dl.Reading], None],
+                 remove_reading: Callable[[datetime, bool], None],
+                 parent: QWidget | None = None,
+                 grab: Callable[[bool], QImage | None] | None = None,
+                 read: Callable[[QImage, bool], ScreenReading] | None = None,
+                 hotkey: str = LEFT_OF_ONE,
+                 save_hotkey: Callable[[str], None] | None = None) -> None:
+        """``grab(ganz)`` nimmt ein Bild auf, die Ecke oder das ganze
+        Spielfenster, ``None`` ohne Spiel; ``read(bild, ganz)`` liest es und
+        läuft im Hintergrund. Fehlt ``grab``, gibt es weder Knopf noch
+        Ring."""
+        super().__init__(parent)
+        self.setWindowTitle("Delve")
+        self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint
+                            | Qt.WindowType.WindowMinimizeButtonHint)
+        show_in_taskbar(self)
+        # Liegt neben dem Spiel und ist dann nie aktiv (FALLSTRICKE #117).
+        self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)
+        self._load, self._add, self._remove = load, add_reading, remove_reading
+        self._grab, self._read, self._save_hotkey = grab, read, save_hotkey
+        if grab is not None:
+            self._in_arbeit = 0
+            self._leser = ThreadPoolExecutor(1, thread_name_prefix="delve-read")
+            self._fertig.connect(self._bild_fertig)
+            self._notice = Notice()
+            self._ring = CursorRing(lambda: self._hotkey.held(),
+                                    lambda: self.read_from_game(whole=True))
+            self._hotkey = GlobalHotkey(self._ring.start)
+            self._wache = QTimer(self)
+            self._wache.setInterval(300)
+            self._wache.timeout.connect(self._taste_abgleichen)
+        self._data = dl.DelveData()
+        self._events: list[dl.Event] = []
+
+        self.trip_combo = QComboBox()
+        self.trip_combo.currentIndexChanged.connect(self._zeigen)
+        self.sulphite_edit = QLineEdit()
+        self.sulphite_edit.setPlaceholderText("Sulphite")
+        self.depth_edit = QLineEdit()
+        self.depth_edit.setPlaceholderText("Depth (optional)")
+        hinweis = ("The game tells no program how much Sulphite you have or how deep you are.\n"
+                   "Type what you see at the start of a trip and again later; two readings\n"
+                   "in the same trip give the Sulphite spent in between.")
+        for feld in (self.sulphite_edit, self.depth_edit):
+            feld.setFixedWidth(130)
+            feld.setToolTip(hinweis)
+            feld.returnPressed.connect(self._ablesung_eintragen)
+        self.add_button = QPushButton("Add reading")
+        self.add_button.setToolTip(hinweis)
+        self.add_button.clicked.connect(self._ablesung_eintragen)
+        export = QPushButton("Export CSV")
+        export.clicked.connect(self._export)
+        for knopf in (self.add_button, export):
+            knopf.setAutoDefault(False)     # Enter im Feld soll nicht auch noch klicken
+
+        kopf = QHBoxLayout()
+        kopf.addWidget(QLabel("Show:"))
+        kopf.addWidget(self.trip_combo, stretch=1)
+        kopf.addSpacing(16)
+        kopf.addWidget(self.sulphite_edit)
+        kopf.addWidget(self.depth_edit)
+        kopf.addWidget(self.add_button)
+        kopf.addSpacing(16)
+        kopf.addWidget(export)
+
+        self.summary_label = QLabel()
+        self.summary_label.setWordWrap(True)
+        self.metric_combo = QComboBox()
+        self.metric_combo.addItems([m[0] for m in METRICS])
+        self.metric_combo.currentIndexChanged.connect(self._graph_zeigen)
+        zeile = QHBoxLayout()
+        zeile.addWidget(self.summary_label, stretch=1)
+        zeile.addWidget(QLabel("Graph:"))
+        zeile.addWidget(self.metric_combo)
+
+        self.chart = BarChart()
+        self.table = QTableWidget(0, len(COLUMNS))
+        self.table.setHorizontalHeaderLabels(COLUMNS)
+        self.table.verticalHeader().hide()
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setAlternatingRowColors(True)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._zeilen_menue)
+        entf = QShortcut(QKeySequence(Qt.Key.Key_Delete), self.table)
+        entf.setContext(Qt.ShortcutContext.WidgetShortcut)
+        entf.activated.connect(lambda: self._loeschen(self.table.currentRow()))
+
+        teiler = QSplitter(Qt.Orientation.Vertical)
+        teiler.addWidget(self.chart)
+        teiler.addWidget(self.table)
+        teiler.setStretchFactor(1, 1)
+        teiler.setSizes([170, 330])
+        aufbau = QVBoxLayout(self)
+        aufbau.addLayout(kopf)
+        if grab is not None:
+            aufbau.addLayout(self._lese_zeile(hotkey))
+        aufbau.addLayout(zeile)
+        aufbau.addWidget(teiler, stretch=1)
+        self.refresh()
+        self._spaltenbreiten()
+        self.resize(900, 600)
+
+    # --- Vom Bildschirm lesen (§delve_ocr) ------------------------------- #
+
+    def _lese_zeile(self, hotkey: str) -> QHBoxLayout:
+        self.read_button = QPushButton("📷 Read from game")
+        self.read_button.setAutoDefault(False)
+        self.read_button.setToolTip(
+            "Takes one picture of the top right corner of the game and reads your\n"
+            "Sulphite, with the overlay map open (Tab) also your depth.\n"
+            "The picture is neither saved nor sent anywhere, and nothing is ever\n"
+            "sent to the game.")
+        self.read_button.clicked.connect(lambda: self.read_from_game())
+        self.hotkey_combo = QComboBox()
+        self.hotkey_combo.addItem("No key", "")
+        for name in HOTKEYS:
+            self.hotkey_combo.addItem("^ (key left of 1)" if name == LEFT_OF_ONE else name, name)
+        self.hotkey_combo.setCurrentIndex(max(0, self.hotkey_combo.findData(hotkey)))
+        self.hotkey_combo.setToolTip(
+            "Hold this key in the game: a ring appears around the mouse.\n"
+            "First click: takes one picture of the game window and reads your Sulphite\n"
+            "and the node under the mouse on the Subterranean Chart. The ring is gone.\n"
+            "Second click: goes to the game as usual and starts the delve.\n\n"
+            "The picture is neither saved nor sent anywhere. The key only works while\n"
+            "this window is open and Path of Exile is in front; the game does not see it.")
+        self.hotkey_combo.currentIndexChanged.connect(self._taste_gewaehlt)
+        self.read_status = QLabel()
+        zeile = QHBoxLayout()
+        zeile.addWidget(self.read_button)
+        zeile.addSpacing(12)
+        zeile.addWidget(QLabel("Ring key:"))
+        zeile.addWidget(self.hotkey_combo)
+        zeile.addSpacing(12)
+        zeile.addWidget(self.read_status, stretch=1)
+        return zeile
+
+    def read_from_game(self, whole: bool = False) -> None:
+        """EIN Bild, ausgelöst vom Knopf (nur die Ecke) oder vom Klick auf den
+        Ring (``whole``, mit dem Knoten) — nie von selbst. Aufgenommen wird
+        sofort, gelesen im Hintergrund: Der zweite Klick folgt gleich, und
+        bis dahin darf nichts stocken."""
+        if self._grab is None:
+            return
+        stelle = QCursor.pos() if whole else None
+        jetzt = datetime.now().replace(microsecond=0)
+        try:
+            bild = self._grab(whole)
+        except Exception as fehler:  # noqa: BLE001 — die Eingabefelder bleiben ja
+            self._bild_gelesen(jetzt, stelle, fehler)
+            return
+        if bild is None:
+            self._melden("The game window is not open.", False, stelle)
+            return
+        self._in_arbeit += 1
+        self._leser.submit(self._im_hintergrund, jetzt, stelle, bild, whole)
+
+    def _im_hintergrund(self, jetzt: datetime, stelle: QPoint | None, bild, whole: bool) -> None:
+        try:
+            ergebnis = self._read(bild, whole)
+        except Exception as fehler:  # noqa: BLE001 — gemeldet wird im Qt-Thread
+            ergebnis = fehler
+        self._fertig.emit(jetzt, stelle, ergebnis)
+
+    def _bild_fertig(self, jetzt: datetime, stelle: QPoint | None, ergebnis) -> None:
+        self._in_arbeit -= 1
+        self._bild_gelesen(jetzt, stelle, ergebnis)
+
+    def _bild_gelesen(self, jetzt: datetime, stelle: QPoint | None,
+                      ergebnis: ScreenReading | Exception) -> None:
+        if isinstance(ergebnis, Exception):
+            log.error("Delve: Lesen vom Bildschirm fehlgeschlagen", exc_info=ergebnis)
+            self._melden("Text recognition failed, please type the numbers in.", False, stelle)
+            return
+        ablesungen = readings_from_screen(ergebnis, jetzt)
+        if not ablesungen:
+            self._melden(f"{jetzt:%H:%M:%S}: no numbers found. Are you in the mine, "
+                         "with nothing covering the top right?", False, stelle,
+                         "Nothing read — press the key again")
+            return
+        for ablesung in ablesungen:
+            self._add(ablesung)
+        text, gut = notice_text(ergebnis)
+        self._melden(f"{jetzt:%H:%M:%S}: {describe_screen(ergebnis)}", gut, stelle, text)
+        self.refresh()
+
+    def _melden(self, text: str, gut: bool, stelle: QPoint | None, kurz: str = "") -> None:
+        """In die Statuszeile, nach einem Klick auf den Ring auch ins Spiel."""
+        self.read_status.setText(text)
+        if stelle is not None:
+            self._notice.pop(kurz or text, gut, stelle)
+
+    # Die Taste gehört uns nur, während gespielt wird (§game_is_foreground).
+
+    def _taste_gewaehlt(self) -> None:
+        name = self.hotkey_combo.currentData()
+        if self._save_hotkey is not None:
+            self._save_hotkey(name)
+        self._hotkey.unregister()
+        self.read_status.clear()
+        if name and not self._hotkey.register(name):      # gleich sagen, nicht erst im Spiel
+            self.read_status.setText(f"{name} is already used by another program.")
+        self._taste_abgleichen()
+
+    def _taste_abgleichen(self) -> None:
+        name = self.hotkey_combo.currentData()
+        soll = bool(name) and self.isVisible() and game_is_foreground()
+        if soll and not self._hotkey.active:
+            self._hotkey.register(name)
+        elif not soll and self._hotkey.active:
+            self._hotkey.unregister()
+
+    def showEvent(self, event) -> None:  # noqa: N802 — Qt-Name
+        super().showEvent(event)
+        if self._grab is not None:
+            self._taste_abgleichen()
+            self._wache.start()
+
+    def hideEvent(self, event) -> None:  # noqa: N802 — Qt-Name
+        """Schließen UND Minimieren über den Kopf: ``spontaneous`` ist nur das
+        Minimieren — dann bleibt die Taste, man spielt ja gerade."""
+        if not event.spontaneous() and self._grab is not None:
+            self._wache.stop()
+            self._hotkey.unregister()
+            self._ring.stop()
+            self._notice.hide()
+        super().hideEvent(event)
+
+    def _spaltenbreiten(self) -> None:
+        """Nach Inhalt, mindestens aber für einen typischen Wert: Beim ersten
+        Öffnen gibt es weder XP noch Ablesungen, und die Spalten blieben
+        danach zu schmal. Einmalig — wer sie zieht, behält seine Breite."""
+        self.table.resizeColumnsToContents()
+        muster = ("2026-12-18 15:51:00", dl.ENTERED, "", "1:02:05", "-88,888,888", "-888.8M",
+                  "88,888", "888")
+        rand = self.table.fontMetrics().horizontalAdvance("000")
+        for spalte, text in enumerate(muster):
+            self.table.setColumnWidth(spalte, max(
+                self.table.columnWidth(spalte),
+                self.table.fontMetrics().horizontalAdvance(text) + rand))
+
+    # --- Daten ----------------------------------------------------------- #
+
+    def refresh(self) -> None:
+        """Frisch laden; Auswahl, Markierung und Scrollposition bleiben."""
+        self._data = self._load()
+        gewaehlt = self.trip_combo.currentData() or _LATEST
+        self.trip_combo.blockSignals(True)
+        self.trip_combo.clear()
+        # "Latest trip" folgt dem jüngsten Ausflug — beim Spielen soll
+        # niemand umschalten müssen.
+        self.trip_combo.addItem("Latest trip", _LATEST)
+        self.trip_combo.addItem(f"All {len(self._data.trips)} trips", _ALL)
+        for trip in reversed(self._data.trips):
+            self.trip_combo.addItem(trip_label(trip), trip.started.isoformat())
+        self.trip_combo.setCurrentIndex(max(0, self.trip_combo.findData(gewaehlt)))
+        self.trip_combo.blockSignals(False)
+        self._zeigen()
+
+    def _auswahl(self) -> dl.DelveData:
+        """Die Daten der Auswahl — alle oder ein Ausflug."""
+        wahl = self.trip_combo.currentData()
+        if wahl == _ALL or not self._data.trips:
+            return self._data
+        trip = (self._data.trips[-1] if wahl in (None, _LATEST) else
+                next((t for t in self._data.trips if t.started.isoformat() == wahl),
+                     self._data.trips[-1]))
+        return dl.only_trip(self._data, trip)
+
+    def _zeigen(self) -> None:
+        data = self._auswahl()
+        self.summary_label.setText(summary(data))
+        self._graph_zeigen()
+        # Jüngstes oben: Beim Beobachten interessiert, was gerade passiert.
+        self._events = list(reversed(dl.events(data)))
+        balken = self.table.verticalScrollBar()
+        scroll = balken.value()
+        self.table.setRowCount(len(self._events))
+        for zeile, e in enumerate(self._events):
+            for spalte, text in enumerate(row_texts(e)):
+                zelle = QTableWidgetItem(text)
+                if spalte in _NUMBERS:
+                    zelle.setTextAlignment(Qt.AlignmentFlag.AlignRight
+                                           | Qt.AlignmentFlag.AlignVCenter)
+                self.table.setItem(zeile, spalte, zelle)
+        balken.setValue(scroll)
+
+    def _graph_zeigen(self) -> None:
+        _, bauen, fmt, leer = METRICS[max(0, self.metric_combo.currentIndex())]
+        self.chart.set_bars(bauen(self._auswahl()), fmt, leer)
+
+    # --- Ablesungen ------------------------------------------------------ #
+
+    def _ablesung_eintragen(self) -> None:
+        sulphite = parse_number(self.sulphite_edit.text())
+        tiefe = parse_number(self.depth_edit.text())
+        for feld, wert in ((self.sulphite_edit, sulphite), (self.depth_edit, tiefe)):
+            if feld.text().strip() and wert is None:
+                feld.setFocus()
+                feld.selectAll()
+                return                      # nichts halb eintragen
+        if sulphite is None and tiefe is None:
+            return
+        self._add(dl.Reading(datetime.now().replace(microsecond=0), sulphite, tiefe))
+        self.sulphite_edit.clear()
+        self.depth_edit.clear()
+        self.refresh()
+
+    def _loeschen(self, zeile: int) -> None:
+        if self._ist_ablesung(zeile):
+            e = self._events[zeile]
+            self._remove(e.at, e.kind == dl.NODE)
+            self.refresh()
+
+    def _ist_ablesung(self, zeile: int) -> bool:
+        return (0 <= zeile < len(self._events)
+                and self._events[zeile].kind in (dl.READING, dl.NODE))
+
+    def _zeilen_menue(self, pos) -> None:
+        zeile = self.table.rowAt(pos.y())
+        if not self._ist_ablesung(zeile):
+            return
+        menue = QMenu(self.table)
+        menue.addAction("✕ Remove this reading").triggered.connect(lambda: self._loeschen(zeile))
+        menue.exec(self.table.viewport().mapToGlobal(pos))
+
+    def _export(self) -> None:
+        pfad, _ = QFileDialog.getSaveFileName(self, "Export Delve data as CSV",
+                                              str(Path.home() / "delve.csv"), "CSV files (*.csv)")
+        if not pfad:
+            return
+        try:
+            export_events(pfad, list(reversed(self._events)))
+        except OSError as fehler:
+            QMessageBox.warning(self, "Export failed", str(fehler))
