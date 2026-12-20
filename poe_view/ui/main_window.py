@@ -6760,7 +6760,7 @@ class MainWindow(QMainWindow):
             kills_on=self._settings().value(self._DELVE_KILLS_KEY, False, type=bool),
             save_kills_on=lambda an: self._settings().setValue(self._DELVE_KILLS_KEY, an),
             character_level=self._active_character_level,
-            read_supplies=delve_ocr.read_supplies, at_base=self._at_delve_base,
+            read_supplies=delve_ocr.read_supplies,
             maps=MapStore(lambda: self._account_name or "", self._active_league))
         self._delve_window.show()
 
@@ -6773,13 +6773,6 @@ class MainWindow(QMainWindow):
     def _grab_delve_screen(ganz: bool) -> QImage | None:
         """Nur die Ecke oben rechts, außer der Knoten soll mit."""
         return grab_game_window(None if ganz else delve_ocr.corner_rect)
-
-    def _at_delve_base(self) -> bool:
-        """Laut Log. Der Weg zurück ins Lager steht dort nicht (poe-verhalten.md,
-        "blind spot"), dann verrät es die Karte (§delve_ocr.Supplies)."""
-        w = self._zone_watcher
-        return (w is not None and delve_log.is_delve(w.last_area_id)
-                and is_rest_area(w.last_area_id, w.last_area_level))
 
     @staticmethod
     def _read_delve_image(bild: QImage, ganz: bool) -> delve_ocr.ScreenReading:

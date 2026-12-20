@@ -89,11 +89,12 @@ _SKALEN_GANZ = (1.5, 1)
 # und oben links "Visit: …".
 _VORRAT_X, _VORRAT_B, _VORRAT_H = 550, 70, 36
 _VORRAT_Y = (117, 163, 211)
-_ORT = (-600, 160, 260, 80)
 # Größe und Schwelle je Versuch (None: das Bild, wie es ist). An sieben
 # Bildern in drei Auflösungen (2026-12-20) nie falsch; zusammen 50 ms.
 _VERSUCHE = ((1.5, None), (2, None), (3, None), (4, None),
              (2, 120), (2, 160), (4, 120), (4, 160))
+# Dasselbe für rote Schrift (§_nur_rot).
+_VERSUCHE_ROT = ((3, 80), (3, 100), (4, 80), (4, 120))
 _MAX_VORRAT = 30
 _RAND = 40
 
@@ -145,8 +146,6 @@ class Supplies(NamedTuple):
     azurite: int | None = None
     flares: tuple[int, int] | None = None
     dynamite: tuple[int, int] | None = None
-    # "base" oder "mine", leer, wenn die Karte es nicht sagt.
-    place: str = ""
 
     @property
     def short(self) -> str:
@@ -427,16 +426,31 @@ def read_supplies(bild: QImage, erkennen: Recognizer | None = None) -> Supplies:
             teil = _skaliert(ausschnitt, skala / faktor)
             woerter = erkennen(teil if schwelle is None else _schwarzweiss(teil, schwelle))
             werte.append({"x": deuten(woerter[0].text) if len(woerter) == 1 else None})
+        if (wert := vote(werte)["x"]) is not None or deuten is not stock:
+            return wert
+        rot = _nur_rot(ausschnitt)
+        werte = []
+        for skala, schwelle in _VERSUCHE_ROT:
+            woerter = erkennen(_schwarzweiss(_skaliert(rot, skala / faktor), schwelle))
+            werte.append({"x": deuten(woerter[0].text) if len(woerter) == 1 else None})
         return vote(werte)["x"]
 
     azurite, flares, dynamit = (lesen(y, d) for y, d in
                                 zip(_VORRAT_Y, (number, stock, stock), strict=True))
     if flares is None and dynamit is None:
         return Supplies()           # keine Karte offen; eine Zahl allein kann alles sein
-    ort = "".join(w.text.lower() for s in (1, 2)
-                  for w in erkennen(_skaliert(stelle(*_ORT), s / faktor)))
-    return Supplies(azurite, flares, dynamit,
-                    "mine" if "encam" in ort else "base" if "themin" in ort else "")
+    return Supplies(azurite, flares, dynamit)
+
+
+def _nur_rot(bild: QImage) -> QImage:
+    """Wie rot jedes Pixel ist, als Graubild. Einen leeren Vorrat schreibt das
+    Spiel reinrot statt weiß; in Grau ist das so dunkel, dass "0/9" am
+    2026-12-20 fehlte — der Fall, vor dem die Sperre am dringendsten warnt."""
+    bild = bild.convertToFormat(QImage.Format.Format_RGB32)     # im Speicher BGRX
+    roh = bytes(bild.constBits())
+    rot = bytes(max(0, r - g) for r, g in zip(roh[2::4], roh[1::4]))
+    return QImage(rot, bild.width(), bild.height(), bild.width(),
+                  QImage.Format.Format_Grayscale8).copy()
 
 
 def _schwarzweiss(bild: QImage, schwelle: int) -> QImage:

@@ -500,15 +500,13 @@ class DelveWindow(QDialog):
                  save_kills_on: Callable[[bool], None] | None = None,
                  character_level: Callable[[], int] = lambda: 0,
                  read_supplies: Callable[[QImage], Supplies] | None = None,
-                 at_base: Callable[[], bool] = lambda: False,
                  maps: MapStore | None = None) -> None:
         """``grab(ganz)`` nimmt ein Bild auf, die Ecke oder das ganze
         Spielfenster, ``None`` ohne Spiel; ``read(bild, ganz)`` liest es und
         läuft im Hintergrund. Fehlt ``grab``, gibt es weder Knopf noch
         Ring. ``send_kills()`` schickt einmal ``/kills`` und nennt den Grund,
         wenn nicht (§game_command). ``read_supplies(bild)`` liest Flares und
-        Dynamit sofort beim Klick; ``at_base()`` sagt, ob der Charakter laut
-        Log in der Basis steht, falls die Karte es nicht verrät. ``maps`` hält
+        Dynamit sofort beim Klick. ``maps`` hält
         die Mini-Karte am rechten Rand, die aus den Bildern des Rings wächst
         (§delve_map); ohne ``grab`` bliebe sie leer und fehlt."""
         super().__init__(parent)
@@ -540,7 +538,7 @@ class DelveWindow(QDialog):
             self._wache.setInterval(300)
             self._wache.timeout.connect(self._taste_abgleichen)
         self._character_level = character_level
-        self._read_supplies, self._at_base = read_supplies, at_base
+        self._read_supplies = read_supplies
         self._vorrat = Supplies()
         self._maps = maps if grab is not None else None
         self._data = dl.DelveData()
@@ -652,7 +650,7 @@ class DelveWindow(QDialog):
             "First click: takes one picture of the game window and reads your Sulphite\n"
             "and the node under the mouse on the Subterranean Chart. The ring is gone.\n"
             "Second click: goes to the game as usual and starts the delve.\n"
-            "In the mine encampment the ring turns red if your flares or dynamite are\n"
+            "The ring turns red if your flares or dynamite are\n"
             "not restocked, and holds the second click back.\n\n"
             "A node lasts from one click on the ring to the next. Click it once more\n"
             "before you leave the mine, so the last one has an end.\n\n"
@@ -683,13 +681,15 @@ class DelveWindow(QDialog):
         return zeile
 
     def _ring_geklickt(self) -> bool:
-        """Der erste Klick. Wahr hält auf: Der Vorrat ist nicht aufgefüllt, und
-        hier in der Basis ginge das noch. Unterwegs steht er nur dabei."""
+        """Der erste Klick. Wahr hält auf: Der Vorrat ist nicht aufgefüllt.
+        Auch unterwegs (Peter, 2026-12-20: "Ich bin mit fast leeren Flares
+        losgerannt") — auffüllen geht nur in der Basis, aber umkehren eben
+        auch noch."""
         self._warnung = ""
         self._vorrat = Supplies()
         self.read_from_game(whole=True)
         v = self._vorrat
-        if not v.short or not (v.place == "base" or (not v.place and self._at_base())):
+        if not v.short:
             return False
         self._warnung = f"✗ Not restocked: {v.short}\nClick the node again to go anyway"
         self._melden("", False, QCursor.pos())

@@ -58,7 +58,7 @@ nach [SemVer](https://semver.org/lang/de/).
   dem Bereich, der sich für den eigenen Level am meisten lohnt, ein zweiter
   die XP pro Stunde je Tiefe aus den eigenen Knoten (Peters Ideen).
 - **Delve: Azurite, Flares und Dynamit** liest der Ring mit. Ist der Vorrat
-  im Lager nicht aufgefüllt, wird er rot und hält den zweiten Klick auf.
+  nicht aufgefüllt, wird er rot und hält den zweiten Klick auf.
   Das Fenster zeigt oben den zuletzt gelesenen Stand (Peters Ideen).
 - **Delve: eine Mini-Karte der eigenen Mine** am rechten Rand des Fensters,
   mit Tiefe und Monsterlevel. Je grüner der Grund, desto mehr XP verspricht

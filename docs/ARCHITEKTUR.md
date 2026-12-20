@@ -10572,9 +10572,13 @@ stehen auf der Karte, gelesen wird beim DRÜCKEN des ersten Klicks, rund
 - Fehlt etwas, bleibt der Ring rot stehen und fängt auch den zweiten Klick
   ab; der nächste geht wieder ans Spiel. Weiterhin nur das eigene Fenster,
   kein abgefangener Klick und keine Eingabe ans Spiel.
-- Nur im Lager, unterwegs lässt sich nichts auffüllen. Den Ort sagt die
-  Karte ("Visit: Mine Encampment" heißt: in der Mine), sonst das Log. Der
-  Rückweg ins Lager steht nicht im Log.
+- Überall, auch in der Mine. Anfangs nur im Lager, weil sich unterwegs
+  nichts auffüllen lässt; dann lief Peter mit 3/9 Flares los ("Wir sollten
+  den Ring-Button auch in der Mine blockieren"): Umkehren geht ja noch.
+- Einen leeren Vorrat schreibt das Spiel reinrot. In Grau fehlte "0/9", und
+  der Ring hielt gerade dann nicht auf. Bleibt ein Feld leer, wird deshalb
+  nach dem Rotanteil gelesen (`_nur_rot`). "0/9" ist an einem echten Bild
+  geprüft, "0/3" beim Dynamit nur an umgefärbten.
 - Den Schrägstrich liest Windows oft als 1 ("213" = 2/3); an sieben Bildern
   in drei Auflösungen nie falsch, dreimal fehlte eine Zahl.
 - Stand an jeder Ablesung in der Tabelle ("Details"), der jüngste mit

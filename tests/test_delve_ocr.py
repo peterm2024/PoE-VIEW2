@@ -3,7 +3,7 @@ was aus den Wörtern wird. Die Wortlagen stammen aus echten Lesungen von
 Peters Screenshots (2026-12-20), die Bilder selbst liegen nicht im Repo."""
 
 import pytest
-from PySide6.QtGui import QImage
+from PySide6.QtGui import QColor, QImage, QPainter, qGray
 
 from poe_view import config
 from poe_view.services import delve_ocr as o
@@ -219,34 +219,57 @@ def test_a_slash_read_as_a_one_is_still_a_stock(text, vorrat) -> None:
     assert o.stock(text) == vorrat
 
 
-def _karten_leser(zeilen: dict[int, str], ort: list[str]):
-    """Erkennt an der Größe des Ausschnitts, welche Stelle gelesen wird; die
-    Zahlenfelder kommen in fester Reihenfolge, acht Versuche je Feld."""
-    aufrufe = []
+def _karten_leser(*felder: str):
+    """Die Zahlenfelder kommen in fester Reihenfolge, acht Versuche je Feld."""
+    texte = iter([t for text in felder for t in [text] * len(o._VERSUCHE)])
 
-    def erkennen(bild: QImage) -> list[Word]:
-        if bild.width() >= 2 * bild.height() and bild.width() in (260, 520):
-            return [w(t, 0, 0) for t in ort]
-        aufrufe.append(bild.size())
-        text = zeilen[(len(aufrufe) - 1) // len(o._VERSUCHE)]
+    def erkennen(_bild: QImage) -> list[Word]:
+        text = next(texte)
         return [w(text, 0, 0)] if text else []
     return erkennen
 
 
-@pytest.mark.parametrize(("ort", "place"), [
-    (["VISIT:", "MINÉ", "ENCAMPME"], "mine"), (["VISIT:", "THEMINE"], "base"), ([], "")])
-def test_the_chart_tells_the_supplies_and_where_you_are(qapp, ort, place) -> None:
-    leser = _karten_leser({0: "1.283", 1: "119", 2: "3/3"}, ort)
-    vorrat = o.read_supplies(_bild(), leser)
-    assert vorrat == o.Supplies(1283, (1, 9), (3, 3), place)
+def test_the_chart_tells_the_supplies(qapp) -> None:
+    vorrat = o.read_supplies(_bild(), _karten_leser("1.283", "119", "3/3"))
+    assert vorrat == o.Supplies(1283, (1, 9), (3, 3))
     assert vorrat.short == "flares 1/9"
     assert vorrat.text == "Azurite 1,283 · flares 1/9 · dynamite 3/3"
 
 
 def test_without_a_chart_there_are_no_supplies(qapp) -> None:
     """Irgendeine Zahl an der Stelle ist noch kein Azurite."""
-    assert o.read_supplies(_bild(), _karten_leser({0: "77", 1: "", 2: ""}, [])) == o.Supplies()
+    def nur_azurite(bild: QImage) -> list[Word]:
+        texte.append("77" if len(texte) < len(o._VERSUCHE) else "")
+        return [w(texte[-1], 0, 0)] if texte[-1] else []
+    texte: list[str] = []
+    assert o.read_supplies(_bild(), nur_azurite) == o.Supplies()
+    assert len(texte) == 3 * len(o._VERSUCHE) + 2 * len(o._VERSUCHE_ROT)
+    # Azurite ist nie rot; ohne Karte kostet es keine weiteren Versuche.
+    versuche: list[int] = []
+    assert o.read_supplies(_bild(), lambda bild: versuche.append(1) or []) == o.Supplies()
+    assert len(versuche) == 3 * len(o._VERSUCHE) + 2 * len(o._VERSUCHE_ROT)
     assert o.read_supplies(QImage(), lambda bild: []) == o.Supplies()
+
+
+def test_an_empty_stock_is_written_in_red(qapp) -> None:
+    """Real am 2026-12-20, 20:22: "0/9" in Reinrot. In Grau ist das fast so
+    dunkel wie der Grund, gelesen wurde nichts, und der Ring hielt nicht auf.
+    Hier dunkler als echt: Dünne Schrift verliert beim Skalieren an Farbe."""
+    bild = _bild()
+    maler = QPainter(bild)
+    maler.fillRect(bild.rect(), QColor("#0a0e18"))
+    for y, farbe in ((117, "#f0f0f0"), (163, "#960000"), (211, "#f0f0f0")):
+        maler.fillRect(1870, y + 10, 24, 14, QColor(farbe))
+    maler.end()
+
+    def dunkles(bild: QImage) -> list[Word]:
+        """Liest wie Windows nur, was sich klar abhebt."""
+        mitte = QColor(bild.pixel(round(bild.width() * .7), bild.height() // 2))
+        rand = QColor(bild.pixel(bild.width() // 4, bild.height() // 2))
+        klar = abs(qGray(mitte.rgb()) - qGray(rand.rgb())) > 120
+        return [w("0/9", 0, 0)] if klar else []
+    vorrat = o.read_supplies(bild, dunkles)
+    assert vorrat.flares == (0, 9) and vorrat.short == "flares 0/9, dynamite 0/9"
 
 
 def test_a_cost_that_lost_its_first_digit_does_not_win_the_vote(qapp) -> None:

@@ -624,10 +624,10 @@ def test_one_click_takes_the_picture_first_and_sends_kills_once(qapp) -> None:
     assert not fenster._antwort_fehlt.isActive()
 
 
-def _vorrat_fenster(vorrat: Supplies, im_lager: bool = False, **mehr):
+def _vorrat_fenster(vorrat: Supplies, **mehr):
     quelle = _Quelle(_daten())
     fenster = quelle.fenster(grab=lambda ganz: "Bild", read=lambda bild, ganz: BILD,
-                             read_supplies=lambda bild: vorrat, at_base=lambda: im_lager, **mehr)
+                             read_supplies=lambda bild: vorrat, **mehr)
     fenster._hotkey.held = lambda: True
     return quelle, fenster
 
@@ -635,15 +635,16 @@ def _vorrat_fenster(vorrat: Supplies, im_lager: bool = False, **mehr):
 KNAPP = Supplies(474, (1, 9), (2, 3))
 
 
-@pytest.mark.parametrize(("vorrat", "im_lager", "haelt_auf"), [
-    (KNAPP._replace(place="base"), False, True), (KNAPP, True, True),
-    (KNAPP, False, False),                                   # niemand weiß, wo
-    (KNAPP._replace(place="mine"), True, False),             # die Karte weiß es besser
-    (Supplies(414, (9, 9), (3, 3), "base"), True, False), (Supplies(), True, False)])
-def test_the_ring_holds_back_only_at_the_base_without_supplies(qapp, vorrat, im_lager,
-                                                               haelt_auf) -> None:
+@pytest.mark.parametrize(("vorrat", "fehlt"), [
+    (KNAPP, "flares 1/9, dynamite 2/3"), (Supplies(1108, (3, 9), (3, 3)), "flares 3/9"),
+    (Supplies(1982, (0, 9), (3, 3)), "flares 0/9"),
+    (Supplies(414, (9, 9), (3, 3)), ""), (Supplies(), "")])
+def test_the_ring_holds_back_without_full_supplies(qapp, vorrat, fehlt) -> None:
+    """Überall, nicht nur in der Basis. Peter, 2026-12-20: "Wir sollten den
+    Ring-Button auch in der Mine blockieren"."""
+    haelt_auf = bool(fehlt)
     gesendet = []
-    quelle, fenster = _vorrat_fenster(vorrat, im_lager, kills_on=True,
+    quelle, fenster = _vorrat_fenster(vorrat, kills_on=True,
                                       send_kills=lambda: gesendet.append(1) or "")
     ring = fenster._ring
     ring.start()
@@ -651,7 +652,7 @@ def test_the_ring_holds_back_only_at_the_base_without_supplies(qapp, vorrat, im_
     assert ring.isVisible() is haelt_auf and gesendet == [1]
     if haelt_auf:
         text = fenster._notice.label.text()
-        assert "Not restocked: flares 1/9, dynamite 2/3" in text
+        assert f"Not restocked: {fehlt}\n" in text
         QTest.mouseClick(ring, Qt.MouseButton.LeftButton)        # der zweite Klick: abgefangen
         assert not ring.isVisible() and gesendet == [1]
     _abwarten(fenster)
@@ -664,7 +665,7 @@ def test_the_ring_holds_back_only_at_the_base_without_supplies(qapp, vorrat, im_
 
 def test_a_fast_double_click_is_held_back_too(qapp) -> None:
     """Der zweite Klick kommt bei Qt als Doppelklick an."""
-    _quelle, fenster = _vorrat_fenster(KNAPP._replace(place="base"))
+    _quelle, fenster = _vorrat_fenster(KNAPP)
     bilder = []
     fenster._grab = lambda ganz: bilder.append(ganz) or "Bild"
     ring = fenster._ring
@@ -704,7 +705,7 @@ def test_the_red_ring_is_red(qapp) -> None:
 
 
 def test_a_failed_supplies_reading_costs_nothing(qapp) -> None:
-    quelle, fenster = _vorrat_fenster(KNAPP, True)
+    quelle, fenster = _vorrat_fenster(KNAPP)
     fenster._read_supplies = lambda bild: 1 / 0
     fenster._ring.start()
     QTest.mouseClick(fenster._ring, Qt.MouseButton.LeftButton)
