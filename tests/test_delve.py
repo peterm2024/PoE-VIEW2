@@ -245,7 +245,7 @@ def test_the_depth_graph_draws_the_best_range(qapp) -> None:
     flach, _zweiter, tief = graph.bars()
     assert (flach.value, tief.value) == (62, 71) and "Depth not read, about 69–73" in tief.tooltip
     assert not graph.is_good(flach) and graph.is_good(tief)
-    band, rects = graph.band(), graph._rects()
+    band, rects = graph.bands()[2], graph._rects()
     assert band.top() == pytest.approx(graph._plot().top())             # 89 ist der höchste Wert
     assert rects[0].top() > band.bottom() and band.top() < rects[2].top() < band.bottom()
     bild = graph.grab().toImage()
@@ -253,15 +253,59 @@ def test_the_depth_graph_draws_the_best_range(qapp) -> None:
     assert bild.pixelColor(rects[2].center().toPoint()).name() == dw.DASH_OK
     level[0] = 0                                   # Charakter noch unbekannt
     fenster.refresh()
-    assert graph.band() is None and graph.is_good(flach)
+    assert graph.bands() == [None] * 3 and graph.is_good(flach)
     assert "Best for" not in fenster.summary_label.text()
+
+
+def test_every_node_gets_the_best_range_of_its_own_time(qapp) -> None:
+    """Peter, 2026-12-20: "da ich heute Nacht um 2:00 noch keine 87 war und
+    für diese Stelle der aktuelle grüne Bereich falsch ist"."""
+    data = dl.DelveData([_trip(0, 6000, 76)],
+                        [dl.XpGain(t(400), 1_000_000, 300, 76, 83),
+                         dl.XpGain(t(1400), 1_000_000, 300, 76, 87)],
+                        _karte(100, 900, 100) + [dl.Reading(t(400), 800)]
+                        + _karte(1100, 800, 100) + [dl.Reading(t(1400), 700)]
+                        + _karte(5000, 700, 100) + [dl.Reading(t(5050), 600)])
+    frueh, spaet, fern = dl.nodes(data)
+    assert (frueh.character_level, spaet.character_level, fern.character_level) == (83, 87, 0)
+    a, b, c = dw.depth_bars(data)
+    assert (a.best, b.best, c.best) == ((59, 68), (90, 128), None)
+    assert "Best for level 83: depth 59–68" in a.tooltip and "Best for" not in c.tooltip
+    graph = dw.BarChart()
+    graph.resize(400, 200)
+    graph.set_bars([a, b, c], str, "", best=(101, 145), is_depth=True)
+    assert [graph.range_of(x) for x in (a, b, c)] == [(59, 68), (90, 128), (101, 145)]
+    assert graph.is_good(a) and not graph.is_good(b)         # 62 liegt nur damals im Bereich
+    baender = graph.bands()
+    assert baender[0].bottom() > baender[1].bottom() > baender[2].bottom()
+    assert baender[0].right() == pytest.approx(baender[1].left(), abs=0.6)   # ohne Lücke
+    graph.set_bars([a, b, c], str, "", best=(59, 68), is_depth=True)
+    assert graph.bands()[1].top() >= graph._plot().top() - 0.5               # 128 passt hinein
+    bild = graph.grab().toImage()
+    rects = graph._rects()
+    assert bild.pixelColor(rects[0].center().toPoint()).name() == dw.DASH_OK
+    assert bild.pixelColor(rects[1].center().toPoint()).name() == dw.OUTSIDE
+
+
+def test_the_level_of_a_node_comes_from_the_xp_nearby() -> None:
+    n = dl.Node(t(1000), t(1100), 100)
+    assert dl._charakter([dl.XpGain(t(1200), 1, 50, 76, 86)], n) == 86      # kurz danach
+    assert dl._charakter([dl.XpGain(t(1200), 1, 50, 76, 86),
+                          dl.XpGain(t(3000), 1, 50, 76, 87)], n) == 86      # die nächste
+    assert dl._charakter([dl.XpGain(t(1200), 1, 150, 76, 86),
+                          dl.XpGain(t(1050), 1, 100, 76, 85)], n) == 85     # die erste darin
+    assert dl._charakter([dl.XpGain(t(1100 + 31 * 60), 1, 50, 76, 86)], n) == 0
+    # Die abdeckende geht vor, auch wenn eine andere näher endet.
+    assert dl._charakter([dl.XpGain(t(990), 1, 5, 76, 84),
+                          dl.XpGain(t(1700), 1, 700, 76, 86)], n) == 86
+    assert dl._charakter([dl.XpGain(t(1050), 1, 100, 76)], n) == 0         # alte Einträge
 
 
 def test_the_comparison_by_depth_uses_every_trip(qapp) -> None:
     fenster = _Quelle(_tiefen_daten()).fenster(character_level=lambda: 85)
     assert fenster.trip_combo.currentText() == "Latest trip" and len(fenster.chart.bars()) == 1
     fenster.metric_combo.setCurrentText("XP per hour, by depth (all trips)")
-    assert len(fenster.chart.bars()) == 2 and fenster.chart.band() is None
+    assert len(fenster.chart.bars()) == 2 and fenster.chart.bands() == [None, None]
     assert [fenster.chart.is_good(b) for b in fenster.chart.bars()] == [False, True]
 
 
@@ -276,6 +320,66 @@ def test_the_table_shows_what_a_node_brought() -> None:
     data.readings = [dl.Reading(t(100), 900), dl.Reading(t(200), 683)]        # getippt
     zeilen = {(e.at, e.kind): e.note for e in dl.events(data)}
     assert zeilen[t(100), dl.READING].startswith("217 Sulphite spent · took 1:40")
+
+
+def test_one_row_per_node_and_a_held_back_click_is_none() -> None:
+    """Am 2026-12-20, 20:44: Der Ring hielt wegen 2/3 Dynamit auf, nach dem
+    Auffüllen kam derselbe Knoten ein zweites Mal — die Tabelle zeigte zwei."""
+    trip = _ausflug_mit_kills((101, 1000), (116, 1000), (201, 1300))
+    trip.areas[:0] = [dl.Area(t(0), t(50), 34), dl.Area(t(115), t(115), 34)]
+    trip.vendor = [(t(150), "2 Items identified")]
+    trip.deaths = [t(160)]
+    data = dl.DelveData([trip], [dl.XpGain(t(300), 6_000_000, 300, 74, 86)],
+                        _karte(100, 900, 217, "Azurite Cavity") + _karte(115, 900, 217, "Azurite Cavity")
+                        + [dl.Reading(t(200), 683)])
+    zeilen = dw.node_rows(data)
+    assert [z.texts[:2] for z in zeilen] == [
+        ("15:40:00", dl.ENTERED), ("15:41:55", dl.ENTERED),         # gleiche Sekunde: erst hinein
+        ("15:41:55", "Azurite Cavity · ☠ 1 death"),
+        ("15:42:30", "Vendor · 2 Items identified"), ("15:42:40", "☠ Death"),
+        ("15:56:40", dl.LEFT)]
+    knoten = zeilen[2]
+    assert knoten.texts[2:] == ("62", "74", "1:25", "300", "6.0M", "254.1M", "217")
+    assert knoten.remove == ((t(115), True), (t(115), False))
+    assert zeilen[-1].texts[4] == "16:40" and zeilen[0].remove == ()
+    assert dw.node_rows(data, datum=True)[1].texts[0] == "2026-12-18 15:41"
+
+
+def test_the_node_you_are_in_shows_as_running() -> None:
+    laufend = _trip(0, None, 74)
+    data = dl.DelveData([laufend], [], _karte(100, 900, 217, "Azurite Vault, Frozen Hollow"))
+    zeile, = dw.node_rows(data)
+    assert zeile.texts == ("15:41:40", "Azurite Vault, Frozen Hollow", "62", "74", "running",
+                           "", "", "", "217")
+    assert zeile.remove == ((t(100), True), (t(100), False))
+    # Ein Klick ohne Knoten beendet ihn, und ein beendeter Ausflug hat keinen laufenden.
+    assert dl.running_node(dl.DelveData([laufend], [], data.readings + [dl.Reading(t(300), 683)])) is None
+    assert dl.running_node(dl.DelveData([_trip(0, 1000, 74)], [], data.readings)) is None
+
+
+@pytest.mark.parametrize(("wert", "text"), [(6_049_000, "6.0M"), (266_600_000, "266.6M"),
+                                            (820_400, "820K"), (950, "950"), (-1_500_000, "-1.5M")])
+def test_xp_in_the_node_table(wert, text) -> None:
+    assert dw._menge(wert) == text
+
+
+def test_the_table_switches_between_nodes_and_every_event(qapp) -> None:
+    trip = _ausflug_mit_kills((101, 1000), (201, 1300))
+    quelle = _Quelle(dl.DelveData([trip], [], _karte(100, 900, 217, "Azurite Cavity")
+                                  + [dl.Reading(t(200), 683)]))
+    fenster = quelle.fenster()
+    kopf = [fenster.table.horizontalHeaderItem(i).text() for i in range(fenster.table.columnCount())]
+    assert tuple(kopf) == dw.NODE_COLUMNS and fenster.table.rowCount() == 2     # mit "Left"
+    assert fenster.table.horizontalHeader().sectionResizeMode(1) == dw.QHeaderView.ResizeMode.Stretch
+    assert not fenster.table.horizontalHeader().stretchLastSection()
+    fenster.all_events_check.setChecked(True)
+    assert fenster.table.horizontalHeader().stretchLastSection()
+    assert fenster.table.columnCount() == len(dw.COLUMNS) and fenster.table.rowCount() == 7
+    fenster.all_events_check.setChecked(False)
+    fenster._loeschen(0)                                # "Left the mine": bleibt
+    fenster._loeschen(1)                                # Knoten weg, mit Stand und Karte
+    assert quelle.data.readings == [dl.Reading(t(200), 683)]
+    assert fenster.table.rowCount() == 1
 
 
 @pytest.mark.parametrize("readings", [
@@ -400,6 +504,7 @@ def test_only_readings_can_be_removed(qapp) -> None:
     quelle = _Quelle(_daten())
     quelle.eintragen(dl.Reading(t(0), 5000))
     fenster = quelle.fenster()
+    fenster.all_events_check.setChecked(True)
     arten = [e.kind for e in fenster._events]
     geloescht = []
     echt, fenster._remove = fenster._remove, lambda *a: geloescht.append(a)
@@ -415,6 +520,8 @@ def test_latest_follows_a_new_trip_and_a_chosen_one_stays(qapp) -> None:
     quelle = _Quelle(_daten())
     fenster = quelle.fenster()
     assert fenster.trip_combo.currentText() == "Latest trip"
+    assert fenster.table.item(0, 1).text() == dl.LEFT
+    fenster.all_events_check.setChecked(True)
     assert fenster.table.item(0, 1).text() == dl.LEFT
     quelle.data.trips.append(_trip(5000, None, 75))
     fenster.refresh()

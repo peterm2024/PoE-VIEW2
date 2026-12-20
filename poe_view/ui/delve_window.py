@@ -32,7 +32,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QTableWidgetItem, QToolTip, QVBoxLayout, QWidget)
 
 from poe_view.services import delve_log as dl
-from poe_view.services.delve_depth import best_range, depth_range
+from poe_view.services.delve_bosses import boss_of
+from poe_view.services.delve_depth import best_range, depth_range, monster_level
 from poe_view.services.delve_map import MapStore
 from poe_view.services.delve_ocr import ScreenReading, Supplies
 from poe_view.services.lab_runs import format_duration
@@ -48,6 +49,10 @@ log = logging.getLogger(__name__)
 COLUMNS = ("Time", "Event", "Monster Level", "Duration", "XP", "XP/h", "Sulphite", "Depth",
            "Details")
 _NUMBERS = range(2, 8)
+# Eine Zeile je Knoten (Peter, 2026-12-20: "fang mit einer Zeile je Knoten
+# an"); die Rohdaten oben gibt es weiter unter "All events".
+NODE_COLUMNS = ("Time", "Node", "Depth", "Level", "Duration", "Kills", "XP", "XP/h", "Sulphite")
+_NODE_NUMBERS = range(2, 9)
 _LATEST, _ALL = "latest", "all"
 # Die Antwort steht nach 0,1 s im Log, das im Takt von zwei Sekunden gelesen wird.
 KILLS_ANSWER_MS = 5000
@@ -61,6 +66,7 @@ class Bar(NamedTuple):
     tooltip: str
     label: str = ""                             # unter dem Balken
     depths: tuple[int, int] | None = None       # von, bis — für den guten Bereich
+    best: tuple[int, int] | None = None         # der gute Bereich DIESES Balkens
 
 
 def _wann(at: datetime) -> str:
@@ -156,7 +162,12 @@ def depth_bars(data: dl.DelveData) -> list[Bar]:
         text = _node_tip(n)
         if n.depth is None:
             text += f"\nDepth not read, about {_spanne(n.depths)} (monster level {n.level})"
-        balken.append(Bar(sum(n.depths) / 2, text, depths=n.depths))
+        # Der Bereich für den Level von damals, nicht den heutigen (Peter,
+        # 2026-12-20: "da ich heute Nacht um 2:00 noch keine 87 war").
+        bereich = best_range(n.character_level)
+        if bereich is not None:
+            text += f"\nBest for level {n.character_level}: depth {_spanne(bereich)}"
+        balken.append(Bar(sum(n.depths) / 2, text, depths=n.depths, best=bereich))
     return balken
 
 
@@ -244,32 +255,43 @@ class BarChart(QWidget):
 
     def set_bars(self, bars: list[Bar], fmt: Callable[[float], str], empty: str,
                  best: tuple[int, int] | None = None, is_depth: bool = False) -> None:
-        """``best`` ist der gute Tiefenbereich: Balken mit ``depths`` außerhalb
-        werden grau. ``is_depth``: Die Höhe der Balken ist selbst eine Tiefe,
-        dann liegt der Bereich als Band dahinter."""
+        """``best`` ist der gute Tiefenbereich, wo ein Balken keinen eigenen
+        hat: Balken mit ``depths`` außerhalb werden grau. ``is_depth``: Die
+        Höhe der Balken ist selbst eine Tiefe, dann liegt hinter jedem sein
+        Bereich als Band."""
         self._bars, self._format, self._empty = bars[-MAX_BARS:], fmt, empty
-        self._best, self._zeichnen = best, bool(best) and is_depth
+        self._best = best
+        self._zeichnen = is_depth and any(self.range_of(b) for b in self._bars)
         self.update()
 
+    def range_of(self, bar: Bar) -> tuple[int, int] | None:
+        return bar.best or self._best
+
     def is_good(self, bar: Bar) -> bool:
-        return (self._best is None or bar.depths is None
-                or (bar.depths[0] <= self._best[1] and bar.depths[1] >= self._best[0]))
+        bereich = self.range_of(bar)
+        return (bereich is None or bar.depths is None
+                or (bar.depths[0] <= bereich[1] and bar.depths[1] >= bereich[0]))
 
     def _grenzen(self) -> tuple[float, float]:
         """Höchster und niedrigster Wert der Achse."""
         werte = [0.0, *(b.value for b in self._bars)]
         if self._zeichnen:
-            werte.append(self._best[1])
+            werte += [r[1] for r in map(self.range_of, self._bars) if r]
         return max(werte), min(werte)
 
-    def band(self) -> QRectF | None:
-        """Wo das Band des guten Bereichs liegt."""
-        if not self._zeichnen or not self._bars:
-            return None
+    def bands(self) -> list[QRectF | None]:
+        """Je Balken das Band seines guten Bereichs, über die ganze Spalte."""
+        if not self._zeichnen:
+            return [None] * len(self._bars)
         flaeche, (oben, unten) = self._plot(), self._grenzen()
         je = flaeche.height() / ((oben - unten) or 1.0)
-        y = flaeche.top() + (oben - self._best[1]) * je
-        return QRectF(flaeche.left(), y, flaeche.width(), (self._best[1] - self._best[0]) * je)
+        baender = []
+        for b, r in zip(self._bars, self._rects()):
+            bereich = self.range_of(b)
+            baender.append(None if bereich is None else QRectF(
+                r.left() - 1, flaeche.top() + (oben - bereich[1]) * je, r.width() + 2,
+                (bereich[1] - bereich[0]) * je))
+        return baender
 
     def bars(self) -> list[Bar]:
         return self._bars
@@ -316,11 +338,12 @@ class BarChart(QWidget):
             return
         flaeche = self._plot()
         rects = self._rects()
-        band = self.band()
-        if band is not None:
-            grund = QColor(DASH_OK)
-            grund.setAlphaF(0.22)
-            maler.fillRect(band, grund)
+        baender = self.bands()
+        grund = QColor(DASH_OK)
+        grund.setAlphaF(0.22)
+        for band in baender:
+            if band is not None:
+                maler.fillRect(band, grund)
         for b, r in zip(self._bars, rects):
             maler.fillRect(r, QColor(OUTSIDE if not self.is_good(b)
                                      else DASH_OK if b.value >= 0 else DASH_BAD))
@@ -329,11 +352,19 @@ class BarChart(QWidget):
                 maler.drawText(QRectF(r.left() - 6, flaeche.bottom() + 2, r.width() + 12,
                                       self.fontMetrics().height()),
                                Qt.AlignmentFlag.AlignCenter, b.label)
-        if band is not None:
-            # Die Grenzen über den Balken, sonst verdeckt sie jeder tiefere.
-            maler.setPen(QPen(text, 1, Qt.PenStyle.DashLine))
-            for wert, y in ((self._best[1], band.top()), (self._best[0], band.bottom())):
-                maler.drawLine(QPointF(band.left(), y), QPointF(band.right(), y))
+        # Die Grenzen über den Balken, sonst verdeckt sie jeder tiefere.
+        maler.setPen(QPen(text, 1, Qt.PenStyle.DashLine))
+        for band in baender:
+            if band is not None:
+                for y in (band.top(), band.bottom()):
+                    maler.drawLine(QPointF(band.left(), y), QPointF(band.right(), y))
+        # Die Zahlen an der Achse: der Bereich des jüngsten Balkens.
+        jetzt = next((self.range_of(b) for b, band in zip(reversed(self._bars), reversed(baender))
+                      if band is not None), None)
+        if jetzt is not None:
+            band = next(band for band in reversed(baender) if band is not None)
+            maler.setPen(text)
+            for wert, y in ((jetzt[1], band.top()), (jetzt[0], band.bottom())):
                 maler.drawText(QRectF(0, y - 10, flaeche.left() - 6, 20),
                                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
                                str(wert))
@@ -341,7 +372,7 @@ class BarChart(QWidget):
         linie = QColor(text)
         linie.setAlphaF(0.35)
         for wert, y in ((oben, flaeche.top()), (unten, flaeche.bottom())):
-            if band is not None and wert in self._best:
+            if jetzt is not None and wert in jetzt:
                 continue                        # steht schon als Grenze da
             maler.setPen(QPen(linie))
             maler.drawLine(QPointF(flaeche.left(), y), QPointF(flaeche.right(), y))
@@ -405,6 +436,69 @@ def row_texts(e: dl.Event) -> tuple[str, ...]:
             axis_label(e.xp * 3600 / e.seconds) if e.xp is not None and e.seconds else "",
             f"{e.sulphite:,}" if e.sulphite is not None else "",
             str(e.depth) if e.depth is not None else "", e.note)
+
+
+class Row(NamedTuple):
+    """Eine Zeile der Tabelle. ``remove``: die Ablesungen (Zeitpunkt, Knoten?),
+    die mit ihr verschwinden; leer, wo nichts zu löschen ist."""
+
+    at: datetime
+    texts: tuple[str, ...]
+    remove: tuple[tuple[datetime, bool], ...] = ()
+
+
+def _uhr(at: datetime, datum: bool) -> str:
+    """Ohne Datum, wo ein Ausflug gewählt ist: Er steht ja oben."""
+    return at.strftime("%Y-%m-%d %H:%M" if datum else "%H:%M:%S")
+
+
+def _menge(wert: float) -> str:
+    """"6.1M", "820K" — eine Stelle mehr als an der Achse, sonst wären
+    6,0 und 6,4 Mio. dieselbe Zahl."""
+    if abs(wert) >= 1e6:
+        return f"{wert / 1e6:.1f}M"
+    return f"{wert / 1e3:.0f}K" if abs(wert) >= 1e3 else f"{wert:.0f}"
+
+
+def _knoten_text(name: str, boss: str, tode: int = 0) -> str:
+    teile = [name or "node not read", f"boss: {boss}" if boss else "",
+             f"☠ {_tode(tode)}" if tode else ""]
+    return " · ".join(t for t in teile if t)
+
+
+# Bei gleicher Sekunde: hinein, Knoten, was dazwischen geschah, hinaus.
+_RANG = {dl.ENTERED: 0, dl.LEFT: 3}
+
+
+def node_rows(data: dl.DelveData, datum: bool = False) -> list[Row]:
+    """Eine Zeile je Knoten, aufsteigend, dazwischen Einstieg, Tod, Händler
+    und Ausstieg. Ein Klick, auf den nichts verbraucht wurde, ist kein
+    Knoten: Am 2026-12-20 hielt der Ring wegen 2/3 Dynamit auf, nach dem
+    Auffüllen kam derselbe Knoten ein zweites Mal (``dl.nodes``)."""
+    zeilen = []
+    for n in dl.nodes(data):
+        zeilen.append((1, Row(n.start, (
+            _uhr(n.start, datum), _knoten_text(n.name, n.boss, n.deaths),
+            "" if n.depth is None else str(n.depth), str(n.level) if n.level else "",
+            format_duration(n.seconds), "" if n.kills is None else f"{n.kills:,}",
+            "" if n.xp is None else _menge(n.xp),
+            "" if n.xp is None or not n.seconds else _menge(n.xp * 3600 / n.seconds),
+            f"{n.spent:,}"), ((n.start, True), (n.start, False)))))
+    laufend = dl.running_node(data)
+    if laufend is not None:
+        level = monster_level(laufend.depth) if laufend.depth is not None else laufend.level
+        zeilen.append((1, Row(laufend.at, (
+            _uhr(laufend.at, datum), _knoten_text(laufend.note, boss_of(laufend.note)),
+            "" if laufend.depth is None else str(laufend.depth), str(level) if level else "",
+            "running", "", "", "", f"{laufend.cost:,}"),
+            ((laufend.at, True), (laufend.at, False)))))
+    for e in dl.events(data):
+        if e.kind in (dl.ENTERED, dl.LEFT, dl.DEATH, dl.VENDOR):
+            text = {dl.DEATH: "☠ Death", dl.VENDOR: f"Vendor · {e.note}"}.get(e.kind, e.kind)
+            dauer = format_duration(e.seconds) if e.kind == dl.LEFT and e.seconds else ""
+            zeilen.append((_RANG.get(e.kind, 2), Row(e.at, (
+                _uhr(e.at, datum), text, "", "", dauer, "", "", "", ""))))
+    return [z for _rang, z in sorted(zeilen, key=lambda rz: (rz[1].at, rz[0]))]
 
 
 def export_events(path: str, events: list[dl.Event]) -> None:
@@ -567,9 +661,15 @@ class DelveWindow(QDialog):
         for knopf in (self.add_button, export):
             knopf.setAutoDefault(False)     # Enter im Feld soll nicht auch noch klicken
 
+        self.all_events_check = QCheckBox("All events")
+        self.all_events_check.setToolTip(
+            "Every line the game log and the ring gave, one by one: loaded areas,\n"
+            "XP, /kills, readings. Off: one line per node.")
+        self.all_events_check.toggled.connect(lambda _an: self._zeigen())
         kopf = QHBoxLayout()
         kopf.addWidget(QLabel("Show:"))
         kopf.addWidget(self.trip_combo, stretch=1)
+        kopf.addWidget(self.all_events_check)
         kopf.addSpacing(16)
         kopf.addWidget(self.sulphite_edit)
         kopf.addWidget(self.depth_edit)
@@ -592,8 +692,9 @@ class DelveWindow(QDialog):
         zeile.addWidget(self.metric_combo)
 
         self.chart = BarChart()
-        self.table = QTableWidget(0, len(COLUMNS))
-        self.table.setHorizontalHeaderLabels(COLUMNS)
+        self.table = QTableWidget(0, 0)
+        self._ansicht: tuple = ()
+        self._rows: list[Row] = []
         self.table.verticalHeader().hide()
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -626,7 +727,6 @@ class DelveWindow(QDialog):
         aufbau.addLayout(zeile)
         aufbau.addWidget(teiler, stretch=1)
         self.refresh()
-        self._spaltenbreiten()
         self.resize(900, 600)
         if self.minimap is not None:
             self.resize(max(900, self._ohne_karte()) + self._karte_breite(), 600)
@@ -840,13 +940,12 @@ class DelveWindow(QDialog):
             self._notice.hide()
         super().hideEvent(event)
 
-    def _spaltenbreiten(self) -> None:
+    def _spaltenbreiten(self, muster: tuple[str, ...]) -> None:
         """Nach Inhalt, mindestens aber für einen typischen Wert: Beim ersten
         Öffnen gibt es weder XP noch Ablesungen, und die Spalten blieben
-        danach zu schmal. Einmalig — wer sie zieht, behält seine Breite."""
+        danach zu schmal. Nur beim Wechsel der Ansicht — wer sie zieht,
+        behält seine Breite."""
         self.table.resizeColumnsToContents()
-        muster = ("2026-12-18 15:51:00", dl.ENTERED, "", "1:02:05", "-88,888,888", "-888.8M",
-                  "88,888", "888")
         rand = self.table.fontMetrics().horizontalAdvance("000")
         for spalte, text in enumerate(muster):
             self.table.setColumnWidth(spalte, max(
@@ -892,16 +991,44 @@ class DelveWindow(QDialog):
         self._karte_zeigen()
         # Jüngstes oben: Beim Beobachten interessiert, was gerade passiert.
         self._events = list(reversed(dl.events(data)))
+        if self.all_events_check.isChecked():
+            spalten, zahlen = COLUMNS, _NUMBERS
+            muster = ("2026-12-18 15:51:00", dl.ENTERED, "", "1:02:05", "-88,888,888",
+                      "-888.8M", "88,888", "888")
+            self._rows = [Row(e.at, row_texts(e), ((e.at, e.kind == dl.NODE),)
+                              if e.kind in (dl.READING, dl.NODE) else ())
+                          for e in self._events]
+        else:
+            spalten, zahlen = NODE_COLUMNS, _NODE_NUMBERS
+            alle = self.trip_combo.currentData() == _ALL
+            muster = ("2026-12-18 15:51" if alle else "88:88:88",
+                      "Azurite Cavity, Fungal Caverns · boss: Rogue Exiles", "888", "88",
+                      "1:02:05", "8,888", "-888.8M", "-888.8M", "8,888")
+            self._rows = list(reversed(node_rows(data, alle)))
+        neu = (spalten, muster) != self._ansicht
+        if neu:
+            self._ansicht = (spalten, muster)
+            self.table.setRowCount(0)
+            self.table.setColumnCount(len(spalten))
+            self.table.setHorizontalHeaderLabels(spalten)
+            # Den Platz bekommt der Name des Knotens, in den Rohdaten die
+            # Details am Ende.
+            kopf = self.table.horizontalHeader()
+            kopf.setStretchLastSection(spalten is COLUMNS)
+            if spalten is NODE_COLUMNS:
+                kopf.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         balken = self.table.verticalScrollBar()
         scroll = balken.value()
-        self.table.setRowCount(len(self._events))
-        for zeile, e in enumerate(self._events):
-            for spalte, text in enumerate(row_texts(e)):
+        self.table.setRowCount(len(self._rows))
+        for zeile, row in enumerate(self._rows):
+            for spalte, text in enumerate(row.texts):
                 zelle = QTableWidgetItem(text)
-                if spalte in _NUMBERS:
+                if spalte in zahlen:
                     zelle.setTextAlignment(Qt.AlignmentFlag.AlignRight
                                            | Qt.AlignmentFlag.AlignVCenter)
                 self.table.setItem(zeile, spalte, zelle)
+        if neu:
+            self._spaltenbreiten(muster)
         balken.setValue(scroll)
 
     def _karte_zeigen(self) -> None:
@@ -959,20 +1086,20 @@ class DelveWindow(QDialog):
 
     def _loeschen(self, zeile: int) -> None:
         if self._ist_ablesung(zeile):
-            e = self._events[zeile]
-            self._remove(e.at, e.kind == dl.NODE)
+            for at, knoten in self._rows[zeile].remove:
+                self._remove(at, knoten)
             self.refresh()
 
     def _ist_ablesung(self, zeile: int) -> bool:
-        return (0 <= zeile < len(self._events)
-                and self._events[zeile].kind in (dl.READING, dl.NODE))
+        return 0 <= zeile < len(self._rows) and bool(self._rows[zeile].remove)
 
     def _zeilen_menue(self, pos) -> None:
         zeile = self.table.rowAt(pos.y())
         if not self._ist_ablesung(zeile):
             return
         menue = QMenu(self.table)
-        menue.addAction("✕ Remove this reading").triggered.connect(lambda: self._loeschen(zeile))
+        menue.addAction("✕ Remove this node" if self._ansicht[0] is NODE_COLUMNS
+                        else "✕ Remove this reading").triggered.connect(lambda: self._loeschen(zeile))
         menue.exec(self.table.viewport().mapToGlobal(pos))
 
     def _export(self) -> None:

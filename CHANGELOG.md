@@ -75,6 +75,11 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Geändert
 
+- **Delve-Fenster: eine Zeile je Knoten** mit Tiefe, Level, Dauer, Kills,
+  XP, XP/h und Sulphite; der Knoten, in dem man steckt, steht als
+  "running" da. Die bisherigen Rohdaten zeigt das Häkchen "All events".
+  Der Graph der Tiefen zeigt zu jedem Knoten den besten Bereich seines
+  damaligen Levels, nicht den heutigen (Peters Wünsche).
 - **Levelaufstieg sofort:** Delve-Fenster, Zonen-Tabelle und die Zone in der
   Werkzeugleiste rechnen ab der Meldung in der Client.txt mit dem neuen
   Level, nicht erst nach dem nächsten Abruf (Peters Wunsch).

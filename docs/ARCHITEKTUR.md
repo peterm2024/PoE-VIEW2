@@ -10484,13 +10484,33 @@ leichte Gegner (keine Tode und schneller Progress) bei vielen XP."
   145 nie, dort wächst nur noch das Leben. Grundwerte von poewiki.net.
 - Graph "Depth, with the best range" (Peters Idee: "die aktuelle Tiefe mit
   Grenzlinien ober- und unterhalb"): ein Balken je Knoten, der Bereich als
-  Band dahinter, Balken außerhalb grau. Er folgt dem Charakterlevel.
+  Band dahinter, Balken außerhalb grau. Jeder Knoten bekommt den Bereich
+  seines damaligen Levels (`Node.character_level`, aus der XP-Meldung, die
+  ihn abdeckt, sonst der nächsten innerhalb 30 Minuten; Peter: "da ich heute
+  Nacht um 2:00 noch keine 87 war"). Die Bänder stoßen ohne Lücke
+  aneinander, an der Achse stehen die Grenzen des jüngsten. Ohne Level von
+  damals gilt der heutige.
 - Graph "XP per hour, by depth": die eigenen Ergebnisse dazu, je
   Monsterlevel und nur aus der Zeit IN den Knoten, immer über alle
   Ausflüge. Die Rechnung kennt weder Knotenart noch Boss noch den Schaden,
   den der Charakter aushält. Ältere Knoten tragen die Strafe ihres
   damaligen Levels, das ist nicht herausgerechnet.
 - Ohne gelesene Tiefe gilt die Spanne des Monsterlevels im Abschnitt.
+
+**Tabelle: eine Zeile je Knoten** (`node_rows`, Peter: "fang mit einer Zeile
+je Knoten an"). Ein Klick ergab vorher drei Zeilen (Ablesung, Knoten,
+`/kills`), dazu Laden und XP; was ein Knoten gebracht hat, stand im
+Details-Text. Jetzt Spalten für Tiefe, Level, Dauer, Kills, XP, XP/h und
+Sulphite, dazwischen nur Einstieg, Tod, Händler und Ausstieg. Die
+Rohdaten bleiben unter "All events", der CSV-Export schreibt sie immer.
+
+- Grundlage ist `nodes`, das einen Klick ohne Verbrauch überspringt. Das
+  behebt nebenbei den aufgehaltenen Klick: Am 2026-12-20, 20:44 hielt der
+  Ring wegen 2/3 Dynamit auf, nach dem Auffüllen stand derselbe Knoten
+  zweimal in der Tabelle.
+- Den Knoten, in dem man steckt, kennt `nodes` erst nach dem nächsten
+  Klick; `running_node` zeigt ihn vorher als "running".
+- Löschen entfernt beide Ablesungen des Klicks (Stand und Knoten).
 
 **Graph** ohne Zeitachse: Zwischen Ausflügen liegen Tage, auf einer echten
 Achse wäre jeder ein Strich. Ausflüge unter zwei Minuten bekommen keinen

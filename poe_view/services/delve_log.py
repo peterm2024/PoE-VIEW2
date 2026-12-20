@@ -253,6 +253,8 @@ class Node(NamedTuple):
     depth: int | None = None
     level: int = 0              # Monsterlevel
     deaths: int = 0
+    # Der Level des Charakters damals, aus den XP; 0, wo keine dabei waren.
+    character_level: int = 0
 
     @property
     def depths(self) -> tuple[int, int] | None:
@@ -311,7 +313,38 @@ def nodes(data: DelveData) -> list[Node]:
                 else _abschnitt_level(ausflug, a.at, ende),
                 deaths=sum(a.at <= tod <= ende for tod in ausflug.deaths))))
     xp = _xp_verteilen(data.xp, strecken)
-    return [n._replace(xp=x) for (_t, n), x in zip(strecken, xp)]
+    return [n._replace(xp=x, character_level=_charakter(data.xp, n))
+            for (_t, n), x in zip(strecken, xp)]
+
+
+# So weit darf eine Veröffentlichung von einem Knoten entfernt sein, um noch
+# seinen Charakterlevel zu verraten.
+_LEVEL_NAH = timedelta(minutes=30)
+
+
+def _charakter(xp: list[XpGain], n: Node) -> int:
+    """Der Charakterlevel während eines Knotens: aus der Veröffentlichung, die
+    ihn abdeckt, sonst aus der nächsten. Peter, 2026-12-20: Um 2:00 war er
+    noch keine 87, der beste Bereich von damals ist ein anderer."""
+    mit = [x for x in xp if x.character_level]
+    deckt = [x for x in mit if x.at - timedelta(seconds=x.seconds) < n.end and x.at > n.start]
+    if deckt:
+        return min(deckt, key=lambda x: x.at).character_level
+    nah = min(mit, key=lambda x: min(abs(x.at - n.start), abs(x.at - n.end)), default=None)
+    if nah is None or min(abs(nah.at - n.start), abs(nah.at - n.end)) > _LEVEL_NAH:
+        return 0
+    return nah.character_level
+
+
+def running_node(data: DelveData) -> Reading | None:
+    """Der Knoten, in dem man gerade steckt: der letzte Klick des laufenden
+    Ausflugs, wenn er einen Knoten zeigte. ``nodes`` kennt ihn erst, wenn
+    er endet."""
+    laufend = [(t, m) for t, m in _marken(data) if t.ended is None and m]
+    if not laufend:
+        return None
+    letzter = laufend[-1][1][-1]
+    return letzter if letzter.is_node else None
 
 
 def _marken(data: DelveData) -> list[tuple[Trip, list[Reading]]]:

@@ -312,10 +312,12 @@ and it is kept even if the log is cleared. The <b>🏆 Lab</b> button in
 the toolbar opens it at any time. An optional stopwatch on the left
 edge of the screen shows the running time of the current run; both are
 switched on and off on the same tab of the Settings.</p>
-<p><b>Delve:</b> the <b>⛏ Delve</b> button in the toolbar opens the raw
-data of your trips into the Azurite Mine: every area the game loaded with
-its monster level and time, deaths, vendor stops, <code>/kills</code> and
-XP, newest first. Earlier trips come from the game log; XP is recorded
+<p><b>Delve:</b> the <b>⛏ Delve</b> button in the toolbar opens your trips
+into the Azurite Mine, newest first: one line per node with its depth,
+monster level, time, kills, XP and Sulphite, the node you are in marked
+"running". Tick <b>All events</b> for the raw data: every area the game
+loaded with its monster level and time, deaths, vendor stops,
+<code>/kills</code> and XP. Earlier trips come from the game log; XP is recorded
 while PoE-VIEW2 is running. An area is a loading screen, not a node:
 neighbouring nodes do not load again. The game tells no program how much
 <b>Sulphite</b> you have or how <b>deep</b> you are, so type them in at
@@ -324,8 +326,8 @@ same trip give the Sulphite spent and the XP it brought; if the amount
 went up in between, that pair is ignored. If you type <code>/kills</code>
 at the same moments, the XP is shared out by kills instead of by time, so
 standing around gets nothing. Right-click a reading to remove it. The graph
-can show the depth of each node together with the range that pays best at
-your level (XP per monster after the level penalty, against its life; it
+can show the depth of each node together with the range that paid best at
+your level back then (XP per monster after the level penalty, against its life; it
 does not know your build), XP per hour by depth, XP per hour, XP per Sulphite, kills and minutes between two
 readings, areas per hour, minutes per area and depth per hour; hover over a
 bar for the details.</p>
