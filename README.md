@@ -201,7 +201,8 @@ did before installing PoE-VIEW2 are already in it.
   it.
 - **League-wide search** across all loaded tabs and characters at once.
   `*` as the search text lists the entire holdings, useful for
-  exporting a whole league.
+  exporting a whole league. Tick **Selection only** to search just the
+  selected tab, folder, group of tabs or character instead.
 - **Type filters** for Normal, Magic, Rare, Unique, Gem, Currency,
   Divination Card, Map, and Other, shown as color-coded checkboxes next
   to the league selector. Maps of every rarity sit under Map, so Rare

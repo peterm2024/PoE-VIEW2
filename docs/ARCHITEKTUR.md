@@ -1337,7 +1337,28 @@ Inventar aller bereits geladenen Charaktere derselben Liga mit; als
 Herkunft steht dann "Charaktername: Slot" statt eines Fach-Namens,
 Position und Baum-Hervorhebung entfallen mangels Truhenfach. Das gilt
 gleichermaßen für "Alle Tabs laden" (`_show_aggregate`), da beide
-dieselbe Aggregationsfunktion nutzen.
+dieselbe Aggregationsfunktion nutzen. Kam die Suche von einem Charakter,
+führt Leeren des Felds seit 2026-12-20 auch dorthin zurück
+(`_search_return_character`), vorher landete man bei "All Tabs".
+
+**Häkchen "Selection only" (Peter, 2026-12-20):** begrenzt die Suche auf
+das, was links ausgewählt ist — Fach, Ordner, mehrere Fächer oder
+Charakter. Die Ansicht bleibt dabei stehen und wird nur gefiltert, es gibt
+also kein Aggregat und keinen Rückweg. Drei Regeln:
+
+- Der Suchtext bleibt beim Wechsel der Auswahl stehen und gilt dort weiter.
+  Ohne Häkchen leert ihn die Auswahl, weil er sonst unbemerkt filterte;
+  mit Häkchen ist genau das gewollt, und die Statuszeile sagt es dazu
+  ("Searching only Currency: 1 of 3 items match …", samt nie geladener
+  Fächer).
+- Ist nichts ausgewählt ("All Tabs", frisch gewechselte Liga), sucht auch
+  das Häkchen liga-weit. Eine leere Liste hülfe niemandem.
+- Umschalten während einer Suche zieht sie sofort um, in beide Richtungen.
+
+Ab Werk aus, gemerkt unter `item_table/search_selection_only`. Damit das
+Häkchen nicht ins "»"-Menü der Werkzeugleiste rutscht, gibt das Suchfeld bei
+schmalem Fenster nach (`_SearchField`, 150–260 px): Eine eingeschaltete
+Begrenzung muss man sehen können.
 
 Die globale Suche durchsucht Name, Typ, Tab, `explicitMods`,
 `implicitMods` **und Properties**. Properties sind notwendig, weil
@@ -10528,27 +10549,6 @@ weiter nur beim Laden und werden auf die Knoten verteilt (oben).
   weiter. Gemeint ist ihre Lage links neben der 1, auf englischen
   Tastaturen "`".
 
-**`/kills` mit demselben Klick** (`ui/game_command.py`, Peter: "Dürfen wir
-nach Betätigen des Ring Buttons auch ein /kills an PoE schicken?"). Ab Werk
-aus, Häkchen "Also send /kills". Es ist das Einzige, was PoE-VIEW2 je ans
-Spiel sendet; eine Funktion für beliebige Befehle gibt es bewusst nicht.
-Die Tabelle zeigt den Unterschied zur vorigen Ablesung, also Kills je
-Knoten.
-
-- Reihenfolge: Bild beim Drücken, `/kills` beim Loslassen. So steht der
-  Chat nicht auf dem Bild.
-- Enter, Text, Enter in EINEM `SendInput`, damit sich kein echter
-  Tastendruck dazwischenschiebt. Im Spiel: 9 von 9 beantwortet, nach 0,1 s.
-- Nur mit PoE im Vordergrund und ohne gehaltene Umschalttaste.
-- Durch das Tippen meldete Windows die noch gehaltene Taste als neuen
-  Druck (trotz `MOD_NOREPEAT`), der Ring kam sofort wieder und fing auch
-  den zweiten Klick ab. Er wartet jetzt, bis die Taste wirklich los war.
-- Zählt der Ring selbst, erinnert das Kills-Fenster im Delve nicht mehr
-  (`_kills_reminder_wanted`): weder in der Basis noch je Abschnitt.
-- War der Chat schon offen, schickt das erste Enter den Text darin ab und
-  der Rest landet als Tasten im Spiel (von Peter mit "asdf" erprobt).
-  Erkennen lässt sich das vorher nicht: In der Client.txt steht der Text
-  erst, wenn er weg ist. Kommt binnen fünf Sekunden keine Antwort, sagt es
 **Flares und Dynamit** (`read_supplies`, Peter: "können wir den Button
 blockieren und eine Meldung anzeigen, wenn man sich versucht in die Mine zu
 porten ohne aufgefüllte Flares und Explosives"). Der Vorrat und das Azurite
@@ -10570,6 +10570,27 @@ an und gewann die Abstimmung. Ein Preis unter der Hälfte des Grundpreises
 dieser Tiefe (`delve_depth.base_cost`) zählt nicht mehr. Der Monsterlevel
 folgt aus der Tiefe und wird nicht mehr gelesen.
 
+**`/kills` mit demselben Klick** (`ui/game_command.py`, Peter: "Dürfen wir
+nach Betätigen des Ring Buttons auch ein /kills an PoE schicken?"). Ab Werk
+aus, Häkchen "Also send /kills". Es ist das Einzige, was PoE-VIEW2 je ans
+Spiel sendet; eine Funktion für beliebige Befehle gibt es bewusst nicht.
+Die Tabelle zeigt den Unterschied zur vorigen Ablesung, also Kills je
+Knoten.
+
+- Reihenfolge: Bild beim Drücken, `/kills` beim Loslassen. So steht der
+  Chat nicht auf dem Bild.
+- Enter, Text, Enter in EINEM `SendInput`, damit sich kein echter
+  Tastendruck dazwischenschiebt. Im Spiel: 9 von 9 beantwortet, nach 0,1 s.
+- Nur mit PoE im Vordergrund und ohne gehaltene Umschalttaste.
+- Durch das Tippen meldete Windows die noch gehaltene Taste als neuen
+  Druck (trotz `MOD_NOREPEAT`), der Ring kam sofort wieder und fing auch
+  den zweiten Klick ab. Er wartet jetzt, bis die Taste wirklich los war.
+- Zählt der Ring selbst, erinnert das Kills-Fenster im Delve nicht mehr
+  (`_kills_reminder_wanted`): weder in der Basis noch je Abschnitt.
+- War der Chat schon offen, schickt das erste Enter den Text darin ab und
+  der Rest landet als Tasten im Spiel (von Peter mit "asdf" erprobt).
+  Erkennen lässt sich das vorher nicht: In der Client.txt steht der Text
+  erst, wenn er weg ist. Kommt binnen fünf Sekunden keine Antwort, sagt es
   die Rückmeldung.
 
 Gegenprobe: 14 Sabotagen, für das Lesen vom Bildschirm weitere 11, für den

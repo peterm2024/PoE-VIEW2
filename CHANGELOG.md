@@ -17,6 +17,10 @@ nach [SemVer](https://semver.org/lang/de/).
   der Truhensuche des Spiels genau dieses Item trifft; die Statuszeile
   nennt dazu das Fach. Ein Fach im Spiel öffnen kann kein fremdes
   Programm, das bleibt ein Klick (Peters Idee).
+- **Suche nur in der Auswahl:** Das Häkchen "Selection only" neben dem
+  Suchfeld begrenzt die Suche auf das gewählte Fach, den Ordner, mehrere
+  Fächer oder den Charakter. Der Suchtext bleibt beim Wechsel der Auswahl
+  stehen (Peters Idee).
 - **Typ-Filter für Maps:** ein neuntes Kästchen (grau) neben dem
   Liga-Feld. Maps jeder Seltenheit laufen nur noch darunter, "nur Rare"
   zeigt damit Ausrüstung statt der Map-Truhe. Logbooks und Fragmente
@@ -53,13 +57,13 @@ nach [SemVer](https://semver.org/lang/de/).
 - **Delve: die beste Tiefe.** Ein Graph zeigt die Tiefe jedes Knotens mit
   dem Bereich, der sich für den eigenen Level am meisten lohnt, ein zweiter
   die XP pro Stunde je Tiefe aus den eigenen Knoten (Peters Ideen).
+- **Delve: Azurite, Flares und Dynamit** liest der Ring mit. Ist der Vorrat
+  im Lager nicht aufgefüllt, wird er rot und hält den zweiten Klick auf
+  (Peters Idee).
 - **Delve: Tabelle und Graph-Tooltips nennen Knoten, Tiefe und Boss.** Nicht
   vollständig gelesene Bilder bleiben für die Fehlersuche im Log-Ordner
   (die letzten 20, nie verschickt).
 
-- **Delve: Azurite, Flares und Dynamit** liest der Ring mit. Ist der Vorrat
-  im Lager nicht aufgefüllt, wird er rot und hält den zweiten Klick auf
-  (Peters Idee).
 ### Geändert
 
 - **XP-Graph: ein Tod in einer Map ist jetzt zu sehen.** Der Balken zeigt
@@ -73,6 +77,10 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Behoben
 
+- **Suche verlassen:** Leeren des Suchfelds führt jetzt auch zu dem
+  Charakter zurück, der vorher zu sehen war. In sehr großen Ligen blieb
+  die Trefferliste leer, wenn mitten in der Suche eine frische
+  Fächerliste eintraf.
 - **Tooltips im Hauptfenster und im Zonen-Fenster erscheinen auch, während
   das Spiel den Fokus hat.** Bisher zeigte Qt sie nur im aktiven Fenster —
   neben dem Spiel also praktisch nie (FALLSTRICKE #117).

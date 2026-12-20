@@ -208,10 +208,14 @@ or a <b>double-click</b> brings all types back.</p>
 """),
     ("Searching", """
 <h3>Searching</h3>
-<p>The search field always searches <b>all loaded tabs and characters of
+<p>The search field searches <b>all loaded tabs and characters of
 the league at once</b>, no matter which tab is open. The Tab column then
-shows where each hit came from. Clear the field to return to the tab you
-had selected.</p>
+shows where each hit came from. Clear the field to return to the tab or
+character you had selected.</p>
+<p>Tick <b>Selection only</b> to search just what is selected on the left:
+a tab, a folder, several tabs or a character. The search text then stays
+when you select something else, so you can go through your tabs with it.
+With nothing selected, the whole league is searched.</p>
 <p>Type <code>*</code> to list the entire league — useful before an
 export.</p>
 <p><b>Several keywords, separated by spaces, must all match</b> — the

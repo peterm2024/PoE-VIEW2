@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterator
 
-from PySide6.QtCore import QByteArray, QSettings, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QByteArray, QSettings, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (QAction, QDesktopServices, QGuiApplication, QImage,
                            QKeySequence, QMouseEvent, QPixmap, QShortcut)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout,
@@ -112,6 +112,20 @@ log = logging.getLogger(__name__)
 # Wert zweimal gebraucht wird: als Größe und als halber Eckenradius, der
 # aus dem Quadrat einen Kreis macht.
 _LED_SIZE = 14
+
+
+class _SearchField(QLineEdit):
+    """Suchfeld, das bei schmalem Fenster nachgibt. Mit fester Breite
+    schöbe die Werkzeugleiste die Häkchen dahinter ins "»"-Menü — und eine
+    eingeschaltete Begrenzung ("Selection only") muss man sehen können."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setMinimumWidth(150)
+        self.setMaximumWidth(260)
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt-API)
+        return QSize(260, super().sizeHint().height())
 
 
 class _TypeFilterCheckBox(QCheckBox):
@@ -656,6 +670,9 @@ class MainWindow(QMainWindow):
         self._rate_limit_wait_until = 0.0
         self._showing_aggregate = False
         self._search_all_active = False        # Suchfeld → liga-weite Ansicht aktiv
+        # Charakter, der vor der liga-weiten Suche zu sehen war (Rückkehrziel
+        # neben _current_stash_id/_current_stash_selection).
+        self._search_return_character: str | None = None
         # Zwischengespeichertes, UNGEFILTERTES Aggregat für die "on demand"-
         # Suche (§_enter_search_all/_run_large_search) — None = normaler
         # Live-Modus. Nur gesetzt, solange eine Suche über ein Aggregat
@@ -1560,9 +1577,7 @@ class MainWindow(QMainWindow):
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         filter_toolbar.addWidget(spacer)
-        self._filter_edit = QLineEdit()
-        self._filter_edit.setPlaceholderText("🔍 Search all tabs of the league — * for everything")
-        self._filter_edit.setFixedWidth(260)
+        self._filter_edit = _SearchField()
         self._filter_edit.setClearButtonEnabled(True)  # eingebautes "x" zum Leeren
         # Strg+F wie im Spiel ("You can press CTRL + F as a shortcut").
         # Markiert den vorhandenen Text mit, damit ein zweites Strg+F die
@@ -1584,6 +1599,16 @@ class MainWindow(QMainWindow):
         self._regex_search_enabled = self._regex_toggle.isChecked()
         self._regex_toggle.toggled.connect(self._on_regex_toggled)
         filter_toolbar.addWidget(self._regex_toggle)
+        self._search_limit_toggle = QCheckBox("Selection only")
+        self._search_limit_toggle.setToolTip(
+            "on: search only in what is selected on the left — a tab, a folder, "
+            "several tabs or a character;\n"
+            "the search text stays when you select something else\n"
+            "off: search all loaded tabs and characters of the league")
+        self._search_limit_toggle.setChecked(self._load_search_limit())
+        self._search_limit_toggle.toggled.connect(self._on_search_limit_toggled)
+        self._update_search_placeholder()
+        filter_toolbar.addWidget(self._search_limit_toggle)
 
         self._update_online_controls_enabled()
 
@@ -2638,6 +2663,30 @@ class MainWindow(QMainWindow):
             return True
         return str(stored).lower() in ("true", "1")
 
+    def _load_search_limit(self) -> bool:
+        """Ab Werk AUS: Die Suche über die ganze Liga ist der Normalfall."""
+        stored = self._settings().value("item_table/search_selection_only")
+        return str(stored).lower() in ("true", "1")
+
+    def _update_search_placeholder(self) -> None:
+        self._filter_edit.setPlaceholderText(
+            "🔍 Search only in the selection"
+            if self._search_limit_toggle.isChecked()
+            else "🔍 Search all tabs of the league — * for everything")
+
+    def _on_search_limit_toggled(self, enabled: bool) -> None:
+        """Häkchen "Selection only" (Peter, 2026-12-20). Eine laufende Suche
+        zieht sofort um: in die Auswahl zurück oder hinaus auf die Liga."""
+        self._settings().setValue("item_table/search_selection_only", enabled)
+        self._update_search_placeholder()
+        if not self._filter_edit.text():
+            return
+        if enabled and self._search_all_active and self._search_scope() is not None:
+            self._leave_search_all()
+        elif not enabled and not self._search_all_active:
+            self._enter_search_all()
+        self._apply_debounced_search_filter()
+
     def _on_regex_toggled(self, enabled: bool) -> None:
         self._regex_search_enabled = enabled
         self._settings().setValue("item_table/regex_search", enabled)
@@ -3137,6 +3186,7 @@ class MainWindow(QMainWindow):
             self._pending_view = None  # andere Liga gewählt: nichts mehr zurückholen
         self._showing_aggregate = False
         self._current_stash_id = None  # Fach-IDs gelten nur innerhalb einer Liga
+        self._search_return_character = None
         self._current_character_name = None
         self._current_stash_selection = None
         # Itemliste gehoerte zur vorigen Liga (Fach/Charakter dort ausgewaehlt) —
@@ -3154,8 +3204,10 @@ class MainWindow(QMainWindow):
         else:
             self.tree.set_stashes([])
             self._leaf_stashes = []
-        if self._search_all_active:
-            self._enter_search_all()  # laufende Suche auf die neue Liga umziehen
+        if self._search_all_active or self._filter_edit.text():
+            # Laufende Suche auf die neue Liga umziehen. Auch eine auf die
+            # Auswahl begrenzte: Dort ist noch nichts ausgewählt.
+            self._enter_search_all()
         self._update_tree_offline_display()
         if self._current_league_is_archived():
             # Liga beendet (nicht mehr in /account/leagues) — kein Netzwerk-
@@ -3816,6 +3868,7 @@ class MainWindow(QMainWindow):
         # Ausnahme: ein angepinnter Charakter (§4.65), dann bleibt er.
         self._refresh_leveling_panel()
         self._update_raw_viewer(stash_id, name)
+        self._note_limited_search()
 
     def _show_special_parent_aggregate(self, stash: StashTab, name: str) -> None:
         """Klick auf einen Spezial-Tab-Elternknoten (Map/Unique): Items ALLER
@@ -3850,6 +3903,7 @@ class MainWindow(QMainWindow):
             f"{name}: {len(items)} items from {loaded} of {len(stash.children)} "
             "loaded sub-tabs")
         self._update_raw_viewer(stash.id, name)
+        self._note_limited_search()
 
     def _show_stash_selection(self, stash_ids: list[str]) -> None:
         """Mehrfachauswahl im Stash-Baum (Peter, 2026-08-02: "Wenn ich im
@@ -3913,6 +3967,7 @@ class MainWindow(QMainWindow):
             status += f", {not_loaded} never loaded (select ⟳ or Load All Tabs to fetch)"
         status += f" — {len(items)} items"
         self._status_msg.setText(status)
+        self._note_limited_search()
 
     # --- Alle Tabs laden (Bulk) ----------------------------------------- #
 
@@ -4211,12 +4266,56 @@ class MainWindow(QMainWindow):
         Das Umschalten in/aus dem Aggregat läuft SOFORT (nur einmal pro
         Such-Session), der eigentliche Zeilen-Filter dagegen gedämpft über
         ``_search_debounce`` — sonst kostet ``invalidateFilter()`` bei
-        zehntausenden Items spürbar Zeit bei JEDEM Tastendruck."""
-        if text and not self._search_all_active:
+        zehntausenden Items spürbar Zeit bei JEDEM Tastendruck.
+
+        Mit "Selection only" bleibt die Ansicht stehen und wird nur
+        gefiltert. Ist nichts ausgewählt, gibt es nichts zu begrenzen —
+        dann sucht auch das Häkchen liga-weit."""
+        begrenzt = self._search_limit_toggle.isChecked() and self._search_scope() is not None
+        if text and not self._search_all_active and not begrenzt:
             self._enter_search_all()
         elif not text and self._search_all_active:
             self._leave_search_all()
+        elif not text and begrenzt:
+            self._status_msg.setText(
+                f"{self._search_scope()}: {self.table_model.rowCount()} items")
         self._search_debounce.start()
+
+    def _search_scope(self) -> str | None:
+        """Name dessen, worauf "Selection only" begrenzt — ``None``, wenn
+        links nichts ausgewählt ist. Gilt auch während einer liga-weiten
+        Suche (dann: die Ansicht, zu der sie zurückkehrt)."""
+        if self._current_stash_selection is not None:
+            anzahl = len(self._current_stash_selection)
+            return f"{anzahl} tab{'' if anzahl == 1 else 's'}"
+        character = (self._search_return_character if self._search_all_active
+                     else self._current_character_name)
+        if character is not None:
+            return character
+        return self._current_tab_name if self._current_stash_id is not None else None
+
+    def _note_limited_search(self) -> None:
+        """Statuszeile einer auf die Auswahl begrenzten Suche. Nennt auch
+        nie geladene Fächer: Was dort liegt, kann die Suche nicht finden."""
+        if (not self._search_limit_toggle.isChecked() or self._search_all_active
+                or not self._filter_edit.text().strip()):
+            return
+        scope = self._search_scope()
+        if scope is None:
+            return
+        status = (f"Searching only {scope}: {self.proxy.rowCount()} of "
+                  f"{self.table_model.rowCount()} items match")
+        ids = self._current_stash_selection
+        if ids is None:
+            stash = self._find_stash(self._stash_trees.get(self._current_league, []),
+                                     self._current_stash_id or "")
+            ids = [child.id for child in stash.children] if stash is not None else []
+        geladen = self._items.get(self._current_league, {})
+        fehlend = sum(1 for stash_id in ids if stash_id not in geladen)
+        if fehlend:
+            status += f", {fehlend} tab{'' if fehlend == 1 else 's'} never loaded"
+        self._status_msg.setText(
+            f'{status} — untick "Selection only" to search the whole league')
 
     def _apply_debounced_search_filter(self) -> None:
         if self._large_search_items is not None:
@@ -4224,9 +4323,12 @@ class MainWindow(QMainWindow):
         else:
             self.proxy.setFilterFixedString(self._filter_edit.text())
             self._update_summaries()
+            self._note_limited_search()
 
     def _enter_search_all(self) -> None:
         self._clear_view_relative_column_filters()
+        if not self._search_all_active:     # nicht beim Auffrischen einer laufenden Suche
+            self._search_return_character = self._current_character_name
         self._search_all_active = True
         self._showing_aggregate = True  # späte Einzel-Ergebnisse nicht reinfunken lassen
         self._current_character_name = None
@@ -4244,6 +4346,9 @@ class MainWindow(QMainWindow):
             self._status_msg.setText(
                 f"{len(items)} items in this league — keep typing, "
                 "results appear once you pause")
+            # Auch ohne Tastendruck: Kommt mitten in der Suche eine frische
+            # Fächerliste oder ein Ligawechsel, bliebe die Liste sonst leer.
+            self._search_debounce.start()
             return
         self._large_search_items = None
         # request_icons=False: sonst würde die Suche zigtausend Icon-Jobs in
@@ -4303,8 +4408,13 @@ class MainWindow(QMainWindow):
         # zeigt hier also noch auf das zuletzt EINZELN angeklickte Fach —
         # ohne diese Reihenfolge würde das Verlassen der Suche fälschlich
         # dorthin zurückspringen statt zur Mehrfachauswahl.
+        character = self._search_return_character
         if self._current_stash_selection is not None:
             self._show_stash_selection(self._current_stash_selection)
+        elif character is not None and character in self._character_items:
+            self._clear_view_relative_column_filters()
+            self._current_character_name = character
+            self._show_character_items(character, self._character_items[character])
         elif self._current_stash_id is not None:
             self._on_stash_selected(self._current_stash_id, self._current_tab_name)
         elif self._leaf_stashes:
@@ -4327,8 +4437,18 @@ class MainWindow(QMainWindow):
         sonst würde ``.clear()`` über ``_on_filter_text_changed`` einen
         Re-Entry in ``_leave_search_all()`` auslösen, die selbst wieder
         eine Ansicht aufbaut — mitten im Aufruf, der diese Ansicht gerade
-        erst festlegt."""
-        if self._filter_edit.text():
+        erst festlegt.
+
+        Mit "Selection only" bleibt der Text stehen und gilt für die neue
+        Auswahl: Dort ist das Begrenzen ja gewollt, und die Statuszeile sagt
+        es dazu. Der Filter des Proxys ist nach einer Suche in einer großen
+        Liga leer (§_run_large_search) und muss deshalb neu gesetzt werden."""
+        text = self._filter_edit.text()
+        if not text:
+            return
+        if self._search_limit_toggle.isChecked():
+            self.proxy.setFilterFixedString(text)
+        else:
             self._filter_edit.clear()
 
     # --- CSV-Export ------------------------------------------------------ #
@@ -5902,6 +6022,7 @@ class MainWindow(QMainWindow):
             status += f" — {self._format_xp_rate(rate)}{self._xp_rate_age_note(name)}"
         self._status_msg.setText(status)
         self._refresh_leveling_panel()
+        self._note_limited_search()
 
     def _note_good_finds(self, name: str, previous_items: list[Item] | None,
                          items: list[Item], stale_baseline: bool
@@ -6645,6 +6766,13 @@ class MainWindow(QMainWindow):
         """Nur die Ecke oben rechts, außer der Knoten soll mit."""
         return grab_game_window(None if ganz else delve_ocr.corner_rect)
 
+    def _at_delve_base(self) -> bool:
+        """Laut Log. Der Weg zurück ins Lager steht dort nicht (poe-verhalten.md,
+        "blind spot"), dann verrät es die Karte (§delve_ocr.Supplies)."""
+        w = self._zone_watcher
+        return (w is not None and delve_log.is_delve(w.last_area_id)
+                and is_rest_area(w.last_area_id, w.last_area_level))
+
     @staticmethod
     def _read_delve_image(bild: QImage, ganz: bool) -> delve_ocr.ScreenReading:
         """Läuft im Hintergrund (§delve_window)."""
@@ -6766,13 +6894,6 @@ class MainWindow(QMainWindow):
         ohnehin nur alle paar Minuten veröffentlicht (§4.35): Alles
         darunter ist so aktuell, wie es überhaupt sein kann, und ein
         Hinweis darauf wäre nur Lärm."""
-    def _at_delve_base(self) -> bool:
-        """Laut Log. Der Weg zurück ins Lager steht dort nicht (poe-verhalten.md,
-        "blind spot"), dann verrät es die Karte (§delve_ocr.Supplies)."""
-        w = self._zone_watcher
-        return (w is not None and delve_log.is_delve(w.last_area_id)
-                and is_rest_area(w.last_area_id, w.last_area_level))
-
         age = self._xp_rate_age_s(name)
         if age is None or age < 60:
             return ""
