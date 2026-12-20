@@ -11272,6 +11272,22 @@ def test_the_delve_ring_reads_the_whole_window_the_button_only_the_corner(
         win.worker.wait(5000)
 
 
+def test_a_death_in_a_map_puts_its_cost_on_the_graph_point(qapp, monkeypatch) -> None:
+    from poe_view.services.experience import LEVEL_EXPERIENCE
+    from poe_view.ui.main_window import _XpWatch
+    start = LEVEL_EXPERIENCE[83] + 59_400_000
+    watch = _XpWatch.__new__(_XpWatch)
+    for feld, wert in dict(history=[], level=84, interval_seconds=308.0, interval_instance="7",
+                           interval_zones=(("Port", "MapWorldsPort", 72, 308.0),),
+                           interval_deaths=1, previous_change_at=0.0,
+                           previous_change_experience=start,
+                           last_change_experience=start - 135_869).items():
+        setattr(watch, feld, wert)
+    MainWindow._record_xp_point(watch, 400.0)
+    assert watch.history[0].lost == 10_135_211
+    assert round(watch.history[0].gain) == -135_869
+
+
 def test_every_measured_xp_point_reaches_the_delve_log(qapp, monkeypatch) -> None:
     from poe_view.ui.xp_graph import XpPoint
     win = MainWindow()

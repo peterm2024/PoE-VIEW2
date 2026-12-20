@@ -458,9 +458,10 @@ did before installing PoE-VIEW2 are already in it.
 - **Death counter**: with the `Client.txt` watch enabled, the levelling
   panel counts the shown character's deaths of the last 24 hours
   ("☠ 4 deaths (24 h)") and the graph marks each death with a small red
-  triangle at the top edge — even above a green bar. The bars alone cannot show
-  this: each bar is the net of its stretch, and a death inside a good
-  run disappears in it. The count is read from the game's own log, so it
+  triangle at the top edge. A death in a map also splits its bar: green
+  shows what you earned, red below the line what the death took (10 % of the
+  level), so a good run and an expensive death no longer cancel each other out
+  unseen. The count is read from the game's own log, so it
   survives restarts, and the rolling window means a session running past
   midnight keeps its count.
 - **Watched stack sizes**: right-click any item and pick *Watch stack

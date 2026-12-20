@@ -301,17 +301,19 @@ class Z(NamedTuple):
     estimated: bool = False
     zones: tuple = ()
     deaths: int = 0
+    lost: float = 0.0
 
 
 def test_zonen_und_tode_fahren_mit():
     punkt = Z(at=900.0, seconds=560.0, rate=1e6, level=79,
               zones=(("Azurite Mine", "Delve_Main", 55, 500.0),
                      ("Port", "MapWorldsPort", 70, 60.0)),
-              deaths=1)
+              deaths=1, lost=10_135_211)
     zurueck = _hin_und_zurueck([punkt])["Held"][0]
     assert zurueck["zones"] == (("Azurite Mine", "Delve_Main", 55, 500.0),
                                 ("Port", "MapWorldsPort", 70, 60.0))
     assert zurueck["deaths"] == 1
+    assert zurueck["lost"] == 10_135_211
 
 
 def test_eine_aeltere_zeile_ohne_zonen_bleibt_ladbar():
@@ -320,6 +322,7 @@ def test_eine_aeltere_zeile_ohne_zonen_bleibt_ladbar():
     zurueck = _hin_und_zurueck([P(at=900.0, seconds=60.0, rate=1e6)])["Held"][0]
     assert zurueck["zones"] == ()
     assert zurueck["deaths"] == 0
+    assert zurueck["lost"] == 0.0
 
 
 def test_kaputte_zoneneintraege_fallen_still_heraus():
@@ -328,7 +331,9 @@ def test_kaputte_zoneneintraege_fallen_still_heraus():
     payload["characters"]["Held"][0]["zones"] = [["Port", "MapWorldsPort", 70, 60.0],
                                                  ["kaputt"], "auch kaputt"]
     payload["characters"]["Held"][0]["deaths"] = "zwei"
+    payload["characters"]["Held"][0]["lost"] = "viel"
     zurueck = xp_history.from_payload(payload, now_mono=42.0, now_wall=50_000.0,
                                       span_s=SPAN)["Held"][0]
     assert zurueck["zones"] == (("Port", "MapWorldsPort", 70, 60.0),)
     assert zurueck["deaths"] == 0
+    assert zurueck["lost"] == 0.0

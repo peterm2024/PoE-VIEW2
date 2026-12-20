@@ -48,6 +48,11 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Geändert
 
+- **XP-Graph: ein Tod in einer Map ist jetzt zu sehen.** Der Balken zeigt
+  grün, was verdient wurde, und rot darunter, was der Tod gekostet hat
+  (10 % der Stufe). Vorher stand dort nur die Differenz, und fünf gute
+  Minuten mit einem Tod am Ende ergaben einen Strich. "gross" rechnet den
+  Verlust ebenfalls heraus (Peters Meldung).
 - **Zonen-Tabelle: ein Tooltip für die ganze Zeile.** Level, XP, Monster und
   Zeit stehen zusammen darin, egal über welcher Spalte die Maus ruht. Bisher
   hatten vier Spalten je einen eigenen und die übrigen keinen (Peters Wunsch).

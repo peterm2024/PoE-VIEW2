@@ -17,6 +17,8 @@ auseinandergehen, hat die Messung recht.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 # Ab diesem Charakterlevel greift die zusätzliche Hürde (siehe
 # ``experience_multiplier``): Jedes weitere Level kostet noch einmal
 # extra, unabhängig vom Gebiet.
@@ -137,6 +139,33 @@ def level_span(level: int) -> int | None:
     if not 1 <= level < MAX_LEVEL:
         return None
     return LEVEL_EXPERIENCE[level] - LEVEL_EXPERIENCE[level - 1]
+
+
+# Ein Tod in einer Map kostet diesen Anteil der Stufe (PoE-Wiki). Gegen
+# Peters Aufzeichnung seit August geprüft (2026-12-20): fünf Verluste, der
+# größte 7,66 %, keiner darüber — die 5 % der Akte scheiden damit aus.
+MAP_DEATH_SHARE = 0.10
+
+
+def death_loss(level: int, before: int, after: int, deaths: int,
+               area_ids: Sequence[str]) -> int:
+    """Was die Tode zwischen zwei Erfahrungsständen gekostet haben — 0, wo
+    es sich nicht sagen lässt. Lieber das gemessene Netto allein als eine
+    geratene Aufteilung:
+
+    - nur Maps: Akte und Labyrinth kosten weniger, Delve hängt am Level;
+    - nur mit genug Fortschritt: Unter den Anfang der Stufe geht es nicht.
+      Real am 2026-10-03: mit 3,8 % gestorben, danach bei genau 0,0 %.
+      Ein Aufstieg im selben Abschnitt fällt damit auch heraus;
+    - nicht, wenn der Stand tiefer fiele, als die Tode erklären."""
+    stufe = level_span(level)
+    if (stufe is None or deaths <= 0 or not area_ids
+            or not all(a.startswith("MapWorlds") for a in area_ids)):
+        return 0
+    verlust = round(stufe * MAP_DEATH_SHARE) * deaths
+    if before - LEVEL_EXPERIENCE[level - 1] < verlust or after - before + verlust < 0:
+        return 0
+    return verlust
 
 
 def time_to_next_level(level: int, experience: int, rate: float) -> float | None:

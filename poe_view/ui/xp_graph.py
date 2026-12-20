@@ -125,6 +125,11 @@ _MIN_BAR_H = 1.0
 # Viertel der Höhe muss sie nicht bekommen. Was nicht hineinpasst, wird
 # gekappt und trägt eine Bruchmarke (``Layout.clipped``).
 NEGATIVE_SHARE = 0.25
+# Der herausgerechnete Verlust eines Todes (§XpPoint.lost) bekommt weniger:
+# Er kommt bei JEDEM Tod in einer Map, nicht nur, wenn ein Abschnitt unterm
+# Strich ins Minus rutscht. Peter, 2026-12-20: "pass auf dass das nicht
+# wieder ausufert, da hatten wir ja schonmal Probleme."
+LOSS_SHARE = 0.15
 
 # Die Bruchmarke eines gekappten Balkens: ein Spalt in Hintergrundfarbe
 # kurz über dem unteren Rand — das übliche Zeichen für "hier geht es
@@ -175,7 +180,14 @@ class XpPoint(NamedTuple):
     sind die Kampfzonen des Abschnitts als ``(Name, Gebiets-Kennung,
     Gebietslevel, Sekunden)``, längste zuerst; ``deaths`` die Tode des
     Charakters im Abschnitt. Beides fehlt bei Punkten, die vor dem
-    2026-10-02 gespeichert wurden — der Tooltip sagt dann weniger."""
+    2026-10-02 gespeichert wurden — der Tooltip sagt dann weniger.
+
+    ``lost`` ist, was die Tode gekostet haben, aus der festen Strafe
+    GERECHNET (§experience.death_loss) und in ``rate`` schon abgezogen.
+    Peter, 2026-12-20: "Stimmt der Graph? ich meine, es gäbe einen
+    negativen Ausschlag beim Tod." Fünf Minuten Map hatten 10,0 Mio.
+    gebracht, der Tod 10,1 gekostet; zu sehen war ein Strich von einem
+    Pixel. 0 heißt: kein Tod, oder nicht sicher zu sagen."""
 
     at: float
     seconds: float
@@ -185,6 +197,16 @@ class XpPoint(NamedTuple):
     estimated: bool = False
     zones: tuple = ()
     deaths: int = 0
+    lost: float = 0.0
+
+    @property
+    def earned_rate(self) -> float:
+        """Die Rate ohne den Verlust durch Tode."""
+        return self.rate + self.lost_rate
+
+    @property
+    def lost_rate(self) -> float:
+        return self.lost * 3600 / self.seconds if self.seconds > 0 else 0.0
 
     @property
     def gain(self) -> float:
@@ -234,6 +256,13 @@ class Layout:
     # Bereich hergibt (§NEGATIVE_SHARE) — sie enden am unteren Rand und
     # bekommen eine Bruchmarke.
     clipped: list[int] = field(default_factory=list)
+    # Die roten Teile zu Toden in Maps (§XpPoint.lost): Index in ``bars``,
+    # Höhe unter der Null-Linie, gekappt? Der Balken selbst zeigt dann das
+    # VERDIENTE.
+    losses: list[tuple[int, float, bool]] = field(default_factory=list)
+    # Indizes in ``bars``, deren errechneter Verdienst über die Oberkante
+    # reichte — Gerechnetes ändert den Maßstab nicht.
+    clipped_top: list[int] = field(default_factory=list)
     # Indizes in ``bars``, die aus der Client.txt rekonstruiert sind
     # (§XpPoint.estimated) — sie werden blasser gezeichnet.
     estimated: list[int] = field(default_factory=list)
@@ -266,13 +295,14 @@ def gross_rate(points: Sequence[XpPoint]) -> float:
     Abstand der beiden Zahlen IST der Preis des Sterbens, und damit die
     Antwort auf die Frage, die man sich vor dem Graphen wirklich stellt.
 
-    Abgegrenzt wird nach dem Vorzeichen des Abschnitts, nicht nach den
-    Toden: Ein Tod in einem Abschnitt, der unterm Strich noch Gewinn
-    brachte, bleibt drin. Das ist die vorsichtigere Seite — das Brutto ist
-    damit eher zu klein als zu groß, und was es sagt, ist belegt:
-    "so schnell kam Erfahrung herein, wenn nichts schiefging"."""
-    gewinne = [p for p in points if p.rate > 0]
-    return combined_rate(gewinne) if gewinne else 0.0
+    Ist der Verlust eines Todes bekannt (§XpPoint.lost), zählt der
+    Abschnitt mit dem, was er ohne ihn gebracht hätte. Sonst wird nach dem
+    Vorzeichen abgegrenzt: Ein Abschnitt im Minus bleibt ganz draußen, ein
+    Tod in einem Abschnitt mit Gewinn bleibt drin — das Brutto ist dann
+    eher zu klein als zu groß."""
+    gewinne = [p for p in points if p.earned_rate > 0]
+    sekunden = sum(p.seconds for p in gewinne)
+    return sum(p.gain + p.lost for p in gewinne) / (sekunden / 3600) if sekunden > 0 else 0.0
 
 
 def average_caption(average: float, gross: float, span_s: float) -> str:
@@ -445,6 +475,12 @@ def graph_layout(points: Sequence[XpPoint], now: float, width: float, height: fl
     höchstens ``NEGATIVE_SHARE`` der Höhe tief: Der Maßstab kommt vom
     Gewinn, ein Verlust, der tiefer reichte, wird gekappt (``clipped``).
 
+    Ein Abschnitt mit bekanntem Todesverlust (§XpPoint.lost) wird geteilt:
+    das Verdiente nach oben, der Verlust nach unten. Beides ist gerechnet
+    und richtet sich deshalb nach dem Maßstab der Messungen, statt ihn zu
+    setzen; sonst machte ein Tod nach zehn Sekunden aus allen anderen
+    Balken Striche.
+
     ``deaths`` sind Todes-Zeitpunkte auf derselben Uhr wie ``now``
     (``time.monotonic()``, der Aufrufer rechnet die Wanduhr-Zeiten aus der
     Client.txt um). Sie werden unabhängig von den Balken platziert — auch
@@ -458,8 +494,14 @@ def graph_layout(points: Sequence[XpPoint], now: float, width: float, height: fl
     if not shown:
         return Layout([], height, 0.0, 0.0, marks=marks, outages=phasen)
 
+    tiefster = max(p.lost_rate for p in shown)
     peak = max(0.0, max(p.rate for p in shown))
-    trough = min(0.0, min(p.rate for p in shown))
+    if not any(p.rate > 0 and not p.lost for p in shown):
+        # Keine Messung ohne Tod: dann eben das Gerechnete.
+        peak = max(peak, max(p.earned_rate for p in shown))
+    trough = min(0.0, min((p.rate for p in shown if not p.lost), default=0.0))
+    if peak == 0:
+        trough = min(trough, -tiefster)
     spread = (peak - trough) or 1.0
     # Pixel je Rate. Normalfall: Spitze bis Tal füllen die Höhe. Nimmt
     # der Verlust dabei mehr als NEGATIVE_SHARE, bekommt er genau diesen
@@ -468,6 +510,10 @@ def graph_layout(points: Sequence[XpPoint], now: float, width: float, height: fl
     zero_y = height * peak / spread
     if peak > 0 and height - zero_y > height * NEGATIVE_SHARE:
         zero_y = height * (1.0 - NEGATIVE_SHARE)
+        scale = zero_y / peak
+    if peak > 0 and tiefster > 0:
+        wunsch = min(height * tiefster / (peak + tiefster), height * LOSS_SHARE)
+        zero_y = min(zero_y, height - wunsch)
         scale = zero_y / peak
     verlust_tiefe = height - zero_y
 
@@ -480,9 +526,20 @@ def graph_layout(points: Sequence[XpPoint], now: float, width: float, height: fl
     bars: list[tuple[float, float, float, float, float]] = []
     clipped: list[int] = []
     estimated: list[int] = []
+    losses: list[tuple[int, float, bool]] = []
+    clipped_top: list[int] = []
     for point in shown:
         x, end = spanne(point)
         w = max(end - x, _MIN_BAR_W)
+        if point.lost:
+            tiefe = max(point.lost_rate * scale, _MIN_BAR_H)
+            losses.append((len(bars), min(tiefe, verlust_tiefe), tiefe > verlust_tiefe + 0.5))
+            h = max(point.earned_rate * scale, _MIN_BAR_H)
+            if h > zero_y + 0.5:
+                h = zero_y
+                clipped_top.append(len(bars))
+            bars.append((x, zero_y - h, w, h, point.earned_rate))
+            continue
         h = max(abs(point.rate) * scale, _MIN_BAR_H)
         # Mit einem halben Pixel Luft: Ohne Kappung endet das tiefste Tal
         # rechnerisch GENAU am Rand, und ein Rundungsrest darf daraus
@@ -513,7 +570,7 @@ def graph_layout(points: Sequence[XpPoint], now: float, width: float, height: fl
     average = combined_rate(fenster)
     # Das Brutto nur dann, wenn es etwas zu erklären gibt: Ohne Verlust im
     # Zeitraum wäre es dieselbe Zahl zweimal.
-    gross = gross_rate(fenster) if any(p.rate < 0 for p in fenster) else 0.0
+    gross = gross_rate(fenster) if any(p.rate < 0 or p.lost for p in fenster) else 0.0
     # Der Zeitraum beginnt beim ANFANG des ersten Abschnitts, nicht bei
     # seiner Veröffentlichung: Gezeichnet werden soll die Strecke, die der
     # Schnitt abdeckt, und der erste Balken gehört ganz dazu.
@@ -525,7 +582,8 @@ def graph_layout(points: Sequence[XpPoint], now: float, width: float, height: fl
                   zero_y - average * scale, average,
                   average_x, max(0.0, ende - beginn), gross,
                   average_end_x=average_end_x, marks=marks,
-                  clipped=clipped, estimated=estimated, outages=phasen)
+                  clipped=clipped, estimated=estimated, outages=phasen,
+                  losses=losses, clipped_top=clipped_top)
 
 
 def bar_at(layout: Layout, x: float, slack: float = 3.0) -> int | None:
@@ -640,7 +698,14 @@ def point_tooltip(point: XpPoint, group: Sequence[XpPoint],
                        else f"{anteil:.1%} XP" if anteil < 0.1 else f"{anteil:.0%} XP")
             zeilen.append(f"Character level {point.level} in area level {stufe}: {wirkung}")
     if point.deaths:
-        zeilen.append(f"☠ {point.deaths} {'death' if point.deaths == 1 else 'deaths'}")
+        zeile = f"☠ {point.deaths} {'death' if point.deaths == 1 else 'deaths'}"
+        if point.lost:
+            zeile += (f": ≈ -{round(point.lost):,} XP ({point.lost / stufe_xp:.0%} of the level)"
+                      if stufe_xp else f": ≈ -{round(point.lost):,} XP").replace(",", " ")
+        zeilen.append(zeile)
+        if point.lost:
+            zeilen.append(f"Earned without it: ≈ {round(gewinn + point.lost):+,} XP · "
+                          f"{_rate_text(point.earned_rate)}".replace(",", " "))
     if len(group) > 1:
         gesamt = sum(p.seconds for p in group)
         zeilen.append(f"<br>Whole map, {len(group)} sections: {_dauer(gesamt)} · "
@@ -826,9 +891,13 @@ class XpGraph(QWidget):
                     # (§_ESTIMATED_ALPHA): dieselbe Form, halbe Kraft.
                     farbe.setAlphaF(_ESTIMATED_ALPHA)
                 painter.fillRect(QRectF(x, y, w, h), farbe)
+            for index, tiefe, _gekappt in layout.losses:
+                x, _y, w, _h, _rate = layout.bars[index]
+                painter.fillRect(QRectF(x, layout.zero_y, w, tiefe), QColor(DASH_BAD))
 
             if markiert is not None:
                 x, y, w, h, _rate = layout.bars[markiert]
+                h += next((t for i, t, _g in layout.losses if i == markiert), 0.0)
                 painter.setPen(QPen(self.palette().windowText().color(), 1))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawRect(QRectF(x - 0.5, y - 0.5, w + 1, h + 1))
@@ -905,6 +974,15 @@ class XpGraph(QWidget):
             for index in layout.clipped:
                 x, y, w, h, _ = layout.bars[index]
                 painter.fillRect(QRectF(x, y + h - _CLIP_GAP_Y, w, _CLIP_GAP_H),
+                                 self.palette().window().color())
+            for index, tiefe, gekappt in layout.losses:
+                if gekappt:
+                    x, _y, w, _h, _rate = layout.bars[index]
+                    painter.fillRect(QRectF(x, layout.zero_y + tiefe - _CLIP_GAP_Y, w,
+                                            _CLIP_GAP_H), self.palette().window().color())
+            for index in layout.clipped_top:
+                x, y, w, _h, _rate = layout.bars[index]
+                painter.fillRect(QRectF(x, y + _CLIP_GAP_Y - _CLIP_GAP_H, w, _CLIP_GAP_H),
                                  self.palette().window().color())
 
             painter.setPen(faint)

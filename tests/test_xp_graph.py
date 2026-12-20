@@ -10,7 +10,8 @@ dem Auge zu finden.
 
 import pytest
 
-from poe_view.ui.xp_graph import (AVERAGE_PAUSE_S, GRAPH_SPAN_S, XpGraph,
+from poe_view.ui.theme import DASH_BAD, DASH_OK
+from poe_view.ui.xp_graph import (AVERAGE_PAUSE_S, GRAPH_SPAN_S, LOSS_SHARE, XpGraph,
                                   XpPoint, average_caption, average_window,
                                   axis_label, combined_rate, graph_layout,
                                   gross_rate, group_by_instance, label_top,
@@ -715,6 +716,95 @@ def test_an_old_point_without_zones_still_gets_a_tooltip() -> None:
     assert "2:00 in combat" in text
     assert "900 K XP/h" in text
     assert "penalty" not in text and "area level" not in text
+
+
+def _tod(minuten_her: float, dauer_s: float, rate: float, lost: float = 10e6) -> XpPoint:
+    return XpPoint(at=-minuten_her * 60.0, seconds=dauer_s, rate=rate, level=84, deaths=1,
+                   lost=lost)
+
+
+def test_a_death_in_a_map_shows_what_was_earned_and_what_it_cost() -> None:
+    """Peters Bild vom 2026-12-20: 10,0 Mio. verdient, 10,1 verloren, zu
+    sehen war ein Strich von einem Pixel."""
+    punkte = [_point(40, 60, 192e6), _tod(20, 308, -1.588e6, 10_135_211)]
+    layout = graph_layout(punkte, 0.0, WIDTH, HEIGHT)
+
+    assert layout.zero_y == pytest.approx(HEIGHT * (1 - LOSS_SHARE))
+    _x, y, _w, h, rate = layout.bars[1]
+    assert rate == pytest.approx(116.9e6, rel=0.01)
+    assert h == pytest.approx(layout.zero_y * rate / 192e6) and y + h == layout.zero_y
+    assert layout.losses == [(1, pytest.approx(HEIGHT * LOSS_SHARE), True)]
+    assert layout.clipped == []
+    assert layout.peak == 192e6
+
+
+def test_a_death_after_seconds_does_not_flatten_the_other_bars() -> None:
+    """Zehn Sekunden: 3,6 Mrd./h Verlust und fast ebenso viel "verdient"."""
+    ohne = graph_layout([_point(40, 600, 80e6)], 0.0, WIDTH, HEIGHT)
+    mit = graph_layout([_point(40, 600, 80e6), _tod(20, 10, -100e6)], 0.0, WIDTH, HEIGHT)
+
+    assert mit.peak == 80e6
+    assert mit.bars[0][3] == pytest.approx(ohne.bars[0][3] * (1 - LOSS_SHARE))
+    assert mit.clipped_top == [1] and mit.bars[1][1] == pytest.approx(0.0)
+    assert mit.losses[0][1] <= HEIGHT * LOSS_SHARE + 1e-9
+
+
+def test_a_small_loss_takes_only_the_room_it_needs() -> None:
+    layout = graph_layout([_point(40, 600, 100e6), _tod(10, 3600, 40e6, 5e6)],
+                          0.0, WIDTH, HEIGHT)
+    (_i, tiefe, gekappt), = layout.losses
+    assert not gekappt and tiefe == pytest.approx(HEIGHT * 5 / 105)
+    assert layout.zero_y + tiefe == pytest.approx(HEIGHT)
+
+
+def test_a_real_negative_stretch_keeps_its_quarter_next_to_a_death() -> None:
+    layout = graph_layout([_point(60, 600, 50e6), _point(40, 600, -500e6), _tod(10, 300, 1e6)],
+                          0.0, WIDTH, HEIGHT)
+    assert layout.zero_y == pytest.approx(HEIGHT * 0.75)
+    assert layout.clipped == [1]
+
+
+@pytest.mark.parametrize("rate", [-5e6, 5e6, -120e6])
+def test_a_death_as_the_only_section_still_fits(rate) -> None:
+    """-120e6 bei fuenf Minuten: genau nichts verdient."""
+    layout = graph_layout([_tod(10, 300, rate)], 0.0, WIDTH, HEIGHT)
+    (_x, y, _w, h, _rate), = layout.bars
+    (_i, tiefe, _gekappt), = layout.losses
+    assert y >= -_PIXEL and y + h + tiefe <= HEIGHT + _PIXEL
+    assert tiefe > 5
+    if rate > -100e6:        # etwas verdient: das füllt den Platz darüber, ungekappt
+        assert h == pytest.approx(HEIGHT * (1 - LOSS_SHARE)) and layout.clipped_top == []
+
+
+_PIXEL = 1.0
+
+
+def test_the_gross_rate_gives_back_what_the_death_took() -> None:
+    punkte = [_point(30, 600, 60e6), _tod(5, 600, 0.0, 10e6)]
+    layout = graph_layout([p._replace(level=84) for p in punkte], 0.0, WIDTH, HEIGHT)
+    assert layout.average == pytest.approx(30e6)
+    assert layout.gross == pytest.approx(60e6)
+
+
+def test_the_tooltip_splits_the_death_from_the_earnings() -> None:
+    punkt = XpPoint(at=_NOW, seconds=308, rate=-135_869 * 3600 / 308, level=84, deaths=1,
+                    zones=(("Overgrown Shrine", "MapWorldsOvergrownShrine", 72, 308.0),),
+                    lost=10_135_211)
+    text = point_tooltip(punkt, [punkt], _NOW, _WALL)
+    assert "-135 869 XP" in text
+    assert "☠ 1 death: ≈ -10 135 211 XP (10% of the level)" in text
+    assert "Earned without it: ≈ +9 999 342 XP" in text
+
+
+def test_the_split_is_painted_green_above_and_red_below(qapp) -> None:
+    graph = XpGraph()
+    graph.resize(300, 120)
+    graph.set_points([_point(170, 60, 100e6), _tod(0, 3600, 50e6, 50e6)], 0.0)
+    bild = graph.grab().toImage()
+    layout = graph_layout(graph._points, 0.0, 300, graph._plot_height())
+    x = round(layout.bars[1][0] + layout.bars[1][2] / 2)
+    assert bild.pixelColor(x, round(layout.zero_y) - 20).name() == DASH_OK
+    assert bild.pixelColor(x, round(layout.zero_y) + 3).name() == DASH_BAD
 
 
 def test_the_zone_name_is_escaped() -> None:

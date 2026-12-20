@@ -4732,6 +4732,30 @@ einem halben Pixel Toleranz beim Kappen: Ohne Kappung endet das tiefste
 Tal rechnerisch GENAU am Rand, ein Rundungsrest machte daraus in der
 Gegenprobe eine falsche Bruchmarke.
 
+**Ein Tod in einer Map wird aufgeteilt (2026-12-20).** Peter: "Stimmt der
+Graph? ich meine, es gäbe einen negative Ausschlag beim Tod." Er stimmte,
+zeigte aber nur das Netto: Fünf Minuten hatten rund 10,0 Mio. gebracht,
+der Tod 10,1 Mio. gekostet, übrig blieb ein Strich von einem Pixel. Jetzt
+steht das Verdiente grün nach oben und der Verlust rot nach unten
+(`XpPoint.lost`, `Layout.losses`). Beides ist gerechnet, der Tooltip
+schreibt "≈" davor.
+
+- Die Strafe ist 10 % der Stufe (Wiki). Gegen die Gem-Mitschrift seit
+  August geprüft: fünf Verluste, der größte 7,66 %, keiner über 10.
+- `experience.death_loss` rechnet nur, wo es eindeutig ist: nur Maps, kein
+  Aufstieg im Abschnitt, vorher mindestens 10 % Fortschritt je Tod. Unter
+  den Stufenanfang fällt niemand (real: 3,8 % → genau 0,0 %). Sonst bleibt
+  es beim Netto wie bisher.
+- Peter dazu: "pass auf dass das nicht wieder ausufert". Der Verlust
+  bekommt höchstens 15 % der Höhe (`LOSS_SHARE`), und **Gerechnetes setzt
+  nie den Maßstab**: Ein Tod nach zehn Sekunden ergäbe 3,6 Mrd./h
+  "verdient" und machte aus allen anderen Balken Striche. Was oben
+  hinausragt, wird gekappt und trägt die Bruchmarke (`clipped_top`).
+- Das Brutto (§4.40.1) zählt den Abschnitt mit dem, was er ohne Tod
+  gebracht hätte.
+- Verläufe von vor der Änderung haben kein `lost` und bleiben, wie sie
+  waren. Zonen-Tabelle und Level-Prognose rechnen unverändert.
+
 #### 4.40.1 Der Zeitraum, für den der Schnitt gilt (2026-08-23)
 
 Peter, mit einem Bild seines Leveling-Feldes: "Wenn ich mir den
@@ -4812,12 +4836,12 @@ und damit die Antwort auf die Frage, die man sich vor dem Graphen
 wirklich stellt: Lohnt die Map-Strategie noch, oder sterbe ich zu oft?
 Aus "⌀ 89K · 23 min" wird "⌀ 85K net · 34M gross · 22 min".
 
-Abgegrenzt wird nach dem VORZEICHEN des Abschnitts, nicht nach den Toden:
+Seit 2026-12-20 wird der Verlust eines Todes in einer Map
+herausgerechnet (§4.40, `lost`). Wo er nicht bekannt ist, wird weiter nach
+dem VORZEICHEN des Abschnitts abgegrenzt, nicht nach den Toden:
 Ein Tod in einem Abschnitt, der unterm Strich noch Gewinn brachte, bleibt
 im Brutto. Das ist die vorsichtigere Seite (das Brutto fällt eher zu
-klein aus) und bleibt belegbar — es ist gemessene Erfahrung pro
-gemessener Zeit, keine hochgerechnete Todesstrafe. Die Strafformel selbst
-ist dafür ausdrücklich nicht gut genug bekannt (ToDo.md, §4.34).
+klein aus).
 
 Das Brutto erscheint nur, wenn im Zeitraum überhaupt etwas verloren ging
 — sonst stünde dieselbe Zahl zweimal in einer Zeile, die ohnehin knapp

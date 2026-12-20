@@ -588,6 +588,12 @@ on balance. Dying does that from act 5 onwards. Losses get at most a
 quarter of the height — a death in a short stretch makes for a huge
 <i>rate</i> that would squash everything else — so a bar that would
 reach deeper is cut off at the bottom with a small gap.</li>
+<li><b>Green above and red below in the same spot</b> is a map you died
+in: green is what you earned there, red what the death took. The game
+only reports the difference, so both are calculated from the fixed cost
+of a death in a map, 10% of the level; hover for the numbers. The red
+part gets at most 15% of the height. Where the cost is not certain, such
+as close to the start of a level, the bar shows the difference alone.</li>
 <li>The <b>line across the graph</b> is your average rate over the
 stretch it is drawn solid on. If you died in that stretch, it names two
 numbers — <b>⌀ 85K net · 34M gross</b>: what you kept after the deaths,
@@ -598,9 +604,7 @@ below zero if you lost experience on balance.</li>
 same map: you left it and came back. Its height is the rate for the map
 as a whole, so you can see what the trip outside cost.</li>
 <li>A <b>small red triangle at the top edge</b> marks a death, at the
-exact moment the game logged it — it can sit above a green bar, because
-a bar only shows the <i>net</i> of its stretch and a death inside a good
-run disappears in it. The line above the graph counts them: <b>☠ 2
+exact moment the game logged it. The line above the graph counts them: <b>☠ 2
 deaths (24 h)</b>, read from the game's own Client.txt, so it survives
 restarts. The window is a rolling 24 hours rather than "today", so a
 session running past midnight keeps its count. Both need the Client.txt

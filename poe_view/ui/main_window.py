@@ -36,7 +36,7 @@ from poe_view.services import (cache_backup, cache_writer, data_cache, delve_log
                                icon_cache, mod_collection, mod_knowledge,
                                lab_runs, league_log, poe2_probe, price_cache,
                                season_log, xp_history, zone_catalog)
-from poe_view.services.experience import (experience_multiplier, penalty_caption,
+from poe_view.services.experience import (death_loss, experience_multiplier, penalty_caption,
                                           time_to_next_level)
 from poe_view.services.instance_lock import InstanceLock
 from poe_view.services import (find_wishes, good_finds, item_compare, pob_import,
@@ -5108,7 +5108,11 @@ class MainWindow(QMainWindow):
                                      instance=watch.interval_instance,
                                      level=watch.level,
                                      zones=watch.interval_zones,
-                                     deaths=watch.interval_deaths))
+                                     deaths=watch.interval_deaths,
+                                     lost=death_loss(
+                                         watch.level, watch.previous_change_experience,
+                                         watch.last_change_experience, watch.interval_deaths,
+                                         [zone[1] for zone in watch.interval_zones])))
         cutoff = now - GRAPH_SPAN_S
         while watch.history and watch.history[0].at <= cutoff:
             watch.history.pop(0)

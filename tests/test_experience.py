@@ -7,7 +7,7 @@ Monotonie und dass die Anzeige schweigt, wenn sie nichts weiß.
 
 import pytest
 
-from poe_view.services.experience import (experience_multiplier,
+from poe_view.services.experience import (death_loss, experience_multiplier,
                                           penalty_caption, safe_zone)
 
 
@@ -119,3 +119,26 @@ def test_no_projection_at_level_100_or_without_a_rate() -> None:
     assert time_to_next_level(79, 843_087_247, 0) is None
     assert time_to_next_level(79, 843_087_247, -2e6) is None
     assert experience_to_next_level(0, 0) is None
+
+
+_MAP = ["MapWorldsOvergrownShrine"]
+_L84 = LEVEL_EXPERIENCE[83]
+
+
+def test_a_death_in_a_map_costs_a_tenth_of_the_level() -> None:
+    """Peters Tod vom 2026-12-19, 58,6 % in Stufe 84."""
+    vorher = _L84 + 59_400_000
+    assert death_loss(84, vorher, vorher - 135_869, 1, _MAP) == 10_135_211
+    assert death_loss(84, vorher, vorher - 15_000_000, 2, _MAP) == 20_270_422
+
+
+@pytest.mark.parametrize(("vorher", "nachher", "tode", "gebiete"), [
+    (_L84 + 59_400_000, _L84 + 59_000_000, 0, _MAP),                    # kein Tod
+    (_L84 + 59_400_000, _L84 + 59_000_000, 1, ["2_9_1"]),               # Akt: 5 %
+    (_L84 + 59_400_000, _L84 + 59_000_000, 1, _MAP + ["Delve_Main"]),   # wo gestorben?
+    (_L84 + 59_400_000, _L84 + 59_000_000, 1, []),
+    (_L84 + 3_800_000, _L84, 1, _MAP),                                  # auf 0 % gefallen
+    (_L84 - 1_000_000, _L84 + 2_000_000, 1, _MAP),                      # dabei aufgestiegen
+    (_L84 + 59_400_000, _L84 + 40_000_000, 1, _MAP)])                   # mehr als ein Tod kostet
+def test_no_guess_where_the_cost_of_a_death_is_unclear(vorher, nachher, tode, gebiete) -> None:
+    assert death_loss(84, vorher, nachher, tode, gebiete) == 0

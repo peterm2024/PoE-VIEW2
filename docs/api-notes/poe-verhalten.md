@@ -319,6 +319,14 @@ loot, currency, or the contents of the stash.
   observation, not a measurement. Isolating the penalty would need a
   publication with no kills in it at all.
 
+  **Checked against more deaths, 2026-12-20:** five losses since August
+  (levels 79–84, all in maps) cost 0.1 to 7.7 % of the level on balance.
+  None exceeds 10 %, and 7.1 and 7.7 % rule out the 5 % of the acts. The
+  10 % for maps [wiki] is therefore the figure to calculate with.
+
+  **A death never goes below the start of the level.** [wiki] Seen once:
+  3.8 % into level 81, one death, exactly 0.0 % afterwards (2026-10-03).
+
 ---
 
 ## 4. Socketed gems
