@@ -19,6 +19,12 @@ gegen Wiederholungen (``MOD_NOREPEAT``) reicht dafür nicht: Seit nach dem
 Klick ``/kills`` getippt wird, meldete es die noch gehaltene Taste als neuen
 Druck, und der Ring fing auch den zweiten Klick ab (Peter, 2026-12-20: "Ja
 der Ring war fast sofort wieder da").
+
+**Der rote Ring** hält auf (Peter: "können wir den Button blockieren und
+eine Meldung anzeigen, wenn man sich versucht in die Mine zu porten ohne
+aufgefüllte Flares und Explosives"): Er bleibt nach dem ersten Klick
+stehen und fängt auch den zweiten ab. Wer trotzdem will, klickt danach noch
+einmal.
 """
 
 from __future__ import annotations
@@ -61,9 +67,12 @@ _ART = (Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
 class CursorRing(QWidget):
     """Folgt dem Mauszeiger, solange ``held()`` wahr ist. Der Linksklick ruft
     ``clicked`` sofort beim Drücken, weg ist der Ring beim Loslassen — sonst
-    bekäme das Spiel einen halben Klick. Danach kommt ``released``."""
+    bekäme das Spiel einen halben Klick. Danach kommt ``released``.
 
-    def __init__(self, held: Callable[[], bool], clicked: Callable[[], None],
+    Liefert ``clicked`` wahr, bleibt der Ring rot stehen, bis noch einmal auf
+    ihn geklickt oder die Taste losgelassen wird."""
+
+    def __init__(self, held: Callable[[], bool], clicked: Callable[[], bool | None],
                  released: Callable[[], None] = lambda: None) -> None:
         super().__init__(None, _ART)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -72,6 +81,7 @@ class CursorRing(QWidget):
         self._held, self._clicked, self._released = held, clicked, released
         self._gedrueckt = False
         self._verbraucht = False
+        self._haelt_auf = False
         self._takt = QTimer(self)
         self._takt.setTimerType(Qt.TimerType.PreciseTimer)
         self._takt.setInterval(8)
@@ -80,7 +90,7 @@ class CursorRing(QWidget):
     def start(self) -> None:
         if self.isVisible() or self._verbraucht:
             return
-        self._gedrueckt = False
+        self._gedrueckt = self._haelt_auf = False
         self._an_den_zeiger()
         self.show()
         hide_from_capture(self)
@@ -108,15 +118,24 @@ class CursorRing(QWidget):
         event.accept()
         if event.button() == Qt.MouseButton.LeftButton:
             self._gedrueckt = True
-            self._clicked()
+            if self._haelt_auf:
+                self._haelt_auf = False
+                self._gemeldet = True
+            else:
+                self._gemeldet = False
+                self._haelt_auf = bool(self._clicked())
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 — Qt-Name
         event.accept()
         if event.button() == Qt.MouseButton.LeftButton and self._gedrueckt:
             self._gedrueckt = False
-            self._verbraucht = True
-            self.hide()
-            self._released()
+            if self._haelt_auf:
+                self.update()
+            else:
+                self._verbraucht = True
+                self.hide()
+            if not self._gemeldet:
+                self._released()
 
     def paintEvent(self, _event) -> None:  # noqa: N802 — Qt-Name
         maler = QPainter(self)
@@ -128,7 +147,7 @@ class CursorRing(QWidget):
         maler.setPen(QPen(QColor(0, 0, 0, 170), 7))
         maler.drawEllipse(mitte, radius, radius)
         maler.setBrush(Qt.BrushStyle.NoBrush)
-        maler.setPen(QPen(QColor(_FARBE), 3))
+        maler.setPen(QPen(QColor(DASH_BAD if self._haelt_auf else _FARBE), 3))
         maler.drawEllipse(mitte, radius, radius)
 
 
@@ -149,7 +168,7 @@ class Notice(QWidget):
         self._ende.setInterval(NOTICE_MS)
         self._ende.timeout.connect(self.hide)
 
-    def pop(self, text: str, ok: bool, stelle: QPoint) -> None:
+    def pop(self, text: str, ok: bool, stelle: QPoint, ms: int = NOTICE_MS) -> None:
         self.label.setText(text)
         self.label.setStyleSheet(
             "background: #14181d; color: #ffffff; padding: 6px 10px; font-size: 11pt;"
@@ -164,4 +183,4 @@ class Notice(QWidget):
         self.move(ziel)
         self.show()
         hide_from_capture(self)
-        self._ende.start()
+        self._ende.start(ms)

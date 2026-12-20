@@ -3,6 +3,7 @@
 CSV-Dateiname-Vorschlag (Filtertext bzw. Tab-/Aggregat-Name).
 """
 
+import types
 import csv
 import json
 import re
@@ -11272,6 +11273,14 @@ def test_the_delve_ring_reads_the_whole_window_the_button_only_the_corner(
         assert fenster.hotkey_combo.currentData() == "^"
         assert fenster._send_kills is mw.send_kills
         assert fenster._character_level == win._active_character_level
+        assert fenster._read_supplies is delve_ocr.read_supplies
+        win._zone_watcher = types.SimpleNamespace(last_area_id="Delve_Main", last_area_level=34)
+        assert fenster._at_base() is True
+        for area_id, level in (("Delve_Main", 74), ("HideoutSlum", 60)):
+            win._zone_watcher = types.SimpleNamespace(last_area_id=area_id, last_area_level=level)
+            assert fenster._at_base() is False
+        win._zone_watcher = None
+        assert fenster._at_base() is False
         assert not fenster.kills_check.isChecked()         # ab Werk aus
         fenster.kills_check.setChecked(True)
         assert win._settings().value("delve/send_kills", False, type=bool) is True

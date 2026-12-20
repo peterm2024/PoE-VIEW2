@@ -57,6 +57,9 @@ nach [SemVer](https://semver.org/lang/de/).
   vollständig gelesene Bilder bleiben für die Fehlersuche im Log-Ordner
   (die letzten 20, nie verschickt).
 
+- **Delve: Azurite, Flares und Dynamit** liest der Ring mit. Ist der Vorrat
+  im Lager nicht aufgefüllt, wird er rot und hält den zweiten Klick auf
+  (Peters Idee).
 ### Geändert
 
 - **XP-Graph: ein Tod in einer Map ist jetzt zu sehen.** Der Balken zeigt

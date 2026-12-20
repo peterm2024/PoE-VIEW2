@@ -10549,6 +10549,27 @@ Knoten.
   der Rest landet als Tasten im Spiel (von Peter mit "asdf" erprobt).
   Erkennen lässt sich das vorher nicht: In der Client.txt steht der Text
   erst, wenn er weg ist. Kommt binnen fünf Sekunden keine Antwort, sagt es
+**Flares und Dynamit** (`read_supplies`, Peter: "können wir den Button
+blockieren und eine Meldung anzeigen, wenn man sich versucht in die Mine zu
+porten ohne aufgefüllte Flares und Explosives"). Der Vorrat und das Azurite
+stehen auf der Karte, gelesen wird beim DRÜCKEN des ersten Klicks, rund
+50 ms, fertig vor dem Loslassen.
+
+- Fehlt etwas, bleibt der Ring rot stehen und fängt auch den zweiten Klick
+  ab; der nächste geht wieder ans Spiel. Weiterhin nur das eigene Fenster,
+  kein abgefangener Klick und keine Eingabe ans Spiel.
+- Nur im Lager, unterwegs lässt sich nichts auffüllen. Den Ort sagt die
+  Karte ("Visit: Mine Encampment" heißt: in der Mine), sonst das Log. Der
+  Rückweg ins Lager steht nicht im Log.
+- Den Schrägstrich liest Windows oft als 1 ("213" = 2/3); an sieben Bildern
+  in drei Auflösungen nie falsch, dreimal fehlte eine Zahl.
+- Stand an jeder Ablesung in der Tabelle ("Details").
+
+**Verlorene erste Ziffer:** "Cost: 217" kam in zwei von drei Größen als 17
+an und gewann die Abstimmung. Ein Preis unter der Hälfte des Grundpreises
+dieser Tiefe (`delve_depth.base_cost`) zählt nicht mehr. Der Monsterlevel
+folgt aus der Tiefe und wird nicht mehr gelesen.
+
   die Rückmeldung.
 
 Gegenprobe: 14 Sabotagen, für das Lesen vom Bildschirm weitere 11, für den

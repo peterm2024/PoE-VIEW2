@@ -56,6 +56,7 @@ from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QColor, QImage, QPainter
 
 from poe_view import config
+from poe_view.services.delve_depth import base_cost, monster_level
 
 log = logging.getLogger(__name__)
 
@@ -75,6 +76,18 @@ _KARTENTEXT = (400, 360)         # Breite (vom rechten Rand), Höhe
 # einmal mit einem dunklen Rand ringsum. Bei fünf Auflösungen × vier Bildern
 # (2026-12-20) 19-mal richtig, einmal nichts, nie falsch.
 _SKALEN_ZAHL = (1, 1.5, 2, 3)
+_SKALEN_TOOLTIP = (1, 2, 3, 4)
+# Auf der Karte, gemessen von der MITTE des Fensters, wieder bei 1440 Pixeln
+# Höhe: Azurite, Flares, Dynamit untereinander (ohne die Symbole daneben),
+# und oben links "Visit: …".
+_VORRAT_X, _VORRAT_B, _VORRAT_H = 550, 70, 36
+_VORRAT_Y = (117, 163, 211)
+_ORT = (-600, 160, 260, 80)
+# Größe und Schwelle je Versuch (None: das Bild, wie es ist). An sieben
+# Bildern in drei Auflösungen (2026-12-20) nie falsch; zusammen 50 ms.
+_VERSUCHE = ((1.5, None), (2, None), (3, None), (4, None),
+             (2, 120), (2, 160), (4, 120), (4, 160))
+_MAX_VORRAT = 30
 _RAND = 40
 
 
@@ -117,6 +130,30 @@ class ScreenReading(NamedTuple):
         return [name for name, wert in felder.items() if wert is None]
 
 
+class Supplies(NamedTuple):
+    """Azurite und der Vorrat an Flares und Dynamit, (da, höchstens)."""
+
+    azurite: int | None = None
+    flares: tuple[int, int] | None = None
+    dynamite: tuple[int, int] | None = None
+    # "base" oder "mine", leer, wenn die Karte es nicht sagt.
+    place: str = ""
+
+    @property
+    def short(self) -> str:
+        """Was nicht aufgefüllt ist: "flares 1/9, dynamite 2/3"."""
+        return ", ".join(f"{name} {v[0]}/{v[1]}" for name, v in
+                         (("flares", self.flares), ("dynamite", self.dynamite))
+                         if v is not None and v[0] < v[1])
+
+    @property
+    def text(self) -> str:
+        teile = [f"Azurite {self.azurite:,}" if self.azurite is not None else ""]
+        teile += [f"{name} {v[0]}/{v[1]}" for name, v in
+                  (("flares", self.flares), ("dynamite", self.dynamite)) if v is not None]
+        return " · ".join(t for t in teile if t)
+
+
 def available() -> bool:
     """Ob es den Lese-Knopf überhaupt gibt (siehe Modulkopf)."""
     if config.RUNNING_AS_EXE or sys.platform != "win32":
@@ -137,6 +174,22 @@ def number(text: str) -> int | None:
     """"12.345", "496" oder "o" (= 0) — sonst ``None``. "3/3" ist keine."""
     roh = re.sub(r"[.,\u00a0' ]", "", text).translate(_ZIFFERN)
     return int(roh) if roh.isascii() and roh.isdigit() else None
+
+
+def stock(text: str) -> tuple[int, int] | None:
+    """"1/9" als (1, 9). Den Schrägstrich liest die Erkennung oft als 1, aus
+    2/3 wird "213": Dann zählt die Teilung, die aufgeht (es ist nie mehr als
+    eine: Vorrat ≤ Höchstmenge ≤ 30)."""
+    text = text.translate(_ZIFFERN)
+    if re.fullmatch(r"\d{1,2}/\d{1,2}", text):
+        paare = [tuple(map(int, text.split("/")))]
+    elif text.isascii() and text.isdigit():
+        paare = [(int(text[:i]), int(text[i + 1:])) for i in range(1, len(text) - 1)
+                 if text[i] == "1" and text[i + 1] != "0"]
+    else:
+        return None
+    paare = [(a, b) for a, b in paare if a <= b <= _MAX_VORRAT]
+    return paare[0] if paare else None
 
 
 def _rechts_daneben(woerter: list[Word], anker: Word) -> int | None:
@@ -259,6 +312,55 @@ def read_corner(bild: QImage, erkennen: Recognizer | None = None) -> ScreenReadi
     return ScreenReading(**felder)
 
 
+def read_supplies(bild: QImage, erkennen: Recognizer | None = None) -> Supplies:
+    """Azurite, Flares und Dynamit von der geöffneten Karte. Läuft beim Klick
+    auf den Ring, bevor er verschwindet, und muss deshalb schnell sein."""
+    erkennen = erkennen or recognize
+    if bild.isNull():
+        return Supplies()
+    faktor = bild.height() / _HOEHE
+    mitte = bild.width() / 2
+
+    def stelle(x: float, y: float, b: float, h: float) -> QImage:
+        return bild.copy(QRect(round(mitte + x * faktor), round(y * faktor),
+                               round(b * faktor), round(h * faktor)))
+
+    def lesen(y: int, deuten: Callable[[str], object]):
+        ausschnitt = stelle(_VORRAT_X, y, _VORRAT_B, _VORRAT_H)
+        werte = []
+        for skala, schwelle in _VERSUCHE:
+            teil = _skaliert(ausschnitt, skala / faktor)
+            woerter = erkennen(teil if schwelle is None else _schwarzweiss(teil, schwelle))
+            werte.append({"x": deuten(woerter[0].text) if len(woerter) == 1 else None})
+        return vote(werte)["x"]
+
+    azurite, flares, dynamit = (lesen(y, d) for y, d in
+                                zip(_VORRAT_Y, (number, stock, stock), strict=True))
+    if flares is None and dynamit is None:
+        return Supplies()           # keine Karte offen; eine Zahl allein kann alles sein
+    ort = "".join(w.text.lower() for s in (1, 2)
+                  for w in erkennen(_skaliert(stelle(*_ORT), s / faktor)))
+    return Supplies(azurite, flares, dynamit,
+                    "mine" if "encam" in ort else "base" if "themin" in ort else "")
+
+
+def _schwarzweiss(bild: QImage, schwelle: int) -> QImage:
+    """Schwarze Schrift auf weißem Grund, mit Rand."""
+    grau = bild.convertToFormat(QImage.Format.Format_Grayscale8)
+    roh = bytes(grau.constBits()).translate(
+        bytes(0 if i > schwelle else 255 for i in range(256)))
+    klar = QImage(roh, grau.width(), grau.height(), grau.bytesPerLine(),
+                  QImage.Format.Format_Grayscale8)
+    rand = 30
+    gross = QImage(bild.width() + 2 * rand, bild.height() + 2 * rand,
+                   QImage.Format.Format_ARGB32)
+    gross.fill(QColor("#ffffff"))
+    maler = QPainter(gross)
+    maler.drawImage(rand, rand, klar)
+    maler.end()
+    return gross
+
+
 def read_node(bild: QImage, erkennen: Recognizer | None = None) -> dict:
     """Die ``node_*``-Felder aus dem Tooltip der Karte, leer ohne Tooltip."""
     erkennen = erkennen or recognize
@@ -266,9 +368,19 @@ def read_node(bild: QImage, erkennen: Recognizer | None = None) -> dict:
     if stelle is None:
         return {}
     ausschnitt = bild.copy(stelle.intersected(bild.rect()))
-    lesungen = [erkennen(_skaliert(ausschnitt, s)) for s in _SKALEN]
+    lesungen = [erkennen(_skaliert(ausschnitt, s)) for s in _SKALEN_TOOLTIP]
     namen = Counter(n for n in map(_name_im_tooltip, lesungen) if n)
-    return {**vote([parse_tooltip(w) for w in lesungen]),
+    werte = [parse_tooltip(w) for w in lesungen]
+    tiefe = vote(werte)["node_depth"]
+    if tiefe is not None:
+        for w in werte:
+            # Verlorene erste Ziffer: 217 kam in zwei von drei Größen als 17
+            # an (2026-12-20, Tiefe 64) und hätte die Abstimmung gewonnen.
+            if w["node_cost"] is not None and w["node_cost"] < base_cost(tiefe) / 2:
+                w["node_cost"] = None
+            # Steht fest, sobald die Tiefe feststeht.
+            w["node_level"] = monster_level(tiefe)
+    return {**vote(werte),
             "node_name": namen.most_common(1)[0][0] if namen else ""}
 
 

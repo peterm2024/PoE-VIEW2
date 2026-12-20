@@ -6631,7 +6631,8 @@ class MainWindow(QMainWindow):
             send_kills=send_kills,
             kills_on=self._settings().value(self._DELVE_KILLS_KEY, False, type=bool),
             save_kills_on=lambda an: self._settings().setValue(self._DELVE_KILLS_KEY, an),
-            character_level=self._active_character_level)
+            character_level=self._active_character_level,
+            read_supplies=delve_ocr.read_supplies, at_base=self._at_delve_base)
         self._delve_window.show()
 
     _DELVE_HOTKEY_KEY = "delve/hotkey"
@@ -6765,6 +6766,13 @@ class MainWindow(QMainWindow):
         ohnehin nur alle paar Minuten veröffentlicht (§4.35): Alles
         darunter ist so aktuell, wie es überhaupt sein kann, und ein
         Hinweis darauf wäre nur Lärm."""
+    def _at_delve_base(self) -> bool:
+        """Laut Log. Der Weg zurück ins Lager steht dort nicht (poe-verhalten.md,
+        "blind spot"), dann verrät es die Karte (§delve_ocr.Supplies)."""
+        w = self._zone_watcher
+        return (w is not None and delve_log.is_delve(w.last_area_id)
+                and is_rest_area(w.last_area_id, w.last_area_level))
+
         age = self._xp_rate_age_s(name)
         if age is None or age < 60:
             return ""

@@ -11,7 +11,7 @@ from PySide6.QtTest import QTest
 
 from poe_view.services import delve_log as dl
 from poe_view.services.delve_bosses import boss_of
-from poe_view.services.delve_ocr import ScreenReading
+from poe_view.services.delve_ocr import ScreenReading, Supplies
 from poe_view.ui import delve_window as dw
 from poe_view.ui.delve_ring import CursorRing
 
@@ -621,6 +621,101 @@ def test_one_click_takes_the_picture_first_and_sends_kills_once(qapp) -> None:
     assert fenster._antwort_fehlt.isActive()
     fenster.kills_answered()
     assert not fenster._antwort_fehlt.isActive()
+
+
+def _vorrat_fenster(vorrat: Supplies, im_lager: bool = False, **mehr):
+    quelle = _Quelle(_daten())
+    fenster = quelle.fenster(grab=lambda ganz: "Bild", read=lambda bild, ganz: BILD,
+                             read_supplies=lambda bild: vorrat, at_base=lambda: im_lager, **mehr)
+    fenster._hotkey.held = lambda: True
+    return quelle, fenster
+
+
+KNAPP = Supplies(474, (1, 9), (2, 3))
+
+
+@pytest.mark.parametrize(("vorrat", "im_lager", "haelt_auf"), [
+    (KNAPP._replace(place="base"), False, True), (KNAPP, True, True),
+    (KNAPP, False, False),                                   # niemand weiß, wo
+    (KNAPP._replace(place="mine"), True, False),             # die Karte weiß es besser
+    (Supplies(414, (9, 9), (3, 3), "base"), True, False), (Supplies(), True, False)])
+def test_the_ring_holds_back_only_at_the_base_without_supplies(qapp, vorrat, im_lager,
+                                                               haelt_auf) -> None:
+    gesendet = []
+    quelle, fenster = _vorrat_fenster(vorrat, im_lager, kills_on=True,
+                                      send_kills=lambda: gesendet.append(1) or "")
+    ring = fenster._ring
+    ring.start()
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
+    assert ring.isVisible() is haelt_auf and gesendet == [1]
+    if haelt_auf:
+        text = fenster._notice.label.text()
+        assert "Not restocked: flares 1/9, dynamite 2/3" in text
+        QTest.mouseClick(ring, Qt.MouseButton.LeftButton)        # der zweite Klick: abgefangen
+        assert not ring.isVisible() and gesendet == [1]
+    _abwarten(fenster)
+    assert ("Not restocked" in fenster._notice.label.text()) is haelt_auf
+    assert "118 Sulphite" in fenster._notice.label.text()
+    stand = next(r for r in quelle.data.readings if not r.is_node)
+    assert stand.note == vorrat.text
+    ring.stop()
+
+
+def test_a_fast_double_click_is_held_back_too(qapp) -> None:
+    """Der zweite Klick kommt bei Qt als Doppelklick an."""
+    _quelle, fenster = _vorrat_fenster(KNAPP._replace(place="base"))
+    bilder = []
+    fenster._grab = lambda ganz: bilder.append(ganz) or "Bild"
+    ring = fenster._ring
+    ring.start()
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
+    QTest.mouseDClick(ring, Qt.MouseButton.LeftButton)
+    QTest.mouseRelease(ring, Qt.MouseButton.LeftButton)        # schickt mouseDClick nicht
+    assert bilder == [True] and not ring.isVisible()
+    _abwarten(fenster)
+
+
+def test_a_released_key_takes_the_red_ring_away(qapp) -> None:
+    unten = [True]
+    ring = CursorRing(lambda: unten[0], lambda: True)
+    ring.start()
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
+    QTest.qWait(40)
+    assert ring.isVisible()
+    unten[0] = False
+    QTest.qWait(40)
+    assert not ring.isVisible()
+
+
+def test_the_red_ring_is_red(qapp) -> None:
+    ring = CursorRing(lambda: True, lambda: True)
+    ring.start()
+    farben = []
+    for _ in range(2):
+        bild = ring.grab().toImage()
+        farben.append({bild.pixelColor(x, 38).name() for x in range(38)})
+        QTest.mousePress(ring, Qt.MouseButton.LeftButton)
+        QTest.mouseRelease(ring, Qt.MouseButton.LeftButton)
+        if not ring.isVisible():
+            break
+    assert dw.DASH_BAD not in farben[0] and dw.DASH_BAD in farben[1]
+    ring.stop()
+
+
+def test_a_failed_supplies_reading_costs_nothing(qapp) -> None:
+    quelle, fenster = _vorrat_fenster(KNAPP, True)
+    fenster._read_supplies = lambda bild: 1 / 0
+    fenster._ring.start()
+    QTest.mouseClick(fenster._ring, Qt.MouseButton.LeftButton)
+    _abwarten(fenster)
+    assert not fenster._ring.isVisible() and len(quelle.data.readings) == 2
+
+
+def test_the_supplies_are_not_taken_for_the_name_of_a_node() -> None:
+    data = dl.DelveData([_trip(0, 1000, 74)], [], [
+        dl.Reading(t(100), 900, note="Azurite 474 · flares 1/9"), dl.Reading(t(200), 683)])
+    assert dl.nodes(data)[0].name == ""
+    assert any(e.note.startswith("Azurite 474 · flares 1/9 · 217 Sulphite") for e in dl.events(data))
 
 
 def test_kills_is_off_unless_chosen(qapp) -> None:

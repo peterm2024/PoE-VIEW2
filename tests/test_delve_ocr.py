@@ -137,3 +137,62 @@ def test_only_unread_pictures_are_kept_and_only_the_last_ones(qapp, monkeypatch)
 def test_a_picture_that_cannot_be_saved_costs_nothing(qapp, monkeypatch) -> None:
     monkeypatch.setattr(QImage, "save", lambda self, ziel: False)
     assert o.keep_unread(_bild(), o.ScreenReading(), True) is None
+
+
+@pytest.mark.parametrize(("text", "vorrat"), [
+    ("1/9", (1, 9)), ("119", (1, 9)), ("213", (2, 3)), ("919", (9, 9)), ("10/12", (10, 12)),
+    ("9110", (9, 10)), ("11112", (11, 12)), ("0/3", (0, 3)), ("3/2", None), ("474", None),
+    ("1.283", None), ("99/99", None), ("", None), ("Niko", None)])
+def test_a_slash_read_as_a_one_is_still_a_stock(text, vorrat) -> None:
+    assert o.stock(text) == vorrat
+
+
+def _karten_leser(zeilen: dict[int, str], ort: list[str]):
+    """Erkennt an der Größe des Ausschnitts, welche Stelle gelesen wird; die
+    Zahlenfelder kommen in fester Reihenfolge, acht Versuche je Feld."""
+    aufrufe = []
+
+    def erkennen(bild: QImage) -> list[Word]:
+        if bild.width() >= 2 * bild.height() and bild.width() in (260, 520):
+            return [w(t, 0, 0) for t in ort]
+        aufrufe.append(bild.size())
+        text = zeilen[(len(aufrufe) - 1) // len(o._VERSUCHE)]
+        return [w(text, 0, 0)] if text else []
+    return erkennen
+
+
+@pytest.mark.parametrize(("ort", "place"), [
+    (["VISIT:", "MINÉ", "ENCAMPME"], "mine"), (["VISIT:", "THEMINE"], "base"), ([], "")])
+def test_the_chart_tells_the_supplies_and_where_you_are(qapp, ort, place) -> None:
+    leser = _karten_leser({0: "1.283", 1: "119", 2: "3/3"}, ort)
+    vorrat = o.read_supplies(_bild(), leser)
+    assert vorrat == o.Supplies(1283, (1, 9), (3, 3), place)
+    assert vorrat.short == "flares 1/9"
+    assert vorrat.text == "Azurite 1,283 · flares 1/9 · dynamite 3/3"
+
+
+def test_without_a_chart_there_are_no_supplies(qapp) -> None:
+    """Irgendeine Zahl an der Stelle ist noch kein Azurite."""
+    assert o.read_supplies(_bild(), _karten_leser({0: "77", 1: "", 2: ""}, [])) == o.Supplies()
+    assert o.read_supplies(QImage(), lambda bild: []) == o.Supplies()
+
+
+def test_a_cost_that_lost_its_first_digit_does_not_win_the_vote(qapp) -> None:
+    """Real am 2026-12-20: "Cost: 217" kam in zwei von drei Größen als 17 an,
+    "Monster Level: 75" in keiner als eigene Zahl."""
+    def erkennen(bild: QImage) -> list[Word]:
+        f = 1 if bild.width() == 2560 else bild.width() / BREIT[0]
+        BREIT.append(bild.width())
+        kosten = "217" if f >= 3 else "17"
+        return [w("AZURITE", 12 * f, 12 * f, 60 * f, 20 * f),
+                w("FISSURE", 110 * f, 13 * f, 60 * f, 20 * f),
+                w("FUNGAL", 12 * f, 50 * f, 60 * f, 20 * f),
+                w("CAVERNS", 105 * f, 50 * f, 60 * f, 20 * f),
+                w("DEPTH:", 12 * f, 101 * f, 60 * f, 20 * f), w("64", 94 * f, 101 * f, 24 * f, 20 * f),
+                w("LEVELs75", 118 * f, 141 * f, 60 * f, 20 * f),
+                w("COST:", 12 * f, 229 * f, 60 * f, 20 * f), w(kosten, 78 * f, 229 * f, 36 * f, 20 * f)]
+    stelle = o.find_tooltip(erkennen_einmal := [w("DEPTH:", 12, 101), w("COST:", 12, 229)])
+    BREIT = [stelle.intersected(_bild().rect()).width()]
+    assert erkennen_einmal and o.read_node(_bild(), erkennen) == {
+        "node_depth": 64, "node_level": 75, "node_cost": 217,
+        "node_name": "Azurite Fissure, Fungal Caverns"}

@@ -306,7 +306,7 @@ def nodes(data: DelveData) -> list[Node]:
             von, bis = _kills_bei(ausflug.kills, a.at), _kills_bei(ausflug.kills, ende)
             strecken.append((ausflug, Node(
                 a.at, ende, verbraucht, None if von is None or bis is None else bis - von,
-                name=a.note, depth=(tiefe := a.depth if a.is_node else None),
+                name=a.note if a.is_node else "", depth=(tiefe := a.depth if a.is_node else None),
                 level=monster_level(tiefe) if tiefe is not None
                 else _abschnitt_level(ausflug, a.at, ende),
                 deaths=sum(a.at <= tod <= ende for tod in ausflug.deaths))))

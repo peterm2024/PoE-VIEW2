@@ -45,6 +45,12 @@ _LIFE = (
     1927, 2059, 2200, 2350, 2509, 2678, 2858, 3050, 3253, 3469, 3698, 3942, 4201, 4476, 4768,
     5078, 5407, 5756, 6127, 6520, 6937, 7380, 7850, 8348, 8876, 9436, 10030, 10660, 11328,
     12036, 12787, 13582, 14425, 15319)
+# Grundpreis eines Knotens in Sulphite: ab dieser Tiefe dieser Preis. Längere
+# Wege kosten mehr (gesehen: 412 statt 217 auf Tiefe 60).
+_BASE_COST = (
+    (1, 21), (5, 27), (12, 31), (17, 39), (22, 45), (28, 53), (33, 61), (35, 77), (41, 112),
+    (47, 147), (53, 182), (59, 217), (65, 253), (74, 288), (83, 323), (92, 358), (101, 393),
+    (110, 429), (122, 482), (134, 536), (146, 589), (159, 643), (171, 697))
 GOOD = 0.97
 
 
@@ -61,6 +67,12 @@ def depth_range(level: int) -> tuple[int, int] | None:
         return None
     ende = _FIRST_DEPTH[i + 1] - 1 if i + 1 < len(_FIRST_DEPTH) else _FIRST_DEPTH[i]
     return _FIRST_DEPTH[i], ende
+
+
+def base_cost(depth: int) -> int:
+    """Was ein Knoten in dieser Tiefe mindestens kostet, 0 in der Basis."""
+    i = bisect_right(_BASE_COST, (depth, 10**9)) - 1
+    return _BASE_COST[i][1] if i >= 0 else 0
 
 
 def worth(character_level: int, level: int) -> float:

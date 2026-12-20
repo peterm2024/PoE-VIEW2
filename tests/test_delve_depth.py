@@ -34,3 +34,10 @@ def test_the_best_range_moves_down_with_the_character(charakter, bereich) -> Non
 
 def test_too_shallow_and_too_deep_are_both_worse() -> None:
     assert dd.worth(85, 72) < dd.worth(85, 77) > dd.worth(85, 83)
+
+
+@pytest.mark.parametrize(("tiefe", "preis"), [
+    (0, 0), (1, 21), (8, 27), (24, 45), (62, 217), (64, 217), (65, 253), (71, 253), (82, 288),
+    (500, 697)])
+def test_the_base_cost_matches_the_chart(tiefe, preis) -> None:
+    assert dd.base_cost(tiefe) == preis

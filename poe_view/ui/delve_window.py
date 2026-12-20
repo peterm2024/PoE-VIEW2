@@ -33,9 +33,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
 
 from poe_view.services import delve_log as dl
 from poe_view.services.delve_depth import best_range, depth_range
-from poe_view.services.delve_ocr import ScreenReading
+from poe_view.services.delve_ocr import ScreenReading, Supplies
 from poe_view.services.lab_runs import format_duration
-from poe_view.ui.delve_ring import CursorRing, Notice
+from poe_view.ui.delve_ring import NOTICE_MS, CursorRing, Notice
 from poe_view.ui.game_capture import HOTKEYS, LEFT_OF_ONE, GlobalHotkey, game_is_foreground
 from poe_view.ui.taskbar import show_in_taskbar
 from poe_view.ui.theme import DASH_BAD, DASH_OK
@@ -49,6 +49,7 @@ _NUMBERS = range(2, 8)
 _LATEST, _ALL = "latest", "all"
 # Die Antwort steht nach 0,1 s im Log, das im Takt von zwei Sekunden gelesen wird.
 KILLS_ANSWER_MS = 5000
+WARNING_MS = 6000
 
 
 # --- Graph --------------------------------------------------------------- #
@@ -424,12 +425,13 @@ def parse_number(text: str) -> int | None:
     return int(ziffern) if ziffern.isascii() and ziffern.isdigit() else None
 
 
-def readings_from_screen(r: ScreenReading, at: datetime) -> list[dl.Reading]:
+def readings_from_screen(r: ScreenReading, at: datetime,
+                         vorrat: Supplies = Supplies()) -> list[dl.Reading]:
     """Ein Bild kann zweierlei hergeben: den Stand und den Knoten unter der
     Maus. Getrennt, weil die Tiefe des Knotens nicht der Standort ist."""
     liste = []
     if r.sulphite is not None or r.depth is not None:
-        liste.append(dl.Reading(at, r.sulphite, r.depth, r.level or 0))
+        liste.append(dl.Reading(at, r.sulphite, r.depth, r.level or 0, note=vorrat.text))
     if r.node_cost is not None:
         liste.append(dl.Reading(at, None, r.node_depth, r.node_level or 0, r.node_cost,
                                 r.node_name))
@@ -481,12 +483,16 @@ class DelveWindow(QDialog):
                  save_hotkey: Callable[[str], None] | None = None,
                  send_kills: Callable[[], str] | None = None, kills_on: bool = False,
                  save_kills_on: Callable[[bool], None] | None = None,
-                 character_level: Callable[[], int] = lambda: 0) -> None:
+                 character_level: Callable[[], int] = lambda: 0,
+                 read_supplies: Callable[[QImage], Supplies] | None = None,
+                 at_base: Callable[[], bool] = lambda: False) -> None:
         """``grab(ganz)`` nimmt ein Bild auf, die Ecke oder das ganze
         Spielfenster, ``None`` ohne Spiel; ``read(bild, ganz)`` liest es und
         läuft im Hintergrund. Fehlt ``grab``, gibt es weder Knopf noch
         Ring. ``send_kills()`` schickt einmal ``/kills`` und nennt den Grund,
-        wenn nicht (§game_command)."""
+        wenn nicht (§game_command). ``read_supplies(bild)`` liest Flares und
+        Dynamit sofort beim Klick; ``at_base()`` sagt, ob der Charakter laut
+        Log in der Basis steht, falls die Karte es nicht verrät."""
         super().__init__(parent)
         self.setWindowTitle("Delve")
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint
@@ -500,11 +506,12 @@ class DelveWindow(QDialog):
         if grab is not None:
             self._in_arbeit = 0
             self._hinweis = ""              # wartet auf die Rückmeldung zum Bild
+            self._warnung = ""
             self._leser = ThreadPoolExecutor(1, thread_name_prefix="delve-read")
             self._fertig.connect(self._bild_fertig)
             self._notice = Notice()
             self._ring = CursorRing(lambda: self._hotkey.held(),
-                                    lambda: self.read_from_game(whole=True),
+                                    self._ring_geklickt,
                                     self._kills_schicken)
             self._antwort_fehlt = QTimer(self)
             self._antwort_fehlt.setSingleShot(True)
@@ -515,6 +522,8 @@ class DelveWindow(QDialog):
             self._wache.setInterval(300)
             self._wache.timeout.connect(self._taste_abgleichen)
         self._character_level = character_level
+        self._read_supplies, self._at_base = read_supplies, at_base
+        self._vorrat = Supplies()
         self._data = dl.DelveData()
         self._events: list[dl.Event] = []
 
@@ -609,7 +618,9 @@ class DelveWindow(QDialog):
             "Hold this key in the game: a ring appears around the mouse.\n"
             "First click: takes one picture of the game window and reads your Sulphite\n"
             "and the node under the mouse on the Subterranean Chart. The ring is gone.\n"
-            "Second click: goes to the game as usual and starts the delve.\n\n"
+            "Second click: goes to the game as usual and starts the delve.\n"
+            "In the mine encampment the ring turns red if your flares or dynamite are\n"
+            "not restocked, and holds the second click back.\n\n"
             "A node lasts from one click on the ring to the next. Click it once more\n"
             "before you leave the mine, so the last one has an end.\n\n"
             "The picture is never sent anywhere. Only if something on it could not be\n"
@@ -638,6 +649,28 @@ class DelveWindow(QDialog):
         zeile.addWidget(self.read_status, stretch=1)
         return zeile
 
+    def _ring_geklickt(self) -> bool:
+        """Der erste Klick. Wahr hält auf: Der Vorrat ist nicht aufgefüllt, und
+        hier in der Basis ginge das noch. Unterwegs steht er nur dabei."""
+        self._warnung = ""
+        self._vorrat = Supplies()
+        self.read_from_game(whole=True)
+        v = self._vorrat
+        if not v.short or not (v.place == "base" or (not v.place and self._at_base())):
+            return False
+        self._warnung = f"✗ Not restocked: {v.short}\nClick the node again to go anyway"
+        self._melden("", False, QCursor.pos())
+        return True
+
+    def _vorrat_lesen(self, bild: QImage) -> None:
+        """Ein Fehler hier darf die Ablesung nicht kosten."""
+        if self._read_supplies is None:
+            return
+        try:
+            self._vorrat = self._read_supplies(bild)
+        except Exception:  # noqa: BLE001 — siehe Docstring
+            log.exception("Delve: Vorrat nicht gelesen")
+
     def read_from_game(self, whole: bool = False) -> None:
         """EIN Bild, ausgelöst vom Knopf (nur die Ecke) oder vom Klick auf den
         Ring (``whole``, mit dem Knoten) — nie von selbst. Aufgenommen wird
@@ -655,6 +688,8 @@ class DelveWindow(QDialog):
         if bild is None:
             self._melden("The game window is not open.", False, stelle)
             return
+        if whole:
+            self._vorrat_lesen(bild)
         self._in_arbeit += 1
         self._leser.submit(self._im_hintergrund, jetzt, stelle, bild, whole)
 
@@ -675,7 +710,8 @@ class DelveWindow(QDialog):
             log.error("Delve: Lesen vom Bildschirm fehlgeschlagen", exc_info=ergebnis)
             self._melden("Text recognition failed, please type the numbers in.", False, stelle)
             return
-        ablesungen = readings_from_screen(ergebnis, jetzt)
+        vorrat = self._vorrat if stelle is not None else Supplies()
+        ablesungen = readings_from_screen(ergebnis, jetzt, vorrat)
         if not ablesungen:
             self._melden(f"{jetzt:%H:%M:%S}: no numbers found. Are you in the mine, "
                          "with nothing covering the top right?", False, stelle,
@@ -684,7 +720,10 @@ class DelveWindow(QDialog):
         for ablesung in ablesungen:
             self._add(ablesung)
         text, gut = notice_text(ergebnis)
-        self._melden(f"{jetzt:%H:%M:%S}: {describe_screen(ergebnis)}", gut, stelle, text)
+        lang = f"{jetzt:%H:%M:%S}: {describe_screen(ergebnis)}"
+        if vorrat.text:
+            text, lang = f"{text}\n{vorrat.text}", f"{lang} · {vorrat.text}"
+        self._melden(lang, gut, stelle, text)
         self.refresh()
 
     def _melden(self, text: str, gut: bool, stelle: QPoint | None, kurz: str = "") -> None:
@@ -692,9 +731,13 @@ class DelveWindow(QDialog):
         if self._hinweis:
             text, kurz = (f"{t}\n{self._hinweis}".strip() for t in (text, kurz or text))
             self._hinweis, gut = "", False
+        if self._warnung:
+            # Bleibt oben stehen, auch wenn gleich das Gelesene dazukommt.
+            kurz, gut = f"{self._warnung}\n{kurz or text}".strip(), False
         self.read_status.setText(text)
         if stelle is not None:
-            self._notice.pop(kurz or text, gut, stelle)
+            self._notice.pop(kurz or text, gut, stelle,
+                             WARNING_MS if self._warnung else NOTICE_MS)
 
     def _kills_schicken(self) -> None:
         """Nach dem ersten Klick auf den Ring, nie von selbst: Die Aufnahme
