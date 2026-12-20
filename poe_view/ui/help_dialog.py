@@ -332,6 +332,21 @@ your level back then (XP per monster after the level penalty, against its life; 
 does not know your build), XP per hour by depth, XP per hour, XP per Sulphite, kills and minutes between two
 readings, areas per hour, minutes per area and depth per hour; hover over a
 bar for the details.</p>
+<p><b>The ring</b> (source code only for now): keep the Delve window open
+and open the Subterranean Chart. Move the mouse onto the next node and
+<b>wait until the game shows its tooltip</b>; without it the node's depth
+and cost are missing. Only then hold the <b>ring key</b> — <code>^</code>,
+the key left of 1, unless you chose another under <i>Ring key</i> — and a
+ring appears around the mouse. <b>Double-click the node</b>: the first
+click takes one picture and reads your Sulphite, Azurite, flares and
+dynamite, the node and the paths for the mini map (the game does not get
+it), the second starts the delve. Then let go of the key. A red ring
+means your flares or dynamite are not full and the second click is held
+back: click once more to go anyway, or restock first (never on <i>Visit:
+Mine Encampment</i>). <b>Going back to the camp works the same way</b>:
+point at <i>Visit: Mine Encampment</i>, hold the ring key and
+double-click. That click ends or pauses the delve; without it the last
+node has no end. The <b>?</b> next to the key explains it step by step.</p>
 <p><b>Chamber times:</b> moving on to the next chamber shows, for six
 seconds at the top left, how long the last one took against your best
 in that very chamber (<i>best 0:27 · +0:02</i>, gold for a new best),

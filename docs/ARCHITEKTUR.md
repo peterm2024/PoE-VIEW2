@@ -10489,8 +10489,20 @@ leichte Gegner (keine Tode und schneller Progress) bei vielen XP."
   seines damaligen Levels (`Node.character_level`, aus der XP-Meldung, die
   ihn abdeckt, sonst der nächsten innerhalb 30 Minuten; Peter: "da ich heute
   Nacht um 2:00 noch keine 87 war"). Die Bänder stoßen ohne Lücke
-  aneinander, an der Achse stehen die Grenzen des jüngsten. Ohne Level von
-  damals gilt der heutige.
+  aneinander, an der Achse stehen die Grenzen des jüngsten. Das Level von
+  damals kommt zuerst aus den Aufstiegen der Client.txt ("… is now level
+  88", `level_timeline`, für den Charakter, der laut Liga-Marken gerade
+  spielte; Peter: "nimm das Level aus der Client.txt"), sonst aus den XP.
+  An Peters 35 Knoten in Covens hatte damit jeder ein Level, vorher fehlte
+  es dem ersten, und das heutige stand als Band daneben (101–145 für 88 an
+  einem Knoten auf Level 84). Ist es unbekannt, gibt es kein Band, der
+  Balken bleibt grau (`Bar.fallback`); nur der Vergleich nach Tiefe nimmt
+  den heutigen. Die Balkenfarbe geht wie der Grund der
+  Mini-Karte mit der dritten Potenz des erwarteten Anteils von Grau nach
+  Grün (`BarChart.colour_of`, Peter: "mach die Balkenfarbe als Verlauf");
+  Grau statt Schwarz, sonst verschwände ein Balken auf dem dunklen Grund.
+  Die Achse beginnt knapp unter dem flachsten Balken oder Band, auf Zehn
+  abgerundet ("die Achse ab 60"): Ab 0 sahen 70 und 80 gleich aus.
 - Graph "XP per hour, by depth": die eigenen Ergebnisse dazu, je
   Monsterlevel und nur aus der Zeit IN den Knoten, immer über alle
   Ausflüge. Die Rechnung kennt weder Knotenart noch Boss noch den Schaden,
@@ -10609,6 +10621,20 @@ weiter nur beim Laden und werden auf die Knoten verteilt (oben).
   keinem Programm mehr ein "^" tippen. Windows gibt sie nicht ans Spiel
   weiter. Gemeint ist ihre Lage links neben der 1, auf englischen
   Tastaturen "`".
+- Frei wählbar (Peter: "den Hotkey frei belegen lassen … Die F-Tasten würde
+  ich da auch rausnehmen"): "Choose a key…" fragt nach der nächsten Taste
+  samt Ctrl/Shift/Alt (`KeyDialog`) und merkt sie als
+  `key:<Umschalttasten>:<Tastencode>:<Name>`. Abgelehnt sind Enter, Tab,
+  Leertaste, Rücktaste und die Windows-Taste: Ohne sie ginge im Spiel nichts
+  mehr. Früher gespeicherte F-Tasten gelten weiter, stehen aber nicht mehr
+  zur Auswahl. Das "?" daneben erklärt den Ablauf Schritt für Schritt
+  (`RING_HELP`, Peter: "einen expliziten Hilfetext für die Tastenprozedur").
+  Nicht modal und über dem Spiel: Wer die Schritte beim Lesen ausprobiert,
+  hat sie offen, und ein modales Fenster sperrte den Ring ("Da das aber
+  modal ist funktioniert der Doppelklick nicht").
+- Taste, "?" und `/kills` stehen in einem roten Rahmen (Peter: "Das ist
+  wichtig sonst kapiert das niemand"). Farbe je Helligkeit, gegen den
+  gemalten Fenstergrund gemessen: dunkel 4,6 : 1, hell 4,9 : 1.
 
 **Flares und Dynamit** (`read_supplies`, Peter: "können wir den Button
 blockieren und eine Meldung anzeigen, wenn man sich versucht in die Mine zu

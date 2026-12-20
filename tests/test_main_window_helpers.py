@@ -11319,8 +11319,14 @@ def test_the_delve_ring_reads_the_whole_window_the_button_only_the_corner(
         assert fenster._character_level == win._active_character_level
         assert fenster._read_supplies is delve_ocr.read_supplies
         assert fenster._league == win._active_league
+        assert fenster._level_lookup == win._delve_level_lookup
+        (tmp_path / "Client.txt").write_text(
+            "2026/12/20 23:03:07 1 ab [INFO Client 1] : WitchOfPeter (Chieftain) "
+            "is now level 88\n", encoding="utf-8")
+        assert win._delve_level_lookup()(datetime(2026, 12, 20, 23, 30)) == 88
         win._client_log_path = None
         assert win._delve_league_lookup()(datetime.now()) == ""
+        assert win._delve_level_lookup()(datetime.now()) == 0
         maus = [None]
         monkeypatch.setattr(mw, "cursor_in_game", lambda: maus[0])
         monkeypatch.setattr(delve_ocr, "leads_home", lambda *was: was)

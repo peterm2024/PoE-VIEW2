@@ -75,6 +75,13 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Geändert
 
+- **Delve: Ring-Taste frei wählbar** über "Choose a key…", auch mit Ctrl,
+  Shift oder Alt; die feste Liste der F-Tasten entfällt. Das "?" daneben
+  erklärt den Ablauf Schritt für Schritt. Im Tiefen-Graphen werden die
+  Balken umso grüner, je mehr XP die Tiefe damals versprach, und die Achse
+  beginnt knapp unter dem flachsten Knoten. Das Level eines Knotens kommt
+  aus den Levelaufstiegen der Client.txt; ist es unbekannt, steht kein
+  geratenes Band mehr daneben (Peters Wünsche).
 - **Delve-Fenster nur für die laufende Liga:** Jede Liga hat ihre eigene
   Mine, bisher standen alle Ausflüge seit April zusammen. Neue Spalte
   *Azurite* mit dem, was ein Knoten gebracht hat. XP-Einträge merken sich

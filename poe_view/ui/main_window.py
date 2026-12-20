@@ -6762,6 +6762,7 @@ class MainWindow(QMainWindow):
             character_level=self._active_character_level,
             read_supplies=delve_ocr.read_supplies, leads_home=self._delve_click_leads_home,
             league=self._active_league, league_lookup=self._delve_league_lookup,
+            level_lookup=self._delve_level_lookup,
             maps=MapStore(lambda: self._account_name or "", self._active_league))
         self._delve_window.show()
 
@@ -6786,6 +6787,16 @@ class MainWindow(QMainWindow):
         gelesen = (delve_ocr.read_image if ganz else delve_ocr.read_corner)(bild)
         delve_ocr.keep_unread(bild, gelesen, ganz)
         return gelesen
+
+    def _delve_level_lookup(self):
+        """Das Level aus den Aufstiegen der Client.txt, für den Charakter,
+        der gerade spielte (dieselben Marken wie beim Liga-Filter)."""
+        pfad = self._client_log_path
+        if pfad is None:
+            return lambda zeit: 0
+        marken = sorted(league_log.load_sessions() + league_log.marks_from_log(pfad))
+        return delve_log.level_timeline(league_log.level_ups_from_log(pfad),
+                                        lambda zeit: league_log.character_at(zeit, marken))
 
     def _delve_league_lookup(self):
         """Wie bei der Zonen-Tabelle (§_league_lookup); 50 ms auf Peters Log."""

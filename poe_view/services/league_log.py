@@ -115,6 +115,26 @@ def marks_from_log(log_path: Path) -> list[Mark]:
     return gefunden
 
 
+_LEVEL_RE = re.compile(r"^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}).*\] : (\S+) \([^)]+\) "
+                       r"is now level (\d+)")
+
+
+def level_ups_from_log(log_path: Path) -> list[tuple[datetime, str, int]]:
+    """Alle Levelaufstiege aus der Client.txt: (Zeitpunkt, Name, neuer Level).
+    Auch Mitspieler stehen so im Log; wessen gemeint ist, sagt erst
+    ``character_at``."""
+    try:
+        roh = log_path.read_bytes()
+    except OSError:
+        return []
+    gefunden = []
+    for zeile in roh.decode("utf-8", errors="replace").splitlines():
+        if " is now level " in zeile and (treffer := _LEVEL_RE.search(zeile)):
+            gefunden.append((datetime.strptime(treffer.group(1), "%Y/%m/%d %H:%M:%S"),
+                             treffer.group(2), int(treffer.group(3))))
+    return gefunden
+
+
 def sessions_path() -> Path:
     """Als Funktion, nicht als Modul-Konstante: Die Testfixture patcht
     ``APP_DATA_DIR`` (CLAUDE.md, "Tests")."""

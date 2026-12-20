@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from poe_view.services import delve_log as dl
 from poe_view.services.delve_bosses import boss_of
@@ -237,12 +238,14 @@ def test_xp_by_depth_counts_only_the_time_inside_the_nodes() -> None:
 def test_the_depth_graph_draws_the_best_range(qapp) -> None:
     level = [85]
     quelle = _Quelle(_tiefen_daten())
-    fenster = quelle.fenster(character_level=lambda: level[0])
+    fenster = quelle.fenster(character_level=lambda: level[0],
+                             level_lookup=lambda: lambda zeit: level[0])     # aus der Client.txt
     assert fenster.trip_tiles.tiles[-1][:2] == ("69–89", "best depth for level 85")
     fenster.trip_combo.setCurrentIndex(1)
     assert fenster.metric_combo.currentText() == "Depth, with the best range"
     graph = fenster.chart
     graph.resize(400, 200)
+    assert graph._level == 85
     flach, _zweiter, tief = graph.bars()
     assert (flach.value, tief.value) == (62, 71) and "Depth not read, about 69–73" in tief.tooltip
     assert not graph.is_good(flach) and graph.is_good(tief)
@@ -250,11 +253,13 @@ def test_the_depth_graph_draws_the_best_range(qapp) -> None:
     assert band.top() == pytest.approx(graph._plot().top())             # 89 ist der höchste Wert
     assert rects[0].top() > band.bottom() and band.top() < rects[2].top() < band.bottom()
     bild = graph.grab().toImage()
-    assert bild.pixelColor(rects[0].center().toPoint()).name() == dw.OUTSIDE
-    assert bild.pixelColor(rects[2].center().toPoint()).name() == dw.DASH_OK
+    rects = graph._rects()                          # nach dem Zeichnen, Qt ordnet neu
+    farben = [bild.pixelColor(r.center().toPoint()) for r in rects]
+    assert [f.name() for f in farben] == [graph.colour_of(b).name() for b in graph.bars()]
+    assert farben[0].green() < farben[2].green()    # 62 bringt Level 85 weniger als 71
     level[0] = 0                                   # Charakter noch unbekannt
     fenster.refresh()
-    assert graph.bands() == [None] * 3 and graph.is_good(flach)
+    assert graph.bands() == [None] * 3 and graph.is_good(graph.bars()[0])
     assert "best depth" not in fenster.trip_tiles.tiles[-1].caption
 
 
@@ -271,21 +276,53 @@ def test_every_node_gets_the_best_range_of_its_own_time(qapp) -> None:
     assert (frueh.character_level, spaet.character_level, fern.character_level) == (83, 87, 0)
     a, b, c = dw.depth_bars(data)
     assert (a.best, b.best, c.best) == ((59, 68), (90, 128), None)
+    assert (a.level, b.level, c.level) == (83, 87, 0)
     assert "Best for level 83: depth 59–68" in a.tooltip and "Best for" not in c.tooltip
+    assert "Character level back then unknown" in c.tooltip
     graph = dw.BarChart()
     graph.resize(400, 200)
     graph.set_bars([a, b, c], str, "", best=(101, 145), is_depth=True)
-    assert [graph.range_of(x) for x in (a, b, c)] == [(59, 68), (90, 128), (101, 145)]
+    # Ohne Level von damals kein geratenes Band (Peter: "Was hat es mit diesem
+    # Bereich am Anfang auf sich?"), und der Balken bleibt grau.
+    assert [graph.range_of(x) for x in (a, b, c)] == [(59, 68), (90, 128), None]
     assert graph.is_good(a) and not graph.is_good(b)         # 62 liegt nur damals im Bereich
+    assert graph.colour_of(c).name() == dw.OUTSIDE
     baender = graph.bands()
-    assert baender[0].bottom() > baender[1].bottom() > baender[2].bottom()
+    assert baender[0].bottom() > baender[1].bottom() and baender[2] is None
+    assert graph.range_of(c._replace(fallback=True)) == (101, 145)     # beim Vergleich schon
     assert baender[0].right() == pytest.approx(baender[1].left(), abs=0.6)   # ohne Lücke
     graph.set_bars([a, b, c], str, "", best=(59, 68), is_depth=True)
     assert graph.bands()[1].top() >= graph._plot().top() - 0.5               # 128 passt hinein
     bild = graph.grab().toImage()
     rects = graph._rects()
-    assert bild.pixelColor(rects[0].center().toPoint()).name() == dw.DASH_OK
-    assert bild.pixelColor(rects[1].center().toPoint()).name() == dw.OUTSIDE
+    farben = [bild.pixelColor(r.center().toPoint()).name() for r in rects]
+    assert farben == [graph.colour_of(x).name() for x in (a, b, c)]
+    assert graph.colour_of(a).green() > graph.colour_of(b).green()   # 62 nur damals gut
+
+
+def test_the_level_comes_from_the_level_ups_in_the_game_log() -> None:
+    """Peter, 2026-12-20: "nimm das Level aus der Client.txt". Auch Mitspieler
+    stehen dort; gemeint ist, wer gerade spielte."""
+    aufstiege = [(t(100), "WitchOfPeter", 84), (t(500), "PeterM", 90),
+                 (t(1000), "WitchOfPeter", 85), (t(2000), "WitchOfPeter", 86)]
+    level = dl.level_timeline(aufstiege, lambda zeit: "PeterM" if zeit > t(5000) else "WitchOfPeter")
+    assert [level(t(s)) for s in (50, 100, 600, 1000, 1999, 3000, 6000)] == [
+        0, 84, 84, 85, 85, 86, 90]
+    assert dl.level_timeline([], lambda zeit: "x")(t(0)) == 0
+    # Vor den XP, die nur ergänzen, wo die Client.txt nichts weiß.
+    data = dl.DelveData([_trip(0, 3000, 76)], [dl.XpGain(t(400), 1, 300, 76, 85)],
+                        _karte(100, 900, 100) + [dl.Reading(t(400), 800)]
+                        + _karte(1100, 800, 100) + [dl.Reading(t(1400), 700)],
+                        level_at=lambda zeit: 87 if zeit > t(1000) else 0)
+    assert [n.character_level for n in dl.nodes(data)] == [85, 87]
+    assert dl.only_trip(data, data.trips[0]).level_at is data.level_at
+
+
+def test_the_window_takes_the_level_from_the_game_log(qapp) -> None:
+    quelle = _Quelle(_tiefen_daten())
+    fenster = quelle.fenster(level_lookup=lambda: lambda zeit: 84)
+    fenster.trip_combo.setCurrentIndex(1)
+    assert [b.level for b in fenster.chart.bars()] == [84, 84, 84]
 
 
 def test_the_level_of_a_node_comes_from_the_xp_nearby() -> None:
@@ -625,6 +662,46 @@ def test_an_aborted_trip_does_not_count_as_fast() -> None:
     data = dl.DelveData([_trip(0, 29, 70), _trip(1000, 1600, 70, 71)])
     balken, = dw.areas_per_hour_bars(data)
     assert balken.value == pytest.approx(12)
+
+
+def test_the_bars_turn_green_with_the_xp_they_promise(qapp) -> None:
+    """Peter, 2026-12-20: "mach die Balkenfarbe als Verlauf" — wie der Grund
+    der Mini-Karte, für den Level von damals."""
+    graph = dw.BarChart()
+    flach, mittel, gut = (dw.Bar(t, "", depths=(t, t), level=87) for t in (20, 72, 110))
+    heute = dw.Bar(72, "", depths=(72, 72))
+    graph.set_bars([flach, mittel, gut, heute, dw.Bar(5, ""), dw.Bar(-5, "")], str, "",
+                   is_depth=True, level=85)
+    gruen = [graph.colour_of(b).green() for b in (flach, mittel, gut)]
+    assert graph.colour_of(flach).name() == dw.OUTSIDE and graph.colour_of(gut).name() == dw.DASH_OK
+    assert gruen[0] < gruen[1] < gruen[2]
+    assert graph.colour_of(heute).green() > graph.colour_of(mittel).green()  # Level 85: besser
+    assert graph.colour_of(graph.bars()[4]).name() == dw.DASH_OK            # ohne Tiefe
+    assert graph.colour_of(graph.bars()[5]).name() == dw.DASH_BAD
+    # Ohne jeden Level: grün im guten Bereich, sonst grau.
+    graph.set_bars([dw.Bar(62, "", depths=(62, 62)), dw.Bar(70, "", depths=(70, 70))], str, "",
+                   best=(69, 89), is_depth=True)
+    assert [graph.colour_of(b).name() for b in graph.bars()] == [dw.OUTSIDE, dw.DASH_OK]
+
+
+def test_the_depth_axis_starts_just_below_the_shallowest_bar(qapp) -> None:
+    """Peter: "die Achse ab 60" — ab 0 sahen 70 und 80 gleich aus."""
+    graph = dw.BarChart()
+    graph.resize(400, 200)
+    tiefen = [dw.Bar(t, "", depths=(t, t), best=(90, 128)) for t in (74, 81)]
+    graph.set_bars(tiefen, str, "", is_depth=True)
+    assert graph._grenzen() == (128, 60)
+    a, b = graph._rects()
+    assert a.bottom() == pytest.approx(graph._plot().bottom())
+    assert b.height() / a.height() == pytest.approx((81 - 60) / (74 - 60), rel=0.05)
+    graph.set_bars([b._replace(best=None) for b in tiefen], str, "", is_depth=True)   # ohne Band
+    assert graph._grenzen() == (81, 60)
+    graph.set_bars([dw.Bar(95, "", depths=(95, 95), best=(90, 128))], str, "", is_depth=True)
+    assert graph._grenzen() == (128, 80)                          # das Band ganz zu sehen
+    graph.set_bars([dw.Bar(3, "", depths=(3, 3))], str, "", is_depth=True)
+    assert graph._grenzen() == (3, 0)
+    graph.set_bars(tiefen, str, "", is_depth=False)                 # keine Tiefe: ab 0
+    assert graph._grenzen() == (81, 0.0)
 
 
 def test_negative_bars_hang_below_the_zero_line(qapp) -> None:
@@ -1037,6 +1114,48 @@ def test_without_text_recognition_there_is_no_button(qapp) -> None:
     assert not hasattr(_Quelle(_daten()).fenster(), "read_button")
 
 
+F8, F9 = "key:2:119:Ctrl+F8", "key:0:120:F9"
+
+
+def test_a_key_chosen_earlier_stays_in_the_list(qapp) -> None:
+    for gespeichert, text in ((F8, "Ctrl+F8"), ("F7", "F7"), ("^", "^ (key left of 1)")):
+        fenster = _Quelle(_daten()).fenster(grab=lambda ganz: None, hotkey=gespeichert)
+        assert fenster.hotkey_combo.currentText() == text
+        assert fenster.hotkey_combo.count() == (3 if gespeichert == "^" else 4)
+
+
+def test_the_key_area_is_framed_in_red(qapp) -> None:
+    """Peter, 2026-12-20: "Umrande den Key-Bereich mit rot. Das ist wichtig
+    sonst kapiert das niemand." """
+    fenster = _Quelle(_daten()).fenster(grab=lambda ganz: None, send_kills=lambda: "")
+    for teil in (fenster.hotkey_combo, fenster.ring_help, fenster.kills_check):
+        assert fenster.key_frame.isAncestorOf(teil)
+    assert not fenster.key_frame.isAncestorOf(fenster.read_button)
+    dunkel = fenster.palette().color(dw.QPalette.ColorRole.Window).lightnessF() < 0.5
+    assert f"solid {dw.KEY_FRAME_COLORS[dunkel]}" in fenster.key_frame.styleSheet()
+
+
+def test_the_ring_explains_itself(qapp) -> None:
+    """Nicht modal: Wer die Schritte ausprobiert, hat die Hilfe offen, und ein
+    modales Fenster sperrte den Ring."""
+    fenster = _Quelle(_daten()).fenster(grab=lambda ganz: None)
+    fenster.ring_help.click()
+    hilfe = fenster._ring_hilfe
+    assert hilfe.isVisible() and hilfe.text() == dw.RING_HELP
+    assert hilfe.windowModality() == Qt.WindowModality.NonModal
+    assert QApplication.activeModalWidget() is None
+    assert hilfe.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
+    fenster.ring_help.click()                         # kein zweites Fenster
+    assert fenster._ring_hilfe is hilfe
+    hilfe.close()
+    # Peter, 2026-12-20: erst der Tooltip des Spiels, dann die Taste, dann
+    # der Doppelklick.
+    text = dw.RING_HELP
+    assert text.index("tooltip") < text.index("hold the ring key") < text.index("Double-click")
+    # Und zurück ins Lager auch mit dem Ring, sonst hat der letzte Knoten kein Ende.
+    assert text.index("Let go") < text.index("7. Going back to the camp")
+
+
 def test_the_key_is_ours_only_while_the_window_is_open_and_the_game_in_front(
         qapp, monkeypatch) -> None:
     """Sonst ließe sich in keinem Programm mehr ein "^" tippen."""
@@ -1049,7 +1168,7 @@ def test_the_key_is_ours_only_while_the_window_is_open_and_the_game_in_front(
         active = property(lambda self: belegt[0] is not None)
 
         def register(self, name) -> bool:
-            if name == "F9":
+            if name == F9:
                 return False
             belegt[0] = name
             return True
@@ -1069,17 +1188,26 @@ def test_the_key_is_ours_only_while_the_window_is_open_and_the_game_in_front(
     assert _warten_bis(lambda: belegt == ["^"], 2000)     # die Vorgabe, von selbst
     vorn[0] = False
     assert _warten_bis(lambda: belegt == [None], 2000)
-    fenster.hotkey_combo.setCurrentText("F9")
-    assert gemerkt == ["F9"] and "already used" in fenster.read_status.text()
-    fenster.hotkey_combo.setCurrentText("F8")
+    antworten = [F9, F8, F8, ""]
+    fenster._taste_fragen = lambda: antworten.pop(0)
+    fenster.hotkey_combo.setCurrentText("Choose a key…")
+    assert gemerkt == [F9] and "F9 is already used" in fenster.read_status.text()
+    fenster.hotkey_combo.setCurrentText("Choose a key…")
     assert belegt == [None] and fenster.read_status.text() == ""
+    # Nur EINE frei gewählte steht in der Liste, und sie steht vor "Choose".
+    assert [fenster.hotkey_combo.itemText(i) for i in range(fenster.hotkey_combo.count())] == [
+        "No key", "^ (key left of 1)", "Ctrl+F8", "Choose a key…"]
+    fenster.hotkey_combo.setCurrentText("Choose a key…")      # dieselbe noch einmal
+    assert fenster.hotkey_combo.count() == 4 and fenster.hotkey_combo.currentText() == "Ctrl+F8"
     vorn[0] = True
     fenster._taste_abgleichen()
-    assert belegt == ["F8"]
+    assert belegt == [F8]
     fenster.hotkey_combo.setCurrentIndex(0)
     assert gemerkt[-1] == "" and belegt == [None]
-    fenster.hotkey_combo.setCurrentText("F8")
-    assert belegt == ["F8"]
+    fenster.hotkey_combo.setCurrentText("Choose a key…")      # abgebrochen
+    assert fenster.hotkey_combo.currentIndex() == 0 and gemerkt[-1] == "" and not antworten
+    fenster.hotkey_combo.setCurrentText("Ctrl+F8")
+    assert belegt == [F8]
     fenster.close()
     assert belegt == [None] and not fenster._wache.isActive()
 

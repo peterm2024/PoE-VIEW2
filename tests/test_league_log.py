@@ -23,6 +23,19 @@ def _log(tmp_path, *zeilen: str):
     return pfad
 
 
+def test_level_ups_come_from_the_game_log(tmp_path) -> None:
+    pfad = tmp_path / "Client.txt"
+    pfad.write_text(
+        "2026/12/20 12:01:46 1 ab [INFO Client 1] : WitchOfPeter (Chieftain) is now level 86\n"
+        "2026/12/20 12:02:00 1 ab [INFO Client 1] : PeterM has been slain.\n"
+        "2026/12/20 20:04:59 1 ab [INFO Client 1] : PeterM (Witch) is now level 7\n",
+        encoding="utf-8")
+    assert league_log.level_ups_from_log(pfad) == [
+        (datetime(2026, 12, 20, 12, 1, 46), "WitchOfPeter", 86),
+        (datetime(2026, 12, 20, 20, 4, 59), "PeterM", 7)]
+    assert league_log.level_ups_from_log(tmp_path / "fehlt.txt") == []
+
+
 def test_both_line_types_name_the_character(tmp_path) -> None:
     """Aufstiege und Tode sind die einzigen Zeilen, die den Charakter
     nennen — 256 und 226 Stück in Peters Log."""

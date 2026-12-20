@@ -11,8 +11,9 @@ import logging
 import sys
 from collections.abc import Callable
 
-from PySide6.QtCore import QAbstractNativeEventFilter, QCoreApplication, QPoint, QRect
-from PySide6.QtGui import QCursor, QGuiApplication, QImage
+from PySide6.QtCore import QAbstractNativeEventFilter, QCoreApplication, QPoint, QRect, Qt
+from PySide6.QtGui import QCursor, QGuiApplication, QImage, QKeySequence
+from PySide6.QtWidgets import QDialog, QLabel, QVBoxLayout
 
 from poe_view.ui import kills_reminder
 
@@ -55,7 +56,7 @@ def cursor_in_game() -> QPoint | None:
     return (maus - ecke) * bildschirm.devicePixelRatio() + ecke - spiel.topLeft()
 
 
-_MOD_CONTROL, _MOD_NOREPEAT, _VK_F1 = 0x0002, 0x4000, 0x70
+_MOD_ALT, _MOD_CONTROL, _MOD_SHIFT, _MOD_NOREPEAT, _VK_F1 = 0x0001, 0x0002, 0x0004, 0x4000, 0x70
 _WM_HOTKEY = 0x0312
 _HOTKEY_ID = 0xD31
 # Die Taste links neben der 1: "^" auf deutschen Tastaturen, "`" auf
@@ -64,12 +65,48 @@ _HOTKEY_ID = 0xD31
 LEFT_OF_ONE = "^"
 _SCANCODE_LINKS_DER_1 = 0x29
 
-# Zur Auswahl: Name -> (Umschalttaste, Taste). F1–F4 bleiben dem Spiel.
-HOTKEYS: dict[str, tuple[int, int]] = {
-    LEFT_OF_ONE: (0, 0),
+# Früher zur Auswahl, jetzt frei wählbar (Peter, 2026-12-20: "Die F-Tasten
+# würde ich da auch rausnehmen"). Gespeicherte Namen gelten weiter.
+_FRUEHER: dict[str, tuple[int, int]] = {
     **{f"F{n}": (0, _VK_F1 + n - 1) for n in range(5, 13)},
     **{f"Ctrl+F{n}": (_MOD_CONTROL, _VK_F1 + n - 1) for n in range(5, 13)},
 }
+# Eine frei gewählte Taste: "key:<Umschalttasten>:<Tastencode>:<Name>".
+_FREI = "key:"
+
+
+def custom_key(mods: int, vk: int, label: str) -> str:
+    """Der gespeicherte Name einer frei gewählten Taste."""
+    return f"{_FREI}{mods}:{vk}:{label}"
+
+
+def parse_key(name: str) -> tuple[int, int] | None:
+    """(Umschalttasten, Tastencode) — beim "^" ist der Code 0, er folgt aus
+    dem Tastaturlayout. ``None`` bei Unbekanntem."""
+    if name == LEFT_OF_ONE:
+        return 0, 0
+    if name in _FRUEHER:
+        return _FRUEHER[name]
+    if name.startswith(_FREI):
+        try:
+            mods, vk, _label = name[len(_FREI):].split(":", 2)
+            return int(mods), int(vk)
+        except ValueError:
+            return None
+    return None
+
+
+def key_label(name: str) -> str:
+    """Wie die Taste im Fenster heißt."""
+    if name == LEFT_OF_ONE:
+        return "^ (key left of 1)"
+    if name.startswith(_FREI):
+        return name[len(_FREI):].split(":", 2)[-1]
+    return name
+
+
+def modifiers_of(ctrl: bool, shift: bool, alt: bool) -> int:
+    return (_MOD_CONTROL if ctrl else 0) | (_MOD_SHIFT if shift else 0) | (_MOD_ALT if alt else 0)
 
 
 def game_is_foreground() -> bool:
@@ -109,10 +146,11 @@ class GlobalHotkey(QAbstractNativeEventFilter):
     def register(self, name: str) -> bool:
         """``False``, wenn die Taste schon jemand anderem gehört."""
         self.unregister()
-        if sys.platform != "win32" or name not in HOTKEYS:
+        taste_von = parse_key(name)
+        if sys.platform != "win32" or taste_von is None:
             return False
         import ctypes
-        umschalt, taste = HOTKEYS[name]
+        umschalt, taste = taste_von
         taste = taste or ctypes.windll.user32.MapVirtualKeyW(_SCANCODE_LINKS_DER_1, 1)
         if not ctypes.windll.user32.RegisterHotKey(None, _HOTKEY_ID,
                                                    umschalt | _MOD_NOREPEAT, taste):
@@ -137,3 +175,47 @@ class GlobalHotkey(QAbstractNativeEventFilter):
                 self._callback()
                 return True, 0
         return False, 0
+
+
+class KeyDialog(QDialog):
+    """Fragt nach einer Taste: Die nächste, die gedrückt wird, samt Ctrl,
+    Shift oder Alt. ``chosen`` ist danach ihr Name (§custom_key)."""
+
+    # Ohne die geht im Spiel nichts mehr: Chat, Bestätigen, Ausweichen.
+    _NICHT = {Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Tab, Qt.Key.Key_Backtab,
+              Qt.Key.Key_Space, Qt.Key.Key_Backspace}
+    _UMSCHALT = {Qt.Key.Key_Control, Qt.Key.Key_Shift, Qt.Key.Key_Alt, Qt.Key.Key_Meta,
+                 Qt.Key.Key_AltGr, Qt.Key.Key_CapsLock}
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Ring key")
+        self.chosen = ""
+        self.hint = QLabel(
+            "Press the key you want to hold for the ring,\n"
+            "with Ctrl, Shift or Alt if you like.\n\n"
+            "While the Delve window is open and Path of Exile is in front,\n"
+            "the game no longer sees this key. Esc cancels.")
+        aufbau = QVBoxLayout(self)
+        aufbau.addWidget(self.hint)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 — Qt-Name
+        taste = Qt.Key(event.key())
+        if taste in self._UMSCHALT:
+            return                      # erst mit der eigentlichen Taste
+        if taste == Qt.Key.Key_Escape:
+            self.reject()
+            return
+        umschalt = event.modifiers()
+        if (taste in self._NICHT or umschalt & Qt.KeyboardModifier.MetaModifier
+                or not event.nativeVirtualKey()):
+            self.hint.setText("That key cannot be used, the game or Windows needs it.\n"
+                              "Press another one, or Esc to cancel.")
+            return
+        name = QKeySequence(event.keyCombination()).toString(
+            QKeySequence.SequenceFormat.NativeText)
+        self.chosen = custom_key(modifiers_of(
+            bool(umschalt & Qt.KeyboardModifier.ControlModifier),
+            bool(umschalt & Qt.KeyboardModifier.ShiftModifier),
+            bool(umschalt & Qt.KeyboardModifier.AltModifier)), event.nativeVirtualKey(), name)
+        self.accept()

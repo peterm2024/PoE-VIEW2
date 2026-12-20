@@ -25,24 +25,26 @@ from pathlib import Path
 from typing import NamedTuple
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QImage, QKeySequence, QPainter, QPen, QShortcut
+from PySide6.QtGui import (QColor, QCursor, QImage, QKeySequence, QPainter, QPalette, QPen,
+                           QShortcut)
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog,
-                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu,
+                               QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu,
                                QMessageBox, QPushButton, QSplitter, QTableWidget,
-                               QTableWidgetItem, QToolTip, QVBoxLayout, QWidget)
+                               QTableWidgetItem, QToolButton, QToolTip, QVBoxLayout, QWidget)
 
 from poe_view.services import delve_log as dl
 from poe_view.services.delve_bosses import boss_of
-from poe_view.services.delve_depth import best_range, depth_range, monster_level
+from poe_view.services.delve_depth import best_range, depth_range, monster_level, shares
 from poe_view.services.delve_map import MapStore
 from poe_view.services.delve_ocr import ScreenReading, Supplies
 from poe_view.services.lab_runs import format_duration
 from poe_view.ui.delve_minimap import MineMapView
 from poe_view.ui.delve_ring import NOTICE_MS, CursorRing, Notice
 from poe_view.ui.delve_tiles import TileRow, supply_tiles, trip_tiles
-from poe_view.ui.game_capture import HOTKEYS, LEFT_OF_ONE, GlobalHotkey, game_is_foreground
+from poe_view.ui.game_capture import (LEFT_OF_ONE, GlobalHotkey, KeyDialog, game_is_foreground,
+                                      key_label)
 from poe_view.ui.taskbar import show_in_taskbar
-from poe_view.ui.theme import DASH_BAD, DASH_OK
+from poe_view.ui.theme import DASH_BAD, DASH_OK, blend
 from poe_view.ui.xp_graph import axis_label
 
 log = logging.getLogger(__name__)
@@ -58,6 +60,39 @@ _NODE_NUMBERS = range(2, 10)
 _LATEST, _ALL = "latest", "all"
 # Die Antwort steht nach 0,1 s im Log, das im Takt von zwei Sekunden gelesen wird.
 KILLS_ANSWER_MS = 5000
+# Rahmen um Taste, "?" und /kills, je (dunkles Windows?). Peter, 2026-12-20:
+# "Umrande den Key-Bereich mit rot. Das ist wichtig sonst kapiert das
+# niemand." Gegen den Fenstergrund mindestens 3 : 1 (Bedienelement).
+KEY_FRAME_COLORS = {True: "#e05a4a", False: "#c62828"}
+# In der Tastenauswahl: frei wählen (§KeyDialog).
+_WAEHLEN = "?"
+# Peter, 2026-12-20: "einen expliziten Hilfetext für die Tastenprozedur".
+RING_HELP = """How to use the ring
+
+1. Keep the Delve window open; minimised is fine. The ring key works only
+   while Path of Exile is in front.
+2. In the mine, open the Subterranean Chart.
+3. Move the mouse onto the next node and wait until the game shows
+   its tooltip (depth, monster level, cost). Without the tooltip on the
+   picture, the node's depth and cost are missing.
+4. Only then hold the ring key. A ring appears around the mouse.
+5. Double-click the node. The first click takes one picture and reads
+   your Sulphite, Azurite, flares and dynamite, the node from its
+   tooltip and the paths on the chart; the game does not get it. With
+   "Also send /kills" it also sends /kills once. The second click goes
+   to the game and starts the delve.
+6. Let go of the key.
+7. Going back to the camp works the same way: point at "Visit: Mine
+   Encampment", hold the ring key and double-click. A node lasts from one
+   click on the ring to the next, so this click ends or pauses the delve;
+   without it the last node has no end.
+
+If the ring turns red, your flares or dynamite are not full and the
+second click is held back. Click once more to go anyway, or let go and
+restock first. On "Visit: Mine Encampment" it never turns red.
+
+The picture never leaves this PC. Only if something on it could not be
+read is it kept, in the log folder (the last 20)."""
 WARNING_MS = 6000
 
 
@@ -69,6 +104,12 @@ class Bar(NamedTuple):
     label: str = ""                             # unter dem Balken
     depths: tuple[int, int] | None = None       # von, bis — für den guten Bereich
     best: tuple[int, int] | None = None         # der gute Bereich DIESES Balkens
+    level: int = 0                              # Charakterlevel damals
+    # Ohne eigenen Level den heutigen nehmen? Beim Vergleich nach Tiefe ja
+    # ("wohin jetzt"), bei einem einzelnen Knoten nein: Ein geratenes Band
+    # verwirrte (Peter, 2026-12-20: "Was hat es mit diesem Bereich am Anfang
+    # auf sich?" — 101–145 für Level 88 an einem Knoten auf Level 85).
+    fallback: bool = True
 
 
 def _wann(at: datetime) -> str:
@@ -167,9 +208,10 @@ def depth_bars(data: dl.DelveData) -> list[Bar]:
         # Der Bereich für den Level von damals, nicht den heutigen (Peter,
         # 2026-12-20: "da ich heute Nacht um 2:00 noch keine 87 war").
         bereich = best_range(n.character_level)
-        if bereich is not None:
-            text += f"\nBest for level {n.character_level}: depth {_spanne(bereich)}"
-        balken.append(Bar(sum(n.depths) / 2, text, depths=n.depths, best=bereich))
+        text += (f"\nBest for level {n.character_level}: depth {_spanne(bereich)}" if bereich
+                 else "\nCharacter level back then unknown")
+        balken.append(Bar(sum(n.depths) / 2, text, depths=n.depths, best=bereich,
+                          level=n.character_level, fallback=False))
     return balken
 
 
@@ -232,6 +274,9 @@ METRICS: tuple[Metric, ...] = tuple(Metric(*m) for m in (
 # Verlust (rot).
 OUTSIDE = "#8c8c8c"
 
+# Wie schnell das Grün nachlässt, wie auf der Mini-Karte (§delve_minimap).
+_ABFALL = 3
+
 # So viele Balken passen noch lesbar nebeneinander; gezeigt werden die jüngsten.
 MAX_BARS = 60
 
@@ -249,21 +294,39 @@ class BarChart(QWidget):
         self._format: Callable[[float], str] = str
         self._empty = ""
         self._best: tuple[int, int] | None = None
-        self._zeichnen = False
+        self._zeichnen = self._tiefe = False
+        self._level = 0
 
     def set_bars(self, bars: list[Bar], fmt: Callable[[float], str], empty: str,
-                 best: tuple[int, int] | None = None, is_depth: bool = False) -> None:
-        """``best`` ist der gute Tiefenbereich, wo ein Balken keinen eigenen
-        hat: Balken mit ``depths`` außerhalb werden grau. ``is_depth``: Die
-        Höhe der Balken ist selbst eine Tiefe, dann liegt hinter jedem sein
-        Bereich als Band."""
+                 best: tuple[int, int] | None = None, is_depth: bool = False,
+                 level: int = 0) -> None:
+        """``best`` ist der gute Tiefenbereich, ``level`` der Charakterlevel,
+        wo ein Balken keine eigenen hat. ``is_depth``: Die Höhe der Balken ist
+        selbst eine Tiefe, dann liegt hinter jedem sein Bereich als Band, und
+        die Achse beginnt knapp unter dem flachsten Balken."""
         self._bars, self._format, self._empty = bars[-MAX_BARS:], fmt, empty
-        self._best = best
+        self._best, self._level, self._tiefe = best, level, is_depth
         self._zeichnen = is_depth and any(self.range_of(b) for b in self._bars)
         self.update()
 
+    def colour_of(self, bar: Bar) -> QColor:
+        """Grau bis Grün, je mehr XP die Tiefe für den Level von damals
+        verspricht, wie der Grund der Mini-Karte (Peter, 2026-12-20: "mach die
+        Balkenfarbe als Verlauf"). Grau statt Schwarz: Ein schwarzer Balken
+        verschwände auf dem dunklen Grund. Ohne Tiefe grün, Verlust rot."""
+        if bar.value < 0:
+            return QColor(DASH_BAD)
+        level = bar.level or (self._level if bar.fallback else 0)
+        if bar.depths is not None and not level and not bar.fallback:
+            return QColor(OUTSIDE)                  # Level damals unbekannt
+        anteil = (shares(level).get(monster_level(round(sum(bar.depths) / 2)))
+                  if bar.depths is not None else None)
+        if anteil is None:
+            return QColor(DASH_OK if self.is_good(bar) else OUTSIDE)
+        return blend(QColor(OUTSIDE), QColor(DASH_OK), anteil ** _ABFALL)
+
     def range_of(self, bar: Bar) -> tuple[int, int] | None:
-        return bar.best or self._best
+        return bar.best or (self._best if bar.fallback else None)
 
     def is_good(self, bar: Bar) -> bool:
         bereich = self.range_of(bar)
@@ -271,10 +334,16 @@ class BarChart(QWidget):
                 or (bar.depths[0] <= bereich[1] and bar.depths[1] >= bereich[0]))
 
     def _grenzen(self) -> tuple[float, float]:
-        """Höchster und niedrigster Wert der Achse."""
-        werte = [0.0, *(b.value for b in self._bars)]
+        """Höchster und niedrigster Wert der Achse. Tiefen beginnen knapp
+        unter dem flachsten Balken oder Band, auf Zehn abgerundet (Peter:
+        "die Achse ab 60") — ab 0 sahen 70 und 80 gleich aus."""
+        werte = [b.value for b in self._bars]
         if self._zeichnen:
-            werte += [r[1] for r in map(self.range_of, self._bars) if r]
+            bereiche = [r for r in map(self.range_of, self._bars) if r]
+            werte += [r[1] for r in bereiche] + [r[0] for r in bereiche]
+        if self._tiefe and werte and min(werte) > 0:
+            return max(werte), max(0, (min(werte) - 5) // 10 * 10)
+        werte.append(0.0)
         return max(werte), min(werte)
 
     def bands(self) -> list[QRectF | None]:
@@ -307,14 +376,15 @@ class BarChart(QWidget):
         flaeche = self._plot()
         oben, unten = self._grenzen()
         spanne = (oben - unten) or 1.0
-        null = flaeche.top() + oben / spanne * flaeche.height()
+        basis = max(unten, 0.0)         # die Linie, auf der die Balken stehen
+        null = flaeche.top() + (oben - basis) / spanne * flaeche.height()
         # Höchstens 40 px breit, sonst füllt ein einzelner Balken alles.
         breit = max(40.0, *(self.fontMetrics().horizontalAdvance(b.label) + 12.0
                             for b in self._bars))
         schritt = min(breit, flaeche.width() / len(self._bars))
         rects = []
         for i, b in enumerate(self._bars):
-            hoehe = max(1.0, abs(b.value) / spanne * flaeche.height())
+            hoehe = max(1.0, abs(b.value - basis) / spanne * flaeche.height())
             rects.append(QRectF(flaeche.left() + i * schritt, null - hoehe if b.value >= 0 else null,
                                 max(1.0, schritt - 2), hoehe))
         return rects
@@ -343,8 +413,7 @@ class BarChart(QWidget):
             if band is not None:
                 maler.fillRect(band, grund)
         for b, r in zip(self._bars, rects):
-            maler.fillRect(r, QColor(OUTSIDE if not self.is_good(b)
-                                     else DASH_OK if b.value >= 0 else DASH_BAD))
+            maler.fillRect(r, self.colour_of(b))
             if b.label:
                 maler.setPen(text)
                 maler.drawText(QRectF(r.left() - 6, flaeche.bottom() + 2, r.width() + 12,
@@ -559,6 +628,7 @@ class DelveWindow(QDialog):
                  leads_home: Callable[[QImage], bool] = lambda bild: False,
                  league: Callable[[], str] = lambda: "",
                  league_lookup: Callable[[], Callable[[datetime], str]] | None = None,
+                 level_lookup: Callable[[], Callable[[datetime], int]] | None = None,
                  maps: MapStore | None = None) -> None:
         """``grab(ganz)`` nimmt ein Bild auf, die Ecke oder das ganze
         Spielfenster, ``None`` ohne Spiel; ``read(bild, ganz)`` liest es und
@@ -568,7 +638,9 @@ class DelveWindow(QDialog):
         Dynamit sofort beim Klick, ``leads_home(bild)`` sagt, ob er zurück ins
         Lager führt. ``league()`` ist die Liga, in der gespielt wird, und
         ``league_lookup()`` liefert "Zeitpunkt → Liga": Gezeigt werden nur die
-        Ausflüge dieser Liga, denn jede hat ihre eigene Mine. ``maps`` hält die Mini-Karte am rechten Rand, die aus den
+        Ausflüge dieser Liga, denn jede hat ihre eigene Mine.
+        ``level_lookup()`` liefert "Zeitpunkt → Charakterlevel" aus der
+        Client.txt (§dl.level_timeline). ``maps`` hält die Mini-Karte am rechten Rand, die aus den
         Bildern des Rings wächst (§delve_map); ohne ``grab`` bliebe sie leer und fehlt."""
         super().__init__(parent)
         self.setWindowTitle("Delve")
@@ -601,6 +673,7 @@ class DelveWindow(QDialog):
         self._character_level = character_level
         self._read_supplies, self._leads_home = read_supplies, leads_home
         self._league, self._league_lookup = league, league_lookup
+        self._level_lookup = level_lookup
         self._heimweg = False
         self._vorrat = Supplies()
         self._maps = maps if grab is not None else None
@@ -710,23 +783,24 @@ class DelveWindow(QDialog):
         self.read_button.clicked.connect(lambda: self.read_from_game())
         self.hotkey_combo = QComboBox()
         self.hotkey_combo.addItem("No key", "")
-        for name in HOTKEYS:
-            self.hotkey_combo.addItem("^ (key left of 1)" if name == LEFT_OF_ONE else name, name)
+        self.hotkey_combo.addItem(key_label(LEFT_OF_ONE), LEFT_OF_ONE)
+        if hotkey not in ("", LEFT_OF_ONE):
+            self.hotkey_combo.addItem(key_label(hotkey), hotkey)
+        self.hotkey_combo.addItem("Choose a key…", _WAEHLEN)
         self.hotkey_combo.setCurrentIndex(max(0, self.hotkey_combo.findData(hotkey)))
+        self._vorige_taste = self.hotkey_combo.currentIndex()
         self.hotkey_combo.setToolTip(
-            "Hold this key in the game: a ring appears around the mouse.\n"
-            "First click: takes one picture of the game window and reads your Sulphite\n"
-            "and the node under the mouse on the Subterranean Chart. The ring is gone.\n"
-            "Second click: goes to the game as usual and starts the delve.\n"
-            "The ring turns red if your flares or dynamite are not restocked, and holds\n"
-            "the second click back, except on your way to the mine encampment.\n\n"
-            "A node lasts from one click on the ring to the next. Click it once more\n"
-            "before you leave the mine, so the last one has an end.\n\n"
-            "The picture is never sent anywhere. Only if something on it could not be\n"
-            "read is it kept on this PC, in the log folder (the last 20).\n\n"
-            "The key only works while this window is open and Path of Exile is in\n"
-            "front; the game does not see it.")
+            "Point at a node until the game shows its tooltip, then hold this key\n"
+            "and double-click the node: the first click reads the chart, the second\n"
+            "starts the delve. ? explains it step by step. Any key can be chosen;\n"
+            "the game does not see it while the Delve window is open and Path of Exile\n"
+            "is in front.")
         self.hotkey_combo.currentIndexChanged.connect(self._taste_gewaehlt)
+        self.ring_help = QToolButton()
+        self.ring_help.setText("?")
+        self.ring_help.setToolTip("How to use the ring")
+        self.ring_help.clicked.connect(self._ring_hilfe_zeigen)
+        self._ring_hilfe: QMessageBox | None = None
         self.kills_check = QCheckBox("Also send /kills")
         self.kills_check.setToolTip(
             "The first click on the ring also types /kills into the game's chat, once\n"
@@ -738,15 +812,38 @@ class DelveWindow(QDialog):
         self.kills_check.toggled.connect(
             lambda an: self._save_kills_on(an) if self._save_kills_on is not None else None)
         self.read_status = QLabel()
+        self.key_frame = QFrame()
+        self.key_frame.setObjectName("ringkey")
+        dunkel = self.palette().color(QPalette.ColorRole.Window).lightnessF() < 0.5
+        self.key_frame.setStyleSheet(f"#ringkey {{ border: 2px solid {KEY_FRAME_COLORS[dunkel]}; "
+                                     "border-radius: 6px; }")
+        rahmen = QHBoxLayout(self.key_frame)
+        rahmen.setContentsMargins(8, 3, 8, 3)
+        rahmen.addWidget(QLabel("Ring key:"))
+        rahmen.addWidget(self.hotkey_combo)
+        rahmen.addWidget(self.ring_help)
+        rahmen.addSpacing(8)
+        rahmen.addWidget(self.kills_check)
         zeile = QHBoxLayout()
         zeile.addWidget(self.read_button)
         zeile.addSpacing(12)
-        zeile.addWidget(QLabel("Ring key:"))
-        zeile.addWidget(self.hotkey_combo)
-        zeile.addWidget(self.kills_check)
+        zeile.addWidget(self.key_frame)
         zeile.addSpacing(12)
         zeile.addWidget(self.read_status, stretch=1)
         return zeile
+
+    def _ring_hilfe_zeigen(self) -> None:
+        """Nicht modal: Wer die Schritte beim Lesen ausprobiert, hat sie offen,
+        und ein modales Fenster sperrte den Ring (Peter, 2026-12-20: "Da das
+        aber modal ist funktioniert der Doppelklick nicht"). Bleibt über dem
+        Spiel, damit sie beim Lesen zu sehen ist."""
+        if self._ring_hilfe is None:
+            self._ring_hilfe = QMessageBox(QMessageBox.Icon.Information, "The ring", RING_HELP,
+                                           QMessageBox.StandardButton.Close, self)
+            self._ring_hilfe.setWindowModality(Qt.WindowModality.NonModal)
+            self._ring_hilfe.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
+        self._ring_hilfe.show()
+        self._ring_hilfe.raise_()
 
     def _ring_geklickt(self) -> bool:
         """Der erste Klick. Wahr hält auf: Der Vorrat ist nicht aufgefüllt.
@@ -871,14 +968,35 @@ class DelveWindow(QDialog):
 
     # Die Taste gehört uns nur, während gespielt wird (§game_is_foreground).
 
+    def _taste_fragen(self) -> str:
+        """Eigene Methode, damit Tests nicht auf einen Tastendruck warten."""
+        dialog = KeyDialog(self)
+        return dialog.chosen if dialog.exec() else ""
+
     def _taste_gewaehlt(self) -> None:
+        if self.hotkey_combo.currentData() == _WAEHLEN:
+            neu = self._taste_fragen()
+            self.hotkey_combo.blockSignals(True)
+            if not neu:
+                self.hotkey_combo.setCurrentIndex(self._vorige_taste)
+                self.hotkey_combo.blockSignals(False)
+                return
+            # Höchstens eine frei gewählte steht in der Liste, vor "Choose".
+            waehlen = self.hotkey_combo.findData(_WAEHLEN)
+            if waehlen > 2:
+                self.hotkey_combo.removeItem(2)
+                waehlen -= 1
+            self.hotkey_combo.insertItem(waehlen, key_label(neu), neu)
+            self.hotkey_combo.setCurrentIndex(waehlen)
+            self.hotkey_combo.blockSignals(False)
+        self._vorige_taste = self.hotkey_combo.currentIndex()
         name = self.hotkey_combo.currentData()
         if self._save_hotkey is not None:
             self._save_hotkey(name)
         self._hotkey.unregister()
         self.read_status.clear()
         if name and not self._hotkey.register(name):      # gleich sagen, nicht erst im Spiel
-            self.read_status.setText(f"{name} is already used by another program.")
+            self.read_status.setText(f"{key_label(name)} is already used by another program.")
         self._taste_abgleichen()
 
     def _taste_abgleichen(self) -> None:
@@ -923,6 +1041,8 @@ class DelveWindow(QDialog):
     def refresh(self) -> None:
         """Frisch laden; Auswahl, Markierung und Scrollposition bleiben."""
         self._data = self._load()
+        if self._level_lookup is not None:
+            self._data.level_at = self._level_lookup()
         liga = self._league()
         if liga and self._league_lookup is not None:
             self._data = dl.of_league(self._data, liga, self._league_lookup())
@@ -1044,7 +1164,7 @@ class DelveWindow(QDialog):
     def _graph_zeigen(self) -> None:
         m = METRICS[max(0, self.metric_combo.currentIndex())]
         self.chart.set_bars(m.build(self._data if m.all_trips else self._auswahl()), m.fmt,
-                            m.empty, best_range(self._stufe()), m.is_depth)
+                            m.empty, best_range(self._stufe()), m.is_depth, self._stufe())
 
     # --- Ablesungen ------------------------------------------------------ #
 

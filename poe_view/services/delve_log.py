@@ -35,6 +35,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from bisect import bisect_right
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -142,6 +143,9 @@ class DelveData:
     trips: list[Trip] = field(default_factory=list)
     xp: list[XpGain] = field(default_factory=list)
     readings: list[Reading] = field(default_factory=list)
+    # Zeitpunkt → Charakterlevel aus der Client.txt (``level_timeline``), 0
+    # wo unbekannt; ``None``: nur aus den XP. Wird nicht gespeichert.
+    level_at: Callable[[datetime], int] | None = field(default=None, compare=False)
 
 
 # --- Client.txt ---------------------------------------------------------- #
@@ -325,7 +329,8 @@ def nodes(data: DelveData) -> list[Node]:
                 azurite=az_b - az_a if az_a is not None and az_b is not None
                 and az_b >= az_a else None)))
     xp = _xp_verteilen(data.xp, strecken)
-    return [n._replace(xp=x, character_level=_charakter(data.xp, n))
+    return [n._replace(xp=x, character_level=(data.level_at(n.start) if data.level_at else 0)
+                       or _charakter(data.xp, n))
             for (_t, n), x in zip(strecken, xp)]
 
 
@@ -557,7 +562,26 @@ def only_trips(data: DelveData, trips: list[Trip]) -> DelveData:
         return any(t is x for x in trips)
     return DelveData(trips=list(trips),
                      xp=[x for x in data.xp if drin(_xp_trip(data.trips, x))],
-                     readings=[r for r in data.readings if drin(trip_of(data.trips, r.at))])
+                     readings=[r for r in data.readings if drin(trip_of(data.trips, r.at))],
+                     level_at=data.level_at)
+
+
+def level_timeline(level_ups: list[tuple[datetime, str, int]],
+                   character_at: Callable[[datetime], str]) -> Callable[[datetime], int]:
+    """Zeitpunkt → Level des Charakters, der da spielte: sein letzter
+    Aufstieg davor laut Client.txt ("… is now level 88"). Genau auch für
+    Knoten ohne XP und Ausflüge ohne laufendes PoE-VIEW2 (Peter,
+    2026-12-20: "nimm das Level aus der Client.txt"). 0 vor dem ersten
+    Aufstieg im Log oder ohne Charakter."""
+    je_name: dict[str, list[tuple[datetime, int]]] = {}
+    for at, name, level in sorted(level_ups):
+        je_name.setdefault(name, []).append((at, level))
+
+    def level(moment: datetime) -> int:
+        aufstiege = je_name.get(character_at(moment), [])
+        i = bisect_right(aufstiege, (moment, 10**6)) - 1
+        return aufstiege[i][1] if i >= 0 else 0
+    return level
 
 
 def of_league(data: DelveData, league: str, league_at: Callable[[datetime], str]) -> DelveData:
