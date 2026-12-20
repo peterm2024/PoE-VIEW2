@@ -642,9 +642,9 @@ whatever you levelled meanwhile into one absurd number.</p>
 <p>The <b>bar in front of a mod line</b> comes from your <b>mod
 collection</b>: it shows where this roll sits between the worst and the
 best you have ever seen of that mod, on items of the same rarity and
-league. A full bar is the best you know of, an empty one the worst — and
-those two ends are exact, a roll just short of the record never fills the
-bar completely. A <b>dimmed</b> bar means the comparison had to fall back
+league. A full bar is the best you know of — exactly, a roll just short of
+the record never fills it completely — and a thin stroke at the left is
+the worst. A <b>dimmed</b> bar means the comparison had to fall back
 on your permanent stash, because the item's own league has too few
 sightings yet. <b>No bar</b> means there is nothing to compare: the mod
 has only ever shown one value, or fewer than five sightings. <b>✦</b>
@@ -718,7 +718,8 @@ essence and influenced mods roll from tables of their own.</p>
 is known ends in its tier — <b>T1</b> in gold, <b>T2</b> in silver,
 <b>T3</b> in bronze — and the bar in front of it then measures against
 the real ladder, so a full bar means the best roll the game can give,
-not just the best you have seen. A line without a tier label has no
+not just the best you have seen. Mods with fixed steps, such as +2, +3 or
++4 to gem levels, fill it step by step. A line without a tier label has no
 known ladder (or a crafted, essence or influenced value beside it); its
 bar keeps comparing against your own collection. <b>T2/T3</b> means the
 value sits in two overlapping tiers. Uniques and corrupted items carry

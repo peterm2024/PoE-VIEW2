@@ -140,7 +140,17 @@ def ladder_rating(ladder: list, value: float) -> float | None:
     """Wo liegt der Wert in der ECHTEN Spanne der Leiter — 0 ist die
     unterste Sprosse unten, 1 die oberste oben (der beste mögliche Roll).
     ``None`` für Werte neben der Leiter (gecraftet, Essenz, beeinflusst)
-    und für eine entartete Leiter ohne Breite."""
+    und für eine entartete Leiter ohne Breite.
+
+    Hat jede Sprosse nur EINEN Wert ("+2/+3/+4 to Level of all Fire Spell
+    Skill Gems"), zählen die Stufen: +2 ist eine von dreien, nicht 0 %
+    (Peter, 2026-12-20: "Komplett leer und grau wirkt irgendwie wie 'nicht
+    vorhanden'")."""
+    if all(step.low == step.high for step in ladder):
+        stufen = sorted({step.low for step in ladder})
+        if value not in stufen:
+            return None
+        return (stufen.index(value) + 1) / len(stufen)
     lo = min(step.low for step in ladder)
     hi = max(step.high for step in ladder)
     if hi <= lo or not lo <= value <= hi:
@@ -211,16 +221,15 @@ def tail_for(item: Item, knowledge) -> Callable[[str, str], str]:
 def fill_cells(value: float, cells: int = BAR_CELLS) -> int:
     """Wie viele Zellen sind gefüllt?
 
-    Die beiden Ränder sind reserviert: **ganz voll nur bei genau 1.0,
-    ganz leer nur bei genau 0.0.** Ohne diese Klemmung sähe ein Roll bei
+    **Ganz voll nur bei genau 1.0.** Ohne diese Klemmung sähe ein Roll bei
     0,97 aus wie der beste je gesehene — und genau diese Aussage ist die
-    einzige, die der Balken hart trifft."""
+    einzige, die der Balken hart trifft. **Ganz leer nie:** Auch der
+    schlechteste Roll behält einen Strich links, sonst sähe der Mod aus
+    wie nicht vorhanden, und die Farbe der Prioritätenliste ginge verloren."""
     voll = round(value * cells)
     if voll >= cells and value < 1.0:
         voll = cells - 1
-    if voll <= 0 and value > 0.0:
-        voll = 1
-    return max(0, min(cells, voll))
+    return max(1, min(cells, voll))
 
 
 def _span(colour: str, zellen: int) -> str:

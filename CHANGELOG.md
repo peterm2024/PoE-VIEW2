@@ -73,6 +73,10 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Geändert
 
+- **Balken vor den Mods sind nie mehr ganz leer.** Der schlechteste Roll
+  behält einen Strich links, bei Werten der Prioritätenliste in deren Farbe.
+  Feste Stufen wie +2/+3/+4 zu Gem-Leveln füllen den Balken stufenweise;
+  +2 sah bisher aus wie nicht vorhanden (Peters Meldung).
 - **XP-Graph: ein Tod in einer Map ist jetzt zu sehen.** Der Balken zeigt
   grün, was verdient wurde, und rot darunter, was der Tod gekostet hat
   (10 % der Stufe). Vorher stand dort nur die Differenz, und fünf gute

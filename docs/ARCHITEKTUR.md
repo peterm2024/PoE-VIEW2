@@ -6192,10 +6192,12 @@ gemessene 42 px breit und damit rund 7 % Auflösung. Der Erstfund behält
 sein `✦` (plus zehn Zellen Auffüllung, die die Spaltenbreite auf ±1 px
 trifft) — ein goldener Vollbalken war die naheliegende Alternative und
 wurde verworfen, weil er sich als "Maximum" liest, und das ist beim
-Erstfund gerade die falsche Aussage. **Die Ränder sind geklemmt:** ganz
-voll nur bei genau 1.0, ganz leer nur bei genau 0.0. Ohne das sähe ein
-Roll bei 0,97 aus wie der beste je gesehene — und genau diese Aussage ist
-die einzige, die der Balken hart trifft.
+Erstfund gerade die falsche Aussage. **Ganz voll nur bei
+genau 1.0:** Ohne das sähe ein Roll bei 0,97 aus wie der beste je gesehene
+— und genau diese Aussage ist die einzige, die der Balken hart trifft.
+**Ganz leer nie** (seit 2026-12-20, Peter: "Komplett leer und grau wirkt
+irgendwie wie 'nicht vorhanden'"): Der schlechteste Roll behält einen
+Strich links, bei Werten der Prioritätenliste in deren Farbe.
 
 **Farben, gerechnet gegen den gemessenen Panel-Grund `#2d2d2d`:** Spur
 `#4a4a4a` (Kontrast 1,55, ΔE 9,5 — sichtbar, aber leise), Füllung
@@ -7095,7 +7097,9 @@ Detail-Panel des markierten Items und in die Paperdoll. Zwei Dinge
 **Der Balken misst gegen die echte Spanne** (`ladder_rating`): 0 ist
 die unterste Sprosse unten, 1 die oberste oben — voll heißt "der beste
 Roll, den das Spiel kennt", nicht mehr "der beste, den diese Sammlung
-kennt". Wo keine Leiter bekannt ist oder der Wert neben ihr liegt
+kennt". Hat jede Sprosse nur einen Wert (+2/+3/+4 zu Gem-Leveln, 32 Mods),
+zählen die Stufen: +2 ist ein Drittel, nicht 0 %. Wo keine Leiter bekannt
+ist oder der Wert neben ihr liegt
 (gecraftet, Essenz, beeinflusst — 9 % der tier-fähigen Sichtungen),
 bleibt der Sichtungs-Vergleich aus §4.52.2 unverändert stehen, samt
 seiner zwei Farbtöne. Der Erstfund behält sein ✦ — ein Fund ist ein

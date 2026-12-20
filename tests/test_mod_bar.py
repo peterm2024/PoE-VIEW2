@@ -36,8 +36,10 @@ def _sammlung(werte, *, rarity: int = 2, league: str = LEGACY_LEAGUE,
 
 # ------------------------------ Fuellstand ----------------------------- #
 
-def test_the_bar_is_empty_at_the_bottom_and_full_at_the_top() -> None:
-    assert mod_bar.fill_cells(0.0) == 0
+def test_the_bar_is_full_at_the_top_and_never_empty() -> None:
+    """Peter, 2026-12-20: "Komplett leer und grau wirkt irgendwie wie
+    'nicht vorhanden'"."""
+    assert mod_bar.fill_cells(0.0) == 1
     assert mod_bar.fill_cells(1.0) == mod_bar.BAR_CELLS
 
 
@@ -47,13 +49,6 @@ def test_a_near_best_roll_is_not_shown_as_the_best() -> None:
     und dann traefe er sie nicht mehr."""
     assert mod_bar.fill_cells(0.97) == mod_bar.BAR_CELLS - 1
     assert mod_bar.fill_cells(0.999) == mod_bar.BAR_CELLS - 1
-
-
-def test_a_barely_better_than_worst_roll_is_not_shown_as_the_worst() -> None:
-    """Dieselbe Klemmung am unteren Rand: Ein leerer Balken heisst "der
-    schlechteste, den ich kenne", nicht "fast der schlechteste"."""
-    assert mod_bar.fill_cells(0.01) == 1
-    assert mod_bar.fill_cells(0.02) == 1
 
 
 def test_the_middle_is_the_middle() -> None:
@@ -103,10 +98,10 @@ def test_a_full_bar_has_no_track_left() -> None:
     assert _zellen(voll) == mod_bar.BAR_CELLS + 2
 
 
-def test_an_empty_bar_is_all_track() -> None:
-    leer = mod_bar.bar_html(0.0)
-    assert mod_bar.COLOR_TRACK in leer
-    assert mod_bar.COLOR_FILL not in leer
+def test_the_worst_roll_keeps_a_stroke_in_its_colour() -> None:
+    strich = mod_bar.bar_html(0.0, colour="#123456")
+    assert "background-color:#123456" in strich and mod_bar.COLOR_TRACK in strich
+    assert _zellen(strich) == mod_bar.BAR_CELLS + 2
 
 
 # ------------------------------ mark_for ------------------------------- #
@@ -270,6 +265,16 @@ def test_the_ladder_rating_spans_the_whole_ladder() -> None:
     assert mod_bar.ladder_rating(ladder, 21) == (21 - 3) / (39 - 3)
     assert mod_bar.ladder_rating(ladder, 50) is None      # neben der Leiter
     assert mod_bar.ladder_rating(ladder, 2) is None
+
+
+def test_fixed_steps_are_counted() -> None:
+    """"+2 to Level of all Fire Spell Skill Gems" ist die unterste von drei
+    Stufen und zeigte einen leeren Balken (Peters Stab, 2026-12-20)."""
+    stufen = _leiter((2, 2, 2), (35, 3, 3), (77, 4, 4)).ladder("# to maximum Life", "Ring")
+    assert [mod_bar.ladder_rating(stufen, w) for w in (2, 3, 4)] == [1 / 3, 2 / 3, 1.0]
+    assert mod_bar.ladder_rating(stufen, 5) is None
+    einzige = _leiter((1, 1, 1)).ladder("# to maximum Life", "Ring")
+    assert mod_bar.ladder_rating(einzige, 1) == 1.0
 
 
 def test_ladder_tiers_count_from_the_top() -> None:
