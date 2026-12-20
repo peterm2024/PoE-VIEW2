@@ -37,6 +37,19 @@ def test_only_the_corner_is_taken(qapp, monkeypatch, faktor, erwartet) -> None:
     assert (bild.width(), bild.height()) == (580, 360)
 
 
+@pytest.mark.parametrize(("faktor", "maus"), [(1.0, QPoint(-1910, 260)),
+                                              (1.25, QPoint(-2040, 208))])
+def test_the_cursor_is_found_on_the_picture(qapp, monkeypatch, faktor, maus) -> None:
+    schirm = _Bildschirm(QPoint(-2560, 0), faktor)
+    monkeypatch.setattr(QGuiApplication, "screenAt", staticmethod(lambda punkt: schirm))
+    monkeypatch.setattr(gc.QCursor, "pos", staticmethod(lambda: maus))
+    monkeypatch.setattr(gc.kills_reminder, "game_window_rect",
+                        lambda: QRect(-2560, 60, 2560, 1380))
+    assert gc.cursor_in_game() == QPoint(650, 200)
+    monkeypatch.setattr(gc.kills_reminder, "game_window_rect", lambda: None)
+    assert gc.cursor_in_game() is None
+
+
 @pytest.mark.parametrize("fenster", [None, QRect(-32000, -32000, 160, 28)])
 def test_no_picture_without_a_visible_game(qapp, monkeypatch, fenster) -> None:
     monkeypatch.setattr(gc.kills_reminder, "game_window_rect", lambda: fenster)

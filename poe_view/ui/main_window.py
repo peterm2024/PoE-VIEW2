@@ -72,7 +72,7 @@ from poe_view.ui.mod_album import ModAlbumDialog
 from poe_view.ui.xp_graph import GRAPH_SPAN_S, XpPoint, pace_for_next_level
 from poe_view.ui import kills_reminder, lab_board
 from poe_view.ui.delve_window import DelveWindow
-from poe_view.ui.game_capture import LEFT_OF_ONE, grab_game_window
+from poe_view.ui.game_capture import LEFT_OF_ONE, cursor_in_game, grab_game_window
 from poe_view.ui.game_command import send_kills
 from poe_view.ui.zone_table import ZoneTableDialog
 from poe_view.ui.column_filter import PLACEHOLDER, FilterBar, FilterHeader
@@ -6760,7 +6760,7 @@ class MainWindow(QMainWindow):
             kills_on=self._settings().value(self._DELVE_KILLS_KEY, False, type=bool),
             save_kills_on=lambda an: self._settings().setValue(self._DELVE_KILLS_KEY, an),
             character_level=self._active_character_level,
-            read_supplies=delve_ocr.read_supplies,
+            read_supplies=delve_ocr.read_supplies, leads_home=self._delve_click_leads_home,
             maps=MapStore(lambda: self._account_name or "", self._active_league))
         self._delve_window.show()
 
@@ -6773,6 +6773,11 @@ class MainWindow(QMainWindow):
     def _grab_delve_screen(ganz: bool) -> QImage | None:
         """Nur die Ecke oben rechts, außer der Knoten soll mit."""
         return grab_game_window(None if ganz else delve_ocr.corner_rect)
+
+    @staticmethod
+    def _delve_click_leads_home(bild: QImage) -> bool:
+        maus = cursor_in_game()
+        return maus is not None and delve_ocr.leads_home(bild, maus)
 
     @staticmethod
     def _read_delve_image(bild: QImage, ganz: bool) -> delve_ocr.ScreenReading:

@@ -10575,6 +10575,10 @@ stehen auf der Karte, gelesen wird beim DRÜCKEN des ersten Klicks, rund
 - Überall, auch in der Mine. Anfangs nur im Lager, weil sich unterwegs
   nichts auffüllen lässt; dann lief Peter mit 3/9 Flares los ("Wir sollten
   den Ring-Button auch in der Mine blockieren"): Umkehren geht ja noch.
+- Außer auf dem Heimweg: Steht die Maus auf der Kachel "Visit: Mine
+  Encampment", bleibt der Klick frei (`leads_home`). Im Lager trägt dieselbe
+  Kachel "Visit: The Mine", dort gilt die Sperre. Den langen Namen liest
+  Windows oft nur in Teilen, "The" immer; entschieden wird danach.
 - Einen leeren Vorrat schreibt das Spiel reinrot. In Grau fehlte "0/9", und
   der Ring hielt gerade dann nicht auf. Bleibt ein Feld leer, wird deshalb
   nach dem Rotanteil gelesen (`_nur_rot`). "0/9" ist an einem echten Bild

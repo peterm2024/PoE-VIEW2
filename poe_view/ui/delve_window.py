@@ -500,15 +500,16 @@ class DelveWindow(QDialog):
                  save_kills_on: Callable[[bool], None] | None = None,
                  character_level: Callable[[], int] = lambda: 0,
                  read_supplies: Callable[[QImage], Supplies] | None = None,
+                 leads_home: Callable[[QImage], bool] = lambda bild: False,
                  maps: MapStore | None = None) -> None:
         """``grab(ganz)`` nimmt ein Bild auf, die Ecke oder das ganze
         Spielfenster, ``None`` ohne Spiel; ``read(bild, ganz)`` liest es und
         läuft im Hintergrund. Fehlt ``grab``, gibt es weder Knopf noch
         Ring. ``send_kills()`` schickt einmal ``/kills`` und nennt den Grund,
         wenn nicht (§game_command). ``read_supplies(bild)`` liest Flares und
-        Dynamit sofort beim Klick. ``maps`` hält
-        die Mini-Karte am rechten Rand, die aus den Bildern des Rings wächst
-        (§delve_map); ohne ``grab`` bliebe sie leer und fehlt."""
+        Dynamit sofort beim Klick, ``leads_home(bild)`` sagt, ob er zurück ins
+        Lager führt. ``maps`` hält die Mini-Karte am rechten Rand, die aus den
+        Bildern des Rings wächst (§delve_map); ohne ``grab`` bliebe sie leer und fehlt."""
         super().__init__(parent)
         self.setWindowTitle("Delve")
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint
@@ -538,7 +539,8 @@ class DelveWindow(QDialog):
             self._wache.setInterval(300)
             self._wache.timeout.connect(self._taste_abgleichen)
         self._character_level = character_level
-        self._read_supplies = read_supplies
+        self._read_supplies, self._leads_home = read_supplies, leads_home
+        self._heimweg = False
         self._vorrat = Supplies()
         self._maps = maps if grab is not None else None
         self._data = dl.DelveData()
@@ -650,8 +652,8 @@ class DelveWindow(QDialog):
             "First click: takes one picture of the game window and reads your Sulphite\n"
             "and the node under the mouse on the Subterranean Chart. The ring is gone.\n"
             "Second click: goes to the game as usual and starts the delve.\n"
-            "The ring turns red if your flares or dynamite are\n"
-            "not restocked, and holds the second click back.\n\n"
+            "The ring turns red if your flares or dynamite are not restocked, and holds\n"
+            "the second click back, except on your way to the mine encampment.\n\n"
             "A node lasts from one click on the ring to the next. Click it once more\n"
             "before you leave the mine, so the last one has an end.\n\n"
             "The picture is never sent anywhere. Only if something on it could not be\n"
@@ -684,12 +686,12 @@ class DelveWindow(QDialog):
         """Der erste Klick. Wahr hält auf: Der Vorrat ist nicht aufgefüllt.
         Auch unterwegs (Peter, 2026-12-20: "Ich bin mit fast leeren Flares
         losgerannt") — auffüllen geht nur in der Basis, aber umkehren eben
-        auch noch."""
+        auch noch. Genau dieser Klick, "Visit: Mine Encampment", ist frei."""
         self._warnung = ""
-        self._vorrat = Supplies()
+        self._vorrat, self._heimweg = Supplies(), False
         self.read_from_game(whole=True)
         v = self._vorrat
-        if not v.short:
+        if not v.short or self._heimweg:
             return False
         self._warnung = f"✗ Not restocked: {v.short}\nClick the node again to go anyway"
         self._melden("", False, QCursor.pos())
@@ -701,6 +703,7 @@ class DelveWindow(QDialog):
             return
         try:
             self._vorrat = self._read_supplies(bild)
+            self._heimweg = bool(self._vorrat.short) and self._leads_home(bild)
         except Exception:  # noqa: BLE001 — siehe Docstring
             log.exception("Delve: Vorrat nicht gelesen")
 

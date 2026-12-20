@@ -11,8 +11,8 @@ import logging
 import sys
 from collections.abc import Callable
 
-from PySide6.QtCore import QAbstractNativeEventFilter, QCoreApplication, QRect
-from PySide6.QtGui import QGuiApplication, QImage
+from PySide6.QtCore import QAbstractNativeEventFilter, QCoreApplication, QPoint, QRect
+from PySide6.QtGui import QCursor, QGuiApplication, QImage
 
 from poe_view.ui import kills_reminder
 
@@ -41,6 +41,18 @@ def grab_game_window(bereich: Callable[[int, int], QRect] | None = None) -> QIma
                                  round(teil.height() / faktor)).toImage()
     bild.setDevicePixelRatio(1.0)
     return None if bild.isNull() else bild
+
+
+def cursor_in_game() -> QPoint | None:
+    """Wo die Maus auf dem Bild von ``grab_game_window()`` steht, in dessen
+    Pixeln. Umrechnung wie dort, nur rückwärts."""
+    spiel = kills_reminder.game_window_rect()
+    maus = QCursor.pos()
+    bildschirm = QGuiApplication.screenAt(maus)
+    if spiel is None or bildschirm is None:
+        return None
+    ecke = bildschirm.geometry().topLeft()
+    return (maus - ecke) * bildschirm.devicePixelRatio() + ecke - spiel.topLeft()
 
 
 _MOD_CONTROL, _MOD_NOREPEAT, _VK_F1 = 0x0002, 0x4000, 0x70

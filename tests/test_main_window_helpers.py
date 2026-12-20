@@ -11317,6 +11317,12 @@ def test_the_delve_ring_reads_the_whole_window_the_button_only_the_corner(
         assert fenster._send_kills is mw.send_kills
         assert fenster._character_level == win._active_character_level
         assert fenster._read_supplies is delve_ocr.read_supplies
+        maus = [None]
+        monkeypatch.setattr(mw, "cursor_in_game", lambda: maus[0])
+        monkeypatch.setattr(delve_ocr, "leads_home", lambda *was: was)
+        assert fenster._leads_home("b") is False            # kein Spielfenster
+        maus[0] = "da"
+        assert fenster._leads_home("b") == ("b", "da")
         assert not fenster.kills_check.isChecked()         # ab Werk aus
         fenster.kills_check.setChecked(True)
         assert win._settings().value("delve/send_kills", False, type=bool) is True

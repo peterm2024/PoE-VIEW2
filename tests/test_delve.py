@@ -663,6 +663,27 @@ def test_the_ring_holds_back_without_full_supplies(qapp, vorrat, fehlt) -> None:
     ring.stop()
 
 
+def test_the_way_home_is_never_held_back(qapp) -> None:
+    """Peter, 2026-12-20: "Wenn ich zurück in die Basis porten will kommt die
+    Meldung bzgl restock auch, was nicht sinnvoll ist"."""
+    heim = [True]
+    quelle, fenster = _vorrat_fenster(KNAPP, leads_home=lambda bild: heim[0] or 1 / 0)
+    ring = fenster._ring
+    ring.start()
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
+    assert not ring.isVisible()
+    _abwarten(fenster)
+    assert "Not restocked" not in fenster._notice.label.text()
+    assert any(r.note == KNAPP.text for r in quelle.data.readings)      # gelesen wird trotzdem
+    ring.stop()
+    heim[0] = False             # nicht erkannt: Der vorige Klick zählt nicht mehr
+    ring.start()
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
+    assert ring.isVisible()
+    _abwarten(fenster)
+    ring.stop()
+
+
 def test_a_fast_double_click_is_held_back_too(qapp) -> None:
     """Der zweite Klick kommt bei Qt als Doppelklick an."""
     _quelle, fenster = _vorrat_fenster(KNAPP)

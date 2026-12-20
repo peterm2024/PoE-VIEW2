@@ -52,7 +52,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from PySide6.QtCore import QRect, Qt
+from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QColor, QImage, QPainter
 
 from poe_view import config
@@ -89,6 +89,9 @@ _SKALEN_GANZ = (1.5, 1)
 # und oben links "Visit: …".
 _VORRAT_X, _VORRAT_B, _VORRAT_H = 550, 70, 36
 _VORRAT_Y = (117, 163, 211)
+# Die Kachel oben links auf der Karte, "Visit: …", und darin ihr Text.
+_KACHEL = (-690, 150, 330, 95)
+_KACHEL_TEXT = (-600, 160, 260, 80)
 # Größe und Schwelle je Versuch (None: das Bild, wie es ist). An sieben
 # Bildern in drei Auflösungen (2026-12-20) nie falsch; zusammen 50 ms.
 _VERSUCHE = ((1.5, None), (2, None), (3, None), (4, None),
@@ -440,6 +443,26 @@ def read_supplies(bild: QImage, erkennen: Recognizer | None = None) -> Supplies:
     if flares is None and dynamit is None:
         return Supplies()           # keine Karte offen; eine Zahl allein kann alles sein
     return Supplies(azurite, flares, dynamit)
+
+
+def leads_home(bild: QImage, maus: QPoint, erkennen: Recognizer | None = None) -> bool:
+    """Ob die Maus auf "Visit: Mine Encampment" steht, dem Rückweg ins Lager.
+    Im Lager steht an derselben Stelle "Visit: The Mine". Vom langen Namen
+    liest Windows öfter nur Teile, "The" kam in jedem Bild an; deshalb
+    entscheidet das Fehlen von "The"."""
+    erkennen = erkennen or recognize
+    if bild.isNull():
+        return False
+    faktor = bild.height() / _HOEHE
+
+    def kasten(x: float, y: float, b: float, h: float) -> QRect:
+        return QRect(round(bild.width() / 2 + x * faktor), round(y * faktor),
+                     round(b * faktor), round(h * faktor))
+    if not kasten(*_KACHEL).contains(maus):
+        return False
+    text = "".join(w.text.lower() for s in (1, 2)
+                   for w in erkennen(_skaliert(bild.copy(kasten(*_KACHEL_TEXT)), s / faktor)))
+    return bool(text) and "the" not in text
 
 
 def _nur_rot(bild: QImage) -> QImage:

@@ -3,6 +3,7 @@ was aus den Wörtern wird. Die Wortlagen stammen aus echten Lesungen von
 Peters Screenshots (2026-12-20), die Bilder selbst liegen nicht im Repo."""
 
 import pytest
+from PySide6.QtCore import QPoint
 from PySide6.QtGui import QColor, QImage, QPainter, qGray
 
 from poe_view import config
@@ -234,6 +235,21 @@ def test_the_chart_tells_the_supplies(qapp) -> None:
     assert vorrat == o.Supplies(1283, (1, 9), (3, 3))
     assert vorrat.short == "flares 1/9"
     assert vorrat.text == "Azurite 1,283 · flares 1/9 · dynamite 3/3"
+
+
+@pytest.mark.parametrize(("text", "heim"), [
+    ("VISIT: MINE ENCAMPMENT (UPGRADES AVAILABLE!)", True),
+    ("VISIT: MINE (UPG5 AMPMENTAVAILABLE!)", True),              # so kam es am 2026-12-20 an
+    ("VISIT: THE MINE (UPGRADES AVAILABLE!)", False), ("VISIT: THE (UPGRADES", False), ("", False)])
+def test_the_tile_back_to_the_encampment(qapp, text, heim) -> None:
+    def erkennen(_bild: QImage) -> list[Word]:
+        return [w(t, 0, 0) for t in text.split()]
+    for maus in (QPoint(640, 200), QPoint(880, 220)):
+        assert o.leads_home(_bild(), maus, erkennen) is heim
+    # Daneben liegen Knoten, und darunter geht die Karte weiter.
+    for maus in (QPoint(640, 260), QPoint(960, 200), QPoint(1280, 700)):
+        assert not o.leads_home(_bild(), maus, erkennen)
+    assert not o.leads_home(QImage(), QPoint(640, 200), erkennen)
 
 
 def test_without_a_chart_there_are_no_supplies(qapp) -> None:
