@@ -25,3 +25,10 @@ def test_no_module_holds_a_path_into_the_real_data_folder() -> None:
             if isinstance(wert, Path) and (wert == _ECHT or _ECHT in wert.parents):
                 treffer.append(f"{modul.__name__}.{name}")
     assert treffer == [], "als Funktion bilden statt als Modul-Konstante"
+
+
+def test_there_is_always_an_application() -> None:
+    """Bewusst ohne ``qapp`` — allein gestartet fällt er ohne die Fixture
+    in conftest.py (FALLSTRICKE #119)."""
+    from PySide6.QtWidgets import QApplication
+    assert QApplication.instance() is not None

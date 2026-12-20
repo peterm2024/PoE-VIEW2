@@ -47,6 +47,7 @@ _BLOECKE_JE_PROZESS = 4
 # und unter voller Last laufen trotzdem noch drei Blöcke nebeneinander.
 _FREI_LASSEN = 2
 _MINDESTENS = 3
+_PUNKTE_RE = re.compile(r"^([.FEsxX]+)(?:\s+\[\s*\d+%\])?$")
 _ERGEBNIS_RE = re.compile(r"(\d+) (passed|failed|errors?|skipped|xfailed|xpassed)\b")
 
 
@@ -92,8 +93,20 @@ def count_results(ausgabe: str) -> dict[str, int]:
     return {}
 
 
+def crashed_at(ausgabe: str, ids: list[str]) -> str:
+    """Der Test, bei dem ein Block abgestürzt ist — pytest malt je fertigem
+    Test ein Zeichen, der nächste war es also. Leer, wenn er bis zum Ende
+    kam."""
+    if count_results(ausgabe):
+        return ""
+    fertig = sum(len(m.group(1)) for z in ausgabe.splitlines()
+                 if (m := _PUNKTE_RE.match(z.strip())))
+    return ids[fertig] if fertig < len(ids) else "nach dem letzten Test"
+
+
 def _pytest(argumente: list[str], ordner: Path) -> subprocess.CompletedProcess:
-    umgebung = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    umgebung = {**os.environ, "PYTHONIOENCODING": "utf-8",
+                "PYTHONUNBUFFERED": "1"}      # sonst nimmt ein Absturz die Punkte mit
     umgebung.setdefault("QT_QPA_PLATFORM", "offscreen")
     return subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *argumente],
@@ -129,11 +142,14 @@ def run(auswahl: list[str], prozesse: int, ordner: Path = PROJEKT) -> int:
             for art, zahl in count_results(ergebnis.stdout).items():
                 summe[art] = summe.get(art, 0) + zahl
             print(f"  [{fertig}/{len(bloecke)}] {time.monotonic() - start:4.0f} s", flush=True)
-            if ergebnis.returncode:
+            stelle = crashed_at(ergebnis.stdout, bloecke[laeufe[lauf]])
+            if ergebnis.returncode or stelle:
                 kaputt = True
                 print(f"--- Block {laeufe[lauf]} (Rückgabewert {ergebnis.returncode}), "
                       f"ab {bloecke[laeufe[lauf]][0]}")
                 print(ergebnis.stdout, ergebnis.stderr, sep="\n", flush=True)
+                if stelle:
+                    print(f"ABGESTÜRZT bei {stelle}", flush=True)
 
     gelaufen = sum(summe.values())
     print(", ".join(f"{zahl} {art}" for art, zahl in sorted(summe.items()))

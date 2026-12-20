@@ -40,7 +40,17 @@ def test_failures_and_crashes_reach_the_result(tmp_path, capsys, letzter, rueckg
         "".join(f"def test_{n}(): assert True\n" for n in range(5))
         + f"def test_letzter(): {letzter}\n", encoding="utf-8")
     assert run_tests.run([], 1, tmp_path) == rueckgabe
-    assert meldung in capsys.readouterr().out
+    ausgabe = capsys.readouterr().out
+    assert meldung in ausgabe
+    assert ("ABGESTÜRZT bei test_probe.py::test_letzter" in ausgabe) == ("_exit" in letzter)
+
+
+def test_a_crash_names_the_test_after_the_last_finished_one() -> None:
+    ids = [f"t.py::{n}" for n in range(6)]
+    assert run_tests.crashed_at("", ids) == "t.py::0"
+    assert run_tests.crashed_at(".F                [ 33%]\n.x", ids) == "t.py::4"
+    assert run_tests.crashed_at("......\n6 passed in 1.0s", ids) == ""
+    assert run_tests.crashed_at("......", ids) == "nach dem letzten Test"
 
 
 def test_an_empty_selection_is_not_green(tmp_path) -> None:

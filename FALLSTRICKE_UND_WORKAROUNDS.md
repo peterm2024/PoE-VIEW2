@@ -2761,3 +2761,24 @@ mit umgebogen. `tests/test_isolation.py` sucht jetzt in ALLEN Modulen nach
 Pfaden in den echten Ordner. Er importiert sie beim Sammeln: Erst im Test
 geladen, bekämen sie schon den umgebogenen Ordner, und der Wächter sähe
 nichts (bei der Gegenprobe aufgefallen).
+
+## 119. Ein ganzer Testblock fehlte, aber nur manchmal
+
+**Symptom:** `tools/run_tests.py` meldete ab und zu "2929 Tests
+aufgezählt, 2872 gelaufen", der nächste Lauf war vollständig. Keine
+Ausgabe, nur Rückgabewert 3221226505 (0xC0000409).
+
+**Ursache:** Ein Test in `test_item_zoom.py` baut ein `QPixmap` ohne die
+Fixture `qapp`. Ohne `QApplication` bricht Qt den Prozess hart ab. Im
+normalen Lauf hat sie längst ein früherer Test angelegt; hier stand er
+als ERSTER in seinem Block. Wo die Blöcke anfangen, hängt von der
+Prozesszahl ab und die von der CPU-Last — daher "manchmal". Mit demselben
+Block stürzte es 400 von 400 Mal ab.
+
+**Behoben:** Eine Autouse-Fixture legt immer eine Anwendung an. Außerdem
+nennt `run_tests.py` jetzt den Test, bei dem ein Block abgestürzt ist
+(`crashed_at`).
+
+**Lehre:** Bei "manchmal" zuerst genau die fehlgeschlagene Aufteilung
+wiederholen, nicht die verdächtigen Tests: 84 Wiederholungen der gerade
+geänderten Tests hatten nichts gezeigt.

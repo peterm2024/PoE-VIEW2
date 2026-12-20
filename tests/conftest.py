@@ -15,6 +15,15 @@ def qapp():
     yield QApplication.instance() or QApplication([])
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _immer_eine_qt_anwendung():
+    """Auch für Tests, die ``qapp`` vergessen: Ohne Anwendung bricht schon
+    ein ``QPixmap`` den ganzen Prozess ab. Sonst fällt das nur auf, wenn so
+    ein Test als erster seines Blocks dran ist (FALLSTRICKE #119). Nicht
+    über ``qapp``, das manche Module enger gefasst überschreiben."""
+    yield QApplication.instance() or QApplication([])
+
+
 @pytest.fixture(autouse=True)
 def _isolated_local_state(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     """Isoliert MainWindow() von echtem lokalem State: OAuth-Token (FALLSTRICKE #6),
