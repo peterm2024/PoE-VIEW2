@@ -10571,7 +10571,9 @@ stehen auf der Karte, gelesen wird beim DRÜCKEN des ersten Klicks, rund
   Rückweg ins Lager steht nicht im Log.
 - Den Schrägstrich liest Windows oft als 1 ("213" = 2/3); an sieben Bildern
   in drei Auflösungen nie falsch, dreimal fehlte eine Zahl.
-- Stand an jeder Ablesung in der Tabelle ("Details").
+- Stand an jeder Ablesung in der Tabelle ("Details"), der jüngste mit
+  Uhrzeit fest über der Zusammenfassung (`stock_text`; Peter: "Seh ich mein
+  Azurite und Co im PV irgendwo?").
 
 **Verlorene erste Ziffer:** "Cost: 217" kam in zwei von drei Größen als 17
 an und gewann die Abstimmung. Ein Preis unter der Hälfte des Grundpreises

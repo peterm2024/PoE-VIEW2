@@ -425,6 +425,18 @@ def parse_number(text: str) -> int | None:
     return int(ziffern) if ziffern.isascii() and ziffern.isdigit() else None
 
 
+def stock_text(readings: list[dl.Reading], now: datetime) -> str:
+    """"Last seen 12:16: Sulphite 1,234 · Azurite 1,693 · flares 8/9 …" — der
+    jüngste gelesene Vorrat, immer aus EINER Ablesung: Gemischt stünde eine
+    alte Zahl neben neuen, ohne dass man es sieht."""
+    for r in sorted(readings, key=lambda r: r.at, reverse=True):
+        if r.note and not r.is_node:
+            wann = f"{r.at:%H:%M}" if r.at.date() == now.date() else f"{r.at:%Y-%m-%d %H:%M}"
+            stand = f"Sulphite {r.sulphite:,} · " if r.sulphite is not None else ""
+            return f"Last seen {wann}: {stand}{r.note}"
+    return ""
+
+
 def readings_from_screen(r: ScreenReading, at: datetime,
                          vorrat: Supplies = Supplies()) -> list[dl.Reading]:
     """Ein Bild kann zweierlei hergeben: den Stand und den Knoten unter der
@@ -558,6 +570,10 @@ class DelveWindow(QDialog):
         kopf.addSpacing(16)
         kopf.addWidget(export)
 
+        self.stock_label = QLabel()
+        self.stock_label.setToolTip(
+            "Read from the game at your last click on the ring. Path of Exile tells\n"
+            "no program when these numbers change in between.")
         self.summary_label = QLabel()
         self.summary_label.setWordWrap(True)
         self.metric_combo = QComboBox()
@@ -592,6 +608,7 @@ class DelveWindow(QDialog):
         aufbau.addLayout(kopf)
         if grab is not None:
             aufbau.addLayout(self._lese_zeile(hotkey, kills_on))
+            aufbau.addWidget(self.stock_label)
         aufbau.addLayout(zeile)
         aufbau.addWidget(teiler, stretch=1)
         self.refresh()
@@ -830,6 +847,9 @@ class DelveWindow(QDialog):
             self.trip_combo.addItem(trip_label(trip), trip.started.isoformat())
         self.trip_combo.setCurrentIndex(max(0, self.trip_combo.findData(gewaehlt)))
         self.trip_combo.blockSignals(False)
+        vorrat = stock_text(self._data.readings, datetime.now())
+        self.stock_label.setText(vorrat)
+        self.stock_label.setVisible(bool(vorrat))
         self._zeigen()
 
     def _auswahl(self) -> dl.DelveData:

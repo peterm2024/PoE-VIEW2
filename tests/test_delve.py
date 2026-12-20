@@ -711,6 +711,29 @@ def test_a_failed_supplies_reading_costs_nothing(qapp) -> None:
     assert not fenster._ring.isVisible() and len(quelle.data.readings) == 2
 
 
+def test_the_last_seen_supplies_have_a_fixed_place(qapp) -> None:
+    """Peter, 2026-12-20: "Seh ich mein Azurite und Co im PV irgendwo?\""""
+    _quelle, fenster = _vorrat_fenster(KNAPP)
+    assert fenster.stock_label.isHidden()               # noch nie gelesen
+    fenster._ring.start()
+    QTest.mouseClick(fenster._ring, Qt.MouseButton.LeftButton)
+    _abwarten(fenster)
+    assert not fenster.stock_label.isHidden()
+    text = fenster.stock_label.text()
+    assert text.startswith("Last seen ") and "Azurite 474 · flares 1/9 · dynamite 2/3" in text
+
+
+def test_the_supplies_line_takes_the_newest_reading_and_dates_an_old_one() -> None:
+    alt = dl.Reading(t(0), 900, note="Azurite 474 · flares 1/9")
+    neu = dl.Reading(t(60), None, note="Azurite 480")
+    knoten = dl.Reading(t(90), None, 74, 77, 217, "Azurite Vault")
+    ohne = dl.Reading(t(120), 683)
+    assert dw.stock_text([neu, alt, knoten, ohne], t(200)) == f"Last seen {t(60):%H:%M}: Azurite 480"
+    assert dw.stock_text([alt], t(86400)) == (
+        f"Last seen {t(0):%Y-%m-%d %H:%M}: Sulphite 900 · Azurite 474 · flares 1/9")
+    assert dw.stock_text([knoten, ohne], t(200)) == ""
+
+
 def test_the_supplies_are_not_taken_for_the_name_of_a_node() -> None:
     data = dl.DelveData([_trip(0, 1000, 74)], [], [
         dl.Reading(t(100), 900, note="Azurite 474 · flares 1/9"), dl.Reading(t(200), 683)])
