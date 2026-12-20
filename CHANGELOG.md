@@ -45,6 +45,10 @@ nach [SemVer](https://semver.org/lang/de/).
   erste Klick liest, der zweite startet die Delve (Peters Idee). Ein Druck
   ist ein Bild, so erlaubt es GGG. Vorerst nur im Quellcode-Betrieb, noch
   nicht in der .exe (ARCHITEKTUR §4.73).
+- **Delve: Kills, Minuten und XP je Knoten.** Ein Knoten reicht von einem
+  Klick auf den Ring zum nächsten. Mit "Also send /kills" schickt der Klick
+  auch einmal `/kills` (ab Werk aus); die XP werden dann nach Kills auf die
+  Knoten verteilt statt nach Zeit (Peters Ideen).
 
 ### Geändert
 

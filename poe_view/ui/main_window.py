@@ -72,6 +72,7 @@ from poe_view.ui.xp_graph import GRAPH_SPAN_S, XpPoint, pace_for_next_level
 from poe_view.ui import kills_reminder, lab_board
 from poe_view.ui.delve_window import DelveWindow
 from poe_view.ui.game_capture import LEFT_OF_ONE, grab_game_window
+from poe_view.ui.game_command import send_kills
 from poe_view.ui.zone_table import ZoneTableDialog
 from poe_view.ui.column_filter import PLACEHOLDER, FilterBar, FilterHeader
 from poe_view.ui.offline_bar import OfflineBar
@@ -6617,10 +6618,16 @@ class MainWindow(QMainWindow):
             read=lambda bild, ganz: (delve_ocr.read_image if ganz
                                      else delve_ocr.read_corner)(bild),
             hotkey=str(self._settings().value(self._DELVE_HOTKEY_KEY, LEFT_OF_ONE)),
-            save_hotkey=lambda name: self._settings().setValue(self._DELVE_HOTKEY_KEY, name))
+            save_hotkey=lambda name: self._settings().setValue(self._DELVE_HOTKEY_KEY, name),
+            send_kills=send_kills,
+            kills_on=self._settings().value(self._DELVE_KILLS_KEY, False, type=bool),
+            save_kills_on=lambda an: self._settings().setValue(self._DELVE_KILLS_KEY, an))
         self._delve_window.show()
 
     _DELVE_HOTKEY_KEY = "delve/hotkey"
+    _DELVE_KILLS_KEY = "delve/send_kills"
+    # So viel der Kampfzeit muss Delve sein, damit ein Zuwachs dazu zählt.
+    _DELVE_MIN_SHARE = 0.95
 
     @staticmethod
     def _grab_delve_screen(ganz: bool) -> QImage | None:
@@ -6642,17 +6649,21 @@ class MainWindow(QMainWindow):
             log.exception("Delve-Fenster: Aktualisieren fehlgeschlagen")
 
     def _note_delve_xp(self, point: XpPoint) -> None:
-        """Einen XP-Zuwachs mitschreiben, der nur Delve abdeckt — auch bei
-        geschlossenem Fenster, er lässt sich nicht nachholen. Lag eine Map
-        dazwischen, ist er nicht teilbar und fällt weg. Anders als bei der
+        """Einen XP-Zuwachs aus Delve mitschreiben — auch bei geschlossenem
+        Fenster, er lässt sich nicht nachholen. Lag eine Map dazwischen, ist
+        er nicht teilbar und fällt weg, außer sie war nur ein Abstecher
+        (``_DELVE_MIN_SHARE``): Am 2026-12-20 kosteten elf Sekunden Crystal
+        Ore sonst 17,1 Mio. aus zehn Minuten Mine. Anders als bei der
         Zonen-Tabelle zählen Abschnitte mit Tod und Verlust: Rohdaten."""
-        if (point.estimated or not point.zones or point.seconds <= 0
-                or not all(delve_log.is_delve(zone[1]) for zone in point.zones)):
+        mine = [zone for zone in point.zones if delve_log.is_delve(zone[1])]
+        gesamt = sum(zone[3] for zone in point.zones)
+        if (point.estimated or not mine or point.seconds <= 0
+                or sum(zone[3] for zone in mine) < gesamt * self._DELVE_MIN_SHARE):
             return
         try:
             delve_log.add_xp(self._account_name or "", delve_log.XpGain(
                 datetime.now().replace(microsecond=0), point.gain, point.seconds,
-                max(zone[2] for zone in point.zones), point.level))
+                max(zone[2] for zone in mine), point.level))
         except Exception:  # noqa: BLE001 — die XP-Rechnung geht vor
             log.exception("Delve-XP nicht gespeichert")
             return
@@ -6691,6 +6702,9 @@ class MainWindow(QMainWindow):
         nächsten Zeile. Liest man im Hideout ab, deckt die Zeile alles."""
         if getattr(self, "_kills_popup", None) is not None:
             self._kills_popup.hide()
+        if getattr(self, "_delve_window", None) is not None:
+            self._delve_window.kills_answered()
+            self._refresh_open_delve_window()
         beobachter = self._zone_watcher
         aktuell = self._last_zone_name or ""
         in_kampfzone = beobachter is not None and not is_rest_area(

@@ -43,6 +43,7 @@ from typing import NamedTuple
 from poe_view import config
 from poe_view.services.atomic_json import write_json
 from poe_view.services.kills_log import parse_kills
+from poe_view.services.lab_runs import format_duration
 from poe_view.services.zone_watcher import (_AREA_LINE, _DEATH_LINE, _LOGIN_MARK, _ZONE_LINE,
                                             _line_time, is_rest_area)
 
@@ -237,48 +238,146 @@ def trip_of(data_trips: list[Trip], at: datetime, slack: timedelta = _READING_SL
     return (drin or passend)[-1]
 
 
-def xp_between(xp: list[XpGain], start: datetime, end: datetime) -> float:
-    """Die Erfahrung zwischen zwei Zeitpunkten. Ein Zuwachs, der über die
-    Grenze reicht, zählt anteilig: GGG veröffentlicht erst beim nächsten
-    Laden, wer vor dem Verlassen abliest, verlöre sonst den letzten
-    Abschnitt."""
-    summe = 0.0
-    for x in xp:
-        von = x.at - timedelta(seconds=x.seconds)
-        gemeinsam = (min(end, x.at) - max(start, von)).total_seconds()
-        if gemeinsam > 0 and x.seconds > 0:
-            summe += x.gain * min(1.0, gemeinsam / x.seconds)
-    return summe
-
-
-class SulphiteSpan(NamedTuple):
-    """Zwischen zwei Ablesungen verbrauchtes Sulphite und die XP dazu."""
+class Node(NamedTuple):
+    """Ein Knoten: die Strecke von einer Ablesung zur nächsten. ``kills`` und
+    ``xp`` sind ``None``, wo es sie nicht oder noch nicht gibt."""
 
     start: datetime
     end: datetime
     spent: int
-    xp: float
+    kills: int | None = None
+    xp: float | None = None
+    name: str = ""
 
     @property
-    def xp_per_sulphite(self) -> float:
-        return self.xp / self.spent
+    def seconds(self) -> float:
+        return (self.end - self.start).total_seconds()
+
+    @property
+    def xp_per_sulphite(self) -> float | None:
+        return None if self.xp is None else self.xp / self.spent
 
 
-def sulphite_spans(data: DelveData) -> list[SulphiteSpan]:
-    """Aufeinanderfolgende Ablesungen DESSELBEN Ausflugs. Steigt der Stand,
-    wurde dazwischen aufgefüllt — der Verbrauch ist dann unbekannt, das Paar
-    fällt weg. Über Ausflüge hinweg gar nicht: Dazwischen liegen Maps, und
-    eine Auffüllung, die kleiner ist als der Verbrauch, sähe man nicht."""
-    stand = [r for r in sorted(data.readings, key=lambda r: r.at) if r.sulphite is not None]
-    spannen = []
-    for a, b in zip(stand, stand[1:]):
-        ausflug = trip_of(data.trips, a.at)
-        if ausflug is None or ausflug is not trip_of(data.trips, b.at):
+# So lange nach einer Ablesung darf die Antwort auf das ``/kills`` desselben
+# Klicks kommen, um als ihr Stand zu gelten.
+_KILLS_LAG = 5.0
+
+
+def nodes(data: DelveData) -> list[Node]:
+    """Was jede Strecke zwischen zwei Ablesungen gekostet und gebracht hat.
+
+    Peter, 2026-12-20: "Wir haben ja jetzt mit dem kills command auch den
+    genauen Start des Delvens und beim rausporten auch das Ende." Der Klick
+    auf den Ring beginnt einen Knoten, der nächste beendet ihn; ein Klick
+    ohne Knoten unter der Maus ist nur ein Ende. Fehlt das letzte, endet der
+    Knoten mit dem Ausflug. Zwei getippte Stände zählen genauso.
+
+    Wurde zwischendurch aufgefüllt (der Stand steigt), gilt der Preis von der
+    Karte; ohne ihn fällt die Strecke weg. Über Ausflüge hinweg wird nie
+    gerechnet: Dazwischen liegen Maps, und eine Auffüllung, die kleiner ist
+    als der Verbrauch, sähe man nicht."""
+    strecken: list[tuple[Trip, Node]] = []
+    for ausflug, marken in _marken(data):
+        for a, b in zip(marken, [*marken[1:], None]):
+            if b is not None:
+                ende = b.at
+                bekannt = a.sulphite is not None and b.sulphite is not None
+                verbraucht = (a.sulphite - b.sulphite
+                              if bekannt and b.sulphite <= a.sulphite else a.cost)
+            else:
+                ende, verbraucht = ausflug.ended, a.cost
+            if not verbraucht or ende is None or ende <= a.at:
+                continue        # nur angesehen, nicht losgegangen, oder noch unterwegs
+            von, bis = _kills_bei(ausflug.kills, a.at), _kills_bei(ausflug.kills, ende)
+            strecken.append((ausflug, Node(
+                a.at, ende, verbraucht, None if von is None or bis is None else bis - von,
+                name=a.note)))
+    xp = _xp_verteilen(data.xp, strecken)
+    return [n._replace(xp=x) for (_t, n), x in zip(strecken, xp)]
+
+
+def _marken(data: DelveData) -> list[tuple[Trip, list[Reading]]]:
+    """Je Ausflug die Ablesungen mit Stand oder Knoten; was aus demselben
+    Bild stammt, zusammengelegt."""
+    je_zeit: dict[datetime, Reading] = {}
+    for r in data.readings:
+        if r.sulphite is None and not r.is_node:
             continue
-        if b.sulphite < a.sulphite:
-            spannen.append(SulphiteSpan(a.at, b.at, a.sulphite - b.sulphite,
-                                        xp_between(data.xp, a.at, b.at)))
-    return spannen
+        alt = je_zeit.get(r.at)
+        if alt is not None:
+            knoten = r if r.is_node else alt
+            r = knoten._replace(sulphite=r.sulphite if alt.sulphite is None else alt.sulphite)
+        je_zeit[r.at] = r
+    je_ausflug: dict[int, tuple[Trip, list[Reading]]] = {}
+    for at in sorted(je_zeit):
+        ausflug = trip_of(data.trips, at)
+        if ausflug is not None:
+            je_ausflug.setdefault(id(ausflug), (ausflug, []))[1].append(je_zeit[at])
+    return list(je_ausflug.values())
+
+
+def _kills_bei(kills: list[tuple[datetime, int]], at: datetime) -> int | None:
+    """Der Stand, den derselbe Klick abgefragt hat."""
+    return next((zahl for zeit, zahl in kills
+                 if -1 <= (zeit - at).total_seconds() <= _KILLS_LAG), None)
+
+
+def _kills_uhr(kills: list[tuple[datetime, int]], at: datetime) -> float | None:
+    """Der Kill-Stand zu einem beliebigen Zeitpunkt, zwischen zwei Ablesungen
+    gleichmäßig verteilt; ``None`` außerhalb der Ablesungen."""
+    genau = _kills_bei(kills, at)
+    if genau is not None:
+        return genau
+    for (a, vor), (b, nach) in zip(kills, kills[1:]):
+        if a <= at <= b:
+            return vor + (nach - vor) * ((at - a) / (b - a) if b > a else 1.0)
+    return None
+
+
+def _xp_verteilen(xp: list[XpGain], strecken: list[tuple[Trip, Node]]) -> list[float | None]:
+    """Die XP je Knoten.
+
+    GGG veröffentlicht sie erst beim nächsten Laden, ein Zuwachs deckt also
+    oft mehrere Knoten. Verteilt wird nach Kills: Nach Zeit bekam auch das
+    Herumstehen seinen Anteil, ein Knoten mit mehr als der Hälfte der Kills
+    nur ein Fünftel (2026-12-20: 1,5 statt 3,7 von 6,75 Mio.). Fehlt auch nur
+    an einer Grenze der Kill-Stand, wird dieser Zuwachs nach Zeit verteilt —
+    beides zu mischen zählte XP doppelt.
+
+    ``None``, solange ein Knoten nicht abgedeckt ist: Seine XP sind noch
+    nicht da, oder PoE-VIEW2 lief nicht. Null wäre eine falsche Auskunft."""
+    summe = [0.0] * len(strecken)
+    gedeckt = [0.0] * len(strecken)
+    for x in xp:
+        if x.seconds <= 0:
+            continue
+        von = x.at - timedelta(seconds=x.seconds)
+        teile = [(i, t, max(n.start, von), min(n.end, x.at))
+                 for i, (t, n) in enumerate(strecken) if max(n.start, von) < min(n.end, x.at)]
+        gewichte = _nach_kills(teile, von, x.at) or [
+            min(1.0, (bis - ab).total_seconds() / x.seconds) for _i, _t, ab, bis in teile]
+        for (i, _t, ab, bis), gewicht in zip(teile, gewichte):
+            summe[i] += x.gain * gewicht
+            gedeckt[i] += (bis - ab).total_seconds()
+    return [s if n.seconds - g <= max(15.0, n.seconds * 0.1) else None
+            for s, g, (_t, n) in zip(summe, gedeckt, strecken)]
+
+
+def _nach_kills(teile: list[tuple[int, Trip, datetime, datetime]], von: datetime,
+                bis: datetime) -> list[float] | None:
+    """Der Anteil jedes Teils an den Kills des Zuwachses, ``None`` ohne
+    Kill-Stand an jeder Grenze."""
+    if not teile or any(t is not teile[0][1] for _i, t, _a, _b in teile):
+        return None
+    kills = teile[0][1].kills
+    grenzen = [(_kills_uhr(kills, a), _kills_uhr(kills, b)) for _i, _t, a, b in teile]
+    if any(a is None or b is None for a, b in grenzen):
+        return None
+    anfang = _kills_uhr(kills, max(von, kills[0][0]))
+    ende = _kills_uhr(kills, min(bis, kills[-1][0]))
+    if anfang is None or ende is None or ende <= anfang:
+        return None
+    return [(b - a) / (ende - anfang) for a, b in grenzen]
 
 
 def depth_speeds(data: DelveData) -> list[tuple[datetime, float]]:
@@ -325,19 +424,36 @@ def events(data: DelveData, trip: Trip | None = None) -> list[Event]:
                                note="Base camp" if a.base else ""))
         liste += [Event(z, DEATH) for z in t.deaths]
         liste += [Event(z, VENDOR, note=was) for z, was in t.vendor]
-        liste += [Event(z, KILLS, note=f"{zahl:,} monsters in total") for z, zahl in t.kills]
+        vorher = None
+        for z, zahl in t.kills:
+            seit = f"+{zahl - vorher:,} since the last one · " if vorher is not None else ""
+            liste.append(Event(z, KILLS, note=f"{seit}{zahl:,} monsters in total"))
+            vorher = zahl
         if t.ended:
             liste.append(Event(t.ended, LEFT, seconds=(t.ended - t.started).total_seconds()))
     for x in data.xp:
         if trip is None or _xp_trip(data.trips, x) is trip:
             liste.append(Event(x.at, XP, x.level, x.seconds, x.gain))
+    strecken = {n.start: n for n in nodes(data)}
+    karten = {r.at for r in data.readings if r.is_node}
     for r in data.readings:
         if trip is None or trip_of(data.trips, r.at) is trip:
-            kosten = f"costs {r.cost:,} Sulphite" if r.is_node else ""
+            teile = [r.note, f"costs {r.cost:,} Sulphite" if r.is_node else ""]
+            # Das Ergebnis steht am Anfang des Knotens, an der Zeile von der
+            # Karte, wenn es sie gibt.
+            if r.at in strecken and (r.is_node or r.at not in karten):
+                teile += _ergebnis(strecken[r.at], r.cost)
             liste.append(Event(r.at, NODE if r.is_node else READING, r.level,
                                sulphite=r.sulphite, depth=r.depth,
-                               note=" · ".join(t for t in (r.note, kosten) if t)))
+                               note=" · ".join(t for t in teile if t)))
     return sorted(liste, key=lambda e: (e.at, _ORDER.index(e.kind)))
+
+
+def _ergebnis(n: Node, cost: int | None) -> list[str]:
+    return ["" if n.spent == cost else f"{n.spent:,} Sulphite spent",
+            f"took {format_duration(n.seconds)}",
+            "" if n.kills is None else f"{n.kills:,} kills",
+            "" if n.xp is None else f"≈ {n.xp:,.0f} XP"]
 
 
 def _xp_trip(data_trips: list[Trip], x: XpGain) -> Trip | None:

@@ -178,6 +178,7 @@ PoE-VIEW2/
 │       ├── delve_ring.py       # Ring um den Mauszeiger, Rückmeldung im Spiel (§4.73)
 │       ├── delve_window.py     # Delve-Fenster: Rohdaten und Graph (§4.73)
 │       ├── game_capture.py     # Bild des Spielfensters, globale Taste (§4.73)
+│       ├── game_command.py     # /kills ans Spiel, nach einem Klick (§4.73)
 │       ├── settings_dialog.py  # Settings-Dialog
 │       ├── external_tools.py   # eigene Nachschlageseiten (§4.15)
 │       ├── help_dialog.py      # Hilfe-Fenster (§4.28)
@@ -10407,18 +10408,30 @@ Stunde AFK: In Peters Log stand er über Nacht in der Mine, 1449 Minuten.
 kein Knoten (poe-verhalten.md).
 
 **XP** schreibt `MainWindow._note_delve_xp` mit, auch bei geschlossenem
-Fenster. Nur Zuwächse, deren Kampfzonen ALLE Delve sind; eine Map
-dazwischen ließe sich nicht abtrennen. Anders als bei der Zonen-Tabelle
+Fenster. Nur Zuwächse, deren Kampfzeit zu mindestens 95 % Delve ist; eine
+Map dazwischen ließe sich nicht abtrennen. Zuerst musste ALLES Delve sein,
+da kosteten elf Sekunden Abstecher in eine Map zehn Minuten Mine (Peters
+erster Ausflug mit dem Fenster, 2026-12-20). Anders als bei der Zonen-Tabelle
 (§4.56) zählen Tode und Verluste mit, es sind Rohdaten.
 
-**XP pro Sulphite** (`sulphite_spans`): zwei aufeinanderfolgende
-Ablesungen DESSELBEN Ausflugs (5 Minuten Spielraum davor und danach).
-Steigt der Stand, wurde aufgefüllt, das Paar fällt weg. Über Ausflüge
-hinweg wird nie gerechnet: Dazwischen liegen Maps, und eine Auffüllung,
-die kleiner ist als der Verbrauch, fiele nicht auf. Ein XP-Zuwachs, der
-über eine Ablesung hinausreicht, zählt anteilig — GGG veröffentlicht erst
-beim nächsten Laden, wer vor dem Verlassen abliest, verlöre sonst den
-letzten Abschnitt.
+**Knoten** (`nodes`): die Strecke von einer Ablesung zur nächsten
+DESSELBEN Ausflugs (5 Minuten Spielraum davor und danach). Peter: "Wir
+haben ja jetzt mit dem kills command auch den genauen Start des Delvens
+und beim rausporten auch das Ende." Ein Klick ohne Knoten unter der Maus
+ist nur ein Ende; fehlt das letzte, endet der Knoten mit dem Ausflug.
+Sinkt der Stand nicht, wurde der Knoten nur angesehen. Steigt er, gilt der
+Preis von der Karte, ohne ihn fällt die Strecke weg. Über Ausflüge hinweg
+wird nie gerechnet: Dazwischen liegen Maps, und eine Auffüllung, die
+kleiner ist als der Verbrauch, fiele nicht auf.
+
+**XP je Knoten werden nach Kills verteilt.** GGG veröffentlicht XP erst
+beim nächsten Laden, ein Zuwachs deckt oft mehrere Knoten und das
+Herumstehen dazwischen. Zuerst wurde nach Zeit geteilt: Ein Knoten mit 356
+von 655 Kills bekam 1,5 von 6,75 Mio., jetzt 3,7. Fehlt an einer Grenze
+der Kill-Stand, gilt für den ganzen Zuwachs die Zeit; beides zu mischen
+zählte doppelt. Ungenau bleibt es, ein Kill ist nicht immer gleich viel
+wert, deshalb steht "≈" davor. Solange die XP fehlen, steht nichts da
+statt 0.
 
 **Graph** ohne Zeitachse: Zwischen Ausflügen liegen Tage, auf einer echten
 Achse wäre jeder ein Strich. Ausflüge unter zwei Minuten bekommen keinen
@@ -10442,7 +10455,7 @@ Spiel"). Deshalb:
 - der Tooltip des Knopfs sagt, was aufgenommen wird und was damit
   geschieht;
 - das Bild wird weder gespeichert noch verschickt noch geloggt;
-- nie eine Eingabe ans Spiel;
+- das Gelesene löst nie eine Eingabe ans Spiel aus;
 - noch **nicht in der .exe** (`available()`, dazu `excludes` im
   Build-Rezept): erst, wenn das Lesen sich im Alltag bewährt hat. Im
   Quellcode-Betrieb nur mit `requirements-ocr.txt`.
@@ -10469,7 +10482,7 @@ liegt ein Ring um den Mauszeiger. Der erste Klick trifft ihn und macht das
 Bild, der zweite geht ans Spiel und startet die Delve. Genau dann stehen
 Stand, Tiefe und Kosten zusammen auf dem Bildschirm; wer vor jedem Knoten
 liest, bekommt den Verbrauch je Knoten statt nur je Ausflug. Die XP kommen
-weiter nur beim Laden und werden anteilig auf die Knoten verteilt.
+weiter nur beim Laden und werden auf die Knoten verteilt (oben).
 
 - Der Ring ist ein eigenes Fenster ohne Fokus, kein abgefangener Klick
   (Maus-Hook): Sonst liefe jede Mausbewegung durch Python, und ein Hänger
@@ -10487,6 +10500,27 @@ weiter nur beim Laden und werden anteilig auf die Knoten verteilt.
   keinem Programm mehr ein "^" tippen. Windows gibt sie nicht ans Spiel
   weiter. Gemeint ist ihre Lage links neben der 1, auf englischen
   Tastaturen "`".
+
+**`/kills` mit demselben Klick** (`ui/game_command.py`, Peter: "Dürfen wir
+nach Betätigen des Ring Buttons auch ein /kills an PoE schicken?"). Ab Werk
+aus, Häkchen "Also send /kills". Es ist das Einzige, was PoE-VIEW2 je ans
+Spiel sendet; eine Funktion für beliebige Befehle gibt es bewusst nicht.
+Die Tabelle zeigt den Unterschied zur vorigen Ablesung, also Kills je
+Knoten.
+
+- Reihenfolge: Bild beim Drücken, `/kills` beim Loslassen. So steht der
+  Chat nicht auf dem Bild.
+- Enter, Text, Enter in EINEM `SendInput`, damit sich kein echter
+  Tastendruck dazwischenschiebt. Im Spiel: 9 von 9 beantwortet, nach 0,1 s.
+- Nur mit PoE im Vordergrund und ohne gehaltene Umschalttaste.
+- Durch das Tippen meldete Windows die noch gehaltene Taste als neuen
+  Druck (trotz `MOD_NOREPEAT`), der Ring kam sofort wieder und fing auch
+  den zweiten Klick ab. Er wartet jetzt, bis die Taste wirklich los war.
+- War der Chat schon offen, schickt das erste Enter den Text darin ab und
+  der Rest landet als Tasten im Spiel (von Peter mit "asdf" erprobt).
+  Erkennen lässt sich das vorher nicht: In der Client.txt steht der Text
+  erst, wenn er weg ist. Kommt binnen fünf Sekunden keine Antwort, sagt es
+  die Rückmeldung.
 
 Gegenprobe: 14 Sabotagen, für das Lesen vom Bildschirm weitere 11, für den
 Ring weitere 17, alle gefangen.

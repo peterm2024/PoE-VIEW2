@@ -26,7 +26,7 @@ from typing import NamedTuple
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QImage, QKeySequence, QPainter, QPen, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFileDialog,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton,
                                QSplitter, QTableWidget, QTableWidgetItem, QToolTip, QVBoxLayout,
                                QWidget)
@@ -46,6 +46,8 @@ COLUMNS = ("Time", "Event", "Monster Level", "Duration", "XP", "XP/h", "Sulphite
            "Details")
 _NUMBERS = range(2, 8)
 _LATEST, _ALL = "latest", "all"
+# Die Antwort steht nach 0,1 s im Log, das im Takt von zwei Sekunden gelesen wird.
+KILLS_ANSWER_MS = 5000
 
 
 # --- Graph --------------------------------------------------------------- #
@@ -94,11 +96,25 @@ def depth_per_hour_bars(data: dl.DelveData) -> list[Bar]:
             for at, tempo in dl.depth_speeds(data)]
 
 
+def _node_tip(n: dl.Node) -> str:
+    zeilen = [f"{_wann(n.start)} – {n.end:%H:%M}", n.name,
+              f"{n.spent:,} Sulphite, {format_duration(n.seconds)}",
+              "" if n.kills is None else f"{n.kills:,} kills",
+              "" if n.xp is None else f"≈ {n.xp:,.0f} XP, {axis_label(n.xp_per_sulphite)} "
+                                      "per Sulphite"]
+    return "\n".join(z for z in zeilen if z)
+
+
 def xp_per_sulphite_bars(data: dl.DelveData) -> list[Bar]:
-    return [Bar(s.xp_per_sulphite, f"{_wann(s.start)} – {s.end:%H:%M}\n"
-                                   f"{axis_label(s.xp_per_sulphite)} XP per Sulphite: "
-                                   f"{s.xp:,.0f} XP for {s.spent:,} Sulphite")
-            for s in dl.sulphite_spans(data)]
+    return [Bar(n.xp_per_sulphite, _node_tip(n)) for n in dl.nodes(data) if n.xp is not None]
+
+
+def kills_per_node_bars(data: dl.DelveData) -> list[Bar]:
+    return [Bar(n.kills, _node_tip(n)) for n in dl.nodes(data) if n.kills is not None]
+
+
+def minutes_per_node_bars(data: dl.DelveData) -> list[Bar]:
+    return [Bar(n.seconds / 60, _node_tip(n)) for n in dl.nodes(data)]
 
 
 # Name in der Auswahl, Balken, Achsenbeschriftung, Text ohne Daten.
@@ -106,7 +122,12 @@ METRICS: tuple[tuple[str, Callable[[dl.DelveData], list[Bar]], Callable[[float],
     ("XP per hour", xp_per_hour_bars, axis_label,
      "No XP yet. It arrives with each newly loaded area while PoE-VIEW2 is running."),
     ("XP per Sulphite", xp_per_sulphite_bars, axis_label,
-     "Enter your Sulphite at least twice during one trip to see this."),
+     "Needs your Sulphite at least twice during one trip. The XP arrives with the next "
+     "loaded area."),
+    ("Kills per node", kills_per_node_bars, lambda w: f"{w:.0f}",
+     "Needs /kills at the start of every node and once before you leave."),
+    ("Minutes per node", minutes_per_node_bars, lambda w: f"{w:.1f}",
+     "Needs your Sulphite at the start of every node and once before you leave."),
     ("Areas per hour, by trip", areas_per_hour_bars, lambda w: f"{w:.0f}", "No finished trip yet."),
     ("Minutes per area", minutes_per_area_bars, lambda w: f"{w:.1f}", "No finished area yet."),
     ("Depth per hour", depth_per_hour_bars, lambda w: f"{w:.0f}",
@@ -227,11 +248,13 @@ def summary(data: dl.DelveData) -> str:
         zeit = sum(x.seconds for x in data.xp)
         teile.append(f"{axis_label(xp)} XP"
                      + (f" ({axis_label(xp * 3600 / zeit)}/h)" if zeit else ""))
-    spannen = dl.sulphite_spans(data)
-    if spannen:
-        verbrauch = sum(s.spent for s in spannen)
-        teile.append(f"{verbrauch:,} Sulphite "
-                     f"({axis_label(sum(s.xp for s in spannen) / verbrauch)} XP each)")
+    knoten = dl.nodes(data)
+    if knoten:
+        # Der Schnitt nur über Knoten, deren XP schon da sind.
+        mit_xp = [n for n in knoten if n.xp is not None]
+        je = (f" ({axis_label(sum(n.xp for n in mit_xp) / sum(n.spent for n in mit_xp))} XP each)"
+              if mit_xp else "")
+        teile.append(f"{sum(n.spent for n in knoten):,} Sulphite{je}")
     return " · ".join(teile)
 
 
@@ -319,11 +342,14 @@ class DelveWindow(QDialog):
                  grab: Callable[[bool], QImage | None] | None = None,
                  read: Callable[[QImage, bool], ScreenReading] | None = None,
                  hotkey: str = LEFT_OF_ONE,
-                 save_hotkey: Callable[[str], None] | None = None) -> None:
+                 save_hotkey: Callable[[str], None] | None = None,
+                 send_kills: Callable[[], str] | None = None, kills_on: bool = False,
+                 save_kills_on: Callable[[bool], None] | None = None) -> None:
         """``grab(ganz)`` nimmt ein Bild auf, die Ecke oder das ganze
         Spielfenster, ``None`` ohne Spiel; ``read(bild, ganz)`` liest es und
         läuft im Hintergrund. Fehlt ``grab``, gibt es weder Knopf noch
-        Ring."""
+        Ring. ``send_kills()`` schickt einmal ``/kills`` und nennt den Grund,
+        wenn nicht (§game_command)."""
         super().__init__(parent)
         self.setWindowTitle("Delve")
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint
@@ -333,13 +359,20 @@ class DelveWindow(QDialog):
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)
         self._load, self._add, self._remove = load, add_reading, remove_reading
         self._grab, self._read, self._save_hotkey = grab, read, save_hotkey
+        self._send_kills, self._save_kills_on = send_kills, save_kills_on
         if grab is not None:
             self._in_arbeit = 0
+            self._hinweis = ""              # wartet auf die Rückmeldung zum Bild
             self._leser = ThreadPoolExecutor(1, thread_name_prefix="delve-read")
             self._fertig.connect(self._bild_fertig)
             self._notice = Notice()
             self._ring = CursorRing(lambda: self._hotkey.held(),
-                                    lambda: self.read_from_game(whole=True))
+                                    lambda: self.read_from_game(whole=True),
+                                    self._kills_schicken)
+            self._antwort_fehlt = QTimer(self)
+            self._antwort_fehlt.setSingleShot(True)
+            self._antwort_fehlt.setInterval(KILLS_ANSWER_MS)
+            self._antwort_fehlt.timeout.connect(self._keine_antwort)
             self._hotkey = GlobalHotkey(self._ring.start)
             self._wache = QTimer(self)
             self._wache.setInterval(300)
@@ -411,7 +444,7 @@ class DelveWindow(QDialog):
         aufbau = QVBoxLayout(self)
         aufbau.addLayout(kopf)
         if grab is not None:
-            aufbau.addLayout(self._lese_zeile(hotkey))
+            aufbau.addLayout(self._lese_zeile(hotkey, kills_on))
         aufbau.addLayout(zeile)
         aufbau.addWidget(teiler, stretch=1)
         self.refresh()
@@ -420,14 +453,13 @@ class DelveWindow(QDialog):
 
     # --- Vom Bildschirm lesen (§delve_ocr) ------------------------------- #
 
-    def _lese_zeile(self, hotkey: str) -> QHBoxLayout:
+    def _lese_zeile(self, hotkey: str, kills_on: bool) -> QHBoxLayout:
         self.read_button = QPushButton("📷 Read from game")
         self.read_button.setAutoDefault(False)
         self.read_button.setToolTip(
             "Takes one picture of the top right corner of the game and reads your\n"
             "Sulphite, with the overlay map open (Tab) also your depth.\n"
-            "The picture is neither saved nor sent anywhere, and nothing is ever\n"
-            "sent to the game.")
+            "The picture is neither saved nor sent anywhere.")
         self.read_button.clicked.connect(lambda: self.read_from_game())
         self.hotkey_combo = QComboBox()
         self.hotkey_combo.addItem("No key", "")
@@ -439,15 +471,28 @@ class DelveWindow(QDialog):
             "First click: takes one picture of the game window and reads your Sulphite\n"
             "and the node under the mouse on the Subterranean Chart. The ring is gone.\n"
             "Second click: goes to the game as usual and starts the delve.\n\n"
+            "A node lasts from one click on the ring to the next. Click it once more\n"
+            "before you leave the mine, so the last one has an end.\n\n"
             "The picture is neither saved nor sent anywhere. The key only works while\n"
             "this window is open and Path of Exile is in front; the game does not see it.")
         self.hotkey_combo.currentIndexChanged.connect(self._taste_gewaehlt)
+        self.kills_check = QCheckBox("Also send /kills")
+        self.kills_check.setToolTip(
+            "The first click on the ring also types /kills into the game's chat, once\n"
+            "per click. The table then shows the monsters killed since the last time.\n\n"
+            "This is the only thing PoE-VIEW2 ever sends to the game. Do not use it\n"
+            "while you are writing a message: the Enter would send it.")
+        self.kills_check.setChecked(kills_on)
+        self.kills_check.setVisible(self._send_kills is not None)
+        self.kills_check.toggled.connect(
+            lambda an: self._save_kills_on(an) if self._save_kills_on is not None else None)
         self.read_status = QLabel()
         zeile = QHBoxLayout()
         zeile.addWidget(self.read_button)
         zeile.addSpacing(12)
         zeile.addWidget(QLabel("Ring key:"))
         zeile.addWidget(self.hotkey_combo)
+        zeile.addWidget(self.kills_check)
         zeile.addSpacing(12)
         zeile.addWidget(self.read_status, stretch=1)
         return zeile
@@ -503,9 +548,32 @@ class DelveWindow(QDialog):
 
     def _melden(self, text: str, gut: bool, stelle: QPoint | None, kurz: str = "") -> None:
         """In die Statuszeile, nach einem Klick auf den Ring auch ins Spiel."""
+        if self._hinweis:
+            text, kurz = (f"{t}\n{self._hinweis}".strip() for t in (text, kurz or text))
+            self._hinweis, gut = "", False
         self.read_status.setText(text)
         if stelle is not None:
             self._notice.pop(kurz or text, gut, stelle)
+
+    def _kills_schicken(self) -> None:
+        """Nach dem ersten Klick auf den Ring, nie von selbst: Die Aufnahme
+        ist dann schon gemacht, der Chat kommt nicht mehr mit aufs Bild."""
+        if self._send_kills is None or not self.kills_check.isChecked():
+            return
+        if grund := self._send_kills():
+            self._hinweis = f"/kills was not sent: {grund}."
+            if not self._in_arbeit:         # sonst steht es gleich mit dabei
+                self._melden("", False, QCursor.pos())
+            return
+        self._antwort_fehlt.start()
+
+    def kills_answered(self) -> None:
+        """Das Spiel hat einen Stand ins Log geschrieben (§MainWindow)."""
+        if self._grab is not None:
+            self._antwort_fehlt.stop()
+
+    def _keine_antwort(self) -> None:
+        self._melden("No answer to /kills. Was the chat already open?", False, QCursor.pos())
 
     # Die Taste gehört uns nur, während gespielt wird (§game_is_foreground).
 
@@ -540,6 +608,7 @@ class DelveWindow(QDialog):
             self._wache.stop()
             self._hotkey.unregister()
             self._ring.stop()
+            self._antwort_fehlt.stop()
             self._notice.hide()
         super().hideEvent(event)
 

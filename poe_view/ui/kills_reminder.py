@@ -139,7 +139,7 @@ def game_window_rect() -> QRect | None:
     nicht." Es stand unten rechts auf dem Hauptmonitor; PoE lief auf dem
     Monitor links davon (Fenster bei x=-2560, nativ ausgelesen). Gelesen
     wird nur die Lage des Fensters über seinen Klassennamen, nichts
-    sonst — PoE-VIEW2 schreibt weiterhin nie ins Spiel."""
+    sonst."""
     if sys.platform != "win32":
         return None
     try:

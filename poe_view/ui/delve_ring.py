@@ -14,7 +14,11 @@ Spiel erprobt: Der Tooltip des Knotens bleibt stehen, das Spiel merkt vom
 ersten Klick nichts.
 
 Ein Tastendruck gibt höchstens ein Bild: Nach dem Klick kommt der Ring erst
-mit dem nächsten Druck wieder.
+wieder, wenn die Taste wirklich losgelassen war. Windows' eigene Sperre
+gegen Wiederholungen (``MOD_NOREPEAT``) reicht dafür nicht: Seit nach dem
+Klick ``/kills`` getippt wird, meldete es die noch gehaltene Taste als neuen
+Druck, und der Ring fing auch den zweiten Klick ab (Peter, 2026-12-20: "Ja
+der Ring war fast sofort wieder da").
 """
 
 from __future__ import annotations
@@ -57,21 +61,25 @@ _ART = (Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
 class CursorRing(QWidget):
     """Folgt dem Mauszeiger, solange ``held()`` wahr ist. Der Linksklick ruft
     ``clicked`` sofort beim Drücken, weg ist der Ring beim Loslassen — sonst
-    bekäme das Spiel einen halben Klick."""
+    bekäme das Spiel einen halben Klick. Danach kommt ``released``."""
 
-    def __init__(self, held: Callable[[], bool], clicked: Callable[[], None]) -> None:
+    def __init__(self, held: Callable[[], bool], clicked: Callable[[], None],
+                 released: Callable[[], None] = lambda: None) -> None:
         super().__init__(None, _ART)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setFixedSize(RING_PX, RING_PX)
-        self._held, self._clicked = held, clicked
+        self._held, self._clicked, self._released = held, clicked, released
         self._gedrueckt = False
+        self._verbraucht = False
         self._takt = QTimer(self)
         self._takt.setTimerType(Qt.TimerType.PreciseTimer)
         self._takt.setInterval(8)
         self._takt.timeout.connect(self._folgen)
 
     def start(self) -> None:
+        if self.isVisible() or self._verbraucht:
+            return
         self._gedrueckt = False
         self._an_den_zeiger()
         self.show()
@@ -80,12 +88,17 @@ class CursorRing(QWidget):
 
     def stop(self) -> None:
         self._takt.stop()
+        self._verbraucht = False
         self.hide()
 
     def _an_den_zeiger(self) -> None:
         self.move(QCursor.pos() - QPoint(RING_PX // 2, RING_PX // 2))
 
     def _folgen(self) -> None:
+        if self._verbraucht:             # unsichtbar, wartet auf das Loslassen
+            if not self._held():
+                self.stop()
+            return
         if not self._gedrueckt and not self._held():
             self.stop()
             return
@@ -99,8 +112,11 @@ class CursorRing(QWidget):
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 — Qt-Name
         event.accept()
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.stop()
+        if event.button() == Qt.MouseButton.LeftButton and self._gedrueckt:
+            self._gedrueckt = False
+            self._verbraucht = True
+            self.hide()
+            self._released()
 
     def paintEvent(self, _event) -> None:  # noqa: N802 — Qt-Name
         maler = QPainter(self)

@@ -1,8 +1,8 @@
 """Ein Bild des Spielfensters und eine Taste, die es auslöst (§delve_ocr).
 
 Beides nur für Lese-Knopf und Ring (§delve_ring) des Delve-Fensters. Die Taste gehört, solange
-sie angemeldet ist, PoE-VIEW2: Windows gibt sie NICHT ans Spiel weiter, und
-gesendet wird dorthin nie etwas.
+sie angemeldet ist, PoE-VIEW2: Windows gibt sie NICHT ans Spiel weiter.
+Gesendet wird von hier aus nichts (dafür §game_command).
 """
 
 from __future__ import annotations

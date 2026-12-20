@@ -11234,14 +11234,15 @@ def test_the_delve_window_follows_the_game_and_records_xp(qapp, tmp_path) -> Non
 
         mine = ("Azurite Mine", "Delve_Main", 70, 150.0)
         port = ("Port", "MapWorldsPort", 70, 60.0)
+        kurz = ("Port", "MapWorldsPort", 83, 5.0)
         for zonen, geschaetzt in (((mine,), False), ((mine, port), False), ((), False),
-                                  ((mine,), True)):
+                                  ((mine,), True), ((mine, kurz), False), ((port,), False)):
             win._note_delve_xp(XpPoint(at=0.0, seconds=150.0, rate=24_000_000, level=90,
                                        zones=zonen, estimated=geschaetzt))
         gespeichert = delve_log.load(delve_log.data_path("TestAccount#1234")).xp
         assert [(round(x.gain), x.level, x.character_level) for x in gespeichert] == [
-            (1_000_000, 70, 90)]
-        assert len(fenster._data.xp) == 1
+            (1_000_000, 70, 90)] * 2         # allein, und mit fünf Sekunden Map dabei
+        assert len(fenster._data.xp) == 2
     finally:
         win._delve_window.close()
         win.worker.stop()
@@ -11266,6 +11267,13 @@ def test_the_delve_ring_reads_the_whole_window_the_button_only_the_corner(
         assert fenster._read("b", True) == ("ganz", "b")
         assert fenster._read("b", False) == ("ecke", "b")
         assert fenster.hotkey_combo.currentData() == "^"
+        assert fenster._send_kills is mw.send_kills
+        assert not fenster.kills_check.isChecked()         # ab Werk aus
+        fenster.kills_check.setChecked(True)
+        assert win._settings().value("delve/send_kills", False, type=bool) is True
+        fenster._antwort_fehlt.start()
+        win._on_kills_reported(81_507, datetime(2026, 12, 20, 2, 17, 52))
+        assert not fenster._antwort_fehlt.isActive()
     finally:
         win._delve_window.close()
         win.worker.stop()

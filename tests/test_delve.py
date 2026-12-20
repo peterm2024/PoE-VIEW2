@@ -92,10 +92,103 @@ def test_sulphite_and_xp_between_two_readings() -> None:
         xp=[dl.XpGain(t(200), 1_000_000, 200, 70),        # ganz dazwischen
             dl.XpGain(t(610), 2_000_000, 400, 70)],       # reicht 10 s über die Ablesung hinaus
         readings=[dl.Reading(t(0), 5000), dl.Reading(t(600), 4000)])
-    spanne, = dl.sulphite_spans(data)
-    assert spanne.spent == 1000
-    assert spanne.xp == pytest.approx(1_000_000 + 2_000_000 * 390 / 400)
-    assert spanne.xp_per_sulphite == pytest.approx(spanne.xp / 1000)
+    knoten, = dl.nodes(data)
+    assert knoten.spent == 1000
+    assert knoten.xp == pytest.approx(1_000_000 + 2_000_000 * 390 / 400)
+    assert knoten.xp_per_sulphite == pytest.approx(knoten.xp / 1000)
+
+
+def _karte(sekunden: int, stand: int | None, kosten: int, name: str = "") -> list[dl.Reading]:
+    """Ein Klick auf den Ring mit einem Knoten unter der Maus."""
+    return [dl.Reading(t(sekunden), stand), dl.Reading(t(sekunden), None, 62, 74, kosten, name)]
+
+
+def _ausflug_mit_kills(*kills: tuple[int, int]) -> dl.Trip:
+    trip = _trip(0, 1000, 74)
+    trip.kills = [(t(s), n) for s, n in kills]
+    return trip
+
+
+def test_xp_follow_the_kills_not_the_clock() -> None:
+    """Zwei Knoten, dazwischen fünf Minuten Stillstand: Nach Zeit bekäme der
+    Stillstand den größten Teil."""
+    trip = _ausflug_mit_kills((101, 1000), (201, 1300), (501, 1300), (602, 1400))
+    data = dl.DelveData([trip], [dl.XpGain(t(700), 4_000_000, 700, 74)],
+                        _karte(100, 900, 217, "Azurite Cavity") + [dl.Reading(t(200), 683)]
+                        + _karte(500, 683, 300) + [dl.Reading(t(600), 383)])
+    a, b = dl.nodes(data)
+    assert (a.spent, a.kills, a.seconds, a.name) == (217, 300, 100, "Azurite Cavity")
+    assert (b.spent, b.kills, b.seconds) == (300, 100, 100)
+    assert a.xp == pytest.approx(3_000_000) and b.xp == pytest.approx(1_000_000)
+
+
+def test_one_missing_count_falls_back_to_the_clock_for_all() -> None:
+    """Beides zu mischen zählte XP doppelt."""
+    trip = _ausflug_mit_kills((101, 1000), (201, 1300))       # am Ende fehlt /kills
+    data = dl.DelveData([trip], [dl.XpGain(t(400), 4_000_000, 400, 74)],
+                        _karte(100, 900, 217) + _karte(200, 683, 300) + [dl.Reading(t(300), 383)])
+    a, b = dl.nodes(data)
+    assert (a.kills, b.kills) == (300, None)
+    assert a.xp == b.xp == pytest.approx(1_000_000)
+
+
+def test_kills_outside_the_nodes_keep_their_share() -> None:
+    trip = _ausflug_mit_kills((101, 1000), (201, 1300), (301, 1600))
+    data = dl.DelveData([trip], [dl.XpGain(t(400), 6_000_000, 400, 74)],
+                        _karte(100, 900, 217) + [dl.Reading(t(200), 683), dl.Reading(t(300), 683)])
+    knoten, = dl.nodes(data)
+    assert knoten.xp == pytest.approx(3_000_000)
+
+
+def test_unknown_xp_are_not_zero(qapp) -> None:
+    """Der Graph zeigte 0 XP je Sulphite, solange die XP noch fehlten."""
+    readings = _karte(100, 900, 217) + [dl.Reading(t(300), 683)]
+    for xp in ([], [dl.XpGain(t(200), 5_000_000, 100, 74)]):      # nichts, nur die Hälfte
+        data = dl.DelveData([_trip(0, 1000, 74)], xp, readings)
+        knoten, = dl.nodes(data)
+        assert knoten.xp is None and knoten.xp_per_sulphite is None
+        assert dw.xp_per_sulphite_bars(data) == [] and dw.kills_per_node_bars(data) == []
+        assert [b.value for b in dw.minutes_per_node_bars(data)] == [pytest.approx(200 / 60)]
+        assert dw.summary(data).endswith("217 Sulphite")
+
+
+def test_the_last_node_ends_with_the_trip_if_nobody_clicked() -> None:
+    laufend, fertig = _trip(0, None, 74), _trip(0, 1000, 74)
+    readings = _karte(100, 900, 217)
+    assert dl.nodes(dl.DelveData([laufend], [], readings)) == []
+    knoten, = dl.nodes(dl.DelveData([fertig], [], readings))
+    assert (knoten.end, knoten.spent) == (t(1000), 217)
+    # Ein Klick ohne Knoten ist ein Ende, kein neuer Anfang.
+    knoten, = dl.nodes(dl.DelveData([fertig], [], readings + [dl.Reading(t(300), 683)]))
+    assert knoten.end == t(300)
+
+
+def test_a_node_only_looked_at_does_not_count() -> None:
+    data = dl.DelveData([_trip(0, 1000, 74)], [],
+                        _karte(100, 900, 217) + _karte(110, 900, 300) + [dl.Reading(t(400), 600)])
+    knoten, = dl.nodes(data)
+    assert (knoten.start, knoten.spent) == (t(110), 300)
+
+
+def test_a_refill_or_an_unread_amount_uses_the_price_from_the_chart() -> None:
+    for stand, danach in ((900, 5000), (None, 683), (900, None)):
+        ende = _karte(400, danach, 50)
+        data = dl.DelveData([_trip(0, None, 74)], [], _karte(100, stand, 217) + ende)
+        knoten, = dl.nodes(data)
+        assert knoten.spent == 217
+
+
+def test_the_table_shows_what_a_node_brought() -> None:
+    trip = _ausflug_mit_kills((101, 1000), (201, 1300))
+    data = dl.DelveData([trip], [dl.XpGain(t(300), 6_000_000, 300, 74)],
+                        _karte(100, 900, 217, "Azurite Cavity") + [dl.Reading(t(200), 683)])
+    zeilen = {(e.at, e.kind): e.note for e in dl.events(data)}
+    assert zeilen[t(100), dl.NODE] == (
+        "Azurite Cavity · costs 217 Sulphite · took 1:40 · 300 kills · ≈ 6,000,000 XP")
+    assert zeilen[t(100), dl.READING] == "" == zeilen[t(200), dl.READING]
+    data.readings = [dl.Reading(t(100), 900), dl.Reading(t(200), 683)]        # getippt
+    zeilen = {(e.at, e.kind): e.note for e in dl.events(data)}
+    assert zeilen[t(100), dl.READING].startswith("217 Sulphite spent · took 1:40")
 
 
 @pytest.mark.parametrize("readings", [
@@ -106,7 +199,7 @@ def test_sulphite_and_xp_between_two_readings() -> None:
 ])
 def test_readings_that_say_nothing_about_the_spending(readings) -> None:
     trips = [_trip(0, 600, 70), _trip(4800, 5400, 70)]
-    assert dl.sulphite_spans(dl.DelveData(trips, [], readings)) == []
+    assert dl.nodes(dl.DelveData(trips, [], readings)) == []
 
 
 def test_depth_per_hour_within_a_trip() -> None:
@@ -118,7 +211,7 @@ def test_depth_per_hour_within_a_trip() -> None:
 def test_readings_of_the_same_second_do_not_break_the_order() -> None:
     data = dl.DelveData([_trip(0, 1800, 70)], [],
                         [dl.Reading(t(5), 100), dl.Reading(t(5), None, 3)])
-    assert dl.sulphite_spans(data) == [] == dl.depth_speeds(data)
+    assert dl.nodes(data) == [] == dl.depth_speeds(data)
 
 
 def test_the_last_gain_belongs_to_the_trip_just_left() -> None:
@@ -191,6 +284,7 @@ def _daten() -> dl.DelveData:
 def test_two_typed_readings_give_xp_per_sulphite(qapp) -> None:
     quelle = _Quelle(_daten())
     fenster = quelle.fenster()
+    quelle.data.xp = [dl.XpGain(t(400), 3_000_000, 400, 72, 90)]
     fenster.metric_combo.setCurrentText("XP per Sulphite")
     assert fenster.chart.bars() == []
     for stand, tiefe in (("5.000", "60"), ("4,000", "")):
@@ -200,7 +294,7 @@ def test_two_typed_readings_give_xp_per_sulphite(qapp) -> None:
     assert [(r.sulphite, r.depth) for r in quelle.data.readings] == [(5000, 60), (4000, None)]
     assert fenster.sulphite_edit.text() == "" == fenster.depth_edit.text()
     balken, = fenster.chart.bars()
-    assert balken.value == pytest.approx(3_000_000 * 210 / 300 / 1000)   # 100–310 s von 100–400
+    assert balken.value == pytest.approx(3_000_000 * 300 / 400 / 1000)   # 10–310 s von 0–400
     assert "1,000 Sulphite" in fenster.summary_label.text()
 
 
@@ -258,7 +352,8 @@ def test_all_trips_and_every_metric_can_be_drawn(qapp) -> None:
         rects = fenster.chart._rects()
         assert all(fenster.chart.bar_at(r.center().x()) == n for n, r in enumerate(rects))
     assert anzahl == {"XP per hour": 2, "XP per Sulphite": 0, "Areas per hour, by trip": 2,
-                      "Minutes per area": 3, "Depth per hour": 0}
+                      "Minutes per area": 3, "Depth per hour": 0,
+                      "Kills per node": 0, "Minutes per node": 0}
 
 
 def test_an_aborted_trip_does_not_count_as_fast() -> None:
@@ -336,7 +431,7 @@ def test_the_first_click_reads_and_the_second_goes_to_the_game(qapp, monkeypatch
     assert (stand.sulphite, stand.depth, stand.level, stand.is_node) == (118, 0, 34, False)
     assert (knoten.sulphite, knoten.depth, knoten.level, knoten.cost) == (None, 62, 74, 217)
     zeile = next(e for e in fenster._events if e.kind == dl.NODE)
-    assert zeile.note == "Azurite Cavity, Fungal Caverns · costs 217 Sulphite"
+    assert zeile.note.startswith("Azurite Cavity, Fungal Caverns · costs 217 Sulphite")
     assert "118 Sulphite, depth 0" in fenster.read_status.text()
 
 
@@ -389,6 +484,86 @@ def test_the_button_takes_only_the_corner_and_shows_nothing_in_the_game(qapp) ->
 def test_the_notice_names_what_is_missing(gelesen, zeilen, gut) -> None:
     text, ok = dw.notice_text(gelesen)
     assert ok is gut and all(z in text.split("\n") for z in zeilen)
+
+
+def test_the_ring_stays_away_until_the_key_was_really_released(qapp) -> None:
+    """Nach dem Tippen von /kills meldete Windows die gehaltene Taste als
+    neuen Druck, der Ring fing auch den zweiten Klick ab (2026-12-20)."""
+    unten, ablauf = [True], []
+    ring = CursorRing(lambda: unten[0], lambda: ablauf.append("Bild"),
+                      lambda: ablauf.append("los") or ring.start())
+    ring.start()
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
+    assert ablauf == ["Bild", "los"] and not ring.isVisible()
+    QTest.qWait(40)
+    ring.start()
+    assert not ring.isVisible()
+    unten[0] = False
+    QTest.qWait(40)
+    unten[0] = True
+    ring.start()
+    assert ring.isVisible()
+    QTest.mousePress(ring, Qt.MouseButton.LeftButton)
+    ring.start()                     # Wiederholung mitten im Klick
+    QTest.mouseRelease(ring, Qt.MouseButton.LeftButton)
+    assert ablauf == ["Bild", "los"] * 2
+    ring.stop()
+
+
+def _kills_fenster(grund: str = "", an: bool = True, **mehr):
+    ablauf = []
+    fenster = _Quelle(_daten()).fenster(
+        grab=lambda ganz: ablauf.append("Bild") or "Bild", read=lambda bild, ganz: BILD,
+        send_kills=lambda: ablauf.append("/kills") or grund, kills_on=an, **mehr)
+    return fenster, ablauf
+
+
+def _ring_klick(fenster) -> None:
+    fenster._ring.start()
+    QTest.mouseClick(fenster._ring, Qt.MouseButton.LeftButton)
+    _abwarten(fenster)
+
+
+def test_one_click_takes_the_picture_first_and_sends_kills_once(qapp) -> None:
+    fenster, ablauf = _kills_fenster()
+    fenster.read_button.click()
+    _abwarten(fenster)
+    assert ablauf == ["Bild"]                        # der Knopf tippt nie etwas
+    _ring_klick(fenster)
+    assert ablauf == ["Bild", "Bild", "/kills"]
+    assert fenster._antwort_fehlt.isActive()
+    fenster.kills_answered()
+    assert not fenster._antwort_fehlt.isActive()
+
+
+def test_kills_is_off_unless_chosen(qapp) -> None:
+    gemerkt = []
+    fenster, ablauf = _kills_fenster(an=False, save_kills_on=gemerkt.append)
+    _ring_klick(fenster)
+    assert ablauf == ["Bild"]
+    fenster.kills_check.setChecked(True)
+    assert gemerkt == [True]
+
+
+def test_the_notice_says_when_kills_was_not_sent_or_not_answered(qapp) -> None:
+    fenster, _ablauf = _kills_fenster("Alt is held down")
+    _ring_klick(fenster)
+    text = fenster._notice.label.text()
+    assert "118 Sulphite" in text and "/kills was not sent: Alt is held down." in text
+    assert not fenster._antwort_fehlt.isActive()
+    fenster._ring.stop()
+    fenster._send_kills = lambda: ""
+    fenster._antwort_fehlt.setInterval(300)
+    _ring_klick(fenster)
+    assert "not sent" not in fenster._notice.label.text()
+    assert _warten_bis(lambda: "No answer" in fenster._notice.label.text(), 2000)
+
+
+def test_kills_show_the_difference_within_a_trip() -> None:
+    trip = _trip(0, 600, 34, 70)
+    trip.kills = [(t(20), 81_286), (t(200), 81_507)]
+    zeilen = [e.note for e in dl.events(dl.DelveData([trip])) if e.kind == dl.KILLS]
+    assert zeilen == ["81,286 monsters in total", "+221 since the last one · 81,507 monsters in total"]
 
 
 def test_the_ring_goes_when_the_key_is_released(qapp) -> None:

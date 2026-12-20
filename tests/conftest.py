@@ -21,6 +21,9 @@ def _isolated_local_state(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     data-cache.json, ui-settings.ini (Spalten-Sichtbarkeit) und dem
     RePoE-Download (§4.53)."""
     monkeypatch.setattr("poe_view.services.token_store.load_token", lambda: None)
+    # Kein Test tippt je in das laufende Spiel (§game_command).
+    monkeypatch.setattr("poe_view.ui.game_command._send",
+                        lambda folge: pytest.fail("Ein Test wollte Tasten senden"))
     monkeypatch.setattr("poe_view.services.data_cache._CACHE_FILE",
                         tmp_path / "unused-data-cache.json")
     # _settings() baut den Pfad bei jedem Aufruf aus config.APP_DATA_DIR —

@@ -8,7 +8,7 @@ hält (ARCHITEKTUR §4.73):
   nie als Reaktion auf etwas. GGGs Regel: "Reading from the screen or
   clipboard may only be performed once per manual key press"
   (docs/api-notes/ggg-api.md).
-- **Nie eine Eingabe ans Spiel.**
+- **Lesen löst nie eine Eingabe ans Spiel aus.**
 - **Nur die Ecke oben rechts** (Peter: "Es würde denke ich ausreichen, nur
   diesen Bereich zu screenshoten"). Das ganze Fenster nur beim Klick auf
   den Ring: Der Tooltip des Knotens steht überall auf der Karte.

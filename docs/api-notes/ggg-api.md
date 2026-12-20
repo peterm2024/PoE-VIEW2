@@ -132,8 +132,12 @@ Wortlaut, was uns betrifft:
     manual key press**."
 - Makros (Eingaben ans Spiel): nur von Hand ausgelöst, "automated
   invocations such as but not limited to: timers, reacting to file changes,
-  or from reading the screen are not allowed"; eine Aktion je Auslösung.
-  PoE-VIEW2 sendet gar keine.
+  or from reading the screen are not allowed"; "each macro invocation must
+  have one set function", und sie "may only perform one action that
+  interacts with the game (sending a single chat message or command counts
+  as one action)". PoE-VIEW2 sendet genau eine: `/kills` nach dem Klick auf
+  den Ring, ab Werk aus (ARCHITEKTUR §4.73). Dass derselbe Klick auch ein
+  Bild aufnimmt, erwähnen die Regeln nicht; Lesen ist keine Aktion im Spiel.
 - Programme, die das Spiel oder seine Dateien verändern, führen zur
   sofortigen Kündigung des Kontos.
 
