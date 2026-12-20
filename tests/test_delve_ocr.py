@@ -2,6 +2,8 @@
 was aus den Wörtern wird. Die Wortlagen stammen aus echten Lesungen von
 Peters Screenshots (2026-12-20), die Bilder selbst liegen nicht im Repo."""
 
+import sys
+
 import pytest
 from PySide6.QtCore import QPoint
 from PySide6.QtGui import QColor, QImage, QPainter, qGray
@@ -180,8 +182,14 @@ def test_a_short_number_gets_a_second_attempt_in_black_and_white(qapp) -> None:
     assert len(gefragt) == 2 * len(o._SKALEN_ZAHL) + len(o._SKALEN)
 
 
-def test_the_exe_never_offers_it(monkeypatch) -> None:
-    monkeypatch.setattr(config, "RUNNING_AS_EXE", True)
+def test_the_exe_offers_it_too(monkeypatch) -> None:
+    """Seit v0.32.0 (Peter: "Ja, als 'experimental'"). Es hängt nur an den
+    Paketen, nicht daran, ob es die .exe ist."""
+    monkeypatch.setattr(o.importlib.util, "find_spec", lambda name: object())
+    for als_exe in (True, False):
+        monkeypatch.setattr(config, "RUNNING_AS_EXE", als_exe)
+        assert o.available() is (sys.platform == "win32")
+    monkeypatch.setattr(o.importlib.util, "find_spec", lambda name: None)
     assert o.available() is False
 
 

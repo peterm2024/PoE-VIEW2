@@ -1,3 +1,5 @@
 # Nur für Maintainer, die eine Release-.exe bauen (siehe RELEASING.md) —
 # normale Nutzer/Entwickler brauchen diese Datei NICHT.
 pyinstaller>=6.21
+# Die .exe enthält seit v0.32.0 die Texterkennung des Delve-Rings.
+-r requirements-ocr.txt

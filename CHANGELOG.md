@@ -6,6 +6,8 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [0.32.0] - 2026-12-21
+
 ### Neu
 
 - **Wo liegt das Item im Spiel?** Fährt die Maus über eine
@@ -47,8 +49,9 @@ nach [SemVer](https://semver.org/lang/de/).
 - **Delve: Sulphite, Tiefe und Knotenkosten vom Bildschirm lesen**, per
   Knopf oder im Spiel: `^` halten zeigt einen Ring um den Mauszeiger, der
   erste Klick liest, der zweite startet die Delve (Peters Idee). Ein Druck
-  ist ein Bild, so erlaubt es GGG. Vorerst nur im Quellcode-Betrieb, noch
-  nicht in der .exe (ARCHITEKTUR §4.73).
+  ist ein Bild, so erlaubt es GGG. Auch in der .exe, vorerst als
+  "experimental": erprobt nur bei 2560×1440 mit englischem Client
+  (ARCHITEKTUR §4.73).
 - **Delve: Kills, Minuten und XP je Knoten.** Ein Knoten reicht von einem
   Klick auf den Ring zum nächsten. Mit "Also send /kills" schickt der Klick
   auch einmal `/kills` (ab Werk aus), die Erinnerung daran bleibt in der

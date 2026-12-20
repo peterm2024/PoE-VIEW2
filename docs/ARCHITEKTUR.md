@@ -10609,8 +10609,10 @@ Spiel"). Deshalb:
   die letzten 20 in `logs/delve-unread`, der Tooltip sagt es. Darauf ist
   das ganze Spielfenster samt Chat, also nie ins Repo oder einen Bericht;
 - das Gelesene löst nie eine Eingabe ans Spiel aus;
-- noch **nicht in der .exe** (`available()`, dazu `excludes` im
-  Build-Rezept): erst, wenn das Lesen sich im Alltag bewährt hat. Im
+- seit v0.32.0 **auch in der .exe**, als "experimental" (Peter,
+  2026-12-21), nach zwei Tagen im Alltag. Bis dahin hielten `available()`
+  und `excludes` im Build-Rezept es heraus. Erprobt ist es nur an Peters
+  Rechner (2560×1440, englischer Client); Hilfe und README sagen das. Im
   Quellcode-Betrieb nur mit `requirements-ocr.txt`.
 
 Aufgenommen wird nur die Ecke oben rechts (Peter: "Es würde denke ich

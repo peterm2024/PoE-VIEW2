@@ -1,6 +1,6 @@
-# Nur für den Lese-Knopf im Delve-Fenster (docs/ARCHITEKTUR.md §4.73), den es
-# vorerst nur im Quellcode-Betrieb gibt. Ohne diese Pakete fehlt der Knopf,
-# alles andere läuft. Nur Windows.
+# Nur für den Lese-Knopf und den Ring im Delve-Fenster (docs/ARCHITEKTUR.md
+# §4.73). Ohne diese Pakete fehlen beide, alles andere läuft. Nur Windows.
+# Die Release-.exe enthält sie (requirements-build.txt).
 winrt-Windows.Media.Ocr
 winrt-Windows.Graphics.Imaging
 winrt-Windows.Storage.Streams

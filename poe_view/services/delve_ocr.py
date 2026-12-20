@@ -15,9 +15,10 @@ hält (ARCHITEKTUR §4.73):
 - **Das Bild verlässt den Rechner nie.** Gespeichert wird es nur, wenn
   etwas darauf nicht zu lesen war (``keep_unread``), damit sich der Grund
   finden lässt: die letzten ``KEEP`` im Log-Ordner. Der Tooltip sagt es.
-- **Noch nicht in der .exe** (``available``), bis es sich im Alltag
-  bewährt hat. Im Quellcode-Betrieb nur mit den Paketen aus
-  ``requirements-ocr.txt``.
+- **Seit v0.32.0 auch in der .exe**, als "experimental" (Peter,
+  2026-12-21: "Ja, als 'experimental'"), nachdem es sich zwei Tage im
+  Delve bewährt hatte. Im Quellcode-Betrieb nur mit den Paketen aus
+  ``requirements-ocr.txt``; fehlen sie, gibt es weder Knopf noch Ring.
 
 Gelesen wird mit der in Windows eingebauten Texterkennung. An Peters
 Screenshots (2560×1440, 2026-12-20) las sie alle Zahlen, aber nicht jede
@@ -172,7 +173,7 @@ class Supplies(NamedTuple):
 
 def available() -> bool:
     """Ob es den Lese-Knopf überhaupt gibt (siehe Modulkopf)."""
-    if config.RUNNING_AS_EXE or sys.platform != "win32":
+    if sys.platform != "win32":
         return False
     try:
         return all(importlib.util.find_spec(p) is not None for p in _PAKETE)

@@ -106,6 +106,15 @@ did before installing PoE-VIEW2 are already in it.
 
 ![The Labyrinth best-times window after a Merciless run, placed second of thirteen](docs/screenshots/lab-board.png)
 
+The Delve window after a trip: one line per node with a symbol for what
+its name gives away, the tiles on top with time, XP per hour and the
+best depth for the character's level, and the last read stock (flares and
+dynamite turn yellow when not full). The graph shows each node's depth
+against that best range; the mini map on the right is the mine as the
+ring has seen it, greener where the depth pays more.
+
+![The Delve window with one line per node, a depth graph and the mini map of the mine](docs/screenshots/delve.png)
+
 ## Features
 
 ### Browsing and searching
@@ -341,7 +350,9 @@ did before installing PoE-VIEW2 are already in it.
   roll the game can give — with the tier (`T1` gold, `T2` silver, `T3`
   bronze) behind the line. Where no ladder is known, the bar compares
   against the worst and best roll you have seen yourself. `✦` marks a
-  mod seen for the first time.
+  mod seen for the first time. The worst roll still keeps a sliver at the
+  left, and fixed steps such as +2/+3/+4 to gem levels fill the bar step
+  by step.
 - **Real tier ladders from game data**: PoE-VIEW2 downloads public game
   data (RePoE) in the background at start and builds the tier ladder of
   every prefix and suffix per item base — checked against a real stash:
@@ -418,7 +429,9 @@ did before installing PoE-VIEW2 are already in it.
   rate for the map as a whole, so the cost of the trip outside is
   visible. An area that cost experience on balance hangs below the line
   in red, capped at a quarter of the height so one death cannot squash
-  the rest. A line across the graph marks your average rate and says which
+  the rest. A death inside a map shows as well: green above the line is
+  what the area earned, red below it what the death cost (10 % of the
+  level). A line across the graph marks your average rate and says which
   stretch it covers: it begins at your last level-up, or after a break of
   more than half an hour, whichever came later, ends with your last
   section once you have stopped playing for more than half an hour, and
@@ -554,16 +567,39 @@ did before installing PoE-VIEW2 are already in it.
   running time during a run (*Settings > Zone Refresh*). Moving on to
   the next chamber briefly shows how long the last one took against your
   best in that chamber.
-- **Delve window** (toolbar button "⛏ Delve"): one line per node of every
-  trip into the Azurite Mine — depth, monster level, time, kills, XP and
-  Sulphite — or, under "All events", the raw data: areas loaded, deaths,
-  vendor stops, `/kills` and XP. With a graph for XP per hour, areas per
-  hour or minutes per area, and CSV export. Earlier trips come from
-  `Client.txt`; XP is recorded while PoE-VIEW2 is running. A symbol in
-  front of a node says what its name gives away: ♛ city boss, ⚔ boss,
-  ◆ Azurite, ✦ fossils. The game tells no program your Sulphite or your
-  depth, so you can type them in under "Add reading…": two readings in one
-  trip show how much XP each Sulphite brought.
+- **Delve window** (toolbar button "⛏ Delve"), built to find the depth
+  that pays best for your character: easy enough to clear without dying,
+  deep enough for good experience.
+  **One line per node** of your trips into the Azurite Mine in the league
+  you are playing (every league has its own mine): depth, monster level,
+  time, kills, the Azurite it brought, XP, XP per hour and Sulphite. A
+  symbol in front of a node says what its name gives away: ♛ city boss,
+  ⚔ boss, ◆ Azurite, ✦ fossils; hover for the boss. "All events" shows the
+  raw data instead: areas loaded, deaths, vendor stops, `/kills` and XP.
+  Earlier trips come from `Client.txt`; XP is recorded while PoE-VIEW2 is
+  running.
+  **Tiles** at the top sum up the trip: time in the mine, XP per hour,
+  Sulphite spent, deaths and the best depth for your level, next to your
+  last read stock of flares and dynamite (yellow when not full, red below
+  half).
+  **Graphs**: the depth of every node against the range that paid best at
+  your level back then (experience per monster after the level penalty,
+  against its life — it does not know your build), XP per hour by depth
+  from your own nodes, and more: XP per hour, XP per Sulphite, kills and
+  minutes per node, areas per hour, depth per hour. CSV export included.
+  **The ring** (experimental): hold a key of your choice over a node on
+  the Subterranean Chart and double-click it. The first click takes one
+  picture of the game and reads your Sulphite, Azurite, flares, dynamite,
+  the node's name, depth and cost and the paths you have walked; the
+  second starts the delve. With flares or dynamite not full the ring turns
+  red and holds the second click back. One key press is one picture, as
+  GGG's rules allow; the picture never leaves your computer. So far tried
+  at 2560×1440 with the English game client only.
+  **Mini map** at the right edge: your own mine, grown from the ring's
+  pictures, with depth and monster level; the greener the ground, the more
+  experience that depth promises at your level.
+  Without the ring, type your Sulphite and depth under **Add reading…**:
+  two readings in one trip show how much XP each Sulphite brought.
 - **Offline mode**: during GGG maintenance or a lost connection, the
   app shows the last known state from the cache, clearly marked as such
   (📴), with a red bar above the item list that says since when GGG has
@@ -639,6 +675,12 @@ reference site, so it never opens a third-party page on its own. If you
 add an entry in the settings dialog, that is your own decision — please
 check that the site's operator is fine with being opened this way.
 
+The Delve ring is the only feature that looks at the game's screen: one
+picture per key press, read on your computer with the text recognition
+built into Windows. The picture is never sent anywhere; only pictures
+that could not be read completely are kept, the last 20 in the log
+folder, so a reading error can be traced.
+
 ## Download (Windows, no Python required)
 
 The [releases page](https://github.com/peterm2024/PoE-VIEW2/releases)
@@ -673,7 +715,9 @@ change anything on your account.
 - Python 3.12+, [PySide6](https://doc.qt.io/qtforpython/) (GUI),
   [httpx](https://www.python-httpx.org/) (HTTP),
   [pydantic v2](https://docs.pydantic.dev/) (data models),
-  [keyring](https://pypi.org/project/keyring/) (token storage)
+  [keyring](https://pypi.org/project/keyring/) (token storage),
+  Windows' built-in text recognition via
+  [winrt](https://pypi.org/project/winrt-Windows.Media.Ocr/) (Delve ring)
 - OAuth2 with PKCE against the official GGG API (no client secret
   required)
 
@@ -685,6 +729,7 @@ cd PoE-VIEW2
 python -m venv .venv
 .venv\Scripts\activate          # Linux/Mac: source .venv/bin/activate
 pip install -r requirements.txt
+pip install -r requirements-ocr.txt   # optional, Windows: the Delve ring
 python main.py
 ```
 
@@ -739,7 +784,8 @@ the worker, and the UI logic. It requires no network access.
 PoE-VIEW2 is in daily use. Login, stash and character views, search,
 filters, CSV export, refresh modes, price display, levelling display,
 the mod collection with its album, the zone table, the passive tree
-window, priorities per slot and offline mode all work. The project is
+window, priorities per slot, the Labyrinth and Delve windows and offline
+mode all work; the Delve ring is still experimental. The project is
 developed by a single person
 and makes no claim to completeness compared to the official PoE website.
 Bug reports and pull requests are welcome. If the program ever closes on

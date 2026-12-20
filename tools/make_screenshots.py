@@ -916,6 +916,97 @@ def _lab_board() -> None:
     brett.close()
 
 
+def _demo_mine() -> "MineMap":
+    """Eine erfundene Mine: der Schacht bis Tiefe 112, alle zehn Tiefen ein
+    Knoten, dazu Seitengänge mit Knoten. Raster wie delve_map: STEP Punkte
+    je Tiefe, x quer zur Schachtmitte."""
+    from poe_view.services.delve_map import STEP, MineMap
+    mine = MineMap()
+    for y in range(0, 112 * STEP + 1):
+        mine.cells.add((0, y))
+    for tiefe in range(0, 113, 8):
+        mine.nodes.add((0, tiefe * STEP))
+    # (Tiefe, Seite, Länge in Tiefen, Gefälle: Tiefen abwärts je Tiefe quer)
+    gaenge = [(6, 1, 5, 0.2), (14, -1, 8, 0.3), (22, 1, 10, 0.1), (31, -1, 6, 0.4),
+              (38, 1, 14, 0.25), (47, -1, 11, 0.15), (55, 1, 7, 0.5), (63, -1, 15, 0.2),
+              (71, 1, 9, 0.35), (78, -1, 6, 0.1), (86, 1, 13, 0.3), (92, -1, 10, 0.4),
+              (99, 1, 8, 0.2), (104, -1, 12, 0.25), (109, 1, 6, 0.3)]
+    for tiefe, seite, laenge, gefaelle in gaenge:
+        y = tiefe * STEP
+        for x in range(0, laenge * STEP + 1):
+            mine.cells.add((seite * x, y + round(x * gefaelle)))
+        for teil in (0.5, 1.0):
+            x = round(laenge * STEP * teil)
+            mine.nodes.add((seite * x, y + round(x * gefaelle)))
+    mine.here = (0, 112 * STEP)
+    return mine
+
+
+def _delve_window() -> None:
+    """Das Delve-Fenster (§4.73) mit einem erfundenen Ausflug: zehn Knoten
+    um Tiefe 100 für einen Charakter auf Level 88, Ring und Mini-Karte an.
+    Die Ring-Taste meldet sich nicht beim System an (``game_is_foreground``
+    gepatcht): Läuft das Spiel gerade vorn, finge sie sonst ``^`` ab."""
+    from poe_view.services import delve_log as dl
+    from poe_view.services.delve_depth import monster_level
+    from poe_view.services.delve_map import MapStore
+    from poe_view.ui import delve_window as dw
+    from poe_view.ui.game_capture import LEFT_OF_ONE
+    app = QApplication.instance()
+    dw.game_is_foreground = lambda: False
+    beginn = datetime(2026, 12, 21, 20, 0)
+    knoten = [("Azurite Cavity, Fungal Caverns", 96, 410, 9.1),
+              ("Azurite Vault, Frozen Hollow", 97, 655, 12.4),
+              ("Infested Warren, Fungal Caverns", 99, 0, 10.2),
+              ("Azurite Cavity, Sulphur Vents", 100, 380, 11.0),
+              ("Azurite Fissure, Petrified Forest", 102, 912, 16.8),
+              ("Haunted Tomb, Fungal Caverns", 103, 0, 14.1),
+              ("Azurite Vault, Sulphur Vents", 104, 702, 13.5),
+              ("Smuggler's Stash, Frozen Hollow", 106, 0, 15.9),
+              ("Azurite Cavity, Frozen Hollow", 108, 455, 14.4),
+              ("The Grand Architect's Temple, Vaal Outpost", 110, 0, 21.7)]
+    trip = dl.Trip(beginn, None, [dl.Area(beginn, beginn + timedelta(seconds=40), 34),
+                                  dl.Area(beginn + timedelta(seconds=40), None, 83)])
+    readings, xp, sulphite, azurite, sekunde, kills = [], [], 5200, 3100, 60, 0
+    for i, (name, tiefe, gebracht, mio) in enumerate(knoten):
+        at = beginn + timedelta(seconds=sekunde)
+        flares = 9 if i % 4 else 7
+        readings.append(dl.Reading(at, sulphite, note=f"Azurite {azurite:,} · flares "
+                                   f"{flares}/9 · dynamite 3/3"))
+        readings.append(dl.Reading(at, None, tiefe, monster_level(tiefe), 190 + 4 * i, name))
+        trip.kills.append((at + timedelta(seconds=1), kills))
+        dauer = 150 + 17 * (i % 5)
+        if mio:                     # die XP des ganzen Knotens, bis zum nächsten Klick
+            xp.append(dl.XpGain(at + timedelta(seconds=dauer + 20), mio * 1e6, dauer + 20,
+                                monster_level(tiefe), 88, "Demo Ranger"))
+        kills += 260 + 40 * (i % 3)
+        sulphite -= 190 + 4 * i
+        azurite += gebracht or 35 + 13 * i      # kleine Adern am Weg
+        sekunde += dauer + 20
+    # Beendet: Die Kachel "in the mine" zählt nur beendete Ausflüge.
+    trip.ended = beginn + timedelta(seconds=sekunde + 30)
+    trip.areas[-1] = trip.areas[-1]._replace(left=trip.ended)
+    readings.append(dl.Reading(trip.ended - timedelta(seconds=25), sulphite, note=f"Azurite "
+                               f"{azurite:,} · flares 6/9 · dynamite 2/3"))
+    data = dl.DelveData([trip], xp, readings)
+    mine = _demo_mine()
+    karten = MapStore(lambda: "TestAccount#1234", lambda: "Demo League")
+    karten._save(mine)
+    fenster = dw.DelveWindow(lambda: data, lambda r: None, lambda at, k: None,
+                             grab=lambda ganz: None, read=lambda bild, ganz: None,
+                             hotkey=LEFT_OF_ONE, character_level=lambda: 88,
+                             level_lookup=lambda: (lambda at: 88), maps=karten)
+    fenster.metric_combo.setCurrentText("Depth, with the best range")
+    fenster.resize(1400, 760)
+    fenster.show()
+    for _ in range(5):
+        app.processEvents()
+    path = OUT / "delve.png"
+    assert fenster.grab().save(str(path)), "delve.png ließ sich nicht schreiben"
+    print(f"  {path.relative_to(OUT.parent.parent)}  ({path.stat().st_size // 1024} KB)")
+    fenster.close()
+
+
 def main() -> None:
     app = QApplication.instance() or QApplication([])
     win = _build_window()
@@ -929,6 +1020,7 @@ def main() -> None:
     _zone_table(win)
     _passive_tree(win)
     _lab_board()
+    _delve_window()
     win.worker.stop()
     win.worker.wait(5000)
     app.processEvents()

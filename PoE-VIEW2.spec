@@ -19,12 +19,22 @@ der gepackten .exe ein leerer Rahmen stehen, während sie ungepackt
 sauber erscheint** — genau die Sorte Unterschied, die erst beim
 manuellen Test der .exe auffällt (RELEASING.md §2). Beide Dateien
 erzeugt `python tools/make_icon.py`.
+
+Die Texterkennung für den Ring im Delve-Fenster (winrt, seit v0.32.0 auch
+in der .exe) kommt über ihre eigenen PyInstaller-Hooks mit
+(`winrt/__pyinstaller`); dafür müssen die Pakete aus `requirements-ocr.txt`
+in der Build-.venv liegen. Die Modulnamen stehen zusätzlich als
+hiddenimports da: `delve_ocr` importiert sie erst beim ersten Lesen und
+fragt vorher nur `find_spec`.
 """
 from PyInstaller.utils.hooks import collect_all
 
 datas = [('assets/PoE-VIEW2.ico', 'assets'), ('assets/PoE-VIEW2.png', 'assets')]
 binaries = []
-hiddenimports = ['keyring.backends.Windows']
+hiddenimports = ['keyring.backends.Windows',
+                 'winrt.windows.media.ocr', 'winrt.windows.graphics.imaging',
+                 'winrt.windows.storage.streams', 'winrt.windows.foundation',
+                 'winrt.windows.foundation.collections', 'winrt.windows.globalization']
 tmp_ret = collect_all('keyring')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 
@@ -38,7 +48,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['winrt'],   # Lese-Knopf im Delve-Fenster: nicht in der .exe (§4.73)
+    excludes=[],
     noarchive=False,
     optimize=0,
 )

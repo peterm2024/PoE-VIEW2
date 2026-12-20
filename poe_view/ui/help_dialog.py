@@ -335,7 +335,11 @@ your level back then (XP per monster after the level penalty, against its life; 
 does not know your build), XP per hour by depth, XP per hour, XP per Sulphite, kills and minutes between two
 readings, areas per hour, minutes per area and depth per hour; hover over a
 bar for the details.</p>
-<p><b>The ring</b> (source code only for now): keep the Delve window open
+<p><b>The ring</b> (experimental) reads the game's screen once per click,
+as GGG's rules allow, with the text recognition built into Windows. The
+picture never leaves your computer. So far it has been tried at 2560×1440
+with the English game client only; other sizes and languages may read
+less. Keep the Delve window open
 and open the Subterranean Chart. Move the mouse onto the next node and
 <b>wait until the game shows its tooltip</b>; without it the node's depth
 and cost are missing. Only then hold the <b>ring key</b> — <code>^</code>,

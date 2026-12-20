@@ -14,7 +14,7 @@ Versionsstand in `CHANGELOG.md` und in `poe_view/__init__.py`
    umbenennen, neuen leeren `[Unveröffentlicht]`-Abschnitt darüber anlegen.
 3. Tests ausführen (`python tools/run_tests.py`). Nur bei vollständig grüner Suite weitermachen.
 4. Hat sich die Oberfläche seit dem letzten Release sichtbar geändert:
-   `python tools/make_screenshots.py`. Das Skript erzeugt die acht
+   `python tools/make_screenshots.py`. Das Skript erzeugt die neun
    README-Bilder neu (das Baum-Bild lädt dafür GGGs Baumdaten, braucht
    also Netz), aus erfundenen Daten und ohne Zugriff auf den
    echten Cache — von Hand aufgenommene Bilder sind dagegen genau der
@@ -47,6 +47,12 @@ pyinstaller PoE-VIEW2.spec
 Ergebnis ist `dist/PoE-VIEW2.exe`, eine eigenständige Datei von rund
 60 MB. Sie enthält Python und Qt und setzt auf dem Zielrechner nichts
 weiter voraus.
+
+Seit v0.32.0 steckt die Texterkennung für den Delve-Ring mit drin
+(winrt, über `requirements-build.txt` → `requirements-ocr.txt`). Fehlen
+die Pakete in der Build-.venv, baut PyInstaller trotzdem, nur ohne Ring:
+Im Delve-Fenster der fertigen .exe muss deshalb "Read from game" und die
+Zeile "Ring key" zu sehen sein.
 
 Die Gem-XP-Mitschrift (`services/gem_xp_log`, ein Messwerkzeug für die
 Entwicklung) schaltet sich in der .exe von selbst ab und muss dafür nicht
