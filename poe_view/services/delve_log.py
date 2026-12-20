@@ -42,6 +42,8 @@ from typing import NamedTuple
 
 from poe_view import config
 from poe_view.services.atomic_json import write_json
+from poe_view.services.delve_bosses import boss_of
+from poe_view.services.delve_depth import depth_range, monster_level
 from poe_view.services.kills_log import parse_kills
 from poe_view.services.lab_runs import format_duration
 from poe_view.services.zone_watcher import (_AREA_LINE, _DEATH_LINE, _LOGIN_MARK, _ZONE_LINE,
@@ -248,6 +250,19 @@ class Node(NamedTuple):
     kills: int | None = None
     xp: float | None = None
     name: str = ""
+    depth: int | None = None
+    level: int = 0              # Monsterlevel
+    deaths: int = 0
+
+    @property
+    def depths(self) -> tuple[int, int] | None:
+        """Die Tiefe als Spanne: genau, wenn sie gelesen wurde, sonst alle
+        Tiefen mit dem Monsterlevel des Abschnitts."""
+        return (self.depth, self.depth) if self.depth is not None else depth_range(self.level)
+
+    @property
+    def boss(self) -> str:
+        return boss_of(self.name)
 
     @property
     def seconds(self) -> float:
@@ -291,7 +306,10 @@ def nodes(data: DelveData) -> list[Node]:
             von, bis = _kills_bei(ausflug.kills, a.at), _kills_bei(ausflug.kills, ende)
             strecken.append((ausflug, Node(
                 a.at, ende, verbraucht, None if von is None or bis is None else bis - von,
-                name=a.note)))
+                name=a.note, depth=(tiefe := a.depth if a.is_node else None),
+                level=monster_level(tiefe) if tiefe is not None
+                else _abschnitt_level(ausflug, a.at, ende),
+                deaths=sum(a.at <= tod <= ende for tod in ausflug.deaths))))
     xp = _xp_verteilen(data.xp, strecken)
     return [n._replace(xp=x) for (_t, n), x in zip(strecken, xp)]
 
@@ -314,6 +332,15 @@ def _marken(data: DelveData) -> list[tuple[Trip, list[Reading]]]:
         if ausflug is not None:
             je_ausflug.setdefault(id(ausflug), (ausflug, []))[1].append(je_zeit[at])
     return list(je_ausflug.values())
+
+
+def _abschnitt_level(ausflug: Trip, von: datetime, bis: datetime) -> int:
+    """Der Monsterlevel, in dem ein Knoten überwiegend lag. Näherung: Der
+    Level gilt für die Tiefe beim Laden, Nachbarknoten laden nicht neu."""
+    def dauer(a: Area) -> float:
+        return (min(bis, a.left or bis) - max(von, a.entered)).total_seconds()
+    laengster = max(ausflug.delved, key=dauer, default=None)
+    return laengster.level if laengster is not None and dauer(laengster) > 0 else 0
 
 
 def _kills_bei(kills: list[tuple[datetime, int]], at: datetime) -> int | None:
@@ -438,7 +465,9 @@ def events(data: DelveData, trip: Trip | None = None) -> list[Event]:
     karten = {r.at for r in data.readings if r.is_node}
     for r in data.readings:
         if trip is None or trip_of(data.trips, r.at) is trip:
-            teile = [r.note, f"costs {r.cost:,} Sulphite" if r.is_node else ""]
+            boss = boss_of(r.note) if r.is_node else ""
+            teile = [r.note, f"boss: {boss}" if boss else "",
+                     f"costs {r.cost:,} Sulphite" if r.is_node else ""]
             # Das Ergebnis steht am Anfang des Knotens, an der Zeile von der
             # Karte, wenn es sie gibt.
             if r.at in strecken and (r.is_node or r.at not in karten):

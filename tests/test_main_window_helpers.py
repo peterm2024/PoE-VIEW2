@@ -11256,6 +11256,8 @@ def test_the_delve_ring_reads_the_whole_window_the_button_only_the_corner(
     monkeypatch.setattr(delve_ocr, "available", lambda: True)
     monkeypatch.setattr(delve_ocr, "read_image", lambda bild: ("ganz", bild))
     monkeypatch.setattr(delve_ocr, "read_corner", lambda bild: ("ecke", bild))
+    aufgehoben = []
+    monkeypatch.setattr(delve_ocr, "keep_unread", lambda *was: aufgehoben.append(was))
     monkeypatch.setattr(mw, "grab_game_window", lambda bereich=None: bereich)
     win = MainWindow()
     try:
@@ -11266,8 +11268,10 @@ def test_the_delve_ring_reads_the_whole_window_the_button_only_the_corner(
         assert fenster._grab(True) is None and fenster._grab(False) is delve_ocr.corner_rect
         assert fenster._read("b", True) == ("ganz", "b")
         assert fenster._read("b", False) == ("ecke", "b")
+        assert aufgehoben == [("b", ("ganz", "b"), True), ("b", ("ecke", "b"), False)]
         assert fenster.hotkey_combo.currentData() == "^"
         assert fenster._send_kills is mw.send_kills
+        assert fenster._character_level == win._active_character_level
         assert not fenster.kills_check.isChecked()         # ab Werk aus
         fenster.kills_check.setChecked(True)
         assert win._settings().value("delve/send_kills", False, type=bool) is True
@@ -11995,6 +11999,34 @@ def test_delve_nodes_stay_quiet_after_the_mine_base(qapp, monkeypatch) -> None:
         _betritt_mit_seed(win, "Atoll", "MapWorldsAtoll", 77, "222")
         assert gongs == [1, 1]
     finally:
+        win._kills_popup and win._kills_popup.close()
+        _schliessen(win)
+
+
+@pytest.mark.parametrize(("aus", "gong"), [
+    (None, False), ("kills_check", True), ("hotkey", True), ("fenster", True)])
+def test_the_mine_stays_quiet_while_the_ring_counts(qapp, monkeypatch, tmp_path, aus, gong) -> None:
+    from poe_view.services import delve_ocr
+    monkeypatch.setattr(delve_ocr, "available", lambda: True)
+    win, gongs = _kill_fenster(qapp, monkeypatch, erinnern=True)
+    try:
+        win._client_log_path = tmp_path / "Client.txt"
+        win._open_delve_window()
+        fenster = win._delve_window
+        fenster.kills_check.setChecked(aus != "kills_check")
+        if aus == "hotkey":
+            fenster.hotkey_combo.setCurrentIndex(0)
+        if aus == "fenster":
+            fenster.close()
+        _betritt_mit_seed(win, "Azurite Mine", "Delve_Main", 34, "base1")
+        assert gongs == ([1] if gong else [])
+        win._kills_speedrun["Delve"] = False        # je Knoten erinnern: auch dann nicht
+        _betritt_mit_seed(win, "Azurite Mine", "Delve_Main", 64, "n1")
+        assert gongs == ([1, 1] if gong else [])
+        _betritt_mit_seed(win, "Atoll", "MapWorldsAtoll", 77, "222")
+        assert len(gongs) == (3 if gong else 1)     # die Map danach wie immer
+    finally:
+        win._delve_window.close()
         win._kills_popup and win._kills_popup.close()
         _schliessen(win)
 

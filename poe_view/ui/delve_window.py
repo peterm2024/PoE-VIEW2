@@ -20,7 +20,7 @@ import csv
 import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
 
@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QWidget)
 
 from poe_view.services import delve_log as dl
+from poe_view.services.delve_depth import best_range, depth_range
 from poe_view.services.delve_ocr import ScreenReading
 from poe_view.services.lab_runs import format_duration
 from poe_view.ui.delve_ring import CursorRing, Notice
@@ -55,16 +56,33 @@ KILLS_ANSWER_MS = 5000
 class Bar(NamedTuple):
     value: float
     tooltip: str
+    label: str = ""                             # unter dem Balken
+    depths: tuple[int, int] | None = None       # von, bis — für den guten Bereich
 
 
 def _wann(at: datetime) -> str:
     return at.strftime("%Y-%m-%d %H:%M")
 
 
+def _node_name(n: dl.Node) -> str:
+    """"Frigid Recess, Frozen Hollow, depth 65 (boss: …)" — was davon bekannt ist."""
+    teile = [n.name or "node not read"] + ([f"depth {n.depth}"] if n.depth is not None else [])
+    return ", ".join(teile) + (f" (boss: {n.boss})" if n.boss else "")
+
+
 def xp_per_hour_bars(data: dl.DelveData) -> list[Bar]:
-    return [Bar(x.per_hour, f"{_wann(x.at)}\n{axis_label(x.per_hour)} XP/h: {x.gain:,.0f} XP "
-                            f"in {format_duration(x.seconds)}\nMonster level {x.level}")
-            for x in sorted(data.xp) if x.seconds > 0]
+    """Ein Balken je Veröffentlichung, im Tooltip die Knoten darin."""
+    knoten = dl.nodes(data)
+    balken = []
+    for x in sorted(data.xp):
+        if x.seconds <= 0:
+            continue
+        von = x.at - timedelta(seconds=x.seconds)
+        darin = [f"• {_node_name(n)}" for n in knoten if n.start < x.at and n.end > von]
+        balken.append(Bar(x.per_hour, "\n".join(
+            [_wann(x.at), f"{axis_label(x.per_hour)} XP/h: {x.gain:,.0f} XP in "
+                          f"{format_duration(x.seconds)}", f"Monster level {x.level}", *darin])))
+    return balken
 
 
 # Kürzere Ausflüge bekommen keinen Tempo-Balken: 29 Sekunden mit einem
@@ -97,7 +115,7 @@ def depth_per_hour_bars(data: dl.DelveData) -> list[Bar]:
 
 
 def _node_tip(n: dl.Node) -> str:
-    zeilen = [f"{_wann(n.start)} – {n.end:%H:%M}", n.name,
+    zeilen = [_node_name(n), f"{_wann(n.start)} – {n.end:%H:%M}",
               f"{n.spent:,} Sulphite, {format_duration(n.seconds)}",
               "" if n.kills is None else f"{n.kills:,} kills",
               "" if n.xp is None else f"≈ {n.xp:,.0f} XP, {axis_label(n.xp_per_sulphite)} "
@@ -117,8 +135,66 @@ def minutes_per_node_bars(data: dl.DelveData) -> list[Bar]:
     return [Bar(n.seconds / 60, _node_tip(n)) for n in dl.nodes(data)]
 
 
-# Name in der Auswahl, Balken, Achsenbeschriftung, Text ohne Daten.
-METRICS: tuple[tuple[str, Callable[[dl.DelveData], list[Bar]], Callable[[float], str], str], ...] = (
+def _spanne(depths: tuple[int, int]) -> str:
+    return str(depths[0]) if depths[0] == depths[1] else f"{depths[0]}–{depths[1]}"
+
+
+def _tode(zahl: int) -> str:
+    return "1 death" if zahl == 1 else f"{zahl} deaths"
+
+
+def depth_bars(data: dl.DelveData) -> list[Bar]:
+    """Die Tiefe jedes Knotens; nicht gelesen: die Mitte der Tiefen mit
+    seinem Monsterlevel."""
+    balken = []
+    for n in dl.nodes(data):
+        if n.depths is None:
+            continue
+        text = _node_tip(n)
+        if n.depth is None:
+            text += f"\nDepth not read, about {_spanne(n.depths)} (monster level {n.level})"
+        balken.append(Bar(sum(n.depths) / 2, text, depths=n.depths))
+    return balken
+
+
+def xp_by_depth_bars(data: dl.DelveData) -> list[Bar]:
+    """Ein Balken je Monsterlevel: die XP pro Stunde IN den Knoten. Wege,
+    Händler und Herumstehen zwischen zwei Knoten zählen nicht."""
+    je_level: dict[int, list[dl.Node]] = {}
+    for n in dl.nodes(data):
+        if n.xp is not None and n.level and n.depths is not None:
+            je_level.setdefault(n.level, []).append(n)
+    balken = []
+    for level, knoten in sorted(je_level.items()):
+        tiefen = depth_range(level)
+        sekunden, xp = sum(n.seconds for n in knoten), sum(n.xp for n in knoten)
+        kills = [n.kills for n in knoten if n.kills is not None]
+        zeilen = [f"Depth {_spanne(tiefen)}, monster level {level}",
+                  f"{len(knoten)} {'node' if len(knoten) == 1 else 'nodes'}, "
+                  f"{format_duration(sekunden / len(knoten))} each",
+                  f"≈ {axis_label(xp * 3600 / sekunden)} XP per hour inside the nodes",
+                  f"≈ {axis_label(xp / sum(n.spent for n in knoten))} XP per Sulphite",
+                  f"{sum(kills) / len(kills):.0f} kills each" if kills else "",
+                  _tode(sum(n.deaths for n in knoten))]
+        balken.append(Bar(xp * 3600 / sekunden, "\n".join(z for z in zeilen if z),
+                          _spanne(tiefen), tiefen))
+    return balken
+
+
+class Metric(NamedTuple):
+    name: str
+    build: Callable[[dl.DelveData], list[Bar]]
+    fmt: Callable[[float], str]
+    empty: str
+    all_trips: bool = False     # ein Vergleich braucht alle, nicht nur die Auswahl
+    is_depth: bool = False      # die Höhe IST die Tiefe: guten Bereich einzeichnen
+
+
+METRICS: tuple[Metric, ...] = tuple(Metric(*m) for m in (
+    ("Depth, with the best range", depth_bars, lambda w: f"{w:.0f}",
+     "Click the ring on every node you start to see its depth here.", False, True),
+    ("XP per hour, by depth (all trips)", xp_by_depth_bars, axis_label,
+     "No node with XP yet. The XP arrives with the next loaded area.", True),
     ("XP per hour", xp_per_hour_bars, axis_label,
      "No XP yet. It arrives with each newly loaded area while PoE-VIEW2 is running."),
     ("XP per Sulphite", xp_per_sulphite_bars, axis_label,
@@ -132,7 +208,17 @@ METRICS: tuple[tuple[str, Callable[[dl.DelveData], list[Bar]], Callable[[float],
     ("Minutes per area", minutes_per_area_bars, lambda w: f"{w:.1f}", "No finished area yet."),
     ("Depth per hour", depth_per_hour_bars, lambda w: f"{w:.0f}",
      "Enter your depth at least twice during one trip to see this."),
-)
+))
+
+
+def range_text(character_level: int) -> str:
+    """"Best for level 85: depth 69–89"."""
+    bereich = best_range(character_level)
+    return f"Best for level {character_level}: depth {_spanne(bereich)}" if bereich else ""
+
+# Balken außerhalb des guten Tiefenbereichs: weder gut (grün) noch
+# Verlust (rot).
+OUTSIDE = "#8c8c8c"
 
 # So viele Balken passen noch lesbar nebeneinander; gezeigt werden die jüngsten.
 MAX_BARS = 60
@@ -150,29 +236,59 @@ class BarChart(QWidget):
         self._bars: list[Bar] = []
         self._format: Callable[[float], str] = str
         self._empty = ""
+        self._best: tuple[int, int] | None = None
+        self._zeichnen = False
 
-    def set_bars(self, bars: list[Bar], fmt: Callable[[float], str], empty: str) -> None:
+    def set_bars(self, bars: list[Bar], fmt: Callable[[float], str], empty: str,
+                 best: tuple[int, int] | None = None, is_depth: bool = False) -> None:
+        """``best`` ist der gute Tiefenbereich: Balken mit ``depths`` außerhalb
+        werden grau. ``is_depth``: Die Höhe der Balken ist selbst eine Tiefe,
+        dann liegt der Bereich als Band dahinter."""
         self._bars, self._format, self._empty = bars[-MAX_BARS:], fmt, empty
+        self._best, self._zeichnen = best, bool(best) and is_depth
         self.update()
+
+    def is_good(self, bar: Bar) -> bool:
+        return (self._best is None or bar.depths is None
+                or (bar.depths[0] <= self._best[1] and bar.depths[1] >= self._best[0]))
+
+    def _grenzen(self) -> tuple[float, float]:
+        """Höchster und niedrigster Wert der Achse."""
+        werte = [0.0, *(b.value for b in self._bars)]
+        if self._zeichnen:
+            werte.append(self._best[1])
+        return max(werte), min(werte)
+
+    def band(self) -> QRectF | None:
+        """Wo das Band des guten Bereichs liegt."""
+        if not self._zeichnen or not self._bars:
+            return None
+        flaeche, (oben, unten) = self._plot(), self._grenzen()
+        je = flaeche.height() / ((oben - unten) or 1.0)
+        y = flaeche.top() + (oben - self._best[1]) * je
+        return QRectF(flaeche.left(), y, flaeche.width(), (self._best[1] - self._best[0]) * je)
 
     def bars(self) -> list[Bar]:
         return self._bars
 
     def _plot(self) -> QRectF:
         links = self.fontMetrics().horizontalAdvance("-888.8M") + 8
-        return QRectF(links, 10, max(1, self.width() - links - 8), max(1, self.height() - 20))
+        unten = self.fontMetrics().height() if any(b.label for b in self._bars) else 0
+        return QRectF(links, 10, max(1, self.width() - links - 8),
+                      max(1, self.height() - 20 - unten))
 
     def _rects(self) -> list[QRectF]:
         """Die Balken, nach oben ab der Nulllinie, negative nach unten."""
         if not self._bars:
             return []
         flaeche = self._plot()
-        oben = max(0.0, max(b.value for b in self._bars))
-        unten = min(0.0, min(b.value for b in self._bars))
+        oben, unten = self._grenzen()
         spanne = (oben - unten) or 1.0
         null = flaeche.top() + oben / spanne * flaeche.height()
         # Höchstens 40 px breit, sonst füllt ein einzelner Balken alles.
-        schritt = min(40.0, flaeche.width() / len(self._bars))
+        breit = max(40.0, *(self.fontMetrics().horizontalAdvance(b.label) + 12.0
+                            for b in self._bars))
+        schritt = min(breit, flaeche.width() / len(self._bars))
         rects = []
         for i, b in enumerate(self._bars):
             hoehe = max(1.0, abs(b.value) / spanne * flaeche.height())
@@ -197,13 +313,33 @@ class BarChart(QWidget):
             return
         flaeche = self._plot()
         rects = self._rects()
+        band = self.band()
+        if band is not None:
+            grund = QColor(DASH_OK)
+            grund.setAlphaF(0.22)
+            maler.fillRect(band, grund)
         for b, r in zip(self._bars, rects):
-            maler.fillRect(r, QColor(DASH_OK if b.value >= 0 else DASH_BAD))
-        oben = max(0.0, max(b.value for b in self._bars))
-        unten = min(0.0, min(b.value for b in self._bars))
+            maler.fillRect(r, QColor(OUTSIDE if not self.is_good(b)
+                                     else DASH_OK if b.value >= 0 else DASH_BAD))
+            if b.label:
+                maler.setPen(text)
+                maler.drawText(QRectF(r.left() - 6, flaeche.bottom() + 2, r.width() + 12,
+                                      self.fontMetrics().height()),
+                               Qt.AlignmentFlag.AlignCenter, b.label)
+        if band is not None:
+            # Die Grenzen über den Balken, sonst verdeckt sie jeder tiefere.
+            maler.setPen(QPen(text, 1, Qt.PenStyle.DashLine))
+            for wert, y in ((self._best[1], band.top()), (self._best[0], band.bottom())):
+                maler.drawLine(QPointF(band.left(), y), QPointF(band.right(), y))
+                maler.drawText(QRectF(0, y - 10, flaeche.left() - 6, 20),
+                               Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                               str(wert))
+        oben, unten = self._grenzen()
         linie = QColor(text)
         linie.setAlphaF(0.35)
         for wert, y in ((oben, flaeche.top()), (unten, flaeche.bottom())):
+            if band is not None and wert in self._best:
+                continue                        # steht schon als Grenze da
             maler.setPen(QPen(linie))
             maler.drawLine(QPointF(flaeche.left(), y), QPointF(flaeche.right(), y))
             maler.setPen(text)
@@ -344,7 +480,8 @@ class DelveWindow(QDialog):
                  hotkey: str = LEFT_OF_ONE,
                  save_hotkey: Callable[[str], None] | None = None,
                  send_kills: Callable[[], str] | None = None, kills_on: bool = False,
-                 save_kills_on: Callable[[bool], None] | None = None) -> None:
+                 save_kills_on: Callable[[bool], None] | None = None,
+                 character_level: Callable[[], int] = lambda: 0) -> None:
         """``grab(ganz)`` nimmt ein Bild auf, die Ecke oder das ganze
         Spielfenster, ``None`` ohne Spiel; ``read(bild, ganz)`` liest es und
         läuft im Hintergrund. Fehlt ``grab``, gibt es weder Knopf noch
@@ -377,6 +514,7 @@ class DelveWindow(QDialog):
             self._wache = QTimer(self)
             self._wache.setInterval(300)
             self._wache.timeout.connect(self._taste_abgleichen)
+        self._character_level = character_level
         self._data = dl.DelveData()
         self._events: list[dl.Event] = []
 
@@ -414,7 +552,7 @@ class DelveWindow(QDialog):
         self.summary_label = QLabel()
         self.summary_label.setWordWrap(True)
         self.metric_combo = QComboBox()
-        self.metric_combo.addItems([m[0] for m in METRICS])
+        self.metric_combo.addItems([m.name for m in METRICS])
         self.metric_combo.currentIndexChanged.connect(self._graph_zeigen)
         zeile = QHBoxLayout()
         zeile.addWidget(self.summary_label, stretch=1)
@@ -459,7 +597,8 @@ class DelveWindow(QDialog):
         self.read_button.setToolTip(
             "Takes one picture of the top right corner of the game and reads your\n"
             "Sulphite, with the overlay map open (Tab) also your depth.\n"
-            "The picture is neither saved nor sent anywhere.")
+            "The picture is never sent anywhere. Only if a number on it could not be\n"
+            "read is it kept on this PC, in the log folder (the last 20).")
         self.read_button.clicked.connect(lambda: self.read_from_game())
         self.hotkey_combo = QComboBox()
         self.hotkey_combo.addItem("No key", "")
@@ -473,8 +612,10 @@ class DelveWindow(QDialog):
             "Second click: goes to the game as usual and starts the delve.\n\n"
             "A node lasts from one click on the ring to the next. Click it once more\n"
             "before you leave the mine, so the last one has an end.\n\n"
-            "The picture is neither saved nor sent anywhere. The key only works while\n"
-            "this window is open and Path of Exile is in front; the game does not see it.")
+            "The picture is never sent anywhere. Only if something on it could not be\n"
+            "read is it kept on this PC, in the log folder (the last 20).\n\n"
+            "The key only works while this window is open and Path of Exile is in\n"
+            "front; the game does not see it.")
         self.hotkey_combo.currentIndexChanged.connect(self._taste_gewaehlt)
         self.kills_check = QCheckBox("Also send /kills")
         self.kills_check.setToolTip(
@@ -567,6 +708,11 @@ class DelveWindow(QDialog):
             return
         self._antwort_fehlt.start()
 
+    def counts_kills(self) -> bool:
+        """Ob der Klick auf den Ring gerade ``/kills`` schicken würde."""
+        return bool(self._grab is not None and self._send_kills is not None and self.isVisible()
+                    and self.kills_check.isChecked() and self.hotkey_combo.currentData())
+
     def kills_answered(self) -> None:
         """Das Spiel hat einen Stand ins Log geschrieben (§MainWindow)."""
         if self._grab is not None:
@@ -655,7 +801,8 @@ class DelveWindow(QDialog):
 
     def _zeigen(self) -> None:
         data = self._auswahl()
-        self.summary_label.setText(summary(data))
+        self.summary_label.setText(" · ".join(
+            t for t in (summary(data), range_text(self._character_level())) if t))
         self._graph_zeigen()
         # Jüngstes oben: Beim Beobachten interessiert, was gerade passiert.
         self._events = list(reversed(dl.events(data)))
@@ -672,8 +819,9 @@ class DelveWindow(QDialog):
         balken.setValue(scroll)
 
     def _graph_zeigen(self) -> None:
-        _, bauen, fmt, leer = METRICS[max(0, self.metric_combo.currentIndex())]
-        self.chart.set_bars(bauen(self._auswahl()), fmt, leer)
+        m = METRICS[max(0, self.metric_combo.currentIndex())]
+        self.chart.set_bars(m.build(self._data if m.all_trips else self._auswahl()), m.fmt,
+                            m.empty, best_range(self._character_level()), m.is_depth)
 
     # --- Ablesungen ------------------------------------------------------ #
 

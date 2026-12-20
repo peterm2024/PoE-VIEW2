@@ -317,7 +317,9 @@ same trip give the Sulphite spent and the XP it brought; if the amount
 went up in between, that pair is ignored. If you type <code>/kills</code>
 at the same moments, the XP is shared out by kills instead of by time, so
 standing around gets nothing. Right-click a reading to remove it. The graph
-can show XP per hour, XP per Sulphite, kills and minutes between two
+can show the depth of each node together with the range that pays best at
+your level (XP per monster after the level penalty, against its life; it
+does not know your build), XP per hour by depth, XP per hour, XP per Sulphite, kills and minutes between two
 readings, areas per hour, minutes per area and depth per hour; hover over a
 bar for the details.</p>
 <p><b>Chamber times:</b> moving on to the next chamber shows, for six

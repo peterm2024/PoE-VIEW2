@@ -6404,10 +6404,20 @@ class MainWindow(QMainWindow):
         if (serie is not None and serie == vorige_serie
                 and self._speedrun_on(serie)):
             return
-        if not self._load_kills_reminder_enabled():
+        if not self._kills_reminder_wanted(serie):
             return
         kills_reminder.play_gong()
         self._kills_reminder_popup().pop(zone_name, kills_reminder.target_screen(self.screen()))
+
+    def _kills_reminder_wanted(self, serie: str | None) -> bool:
+        """Eingeschaltet, und der Ring zählt nicht schon selbst. Peter,
+        2026-12-20: "Benötigen wir unser Kills-Fenster eigentlich noch beim
+        Betreten von der Mine?" Mit ihm nicht: Er schickt ``/kills`` am
+        Anfang und Ende jedes Knotens, in der Basis davor stirbt nichts."""
+        fenster = getattr(self, "_delve_window", None)
+        if serie == zone_catalog.DELVE and fenster is not None and fenster.counts_kills():
+            return False
+        return self._load_kills_reminder_enabled()
 
     def _kills_reminder_popup(self):
         if getattr(self, "_kills_popup", None) is None:
@@ -6431,7 +6441,7 @@ class MainWindow(QMainWindow):
         if getattr(self, "_kills_series", None) == serie:
             return
         self._kills_series = serie
-        if not self._load_kills_reminder_enabled():
+        if not self._kills_reminder_wanted(serie):
             return
         kills_reminder.play_gong()
         self._kills_reminder_popup().pop(zone_name, kills_reminder.target_screen(self.screen()),
@@ -6485,7 +6495,7 @@ class MainWindow(QMainWindow):
         self._kills_last_seed = letzter.seed
         self._kills_zones.append(letzter.name)
         self._kills_series = zone_catalog.series_of(letzter.area_id, letzter.level)
-        if not self._load_kills_reminder_enabled():
+        if not self._kills_reminder_wanted(self._kills_series):
             return
         kills_reminder.play_gong()
         self._kills_reminder_popup().pop(letzter.name,
@@ -6615,13 +6625,13 @@ class MainWindow(QMainWindow):
             lambda at, knoten: delve_log.remove_reading(self._account_name or "", at, knoten),
             self,
             grab=self._grab_delve_screen if delve_ocr.available() else None,
-            read=lambda bild, ganz: (delve_ocr.read_image if ganz
-                                     else delve_ocr.read_corner)(bild),
+            read=self._read_delve_image,
             hotkey=str(self._settings().value(self._DELVE_HOTKEY_KEY, LEFT_OF_ONE)),
             save_hotkey=lambda name: self._settings().setValue(self._DELVE_HOTKEY_KEY, name),
             send_kills=send_kills,
             kills_on=self._settings().value(self._DELVE_KILLS_KEY, False, type=bool),
-            save_kills_on=lambda an: self._settings().setValue(self._DELVE_KILLS_KEY, an))
+            save_kills_on=lambda an: self._settings().setValue(self._DELVE_KILLS_KEY, an),
+            character_level=self._active_character_level)
         self._delve_window.show()
 
     _DELVE_HOTKEY_KEY = "delve/hotkey"
@@ -6633,6 +6643,13 @@ class MainWindow(QMainWindow):
     def _grab_delve_screen(ganz: bool) -> QImage | None:
         """Nur die Ecke oben rechts, außer der Knoten soll mit."""
         return grab_game_window(None if ganz else delve_ocr.corner_rect)
+
+    @staticmethod
+    def _read_delve_image(bild: QImage, ganz: bool) -> delve_ocr.ScreenReading:
+        """Läuft im Hintergrund (§delve_window)."""
+        gelesen = (delve_ocr.read_image if ganz else delve_ocr.read_corner)(bild)
+        delve_ocr.keep_unread(bild, gelesen, ganz)
+        return gelesen
 
     def _load_delve_data(self) -> delve_log.DelveData:
         return delve_log.refresh(self._client_log_path, self._account_name or "")

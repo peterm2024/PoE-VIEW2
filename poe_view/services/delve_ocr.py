@@ -12,8 +12,9 @@ hält (ARCHITEKTUR §4.73):
 - **Nur die Ecke oben rechts** (Peter: "Es würde denke ich ausreichen, nur
   diesen Bereich zu screenshoten"). Das ganze Fenster nur beim Klick auf
   den Ring: Der Tooltip des Knotens steht überall auf der Karte.
-- **Das Bild verlässt diese Funktion nicht**: nicht gespeichert, nicht
-  verschickt, nicht geloggt.
+- **Das Bild verlässt den Rechner nie.** Gespeichert wird es nur, wenn
+  etwas darauf nicht zu lesen war (``keep_unread``), damit sich der Grund
+  finden lässt: die letzten ``KEEP`` im Log-Ordner. Der Tooltip sagt es.
 - **Noch nicht in der .exe** (``available``), bis es sich im Alltag
   bewährt hat. Im Quellcode-Betrieb nur mit den Paketen aus
   ``requirements-ocr.txt``.
@@ -47,6 +48,8 @@ import sys
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from pathlib import Path
 from typing import NamedTuple
 
 from PySide6.QtCore import QRect, Qt
@@ -100,6 +103,18 @@ class ScreenReading(NamedTuple):
     @property
     def empty(self) -> bool:
         return self == ScreenReading()
+
+    def missing(self, whole: bool) -> list[str]:
+        """Was fehlt; ``whole``: auch der Knoten wurde gesucht. Beim Klick am
+        Ende eines Ausflugs fehlt er zu Recht, das lässt sich nicht
+        unterscheiden."""
+        felder = {"sulphite": self.sulphite}
+        if whole:
+            felder |= {"node_depth": self.node_depth, "node_level": self.node_level,
+                       "node_cost": self.node_cost,
+                       # Zwei Zeilen: Knoten und Biom.
+                       "node_name": self.node_name if "," in self.node_name else None}
+        return [name for name, wert in felder.items() if wert is None]
 
 
 def available() -> bool:
@@ -255,6 +270,35 @@ def read_node(bild: QImage, erkennen: Recognizer | None = None) -> dict:
     namen = Counter(n for n in map(_name_im_tooltip, lesungen) if n)
     return {**vote([parse_tooltip(w) for w in lesungen]),
             "node_name": namen.most_common(1)[0][0] if namen else ""}
+
+
+KEEP = 20
+
+
+def unread_dir() -> Path:
+    """Funktion statt Konstante (CLAUDE.md, "Tests")."""
+    return config.LOG_DIR / "delve-unread"
+
+
+def keep_unread(bild: QImage, gelesen: ScreenReading, whole: bool) -> Path | None:
+    """Ein nicht vollständig gelesenes Bild aufheben, von den eigenen nur die
+    jüngsten ``KEEP``. Ein Fehler dabei darf die Ablesung nicht kosten."""
+    fehlt = gelesen.missing(whole)
+    if not fehlt:
+        return None
+    ordner = unread_dir()
+    ziel = ordner / f"delve-{datetime.now():%Y%m%d-%H%M%S-%f}.png"
+    try:
+        ordner.mkdir(parents=True, exist_ok=True)
+        if not bild.save(str(ziel)):
+            raise OSError("Qt konnte das Bild nicht schreiben")
+        for alt in sorted(ordner.glob("delve-*.png"))[:-KEEP]:
+            alt.unlink()
+    except OSError:
+        log.exception("Delve: Bild nicht gespeichert")
+        return None
+    log.info("Delve: nicht gelesen: %s; Bild: %s", ", ".join(fehlt), ziel.name)
+    return ziel
 
 
 def _mit_rand(bild: QImage) -> QImage:

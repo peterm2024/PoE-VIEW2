@@ -151,6 +151,10 @@ two drift apart. Read off the in-game Subterranean Chart:
 | 53 | 72 |
 | 62 | 74 |
 
+The full table is on the PoE wiki [wiki] (Cargo table
+`delve_level_scaling`); it agrees with every row above. The level stops at
+83 from depth 145 on, below that only life and damage keep growing.
+
 The chart's tooltip is also the only place that names a node's Sulphite
 cost (2026-12-20: 217 for one at depth 62).
 

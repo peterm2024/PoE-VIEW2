@@ -47,8 +47,15 @@ nach [SemVer](https://semver.org/lang/de/).
   nicht in der .exe (ARCHITEKTUR §4.73).
 - **Delve: Kills, Minuten und XP je Knoten.** Ein Knoten reicht von einem
   Klick auf den Ring zum nächsten. Mit "Also send /kills" schickt der Klick
-  auch einmal `/kills` (ab Werk aus); die XP werden dann nach Kills auf die
+  auch einmal `/kills` (ab Werk aus), die Erinnerung daran bleibt in der
+  Mine dann still; die XP werden dann nach Kills auf die
   Knoten verteilt statt nach Zeit (Peters Ideen).
+- **Delve: die beste Tiefe.** Ein Graph zeigt die Tiefe jedes Knotens mit
+  dem Bereich, der sich für den eigenen Level am meisten lohnt, ein zweiter
+  die XP pro Stunde je Tiefe aus den eigenen Knoten (Peters Ideen).
+- **Delve: Tabelle und Graph-Tooltips nennen Knoten, Tiefe und Boss.** Nicht
+  vollständig gelesene Bilder bleiben für die Fehlersuche im Log-Ordner
+  (die letzten 20, nie verschickt).
 
 ### Geändert
 

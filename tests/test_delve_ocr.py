@@ -106,3 +106,34 @@ def test_the_corner_alone_is_enough_for_the_sulphite() -> None:
 
     assert o.read_corner(_bild().copy(ecke), erkennen) == o.ScreenReading(sulphite=118)
     assert max(groessen) < 2560
+
+
+GELESEN = o.ScreenReading(118, 0, 34, 62, 74, 217, "Azurite Cavity, Fungal Caverns")
+
+
+@pytest.mark.parametrize(("gelesen", "whole", "fehlt"), [
+    (GELESEN, True, []),
+    (GELESEN._replace(depth=None, level=None), True, []),       # nur mit Tab-Karte da
+    (GELESEN._replace(node_name="Cavity"), True, ["node_name"]),     # real, 02:40:53
+    (GELESEN._replace(sulphite=None, node_cost=None), True, ["sulphite", "node_cost"]),
+    (o.ScreenReading(sulphite=0), False, []), (o.ScreenReading(), False, ["sulphite"])])
+def test_what_is_missing_on_a_picture(gelesen, whole, fehlt) -> None:
+    assert gelesen.missing(whole) == fehlt
+
+
+def test_only_unread_pictures_are_kept_and_only_the_last_ones(qapp, monkeypatch) -> None:
+    """Nur im Log-Ordner, den conftest umbiegt."""
+    monkeypatch.setattr(o, "KEEP", 3)
+    assert o.keep_unread(_bild(), GELESEN, True) is None
+    assert not o.unread_dir().exists()
+    erstes = o.keep_unread(_bild(), o.ScreenReading(), True)
+    assert QImage(str(erstes)).width() == 2560
+    fremd = o.unread_dir() / "notiz.png"
+    fremd.write_bytes(b"")
+    neue = [o.keep_unread(_bild(), o.ScreenReading(), True) for _ in range(3)]
+    assert not erstes.exists() and all(p.exists() for p in neue) and fremd.exists()
+
+
+def test_a_picture_that_cannot_be_saved_costs_nothing(qapp, monkeypatch) -> None:
+    monkeypatch.setattr(QImage, "save", lambda self, ziel: False)
+    assert o.keep_unread(_bild(), o.ScreenReading(), True) is None

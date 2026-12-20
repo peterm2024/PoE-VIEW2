@@ -127,6 +127,8 @@ PoE-VIEW2/
 │   │   ├── xp_history.py       # XP-Verlauf über den Neustart (§4.44)
 │   │   ├── kills_log.py        # /kills-Antworten (§4.59)
 │   │   ├── lab_runs.py         # Labyrinth-Runs und Kammerzeiten (§4.71)
+│   │   ├── delve_bosses.py     # Boss zum Namen eines Delve-Knotens (§4.73)
+│   │   ├── delve_depth.py      # Welche Tiefe sich lohnt (§4.73)
 │   │   ├── delve_log.py        # Delve-Ausflüge, XP, Ablesungen (§4.73)
 │   │   ├── delve_ocr.py        # Sulphite/Tiefe aus einem Bild lesen (§4.73)
 │   │   ├── zone_loot_log.py    # Beute je Zone, nur Entwicklung (§4.56.6)
@@ -10433,6 +10435,28 @@ zählte doppelt. Ungenau bleibt es, ein Kill ist nicht immer gleich viel
 wert, deshalb steht "≈" davor. Solange die XP fehlen, steht nichts da
 statt 0.
 
+**Bosse** (`services/delve_bosses.py`): Der Name eines Knotens verrät bei
+vielen den Boss, Tabelle und Tooltips nennen ihn. Quelle ist poewiki.net,
+im Spiel nicht gegengeprüft.
+
+**Die beste Tiefe** (`services/delve_depth.py`). Peter: "In erster Linie
+zählt momentan für mich die optimale Tiefe fürs Delven herauszufinden, d.h.
+leichte Gegner (keine Tode und schneller Progress) bei vielen XP."
+
+- Gerechnet wird XP je Monster nach der Level-Strafe, geteilt durch sein
+  Leben. Das ergibt einen flachen Gipfel; als guter Bereich gilt alles ab
+  97 % davon: Level 85 → Tiefe 69–89, 86 → 74–113, 88 → 101–145. Tiefer als
+  145 nie, dort wächst nur noch das Leben. Grundwerte von poewiki.net.
+- Graph "Depth, with the best range" (Peters Idee: "die aktuelle Tiefe mit
+  Grenzlinien ober- und unterhalb"): ein Balken je Knoten, der Bereich als
+  Band dahinter, Balken außerhalb grau. Er folgt dem Charakterlevel.
+- Graph "XP per hour, by depth": die eigenen Ergebnisse dazu, je
+  Monsterlevel und nur aus der Zeit IN den Knoten, immer über alle
+  Ausflüge. Die Rechnung kennt weder Knotenart noch Boss noch den Schaden,
+  den der Charakter aushält. Ältere Knoten tragen die Strafe ihres
+  damaligen Levels, das ist nicht herausgerechnet.
+- Ohne gelesene Tiefe gilt die Spanne des Monsterlevels im Abschnitt.
+
 **Graph** ohne Zeitachse: Zwischen Ausflügen liegen Tage, auf einer echten
 Achse wäre jeder ein Strich. Ausflüge unter zwei Minuten bekommen keinen
 Tempo-Balken (29 Sekunden mit einem Abschnitt ergaben 124 je Stunde).
@@ -10454,7 +10478,10 @@ Spiel"). Deshalb:
   durch das Log oder einen Timer;
 - der Tooltip des Knopfs sagt, was aufgenommen wird und was damit
   geschieht;
-- das Bild wird weder gespeichert noch verschickt noch geloggt;
+- das Bild wird nie verschickt. Gespeichert wird es nur, wenn etwas darauf
+  nicht zu lesen war (`keep_unread`, seit 2026-12-20, für die Fehlersuche):
+  die letzten 20 in `logs/delve-unread`, der Tooltip sagt es. Darauf ist
+  das ganze Spielfenster samt Chat, also nie ins Repo oder einen Bericht;
 - das Gelesene löst nie eine Eingabe ans Spiel aus;
 - noch **nicht in der .exe** (`available()`, dazu `excludes` im
   Build-Rezept): erst, wenn das Lesen sich im Alltag bewährt hat. Im
@@ -10516,6 +10543,8 @@ Knoten.
 - Durch das Tippen meldete Windows die noch gehaltene Taste als neuen
   Druck (trotz `MOD_NOREPEAT`), der Ring kam sofort wieder und fing auch
   den zweiten Klick ab. Er wartet jetzt, bis die Taste wirklich los war.
+- Zählt der Ring selbst, erinnert das Kills-Fenster im Delve nicht mehr
+  (`_kills_reminder_wanted`): weder in der Basis noch je Abschnitt.
 - War der Chat schon offen, schickt das erste Enter den Text darin ab und
   der Rest landet als Tasten im Spiel (von Peter mit "asdf" erprobt).
   Erkennen lässt sich das vorher nicht: In der Client.txt steht der Text

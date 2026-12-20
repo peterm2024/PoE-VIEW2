@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 
 from poe_view.services import delve_log as dl
+from poe_view.services.delve_bosses import boss_of
 from poe_view.services.delve_ocr import ScreenReading
 from poe_view.ui import delve_window as dw
 from poe_view.ui.delve_ring import CursorRing
@@ -176,6 +177,91 @@ def test_a_refill_or_an_unread_amount_uses_the_price_from_the_chart() -> None:
         data = dl.DelveData([_trip(0, None, 74)], [], _karte(100, stand, 217) + ende)
         knoten, = dl.nodes(data)
         assert knoten.spent == 217
+
+
+@pytest.mark.parametrize(("name", "boss"), [
+    ("Frigid Recess, Frozen Hollow", "Captain Stuart \"Stab-First\" Grenn"),
+    ("Frigid Recess, Mines", ""),                       # anderes Biom, anderer Boss
+    ("Restless Rubble, Magma Fissure", "Magmatic Golem"), ("Restless Rubble, Mines", "Golem"),
+    ("The Lich'S Tomb, Abyssal City", "Kurgal, the Blackblooded"),       # str.title()
+    ("Azurite Cavity, Fungal Caverns", ""), ("", "")])
+def test_the_boss_behind_a_node(name, boss) -> None:
+    assert boss_of(name) == boss
+
+
+def test_every_graph_names_the_nodes() -> None:
+    trip = _ausflug_mit_kills((101, 1000), (201, 1300), (301, 1400))
+    data = dl.DelveData([trip], [dl.XpGain(t(310), 6_000_000, 310, 74)],
+                        _karte(100, 900, 217, "Frigid Recess, Frozen Hollow")
+                        + [dl.Reading(t(200), 683), dl.Reading(t(300), 383)])
+    benannt = 'Frigid Recess, Frozen Hollow, depth 62 (boss: Captain Stuart "Stab-First" Grenn)'
+    for balken in (dw.xp_per_sulphite_bars, dw.kills_per_node_bars, dw.minutes_per_node_bars):
+        erster, zweiter = balken(data)
+        assert erster.tooltip.startswith(benannt) and zweiter.tooltip.startswith("node not read")
+    stunde, = dw.xp_per_hour_bars(data)
+    assert stunde.tooltip.splitlines()[-2:] == [f"• {benannt}", "• node not read"]
+    data.xp = [dl.XpGain(t(90), 1.0, 80, 74)]           # vor dem ersten Knoten
+    assert "•" not in dw.xp_per_hour_bars(data)[0].tooltip
+    assert any("boss: Captain" in e.note for e in dl.events(data))
+
+
+def _tiefen_daten() -> dl.DelveData:
+    """Zwei Ausflüge: Tiefe 62, eine nicht gelesene in Monsterlevel 76, und
+    eine ohne XP."""
+    a, b = _trip(0, 1000, 74), _trip(5000, 6000, 34, 76)
+    b.areas = [dl.Area(t(5000), t(5090), 34), dl.Area(t(5100), t(6000), 76)]
+    b.deaths = [t(5150)]
+    return dl.DelveData([a, b], [dl.XpGain(t(200), 1_000_000, 200, 74),
+                                 dl.XpGain(t(5200), 4_000_000, 110, 76)],
+                        _karte(100, 900, 100) + [dl.Reading(t(200), 800)]
+                        + _karte(600, 800, 100) + [dl.Reading(t(700), 700)]
+                        + [dl.Reading(t(5095), 700), dl.Reading(t(5195), 500)])
+
+
+def test_a_node_without_a_read_depth_gets_the_range_of_its_monster_level() -> None:
+    a, _ohne_xp, b = dl.nodes(_tiefen_daten())
+    assert (a.depth, a.level, a.depths, a.deaths) == (62, 74, (62, 62), 0)
+    assert (b.depth, b.level, b.depths, b.deaths) == (None, 76, (69, 73), 1)
+
+
+def test_xp_by_depth_counts_only_the_time_inside_the_nodes() -> None:
+    flach, tief = dw.xp_by_depth_bars(_tiefen_daten())
+    assert (flach.label, tief.label) == ("59–63", "69–73")
+    assert flach.value == pytest.approx(500_000 * 36)         # 100 von 200 s, 100 s lang
+    assert "1 node, 1:40 each" in flach.tooltip and "0 deaths" in flach.tooltip
+    assert "1 death" in tief.tooltip.splitlines() and "1 deaths" not in tief.tooltip and "monster level 76" in tief.tooltip
+
+
+def test_the_depth_graph_draws_the_best_range(qapp) -> None:
+    level = [85]
+    quelle = _Quelle(_tiefen_daten())
+    fenster = quelle.fenster(character_level=lambda: level[0])
+    assert "Best for level 85: depth 69–89" in fenster.summary_label.text()
+    fenster.trip_combo.setCurrentIndex(1)
+    assert fenster.metric_combo.currentText() == "Depth, with the best range"
+    graph = fenster.chart
+    graph.resize(400, 200)
+    flach, _zweiter, tief = graph.bars()
+    assert (flach.value, tief.value) == (62, 71) and "Depth not read, about 69–73" in tief.tooltip
+    assert not graph.is_good(flach) and graph.is_good(tief)
+    band, rects = graph.band(), graph._rects()
+    assert band.top() == pytest.approx(graph._plot().top())             # 89 ist der höchste Wert
+    assert rects[0].top() > band.bottom() and band.top() < rects[2].top() < band.bottom()
+    bild = graph.grab().toImage()
+    assert bild.pixelColor(rects[0].center().toPoint()).name() == dw.OUTSIDE
+    assert bild.pixelColor(rects[2].center().toPoint()).name() == dw.DASH_OK
+    level[0] = 0                                   # Charakter noch unbekannt
+    fenster.refresh()
+    assert graph.band() is None and graph.is_good(flach)
+    assert "Best for" not in fenster.summary_label.text()
+
+
+def test_the_comparison_by_depth_uses_every_trip(qapp) -> None:
+    fenster = _Quelle(_tiefen_daten()).fenster(character_level=lambda: 85)
+    assert fenster.trip_combo.currentText() == "Latest trip" and len(fenster.chart.bars()) == 1
+    fenster.metric_combo.setCurrentText("XP per hour, by depth (all trips)")
+    assert len(fenster.chart.bars()) == 2 and fenster.chart.band() is None
+    assert [fenster.chart.is_good(b) for b in fenster.chart.bars()] == [False, True]
 
 
 def test_the_table_shows_what_a_node_brought() -> None:
@@ -353,7 +439,8 @@ def test_all_trips_and_every_metric_can_be_drawn(qapp) -> None:
         assert all(fenster.chart.bar_at(r.center().x()) == n for n, r in enumerate(rects))
     assert anzahl == {"XP per hour": 2, "XP per Sulphite": 0, "Areas per hour, by trip": 2,
                       "Minutes per area": 3, "Depth per hour": 0,
-                      "Kills per node": 0, "Minutes per node": 0}
+                      "Kills per node": 0, "Minutes per node": 0,
+                      "Depth, with the best range": 0, "XP per hour, by depth (all trips)": 0}
 
 
 def test_an_aborted_trip_does_not_count_as_fast() -> None:
