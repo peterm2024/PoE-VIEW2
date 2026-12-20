@@ -10777,6 +10777,34 @@ def test_the_penalty_follows_the_character_that_published_last(qapp) -> None:
         win.worker.wait(5000)
 
 
+def test_a_level_up_in_the_log_counts_at_once(qapp) -> None:
+    """Peter, 2026-12-20: "nimm den Aufstieg direkt aus der Client.txt"."""
+    win = MainWindow()
+    try:
+        win._zone_watcher = _KennungsWatcher()
+        win._zone_watcher.last_area_level = 68
+        win._on_character_snapshot("WitchOfPeter", 72, 3_000_000)
+        win._on_zone_changed("Chateau")
+        vorher = win._zone_label.text()
+        gezeichnet = []
+        win._refresh_open_delve_window = lambda: gezeichnet.append(win._active_character_level())
+        win._update_open_zone_table_level = lambda: gezeichnet.append("Zonen")
+        # Auch Mitspieler stehen im Log.
+        win._on_level_up("PeterM", 99)
+        assert win._active_character_level() == 72 and win._zone_label.text() == vorher
+        win._on_level_up("WitchOfPeter", 90)
+        assert gezeichnet == ["Zonen", 72, "Zonen", 90]
+        assert win._zone_label.text() != vorher
+        # Ein Abruf, der noch den alten Stand liefert, nimmt ihn nicht zurück.
+        win._on_character_snapshot("WitchOfPeter", 72, 3_000_000)
+        assert win._active_character_level() == 90
+        win._on_character_snapshot("WitchOfPeter", 91, 3_500_000)
+        assert win._active_character_level() == 91
+    finally:
+        win.worker.stop()
+        win.worker.wait(5000)
+
+
 def test_the_mine_map_belongs_to_the_league_being_played(qapp) -> None:
     """Jede Liga hat ihre eigene Mine; die offene Ansicht zaehlt nicht."""
     win = MainWindow()

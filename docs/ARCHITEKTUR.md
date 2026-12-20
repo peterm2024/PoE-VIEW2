@@ -10613,6 +10613,15 @@ Zusammensetzen heißt Vereinigen.
   Lauf füllte Peter die Karte mit 20 Klicks von Tiefe 0 bis 79.
 - *Skala:* rechts die Tiefe (blaugrün), links der Monsterlevel (rotbraun, Peters
   Wunsch), in denselben Zeilen.
+- *Grund:* ein Verlauf von Schwarz nach Grün statt eines Bandes (Peters
+  Wunsch). Maßstab ist `delve_depth.shares`, der errechnete Wert einer Tiefe
+  im Verhältnis zur besten, nicht die gemessenen XP/h: Die gibt es nur für
+  Tiefen, auf denen man schon war. Das Grün folgt der dritten Potenz, sonst
+  wären 80 und 100 % kaum zu unterscheiden; die Zahl selbst steht im Tooltip.
+  Es ist satt statt hell, damit die Schrift darauf 4,5 : 1 behält.
+- *Level:* Ein Aufstieg aus der Client.txt zählt sofort
+  (`_active_character_level`), auch für Zonen-Tabelle und Zonen-Anzeige. Aus
+  dem Abruf allein kam er erst mit der nächsten Veröffentlichung.
 - *Ablage* `delve-map-<Konto>.json`, eine Karte je Liga: der Liga des
   Charakters, der gerade spielt (`_active_league`), nicht der angezeigten.
 - Der graue Schacht reicht immer von 0 bis zum tiefsten Schachtknoten, auch

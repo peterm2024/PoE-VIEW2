@@ -32,6 +32,13 @@ def test_the_best_range_moves_down_with_the_character(charakter, bereich) -> Non
     assert dd.best_range(charakter) == bereich
 
 
+def test_the_share_compares_every_level_with_the_best() -> None:
+    anteile = dd.shares(87)
+    assert max(anteile.values()) == 1.0 and list(anteile) == list(range(34, 84))
+    assert round(anteile[77], 2) == 0.90 and round(anteile[73], 2) == 0.51
+    assert dd.shares(0) == {}
+
+
 def test_too_shallow_and_too_deep_are_both_worse() -> None:
     assert dd.worth(85, 72) < dd.worth(85, 77) > dd.worth(85, 83)
 

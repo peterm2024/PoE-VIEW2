@@ -61,7 +61,8 @@ nach [SemVer](https://semver.org/lang/de/).
   im Lager nicht aufgefüllt, wird er rot und hält den zweiten Klick auf.
   Das Fenster zeigt oben den zuletzt gelesenen Stand (Peters Ideen).
 - **Delve: eine Mini-Karte der eigenen Mine** am rechten Rand des Fensters,
-  mit Tiefe, Monsterlevel und bestem Bereich. Jeder Klick auf den Ring liest die
+  mit Tiefe und Monsterlevel. Je grüner der Grund, desto mehr XP verspricht
+  die Tiefe für den eigenen Level. Jeder Klick auf den Ring liest die
   gegangenen Wege mit und setzt sie maßstabsgetreu an, je Liga eine Karte
   (Peters Idee).
 - **Delve: Tabelle und Graph-Tooltips nennen Knoten, Tiefe und Boss.** Nicht
@@ -73,6 +74,9 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Geändert
 
+- **Levelaufstieg sofort:** Delve-Fenster, Zonen-Tabelle und die Zone in der
+  Werkzeugleiste rechnen ab der Meldung in der Client.txt mit dem neuen
+  Level, nicht erst nach dem nächsten Abruf (Peters Wunsch).
 - **Balken vor den Mods sind nie mehr ganz leer.** Der schlechteste Roll
   behält einen Strich links, bei Werten der Prioritätenliste in deren Farbe.
   Feste Stufen wie +2/+3/+4 zu Gem-Leveln füllen den Balken stufenweise;

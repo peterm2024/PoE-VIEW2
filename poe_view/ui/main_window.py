@@ -4713,6 +4713,12 @@ class MainWindow(QMainWindow):
         Plan, folgen Statusleiste und Mini-Fenster ihm, und die Meldung
         sagt, welcher Punkt jetzt dran ist."""
         self._live_levels[name] = level
+        # Was mit dem Level rechnet, sofort nachziehen (Peter, 2026-12-20, bei
+        # der Mini-Karte der Mine) — GGG liefert ihn erst beim Abruf nach.
+        self._update_open_zone_table_level()
+        self._refresh_open_delve_window()
+        if self._last_zone_name:
+            self._zone_label.setText(self._zone_caption(self._last_zone_name))
         if tree_history.leveling(self._trees(), name) is None:
             return
         self._leveling_char = name
@@ -7366,11 +7372,14 @@ class MainWindow(QMainWindow):
         der JÜNGSTEN Veröffentlichung, nicht der gerade angezeigte: Wer
         beim Mappen in die Truhe eines anderen Charakters schaut, meint
         trotzdem die Map, in der er steht. 0, solange kein Charakter
-        Erfahrung veröffentlicht hat."""
-        watches = [w for w in self._xp_watch.values() if w.level]
+        Erfahrung veröffentlicht hat. Ein Aufstieg aus der Client.txt zählt
+        sofort; der eines Mitspielers steht dort auch, ändert hier aber
+        nichts."""
+        watches = [(name, w) for name, w in self._xp_watch.items() if w.level]
         if not watches:
             return 0
-        return max(watches, key=lambda w: w.last_snapshot_at).level
+        name, watch = max(watches, key=lambda nw: nw[1].last_snapshot_at)
+        return max(watch.level, self._live_levels.get(name, 0))
 
     def _active_league(self) -> str:
         """Die Liga des Charakters, der gerade spielt, aus demselben Grund wie

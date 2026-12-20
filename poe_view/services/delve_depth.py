@@ -82,12 +82,21 @@ def worth(character_level: int, level: int) -> float:
 
 
 @lru_cache(maxsize=128)
+def shares(character_level: int) -> dict[int, float]:
+    """Monsterlevel → Wert im Verhältnis zum besten (1.0), leer bei
+    unbekanntem Charakterlevel."""
+    if character_level <= 0:
+        return {}
+    werte = {lv: worth(character_level, lv)
+             for lv in range(_MIN_LEVEL, _MIN_LEVEL + len(_FIRST_DEPTH))}
+    bester = max(werte.values())
+    return {lv: wert / bester for lv, wert in werte.items()}
+
+
 def best_range(character_level: int) -> tuple[int, int] | None:
     """Von welcher bis zu welcher Tiefe sich Delve für diesen Charakter
     lohnt, ``None`` bei unbekanntem Level."""
-    if character_level <= 0:
+    gut = [lv for lv, anteil in shares(character_level).items() if anteil >= GOOD]
+    if not gut:
         return None
-    werte = {lv: worth(character_level, lv)
-             for lv in range(_MIN_LEVEL, _MIN_LEVEL + len(_FIRST_DEPTH))}
-    gut = [lv for lv, wert in werte.items() if wert >= GOOD * max(werte.values())]
     return depth_range(gut[0])[0], depth_range(gut[-1])[1]

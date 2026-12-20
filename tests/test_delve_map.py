@@ -209,10 +209,10 @@ def test_a_broken_file_starts_over(inhalt) -> None:
 
 # --- Die Leiste ----------------------------------------------------------- #
 
-def _leiste(mine: dm.MineMap, best=(74, 113), hoehe=500) -> mm.MineMapView:
+def _leiste(mine: dm.MineMap, level=86, hoehe=500) -> mm.MineMapView:
     leiste = mm.MineMapView(lambda: None)
     leiste.resize(mm.WIDTH, hoehe)
-    leiste.set_map(mine, best)
+    leiste.set_map(mine, level)
     return leiste
 
 
@@ -233,7 +233,7 @@ def test_a_long_side_path_stays_inside_the_strip(qapp) -> None:
 
 
 def test_paths_and_the_last_node_are_painted(qapp) -> None:
-    leiste = _leiste(dm.MineMap({(x, 700) for x in range(-60, 61)}, set(), (30, 800)), None)
+    leiste = _leiste(dm.MineMap({(x, 700) for x in range(-60, 61)}, set(), (30, 800)), 0)
     bild = leiste.grab().toImage()
 
     def farbe(x, y):
@@ -243,6 +243,32 @@ def test_paths_and_the_last_node_are_painted(qapp) -> None:
     nah = [bild.pixelColor(round(leiste.point(-40, 700).x()), round(leiste.point(0, 700).y()) + d)
            for d in (-1, 0, 1)]
     assert max(c.red() for c in nah) > 120
+
+
+def test_the_ground_turns_from_black_to_green_with_the_xp(qapp) -> None:
+    """Peter, 2026-12-20: "nicht so hart markieren sondern einen Farbverlauf
+    von Schwarz nach grün"."""
+    def gruen(level, *tiefen):
+        leiste = _leiste(dm.MineMap(), level)
+        bild = leiste.grab().toImage()
+        return [bild.pixelColor(50, round(leiste.point(0, t * 10).y())).green() for t in tiefen]
+    flach, mittel, knapp, beste = gruen(87, 20, 60, 77, 107)
+    assert abs(flach - QColor(mm.GROUND).green()) <= 1
+    assert flach + 5 < mittel < knapp - 5 < beste - 10
+    assert abs(beste - QColor(mm.GREEN).green()) <= 1
+    # Kein Sprung von einer Tiefe zur nächsten.
+    reihe = gruen(87, *range(0, 120))
+    assert max(abs(a - b) for a, b in zip(reihe, reihe[1:])) <= 3
+    # Ein Level höher wird dieselbe Tiefe dunkler, ohne Level bleibt es schwarz.
+    assert gruen(86, 77) > gruen(87, 77)
+    assert set(gruen(0, 0, 10, 24)) == {QColor(mm.GROUND).green()}
+
+
+def test_the_tooltip_names_the_share_of_the_best_xp(qapp) -> None:
+    leiste = _leiste(dm.MineMap(), 87)
+    assert "\nAbout 90% of the best XP for level 87\n" in leiste.tooltip_at(leiste.point(0, 770).y())
+    leiste = _leiste(dm.MineMap(), 0)
+    assert "best XP" not in leiste.tooltip_at(leiste.point(0, 10).y())
 
 
 def test_level_and_depth_have_their_own_colour(qapp) -> None:

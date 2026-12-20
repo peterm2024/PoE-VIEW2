@@ -14,22 +14,25 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QMenu, QMessageBox, QToolTip, QWidget
 
-from poe_view.services.delve_depth import monster_level
+from poe_view.services.delve_depth import best_range, depth_range, monster_level, shares
 from poe_view.services.delve_map import STEP, MineMap
-from poe_view.ui.theme import DASH_OK
 
 GROUND = "#15130f"
 PATH = "#e0b93a"
 # Die beiden Skalen (Peter: Tiefe "eher blau-grau-grün", Monsterlevel
-# "rot-braun"). Kontrast zum Grund 8,1 und 6,7, auf dem grünen Band 5,7 und
-# 4,6.
+# "rot-braun"). Kontrast zum Grund 8,1 und 6,7, auf dem vollen Grün 5,6 und
+# 4,5.
 DEPTH_TEXT, LEVEL_TEXT = "#8db3ae", "#d08a6c"
 SHAFT = "#4a443a"
 HERE = "#ff6a45"
 WIDTH = 164
+# Das Grün der besten Tiefe, und wie schnell es daneben nachlässt: Auf 70 %
+# der XP wären 70 % davon kaum vom vollen zu unterscheiden, mit der dritten
+# Potenz bleibt ein Drittel. Satt statt hell, sonst litte die Schrift.
+GREEN, _ABFALL = "#0f3b12", 3
 LEVEL_TITLE, DEPTH_TITLE = "Level", "Depth"
 # So viele Tiefen unter dem Tiefsten bleiben zu sehen.
 _LUFT = 6
@@ -45,11 +48,12 @@ class MineMapView(QWidget):
         self.setMouseTracking(True)
         self._clear = clear
         self._mine = MineMap()
-        self._best: tuple[int, int] | None = None
+        self._level = 0
         self._links = self._rechts = self._unten = 0
 
-    def set_map(self, mine: MineMap, best: tuple[int, int] | None) -> None:
-        self._mine, self._best = mine, best
+    def set_map(self, mine: MineMap, character_level: int) -> None:
+        """``character_level`` 0 = unbekannt, dann bleibt der Grund schwarz."""
+        self._mine, self._level = mine, character_level
         # Alles, was zu sehen sein soll — der angeklickte Knoten gehört zu
         # keinem gegangenen Weg und liegt oft tiefer als jeder.
         alle = [(0, 0), *mine.cells, *mine.nodes, *([mine.here] if mine.here else [])]
@@ -60,7 +64,8 @@ class MineMapView(QWidget):
     # --- Maßstab ---------------------------------------------------------- #
 
     def deepest(self) -> float:
-        return max(self._unten / STEP, self._best[1] if self._best else 0, 20) + _LUFT
+        bester = best_range(self._level)
+        return max(self._unten / STEP, bester[1] if bester else 0, 20) + _LUFT
 
     def _flaeche(self) -> QRectF:
         """Links und rechts bleibt Platz für die Zahlen, oben für die
@@ -96,17 +101,33 @@ class MineMapView(QWidget):
 
     # --- Malen ------------------------------------------------------------ #
 
+    def _gruen(self, oben: float, je: float) -> QLinearGradient | None:
+        """Von Schwarz nach Grün, je mehr XP eine Tiefe verspricht (Peter,
+        2026-12-20: "nicht so hart markieren sondern einen Farbverlauf").
+        Jeder Monsterlevel setzt seinen Wert in die Mitte seiner Tiefen."""
+        anteile = shares(self._level)
+        if not anteile:
+            return None
+        tiefste = self.deepest()
+        verlauf = QLinearGradient(0, oben, 0, oben + tiefste * je)
+        for level, anteil in anteile.items():
+            von, bis = depth_range(level)
+            stelle = (von + bis) / 2 / tiefste
+            if stelle <= 1:
+                farbe = QColor(GREEN)
+                farbe.setAlphaF(anteil ** _ABFALL)
+                verlauf.setColorAt(stelle, farbe)
+        return verlauf
+
     def paintEvent(self, _event) -> None:  # noqa: N802 — Qt-Name
         maler = QPainter(self)
         maler.setRenderHint(QPainter.RenderHint.Antialiasing)
         maler.fillRect(self.rect(), QColor(GROUND))
         flaeche, je = self._flaeche(), self.scale()
         x0, oben = self._x0(), flaeche.top()
-        if self._best is not None:
-            grund = QColor(DASH_OK)
-            grund.setAlphaF(0.22)
-            maler.fillRect(QRectF(0, oben + self._best[0] * je, self.width(),
-                                  (self._best[1] - self._best[0]) * je), grund)
+        gruen = self._gruen(oben, je)
+        if gruen is not None:
+            maler.fillRect(QRectF(0, oben, self.width(), self.height() - oben), gruen)
         # Der Schacht reicht bis zum tiefsten bekannten Knoten auf ihm. Was
         # darüber nie auf einem Bild war, zeigt nur er.
         unten = max((y for x, y in self._mine.cells if abs(x) <= 1), default=0) / STEP * je
@@ -158,7 +179,11 @@ class MineMapView(QWidget):
 
     def tooltip_at(self, y: float) -> str:
         tiefe = self.depth_at(y)
-        text = f"Depth {tiefe} · monster level {monster_level(tiefe)}\n\n"
+        text = f"Depth {tiefe} · monster level {monster_level(tiefe)}\n"
+        anteil = shares(self._level).get(monster_level(tiefe))
+        if anteil is not None:
+            text += f"About {anteil:.0%} of the best XP for level {self._level}\n"
+        text += "\n"
         if self._mine.empty:
             return text + ("Your mine appears here. Click the ring on a node of the\n"
                            "Subterranean Chart: the paths you have walked are read\n"
@@ -166,7 +191,9 @@ class MineMapView(QWidget):
         return text + ("The paths you have walked, to scale, put together from the\n"
                        "pictures of the Subterranean Chart the ring takes. Every click\n"
                        "adds what is visible; zoom the chart out to add more at once.\n"
-                       "Red: the node you last clicked. Green: the best range.\n"
+                       "Red: the node you last clicked.\n"
+                       "Green: where the XP is, the greener the better (calculated\n"
+                       "from monster XP, level penalty and monster life).\n"
                        "Left: the monster level at that depth.")
 
     def contextMenuEvent(self, event) -> None:  # noqa: N802 — Qt-Name

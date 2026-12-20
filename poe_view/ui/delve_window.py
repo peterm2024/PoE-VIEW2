@@ -903,7 +903,7 @@ class DelveWindow(QDialog):
 
     def _karte_zeigen(self) -> None:
         if self.minimap is not None:
-            self.minimap.set_map(self._maps.load(), best_range(self._character_level()))
+            self.minimap.set_map(self._maps.load(), self._character_level())
 
     def _karte_leeren(self) -> None:
         self._maps.clear()
