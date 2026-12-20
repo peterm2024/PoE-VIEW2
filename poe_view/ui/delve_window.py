@@ -25,15 +25,15 @@ from pathlib import Path
 from typing import NamedTuple
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import (QColor, QCursor, QImage, QKeySequence, QPainter, QPalette, QPen,
-                           QShortcut)
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog,
-                               QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu,
+from PySide6.QtGui import (QColor, QCursor, QFont, QImage, QKeySequence, QPainter, QPalette,
+                           QPen, QShortcut)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
+                               QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu,
                                QMessageBox, QPushButton, QSplitter, QTableWidget,
                                QTableWidgetItem, QToolButton, QToolTip, QVBoxLayout, QWidget)
 
 from poe_view.services import delve_log as dl
-from poe_view.services.delve_bosses import boss_of
+from poe_view.services.delve_bosses import AZURITE, BOSS, CITY, FOSSILS, boss_of, node_kinds
 from poe_view.services.delve_depth import best_range, depth_range, monster_level, shares
 from poe_view.services.delve_map import MapStore
 from poe_view.services.delve_ocr import ScreenReading, Supplies
@@ -487,6 +487,7 @@ class Row(NamedTuple):
     at: datetime
     texts: tuple[str, ...]
     remove: tuple[tuple[datetime, bool], ...] = ()
+    tip: str = ""                   # Tooltip der Knotenspalte: die Symbole erklärt
 
 
 def _uhr(at: datetime, datum: bool) -> str:
@@ -502,9 +503,36 @@ def _menge(wert: float) -> str:
     return f"{wert / 1e3:.0f}K" if abs(wert) >= 1e3 else f"{wert:.0f}"
 
 
+# Ein Zeichen je Art, die der Name verrät (§delve_bosses.node_kinds). Peter,
+# 2026-12-21: "mach die Kleinigkeiten: … Symbole".
+NODE_SYMBOLS = {CITY: ("♛", "city boss"), BOSS: ("⚔", "boss"), AZURITE: ("◆", "Azurite node"),
+                FOSSILS: ("✦", "fossil node")}
+NODE_LEGEND = ("  ·  ".join(f"{z} {was}" for z, was in NODE_SYMBOLS.values())
+               + "  ·  ☠ deaths\nWhat any other node holds shows only on the map icon,"
+               " not in its name.")
+# Ohne sie nimmt Qt unter Windows für ⚔ das bunte Emoji, das auf hellem
+# Grund verblasst, und ♛ aus "MS UI Gothic", bei 9 pt ein Klecks
+# (nativ gemessen 2026-12-21). Fehlt sie, sucht Qt wie bisher selbst.
+SYMBOL_FONT = "Segoe UI Symbol"
+
+
+def node_symbols(name: str) -> str:
+    return "".join(NODE_SYMBOLS[a][0] for a in node_kinds(name))
+
+
+def _knoten_tip(name: str, boss: str) -> str:
+    zeilen = []
+    for art in node_kinds(name):
+        zeichen, was = NODE_SYMBOLS[art]
+        zeilen.append(f"{zeichen} {was[0].upper()}{was[1:]}"
+                      + (f": {boss}" if art in (CITY, BOSS) and boss else ""))
+    return "\n".join(zeilen)
+
+
 def _knoten_text(name: str, boss: str, tode: int = 0) -> str:
-    teile = [name or "node not read", f"boss: {boss}" if boss else "",
-             f"☠ {_tode(tode)}" if tode else ""]
+    zeichen = node_symbols(name)
+    teile = [f"{zeichen} {name}" if zeichen else name or "node not read",
+             f"boss: {boss}" if boss else "", f"☠ {_tode(tode)}" if tode else ""]
     return " · ".join(t for t in teile if t)
 
 
@@ -526,7 +554,7 @@ def node_rows(data: dl.DelveData, datum: bool = False) -> list[Row]:
             "" if n.azurite is None else f"{n.azurite:,}",
             "" if n.xp is None else _menge(n.xp),
             "" if n.xp is None or not n.seconds else _menge(n.xp * 3600 / n.seconds),
-            f"{n.spent:,}"), ((n.start, True), (n.start, False)))))
+            f"{n.spent:,}"), ((n.start, True), (n.start, False)), _knoten_tip(n.name, n.boss))))
     laufend = dl.running_node(data)
     if laufend is not None:
         level = monster_level(laufend.depth) if laufend.depth is not None else laufend.level
@@ -534,7 +562,8 @@ def node_rows(data: dl.DelveData, datum: bool = False) -> list[Row]:
             _uhr(laufend.at, datum), _knoten_text(laufend.note, boss_of(laufend.note)),
             "" if laufend.depth is None else str(laufend.depth), str(level) if level else "",
             "running", "", "", "", "", f"{laufend.cost:,}"),
-            ((laufend.at, True), (laufend.at, False)))))
+            ((laufend.at, True), (laufend.at, False)),
+            _knoten_tip(laufend.note, boss_of(laufend.note)))))
     for e in dl.events(data):
         if e.kind in (dl.ENTERED, dl.LEFT, dl.DEATH, dl.VENDOR):
             text = {dl.DEATH: "☠ Death", dl.VENDOR: f"Vendor · {e.note}"}.get(e.kind, e.kind)
@@ -610,6 +639,54 @@ def notice_text(r: ScreenReading) -> tuple[str, bool]:
 
 # --- Fenster ------------------------------------------------------------- #
 
+READING_HINT = ("The game tells no program how much Sulphite you have or how deep you are.\n"
+                "The ring reads both from the screen; type them here when it can't.\n"
+                "Two readings in the same trip give the Sulphite spent in between.")
+
+
+class ReadingDialog(QDialog):
+    """Sulphite und Tiefe von Hand, hinter "Add reading…" statt im Kopf des
+    Fensters (Peter, 2026-12-21: "Eingabefelder ins Menü"): Seit der Ring
+    beides liest, braucht es sie selten. Nicht modal, damit der Blick ins
+    Spiel frei bleibt; bleibt bei Unsinn offen, das Feld markiert."""
+
+    def __init__(self, parent: QWidget, eintragen: Callable[[], bool]) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Add reading")
+        self._eintragen = eintragen
+        self.sulphite_edit = QLineEdit()
+        self.sulphite_edit.setPlaceholderText("e.g. 5,000")
+        self.depth_edit = QLineEdit()
+        self.depth_edit.setPlaceholderText("optional")
+        felder = QFormLayout()
+        felder.addRow("Sulphite:", self.sulphite_edit)
+        felder.addRow("Depth:", self.depth_edit)
+        knoepfe = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
+                                   | QDialogButtonBox.StandardButton.Cancel)
+        self.ok_button = knoepfe.button(QDialogButtonBox.StandardButton.Ok)
+        self.ok_button.setText("Add")
+        self.ok_button.clicked.connect(self._ok)
+        knoepfe.rejected.connect(self.reject)
+        for feld in (self.sulphite_edit, self.depth_edit):
+            feld.returnPressed.connect(self._ok)
+        hinweis = QLabel(READING_HINT)
+        aufbau = QVBoxLayout(self)
+        aufbau.addWidget(hinweis)
+        aufbau.addLayout(felder)
+        aufbau.addWidget(knoepfe)
+
+    def open_here(self) -> None:
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self.sulphite_edit.setFocus()
+        self.sulphite_edit.selectAll()
+
+    def _ok(self) -> None:
+        if self._eintragen():
+            self.accept()
+
+
 class DelveWindow(QDialog):
     _fertig = Signal(object, object, object)       # Zeitpunkt, Mausstelle, Ergebnis
 
@@ -682,24 +759,16 @@ class DelveWindow(QDialog):
 
         self.trip_combo = QComboBox()
         self.trip_combo.currentIndexChanged.connect(self._zeigen)
-        self.sulphite_edit = QLineEdit()
-        self.sulphite_edit.setPlaceholderText("Sulphite")
-        self.depth_edit = QLineEdit()
-        self.depth_edit.setPlaceholderText("Depth (optional)")
-        hinweis = ("The game tells no program how much Sulphite you have or how deep you are.\n"
-                   "Type what you see at the start of a trip and again later; two readings\n"
-                   "in the same trip give the Sulphite spent in between.")
-        for feld in (self.sulphite_edit, self.depth_edit):
-            feld.setFixedWidth(130)
-            feld.setToolTip(hinweis)
-            feld.returnPressed.connect(self._ablesung_eintragen)
-        self.add_button = QPushButton("Add reading")
-        self.add_button.setToolTip(hinweis)
-        self.add_button.clicked.connect(self._ablesung_eintragen)
-        export = QPushButton("Export CSV")
+        self.reading_dialog = ReadingDialog(self, self._ablesung_eintragen)
+        self.sulphite_edit = self.reading_dialog.sulphite_edit
+        self.depth_edit = self.reading_dialog.depth_edit
+        self.add_button = QPushButton("Add reading…")
+        self.add_button.setToolTip("Type your Sulphite and depth by hand.\n\n" + READING_HINT)
+        self.add_button.clicked.connect(self.reading_dialog.open_here)
+        export = QPushButton("Export CSV…")
         export.clicked.connect(self._export)
         for knopf in (self.add_button, export):
-            knopf.setAutoDefault(False)     # Enter im Feld soll nicht auch noch klicken
+            knopf.setAutoDefault(False)     # Enter in der Tabelle soll nichts öffnen
 
         self.all_events_check = QCheckBox("All events")
         self.all_events_check.setToolTip(
@@ -711,10 +780,7 @@ class DelveWindow(QDialog):
         kopf.addWidget(self.trip_combo, stretch=1)
         kopf.addWidget(self.all_events_check)
         kopf.addSpacing(16)
-        kopf.addWidget(self.sulphite_edit)
-        kopf.addWidget(self.depth_edit)
         kopf.addWidget(self.add_button)
-        kopf.addSpacing(16)
         kopf.addWidget(export)
 
         self.trip_tiles, self.supply_tiles = TileRow(), TileRow()
@@ -732,6 +798,8 @@ class DelveWindow(QDialog):
 
         self.chart = BarChart()
         self.table = QTableWidget(0, 0)
+        self._symbolschrift = QFont(self.table.font())
+        self._symbolschrift.setFamilies([self._symbolschrift.family(), SYMBOL_FONT])
         self._ansicht: tuple = ()
         self._rows: list[Row] = []
         self.table.verticalHeader().hide()
@@ -1092,7 +1160,7 @@ class DelveWindow(QDialog):
             spalten, zahlen = NODE_COLUMNS, _NODE_NUMBERS
             alle = self.trip_combo.currentData() == _ALL
             muster = ("2026-12-18 15:51" if alle else "88:88:88",
-                      "Azurite Cavity, Fungal Caverns · boss: Rogue Exiles", "888", "88",
+                      "⚔◆ Azurite Fissure, Fungal Caverns · boss: Rogue Exiles", "888", "88",
                       "1:02:05", "8,888", "8,888", "-888.8M", "-888.8M", "8,888")
             self._rows = list(reversed(node_rows(data, alle)))
         neu = (spalten, muster) != self._ansicht
@@ -1107,6 +1175,9 @@ class DelveWindow(QDialog):
             kopf.setStretchLastSection(spalten is COLUMNS)
             if spalten is NODE_COLUMNS:
                 kopf.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+            # Qt behält die Kopfzellen beim Umbenennen, also auch ihr Tooltip.
+            self.table.horizontalHeaderItem(1).setToolTip(
+                NODE_LEGEND if spalten is NODE_COLUMNS else "")
         balken = self.table.verticalScrollBar()
         scroll = balken.value()
         self.table.setRowCount(len(self._rows))
@@ -1116,6 +1187,9 @@ class DelveWindow(QDialog):
                 if spalte in zahlen:
                     zelle.setTextAlignment(Qt.AlignmentFlag.AlignRight
                                            | Qt.AlignmentFlag.AlignVCenter)
+                elif spalte == 1 and spalten is NODE_COLUMNS:
+                    zelle.setFont(self._symbolschrift)
+                    zelle.setToolTip(row.tip)
                 self.table.setItem(zeile, spalte, zelle)
         if neu:
             self._spaltenbreiten(muster)
@@ -1168,20 +1242,23 @@ class DelveWindow(QDialog):
 
     # --- Ablesungen ------------------------------------------------------ #
 
-    def _ablesung_eintragen(self) -> None:
+    def _ablesung_eintragen(self) -> bool:
+        """Wahr, wenn eingetragen; dann schließt der Dialog."""
         sulphite = parse_number(self.sulphite_edit.text())
         tiefe = parse_number(self.depth_edit.text())
         for feld, wert in ((self.sulphite_edit, sulphite), (self.depth_edit, tiefe)):
             if feld.text().strip() and wert is None:
                 feld.setFocus()
                 feld.selectAll()
-                return                      # nichts halb eintragen
+                return False                # nichts halb eintragen
         if sulphite is None and tiefe is None:
-            return
+            self.sulphite_edit.setFocus()
+            return False
         self._add(dl.Reading(datetime.now().replace(microsecond=0), sulphite, tiefe))
         self.sulphite_edit.clear()
         self.depth_edit.clear()
         self.refresh()
+        return True
 
     def _loeschen(self, zeile: int) -> None:
         if self._ist_ablesung(zeile):

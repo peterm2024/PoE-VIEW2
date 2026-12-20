@@ -11,7 +11,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from poe_view.services import delve_log as dl
-from poe_view.services.delve_bosses import boss_of
+from poe_view.services.delve_bosses import AZURITE, BOSS, CITY, FOSSILS, boss_of, node_kinds
 from poe_view.services.delve_map import MineMap, Section
 from poe_view.services.delve_ocr import ScreenReading, Supplies
 from poe_view.ui import delve_tiles as dt
@@ -190,6 +190,52 @@ def test_a_refill_or_an_unread_amount_uses_the_price_from_the_chart() -> None:
     ("Azurite Cavity, Fungal Caverns", ""), ("", "")])
 def test_the_boss_behind_a_node(name, boss) -> None:
     assert boss_of(name) == boss
+
+
+@pytest.mark.parametrize(("name", "arten"), [
+    ("Azurite Cavity, Fungal Caverns", (AZURITE,)), ("Azurite Vault, Frozen Hollow", (AZURITE,)),
+    ("Azurite Fissure, Frozen Hollow", (BOSS, AZURITE)),      # Lion of the Tunnels …
+    ("Smuggler'S Stash, Petrified Forest", (BOSS,)),          # str.title() der Texterkennung
+    ("The Lich'S Tomb, Abyssal City", (CITY,)), ("The Grand Architect's Temple", (CITY,)),
+    ("Haunted Tomb, Fungal Caverns", (BOSS, FOSSILS)), ("Crystal Spire, Abyssal Depths", (FOSSILS,)),
+    ("Infested Warren, Fungal Caverns", ()), ("Cavity", ()), ("Azurite", ()), ("", ())])
+def test_what_a_node_name_gives_away(name, arten) -> None:
+    """Peter, 2026-12-21: "Symbole". Nur, was der Name sicher verrät; den
+    Inhalt eines allgemeinen Knotens zeigt das Spiel am Kartensymbol."""
+    assert node_kinds(name) == arten
+
+
+def test_node_rows_carry_symbols_and_explain_them() -> None:
+    trip = _ausflug_mit_kills((101, 1000), (201, 1300), (301, 1400), (401, 1500))
+    data = dl.DelveData([trip], [], _karte(100, 2000, 100, "Azurite Fissure, Frozen Hollow")
+                        + _karte(200, 1900, 100, "The Lich'S Tomb, Abyssal City")
+                        + _karte(300, 1800, 100, "Infested Warren, Fungal Caverns")
+                        + _karte(400, 1700, 100))
+    zeilen = [z for z in dw.node_rows(data) if z.remove]
+    assert [(z.texts[1], z.tip) for z in zeilen] == [
+        ("⚔◆ Azurite Fissure, Frozen Hollow · boss: Lion of the Tunnels, Gorgol Terror or "
+         "Blackhowl", "⚔ Boss: Lion of the Tunnels, Gorgol Terror or Blackhowl\n◆ Azurite node"),
+        ("♛ The Lich'S Tomb, Abyssal City · boss: Kurgal, the Blackblooded",
+         "♛ City boss: Kurgal, the Blackblooded"),
+        ("Infested Warren, Fungal Caverns", ""), ("node not read", "")]
+    for zeichen, _was in dw.NODE_SYMBOLS.values():
+        assert zeichen in dw.NODE_LEGEND
+
+
+def test_the_node_column_draws_symbols_from_the_symbol_font(qapp) -> None:
+    """Ohne "Segoe UI Symbol" zeichnet Windows ⚔ als blasses buntes Emoji
+    und ♛ aus "MS UI Gothic" als Klecks (nativ gemessen 2026-12-21)."""
+    trip = _ausflug_mit_kills((101, 1000), (201, 1300))
+    quelle = _Quelle(dl.DelveData([trip], [], _karte(100, 900, 217, "Azurite Vault, Mines")))
+    fenster = quelle.fenster()
+    zeile = next(z for z, row in enumerate(fenster._rows) if row.remove)
+    zelle = fenster.table.item(zeile, 1)
+    assert zelle.text().startswith("◆ ") and zelle.toolTip() == "◆ Azurite node"
+    assert dw.SYMBOL_FONT in zelle.font().families()
+    assert fenster.table.horizontalHeaderItem(1).toolTip() == dw.NODE_LEGEND
+    assert dw.SYMBOL_FONT not in (fenster.table.item(zeile, 0).font().families() or [])
+    fenster.all_events_check.setChecked(True)
+    assert fenster.table.horizontalHeaderItem(1).toolTip() == ""
 
 
 def test_every_graph_names_the_nodes() -> None:
@@ -392,12 +438,13 @@ def test_one_row_per_node_and_a_held_back_click_is_none() -> None:
     zeilen = dw.node_rows(data)
     assert [z.texts[:2] for z in zeilen] == [
         ("15:40:00", dl.ENTERED), ("15:41:55", dl.ENTERED),         # gleiche Sekunde: erst hinein
-        ("15:41:55", "Azurite Cavity · ☠ 1 death"),
+        ("15:41:55", "◆ Azurite Cavity · ☠ 1 death"),
         ("15:42:30", "Vendor · 2 Items identified"), ("15:42:40", "☠ Death"),
         ("15:56:40", dl.LEFT)]
     knoten = zeilen[2]
     assert knoten.texts[2:] == ("62", "74", "1:25", "300", "", "6.0M", "254.1M", "217")
     assert knoten.remove == ((t(115), True), (t(115), False))
+    assert knoten.tip == "◆ Azurite node"
     assert zeilen[-1].texts[4] == "16:40" and zeilen[0].remove == ()
     assert dw.node_rows(data, datum=True)[1].texts[0] == "2026-12-18 15:41"
 
@@ -452,9 +499,10 @@ def test_the_node_you_are_in_shows_as_running() -> None:
     laufend = _trip(0, None, 74)
     data = dl.DelveData([laufend], [], _karte(100, 900, 217, "Azurite Vault, Frozen Hollow"))
     zeile, = dw.node_rows(data)
-    assert zeile.texts == ("15:41:40", "Azurite Vault, Frozen Hollow", "62", "74", "running",
+    assert zeile.texts == ("15:41:40", "◆ Azurite Vault, Frozen Hollow", "62", "74", "running",
                            "", "", "", "", "217")
     assert zeile.remove == ((t(100), True), (t(100), False))
+    assert zeile.tip == "◆ Azurite node"
     # Ein Klick ohne Knoten beendet ihn, und ein beendeter Ausflug hat keinen laufenden.
     assert dl.running_node(dl.DelveData([laufend], [], data.readings + [dl.Reading(t(300), 683)])) is None
     assert dl.running_node(dl.DelveData([_trip(0, 1000, 74)], [], data.readings)) is None
@@ -585,10 +633,15 @@ def test_two_typed_readings_give_xp_per_sulphite(qapp) -> None:
     quelle.data.xp = [dl.XpGain(t(400), 3_000_000, 400, 72, 90)]
     fenster.metric_combo.setCurrentText("XP per Sulphite")
     assert fenster.chart.bars() == []
+    dialog = fenster.reading_dialog
     for stand, tiefe in (("5.000", "60"), ("4,000", "")):
+        fenster.add_button.click()
+        assert dialog.isVisible()
         fenster.sulphite_edit.setText(stand)
         fenster.depth_edit.setText(tiefe)
         QTest.keyClick(fenster.sulphite_edit, Qt.Key.Key_Return)
+        assert not dialog.isVisible()           # eingetragen: zu
+    # Je Enter genau eine Ablesung, auch wenn der Dialog Knöpfe hat.
     assert [(r.sulphite, r.depth) for r in quelle.data.readings] == [(5000, 60), (4000, None)]
     assert fenster.sulphite_edit.text() == "" == fenster.depth_edit.text()
     balken, = fenster.chart.bars()
@@ -600,11 +653,33 @@ def test_two_typed_readings_give_xp_per_sulphite(qapp) -> None:
 def test_nonsense_is_not_recorded(qapp, sulphite, tiefe) -> None:
     quelle = _Quelle(_daten())
     fenster = quelle.fenster()
+    fenster.add_button.click()
     fenster.sulphite_edit.setText(sulphite)
     fenster.depth_edit.setText(tiefe)
-    fenster._ablesung_eintragen()
+    fenster.reading_dialog.ok_button.click()
     assert quelle.data.readings == []
     assert fenster.sulphite_edit.text() == sulphite
+    assert fenster.reading_dialog.isVisible()          # bleibt offen zum Verbessern
+
+
+def test_the_reading_fields_sit_behind_a_button(qapp) -> None:
+    """Peter, 2026-12-21: "Eingabefelder ins Menü". Seit der Ring liest,
+    braucht es sie selten; der Kopf des Fensters bleibt frei."""
+    quelle = _Quelle(_daten())
+    fenster = quelle.fenster()
+    fenster.show()
+    assert fenster.sulphite_edit.window() is fenster.reading_dialog
+    assert fenster.depth_edit.window() is fenster.reading_dialog
+    assert not fenster.reading_dialog.isVisible() and not fenster.reading_dialog.isModal()
+    fenster.add_button.click()
+    fenster.sulphite_edit.setText("5000")
+    QTest.keyClick(fenster.reading_dialog, Qt.Key.Key_Escape)
+    assert not fenster.reading_dialog.isVisible() and quelle.data.readings == []
+    fenster.add_button.click()
+    fenster.reading_dialog.ok_button.click()
+    assert [r.sulphite for r in quelle.data.readings] == [5000]
+    assert fenster.sulphite_edit.text() == ""
+    fenster.close()
 
 
 def test_only_readings_can_be_removed(qapp) -> None:

@@ -11270,8 +11270,9 @@ def test_the_delve_window_follows_the_game_and_records_xp(qapp, tmp_path) -> Non
         win._on_zone_changed("Azurite Mine")
         assert len(fenster._data.trips[0].delved) == 2
 
-        fenster.sulphite_edit.setText("5000")
         fenster.add_button.click()
+        fenster.sulphite_edit.setText("5000")
+        fenster.reading_dialog.ok_button.click()
         assert [r.sulphite for r in fenster._data.readings] == [5000]
         win._delve_action.trigger()
         assert win._delve_window is fenster      # kein zweites Fenster

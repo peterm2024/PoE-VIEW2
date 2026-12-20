@@ -316,13 +316,16 @@ switched on and off on the same tab of the Settings.</p>
 into the Azurite Mine in the league you are playing, newest first (every
 league has its own mine): one line per node with its depth, monster level,
 time, kills, the Azurite it brought, XP and Sulphite, the node you are in
-marked "running". Tick <b>All events</b> for the raw data: every area the game
+marked "running". A symbol in front of a node says what its name gives
+away: ♛ city boss, ⚔ boss, ◆ Azurite node, ✦ fossil node; hover over it for
+the boss. Tick <b>All events</b> for the raw data: every area the game
 loaded with its monster level and time, deaths, vendor stops,
 <code>/kills</code> and XP. Earlier trips come from the game log; XP is recorded
 while PoE-VIEW2 is running. An area is a loading screen, not a node:
 neighbouring nodes do not load again. The game tells no program how much
-<b>Sulphite</b> you have or how <b>deep</b> you are, so type them in at
-the top, once at the start of a trip and again later. Two readings in the
+<b>Sulphite</b> you have or how <b>deep</b> you are; the ring reads both,
+or type them in under <b>Add reading…</b>, once at the start of a trip and
+again later. Two readings in the
 same trip give the Sulphite spent and the XP it brought; if the amount
 went up in between, that pair is ignored. If you type <code>/kills</code>
 at the same moments, the XP is shared out by kills instead of by time, so

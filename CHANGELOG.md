@@ -75,6 +75,12 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Geändert
 
+- **Delve-Fenster: Symbole und Eingabe hinter einem Knopf.** Vor dem Namen
+  eines Knotens steht, was der Name verrät: ♛ Stadtboss, ⚔ Boss, ◆ Azurite,
+  ✦ Fossilien; der Tooltip nennt den Boss, der Spaltenkopf erklärt die
+  Zeichen. Sulphite und Tiefe von Hand gibt es jetzt über "Add reading…" in
+  einem kleinen Fenster statt oben im Kopf, seit der Ring beides liest,
+  braucht man sie selten (Peters Wünsche).
 - **Delve: Ring-Taste frei wählbar** über "Choose a key…", auch mit Ctrl,
   Shift oder Alt; die feste Liste der F-Tasten entfällt. Das "?" daneben
   erklärt den Ablauf Schritt für Schritt. Im Tiefen-Graphen werden die

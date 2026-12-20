@@ -10475,6 +10475,28 @@ statt 0.
 vielen den Boss, Tabelle und Tooltips nennen ihn. Quelle ist poewiki.net,
 im Spiel nicht gegengeprüft.
 
+**Symbole** (`node_kinds`, `NODE_SYMBOLS`; Peter: "mach die Kleinigkeiten:
+… Symbole"): ♛ Stadtboss (die drei aus "Major Bosses"), ⚔ Boss, ◆ Azurite
+(Cavity, Vault, Fissure), ✦ Fossilien (die Biom-Knoten mit "Contains
+Fossils"), alle aus poewiki.net "Delve". Mehr verrät der Name nicht: Was ein
+allgemeiner Knoten wie "Infested Warren" bringt, zeigt das Spiel nur am
+Symbol auf der Karte, und das liest der Ring nicht. Von Peters 35 Knoten in
+Covens (Stand 2026-12-21) bekamen 25 ◆, vier davon ⚔ (zwei Fissures, ein
+Frigid Recess, ein Smuggler's Stash), acht kein Zeichen, vier davon ungelesen.
+
+- Die Knotenspalte zeichnet mit "Segoe UI Symbol" als zweiter Schrift
+  (`SYMBOL_FONT`). Nativ gemessen am 2026-12-21: Ohne sie holt Qt ⚔ aus
+  "Segoe UI Emoji" (bunt, auf hellem Grund blass) und ♛ aus "MS UI Gothic"
+  (bei 9 pt ein Klecks). Ein U+FE0E dahinter änderte nichts.
+- Der Spaltenkopf erklärt die Zeichen (`NODE_LEGEND`). Qt behält die
+  Kopfzellen beim Umbenennen samt Tooltip, unter "All events" wird er
+  deshalb ausdrücklich geleert.
+
+**Eingabe von Hand** (`ReadingDialog`, Peter: "Eingabefelder ins Menü"):
+Sulphite und Tiefe hinter "Add reading…" statt im Kopf, seit der Ring beides
+liest. Nicht modal, damit das Spiel daneben bedienbar bleibt. Enter im Feld
+trägt genau einmal ein; Unsinn lässt den Dialog offen, das Feld markiert.
+
 **Die beste Tiefe** (`services/delve_depth.py`). Peter: "In erster Linie
 zählt momentan für mich die optimale Tiefe fürs Delven herauszufinden, d.h.
 leichte Gegner (keine Tode und schneller Progress) bei vielen XP."
