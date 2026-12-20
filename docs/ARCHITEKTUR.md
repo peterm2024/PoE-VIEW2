@@ -180,6 +180,7 @@ PoE-VIEW2/
 │       ├── lab_board.py        # Lab-Bestenliste und Stoppuhr (§4.71)
 │       ├── delve_minimap.py    # Mini-Karte am Rand des Delve-Fensters (§4.73)
 │       ├── delve_ring.py       # Ring um den Mauszeiger, Rückmeldung im Spiel (§4.73)
+│       ├── delve_tiles.py      # Kacheln oben im Delve-Fenster (§4.73)
 │       ├── delve_window.py     # Delve-Fenster: Rohdaten und Graph (§4.73)
 │       ├── game_capture.py     # Bild des Spielfensters, globale Taste (§4.73)
 │       ├── game_command.py     # /kills ans Spiel, nach einem Klick (§4.73)
@@ -10512,6 +10513,15 @@ Rohdaten bleiben unter "All events", der CSV-Export schreibt sie immer.
   Klick; `running_node` zeigt ihn vorher als "running".
 - Löschen entfernt beide Ablesungen des Klicks (Stand und Knoten).
 
+**Kacheln** (`ui/delve_tiles.py`, Peter: "ja, mach die Kopfzeile mit
+Kacheln"): links der Ausflug (Zeit in der Mine, XP/h, Sulphite, Tode, beste
+Tiefe), rechts der zuletzt gelesene Vorrat. Vorher zwei Textzeilen, in
+denen 3/10 Flares untergingen. Flares und Dynamit werden gelb, sobald etwas
+fehlt, rot unter der Hälfte; Tode rot ab einem. Die Schrift der Stufen ist
+je Helligkeit gewählt und am gemalten Pixel gegen den Grund der Kachel
+gemessen: dunkel 6,0 und 8,1 : 1, hell 6,5 und 6,4 : 1. Die Vorratskacheln
+gibt es nur mit Lese-Knopf, ohne ihn liest niemand den Vorrat.
+
 **Graph** ohne Zeitachse: Zwischen Ausflügen liegen Tage, auf einer echten
 Achse wäre jeder ein Strich. Ausflüge unter zwei Minuten bekommen keinen
 Tempo-Balken (29 Sekunden mit einem Abschnitt ergaben 124 je Stunde).
@@ -10606,7 +10616,7 @@ stehen auf der Karte, gelesen wird beim DRÜCKEN des ersten Klicks, rund
 - Den Schrägstrich liest Windows oft als 1 ("213" = 2/3); an sieben Bildern
   in drei Auflösungen nie falsch, dreimal fehlte eine Zahl.
 - Stand an jeder Ablesung in der Tabelle ("Details"), der jüngste mit
-  Uhrzeit fest über der Zusammenfassung (`stock_text`; Peter: "Seh ich mein
+  Uhrzeit fest oben rechts als Kacheln (`supply_tiles`; Peter: "Seh ich mein
   Azurite und Co im PV irgendwo?").
 
 **Verlorene erste Ziffer:** "Cost: 217" kam in zwei von drei Größen als 17

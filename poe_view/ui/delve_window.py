@@ -39,6 +39,7 @@ from poe_view.services.delve_ocr import ScreenReading, Supplies
 from poe_view.services.lab_runs import format_duration
 from poe_view.ui.delve_minimap import MineMapView
 from poe_view.ui.delve_ring import NOTICE_MS, CursorRing, Notice
+from poe_view.ui.delve_tiles import TileRow, supply_tiles, trip_tiles
 from poe_view.ui.game_capture import HOTKEYS, LEFT_OF_ONE, GlobalHotkey, game_is_foreground
 from poe_view.ui.taskbar import show_in_taskbar
 from poe_view.ui.theme import DASH_BAD, DASH_OK
@@ -225,10 +226,6 @@ METRICS: tuple[Metric, ...] = tuple(Metric(*m) for m in (
 ))
 
 
-def range_text(character_level: int) -> str:
-    """"Best for level 85: depth 69–89"."""
-    bereich = best_range(character_level)
-    return f"Best for level {character_level}: depth {_spanne(bereich)}" if bereich else ""
 
 # Balken außerhalb des guten Tiefenbereichs: weder gut (grün) noch
 # Verlust (rot).
@@ -403,31 +400,6 @@ def trip_label(trip: dl.Trip) -> str:
     return f"{_wann(trip.started)} · {dauer} · {len(stufen)} areas · level {level}"
 
 
-def summary(data: dl.DelveData) -> str:
-    """Eine Zeile über dem Graphen: was die Auswahl zusammen ergibt."""
-    if not data.trips:
-        return "No Delve trips in the game log yet."
-    abschnitte = sum(len(t.delved) for t in data.trips)
-    teile = [f"{abschnitte} areas"]
-    sekunden = sum((t.ended - t.started).total_seconds() for t in data.trips if t.ended)
-    if sekunden:
-        teile.append(f"{format_duration(sekunden)} in the mine")
-    teile.append(f"{sum(len(t.deaths) for t in data.trips)} deaths")
-    if data.xp:
-        xp = sum(x.gain for x in data.xp)
-        zeit = sum(x.seconds for x in data.xp)
-        teile.append(f"{axis_label(xp)} XP"
-                     + (f" ({axis_label(xp * 3600 / zeit)}/h)" if zeit else ""))
-    knoten = dl.nodes(data)
-    if knoten:
-        # Der Schnitt nur über Knoten, deren XP schon da sind.
-        mit_xp = [n for n in knoten if n.xp is not None]
-        je = (f" ({axis_label(sum(n.xp for n in mit_xp) / sum(n.spent for n in mit_xp))} XP each)"
-              if mit_xp else "")
-        teile.append(f"{sum(n.spent for n in knoten):,} Sulphite{je}")
-    return " · ".join(teile)
-
-
 def row_texts(e: dl.Event) -> tuple[str, ...]:
     """Eine Tabellenzeile als Text."""
     return (e.at.strftime("%Y-%m-%d %H:%M:%S"), e.kind, str(e.level) if e.level else "",
@@ -519,18 +491,6 @@ def parse_number(text: str) -> int | None:
     """"12,345", "12.345" oder "12345 " — leer und Unsinn sind ``None``."""
     ziffern = "".join(z for z in text if z not in " .,\u00a0'")
     return int(ziffern) if ziffern.isascii() and ziffern.isdigit() else None
-
-
-def stock_text(readings: list[dl.Reading], now: datetime) -> str:
-    """"Last seen 12:16: Sulphite 1,234 · Azurite 1,693 · flares 8/9 …" — der
-    jüngste gelesene Vorrat, immer aus EINER Ablesung: Gemischt stünde eine
-    alte Zahl neben neuen, ohne dass man es sieht."""
-    for r in sorted(readings, key=lambda r: r.at, reverse=True):
-        if r.note and not r.is_node:
-            wann = f"{r.at:%H:%M}" if r.at.date() == now.date() else f"{r.at:%Y-%m-%d %H:%M}"
-            stand = f"Sulphite {r.sulphite:,} · " if r.sulphite is not None else ""
-            return f"Last seen {wann}: {stand}{r.note}"
-    return ""
 
 
 def readings_from_screen(r: ScreenReading, at: datetime,
@@ -677,17 +637,16 @@ class DelveWindow(QDialog):
         kopf.addSpacing(16)
         kopf.addWidget(export)
 
-        self.stock_label = QLabel()
-        self.stock_label.setToolTip(
-            "Read from the game at your last click on the ring. Path of Exile tells\n"
-            "no program when these numbers change in between.")
-        self.summary_label = QLabel()
-        self.summary_label.setWordWrap(True)
+        self.trip_tiles, self.supply_tiles = TileRow(), TileRow()
         self.metric_combo = QComboBox()
         self.metric_combo.addItems([m.name for m in METRICS])
         self.metric_combo.currentIndexChanged.connect(self._graph_zeigen)
+        kacheln = QHBoxLayout()
+        kacheln.addWidget(self.trip_tiles)
+        kacheln.addStretch(1)
+        kacheln.addWidget(self.supply_tiles)
         zeile = QHBoxLayout()
-        zeile.addWidget(self.summary_label, stretch=1)
+        zeile.addStretch(1)
         zeile.addWidget(QLabel("Graph:"))
         zeile.addWidget(self.metric_combo)
 
@@ -723,7 +682,7 @@ class DelveWindow(QDialog):
         aufbau.addLayout(kopf)
         if grab is not None:
             aufbau.addLayout(self._lese_zeile(hotkey, kills_on))
-            aufbau.addWidget(self.stock_label)
+        aufbau.addLayout(kacheln)
         aufbau.addLayout(zeile)
         aufbau.addWidget(teiler, stretch=1)
         self.refresh()
@@ -968,9 +927,9 @@ class DelveWindow(QDialog):
             self.trip_combo.addItem(trip_label(trip), trip.started.isoformat())
         self.trip_combo.setCurrentIndex(max(0, self.trip_combo.findData(gewaehlt)))
         self.trip_combo.blockSignals(False)
-        vorrat = stock_text(self._data.readings, datetime.now())
-        self.stock_label.setText(vorrat)
-        self.stock_label.setVisible(bool(vorrat))
+        # Nur mit Lese-Knopf: Ohne ihn liest niemand den Vorrat.
+        self.supply_tiles.show_tiles(supply_tiles(self._data.readings, datetime.now())
+                                     if self._grab is not None else [])
         self._zeigen()
 
     def _auswahl(self) -> dl.DelveData:
@@ -985,8 +944,7 @@ class DelveWindow(QDialog):
 
     def _zeigen(self) -> None:
         data = self._auswahl()
-        self.summary_label.setText(" · ".join(
-            t for t in (summary(data), range_text(self._stufe())) if t))
+        self.trip_tiles.show_tiles(trip_tiles(data, self._stufe()))
         self._graph_zeigen()
         self._karte_zeigen()
         # Jüngstes oben: Beim Beobachten interessiert, was gerade passiert.

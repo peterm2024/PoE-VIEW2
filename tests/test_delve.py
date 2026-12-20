@@ -13,6 +13,7 @@ from poe_view.services import delve_log as dl
 from poe_view.services.delve_bosses import boss_of
 from poe_view.services.delve_map import MineMap, Section
 from poe_view.services.delve_ocr import ScreenReading, Supplies
+from poe_view.ui import delve_tiles as dt
 from poe_view.ui import delve_window as dw
 from poe_view.ui.delve_ring import CursorRing
 
@@ -151,7 +152,7 @@ def test_unknown_xp_are_not_zero(qapp) -> None:
         assert knoten.xp is None and knoten.xp_per_sulphite is None
         assert dw.xp_per_sulphite_bars(data) == [] and dw.kills_per_node_bars(data) == []
         assert [b.value for b in dw.minutes_per_node_bars(data)] == [pytest.approx(200 / 60)]
-        assert dw.summary(data).endswith("217 Sulphite")
+        assert ("217", "Sulphite spent") in [k[:2] for k in dt.trip_tiles(data)]
 
 
 def test_the_last_node_ends_with_the_trip_if_nobody_clicked() -> None:
@@ -237,7 +238,7 @@ def test_the_depth_graph_draws_the_best_range(qapp) -> None:
     level = [85]
     quelle = _Quelle(_tiefen_daten())
     fenster = quelle.fenster(character_level=lambda: level[0])
-    assert "Best for level 85: depth 69–89" in fenster.summary_label.text()
+    assert fenster.trip_tiles.tiles[-1][:2] == ("69–89", "best depth for level 85")
     fenster.trip_combo.setCurrentIndex(1)
     assert fenster.metric_combo.currentText() == "Depth, with the best range"
     graph = fenster.chart
@@ -254,7 +255,7 @@ def test_the_depth_graph_draws_the_best_range(qapp) -> None:
     level[0] = 0                                   # Charakter noch unbekannt
     fenster.refresh()
     assert graph.bands() == [None] * 3 and graph.is_good(flach)
-    assert "Best for" not in fenster.summary_label.text()
+    assert "best depth" not in fenster.trip_tiles.tiles[-1].caption
 
 
 def test_every_node_gets_the_best_range_of_its_own_time(qapp) -> None:
@@ -308,15 +309,16 @@ def test_after_a_restart_the_level_comes_from_the_delve_xp(qapp) -> None:
     quelle.data.xp.insert(0, dl.XpGain(t(-8500), 1, 100, 60, 80))
     fenster = quelle.fenster(character_level=lambda: level[0], grab=lambda ganz: None,
                              maps=_Karten())
-    assert "Best for level 90" in fenster.summary_label.text()
+    assert fenster.trip_tiles.tiles[-1].caption == "best depth for level 90"
     assert fenster.minimap._level == 90 and fenster.chart._best == dw.best_range(90)
     level[0] = 91
     fenster.refresh()
-    assert "Best for level 91" in fenster.summary_label.text() and fenster.minimap._level == 91
+    assert fenster.trip_tiles.tiles[-1].caption == "best depth for level 91"
+    assert fenster.minimap._level == 91
     quelle.data.xp = [dl.XpGain(t(400), 3_000_000, 300, 72)]      # alte Einträge ohne Level
     level[0] = 0
     fenster.refresh()
-    assert "Best for" not in fenster.summary_label.text() and fenster.minimap._level == 0
+    assert "best depth" not in fenster.trip_tiles.tiles[-1].caption and fenster.minimap._level == 0
 
 
 def test_the_comparison_by_depth_uses_every_trip(qapp) -> None:
@@ -504,7 +506,7 @@ def test_two_typed_readings_give_xp_per_sulphite(qapp) -> None:
     assert fenster.sulphite_edit.text() == "" == fenster.depth_edit.text()
     balken, = fenster.chart.bars()
     assert balken.value == pytest.approx(3_000_000 * 300 / 400 / 1000)   # 10–310 s von 0–400
-    assert "1,000 Sulphite" in fenster.summary_label.text()
+    assert ("1,000", "Sulphite spent · 2K XP each") in [k[:2] for k in fenster.trip_tiles.tiles]
 
 
 @pytest.mark.parametrize(("sulphite", "tiefe"), [("", ""), ("abc", ""), ("5000", "x")])
@@ -862,24 +864,67 @@ def test_a_failed_supplies_reading_costs_nothing(qapp) -> None:
 def test_the_last_seen_supplies_have_a_fixed_place(qapp) -> None:
     """Peter, 2026-12-20: "Seh ich mein Azurite und Co im PV irgendwo?\""""
     _quelle, fenster = _vorrat_fenster(KNAPP)
-    assert fenster.stock_label.isHidden()               # noch nie gelesen
+    assert fenster.supply_tiles.isHidden()              # noch nie gelesen
     fenster._ring.start()
     QTest.mouseClick(fenster._ring, Qt.MouseButton.LeftButton)
     _abwarten(fenster)
-    assert not fenster.stock_label.isHidden()
-    text = fenster.stock_label.text()
-    assert text.startswith("Last seen ") and "Azurite 474 · flares 1/9 · dynamite 2/3" in text
+    assert not fenster.supply_tiles.isHidden()
+    stand = next(r for r in _quelle.data.readings if not r.is_node)       # erfundene Uhrzeit
+    assert [(k.value, k.caption, k.tone) for k in fenster.supply_tiles.tiles] == [
+        ("118", f"Sulphite · {stand.at:%Y-%m-%d %H:%M}", dt.OK), ("474", "Azurite", dt.OK),
+        ("1/9", "flares", dt.BAD), ("2/3", "dynamite", dt.WARN)]
+    # Ohne Lese-Knopf liest niemand den Vorrat.
+    quelle = _Quelle(_daten())
+    quelle.data.readings = [dl.Reading(t(0), 118, note="Azurite 474")]
+    assert quelle.fenster().supply_tiles.isHidden()
 
 
-def test_the_supplies_line_takes_the_newest_reading_and_dates_an_old_one() -> None:
-    alt = dl.Reading(t(0), 900, note="Azurite 474 · flares 1/9")
+def test_the_supplies_take_the_newest_reading_and_date_an_old_one() -> None:
+    alt = dl.Reading(t(0), 900, note="Azurite 1,474 · flares 1/9")
     neu = dl.Reading(t(60), None, note="Azurite 480")
     knoten = dl.Reading(t(90), None, 74, 77, 217, "Azurite Vault")
     ohne = dl.Reading(t(120), 683)
-    assert dw.stock_text([neu, alt, knoten, ohne], t(200)) == f"Last seen {t(60):%H:%M}: Azurite 480"
-    assert dw.stock_text([alt], t(86400)) == (
-        f"Last seen {t(0):%Y-%m-%d %H:%M}: Sulphite 900 · Azurite 474 · flares 1/9")
-    assert dw.stock_text([knoten, ohne], t(200)) == ""
+    assert dt.supply_tiles([alt, neu, knoten, ohne], t(200)) == [
+        dt.Tile("480", "Azurite", tip=dt.supply_tiles([neu], t(200))[0].tip)]
+    sulphite, azurite, flares = dt.supply_tiles([alt], t(86400))
+    assert sulphite.caption == f"Sulphite · {t(0):%Y-%m-%d %H:%M}" and azurite.value == "1,474"
+    assert f"{t(0):%Y-%m-%d %H:%M}" in flares.tip
+    assert dt.supply_tiles([knoten, ohne], t(200)) == []
+
+
+@pytest.mark.parametrize(("da", "voll", "stufe"), [
+    (9, 9, dt.OK), (10, 9, dt.OK), (8, 9, dt.WARN), (5, 10, dt.WARN), (2, 3, dt.WARN),
+    (4, 9, dt.BAD), (3, 10, dt.BAD), (1, 3, dt.BAD), (0, 9, dt.BAD)])
+def test_short_supplies_turn_yellow_then_red(da, voll, stufe) -> None:
+    """Peter, 2026-12-20: "Ich bin mit fast leeren Flares losgerannt"."""
+    assert dt._stufe(da, voll) == stufe
+
+
+def test_the_trip_in_tiles(qapp) -> None:
+    data = _tiefen_daten()
+    zeit, xp, sulphite, tode, bester = dt.trip_tiles(data, 86)
+    assert zeit[:2] == ("33:20", "in the mine · 2 areas")             # die Basis zählt nicht
+    assert xp[:2] == ("58M/h", "XP · 5M in total")
+    assert sulphite[:2] == ("400", "Sulphite spent · 14K XP each")
+    assert tode == dt.Tile("1", "death", dt.BAD)
+    assert bester[:2] == ("74–113", "best depth for level 86")
+    data.trips[1].deaths = []
+    assert dt.trip_tiles(data)[-1] == dt.Tile("0", "deaths")         # ohne Level kein Bereich
+    assert dt.trip_tiles(dl.DelveData()) == [dt.Tile("–", "no Delve trips in the game log yet")]
+
+
+def test_tiles_in_colour_and_only_the_new_ones_are_seen(qapp) -> None:
+    reihe = dt.TileRow()
+    reihe.show_tiles([dt.Tile("3/10", "flares", dt.BAD), dt.Tile("9/9", "flares")])
+    rot, normal = (reihe._aufbau.itemAt(i).widget().findChild(dt.QLabel, "value")
+                   for i in range(2))
+    dunkel = reihe.palette().color(dt.QPalette.ColorRole.Window).lightnessF() < 0.5
+    assert dt.TONE_COLORS[dunkel][dt.BAD] in rot.styleSheet() and normal.styleSheet() == ""
+    alte = [reihe._aufbau.itemAt(i).widget() for i in range(2)]
+    reihe.show_tiles([dt.Tile("2", "deaths", dt.BAD)])
+    assert reihe._aufbau.count() == 1 and all(w.isHidden() for w in alte)
+    reihe.show_tiles([])
+    assert reihe.isHidden()
 
 
 def test_the_supplies_are_not_taken_for_the_name_of_a_node() -> None:

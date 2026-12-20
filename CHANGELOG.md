@@ -75,6 +75,10 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Geändert
 
+- **Delve-Fenster: Kacheln statt Textzeilen** oben: Zeit in der Mine, XP/h,
+  Sulphite, Tode und beste Tiefe, rechts der zuletzt gelesene Vorrat.
+  Fehlen Flares oder Dynamit, wird die Zahl gelb, unter der Hälfte rot
+  (Peters Wunsch).
 - **Delve-Fenster: eine Zeile je Knoten** mit Tiefe, Level, Dauer, Kills,
   XP, XP/h und Sulphite; der Knoten, in dem man steckt, steht als
   "running" da. Die bisherigen Rohdaten zeigt das Häkchen "All events".
