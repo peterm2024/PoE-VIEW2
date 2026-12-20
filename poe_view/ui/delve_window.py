@@ -986,7 +986,7 @@ class DelveWindow(QDialog):
     def _zeigen(self) -> None:
         data = self._auswahl()
         self.summary_label.setText(" · ".join(
-            t for t in (summary(data), range_text(self._character_level())) if t))
+            t for t in (summary(data), range_text(self._stufe())) if t))
         self._graph_zeigen()
         self._karte_zeigen()
         # Jüngstes oben: Beim Beobachten interessiert, was gerade passiert.
@@ -1031,9 +1031,18 @@ class DelveWindow(QDialog):
             self._spaltenbreiten(muster)
         balken.setValue(scroll)
 
+    def _stufe(self) -> int:
+        """Der Charakterlevel. Nach dem Programmstart kennt ihn das Hauptfenster
+        erst, wenn GGG Erfahrung liefert (Peter, 2026-12-20: "Der grüne
+        Bereich in der Minimap fehlt gerade"); bis dahin der aus den
+        jüngsten Delve-XP: Das ist der Charakter, der zuletzt in der Mine war."""
+        return self._character_level() or next(
+            (x.character_level for x in sorted(self._data.xp, key=lambda x: x.at, reverse=True)
+             if x.character_level), 0)
+
     def _karte_zeigen(self) -> None:
         if self.minimap is not None:
-            self.minimap.set_map(self._maps.load(), self._character_level())
+            self.minimap.set_map(self._maps.load(), self._stufe())
 
     def _karte_leeren(self) -> None:
         self._maps.clear()
@@ -1065,7 +1074,7 @@ class DelveWindow(QDialog):
     def _graph_zeigen(self) -> None:
         m = METRICS[max(0, self.metric_combo.currentIndex())]
         self.chart.set_bars(m.build(self._data if m.all_trips else self._auswahl()), m.fmt,
-                            m.empty, best_range(self._character_level()), m.is_depth)
+                            m.empty, best_range(self._stufe()), m.is_depth)
 
     # --- Ablesungen ------------------------------------------------------ #
 

@@ -301,6 +301,24 @@ def test_the_level_of_a_node_comes_from_the_xp_nearby() -> None:
     assert dl._charakter([dl.XpGain(t(1050), 1, 100, 76)], n) == 0         # alte Einträge
 
 
+def test_after_a_restart_the_level_comes_from_the_delve_xp(qapp) -> None:
+    """Das Hauptfenster kennt den Level erst mit der nächsten Erfahrung von GGG."""
+    level = [0]
+    quelle = _Quelle(_daten())          # jüngste XP: Charakterlevel 90
+    quelle.data.xp.insert(0, dl.XpGain(t(-8500), 1, 100, 60, 80))
+    fenster = quelle.fenster(character_level=lambda: level[0], grab=lambda ganz: None,
+                             maps=_Karten())
+    assert "Best for level 90" in fenster.summary_label.text()
+    assert fenster.minimap._level == 90 and fenster.chart._best == dw.best_range(90)
+    level[0] = 91
+    fenster.refresh()
+    assert "Best for level 91" in fenster.summary_label.text() and fenster.minimap._level == 91
+    quelle.data.xp = [dl.XpGain(t(400), 3_000_000, 300, 72)]      # alte Einträge ohne Level
+    level[0] = 0
+    fenster.refresh()
+    assert "Best for" not in fenster.summary_label.text() and fenster.minimap._level == 0
+
+
 def test_the_comparison_by_depth_uses_every_trip(qapp) -> None:
     fenster = _Quelle(_tiefen_daten()).fenster(character_level=lambda: 85)
     assert fenster.trip_combo.currentText() == "Latest trip" and len(fenster.chart.bars()) == 1

@@ -10658,6 +10658,9 @@ Zusammensetzen heißt Vereinigen.
 - *Level:* Ein Aufstieg aus der Client.txt zählt sofort
   (`_active_character_level`), auch für Zonen-Tabelle und Zonen-Anzeige. Aus
   dem Abruf allein kam er erst mit der nächsten Veröffentlichung.
+  Nach einem Programmstart kennt das Hauptfenster gar keinen Level, bis GGG
+  Erfahrung liefert; das Delve-Fenster nimmt bis dahin den aus den jüngsten
+  Delve-XP (`DelveWindow._stufe`), sonst fehlten Grün und bester Bereich.
 - *Ablage* `delve-map-<Konto>.json`, eine Karte je Liga: der Liga des
   Charakters, der gerade spielt (`_active_league`), nicht der angezeigten.
 - Der graue Schacht reicht immer von 0 bis zum tiefsten Schachtknoten, auch
