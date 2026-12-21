@@ -6,6 +6,8 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [0.33.0] - 2026-12-21
+
 ### Geändert
 
 - **Mods, Zones, Lab und Delve stehen jetzt unter "🧰 Extras"** in der

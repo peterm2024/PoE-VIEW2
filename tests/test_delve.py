@@ -1412,6 +1412,7 @@ def test_the_button_keeps_a_picture_only_without_sulphite(qapp) -> None:
     for _ in range(2):
         fenster.read_from_game()
         _abwarten(fenster)
+    _warten_bis(lambda: aufgehoben, 300)    # keep läuft auf dem Lese-Thread
     assert aufgehoben == [["sulphite"]]
 
 
