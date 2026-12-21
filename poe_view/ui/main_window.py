@@ -2081,6 +2081,7 @@ class MainWindow(QMainWindow):
 
     def _on_type_toggled(self, type_key: int, visible: bool) -> None:
         self.proxy.set_type_visible(type_key, visible)
+        self._save_column_filters()
         self._update_summaries()
 
     def _solo_type_filter(self, type_key: int) -> None:
@@ -2747,28 +2748,132 @@ class MainWindow(QMainWindow):
         # Solange niemand einen Filter anfasst, stammen die aktiven aus der
         # letzten Sitzung — das sagt die Leiste dann auch so (§4.62).
         self._filters_from_last_session = bool(gemerkt)
+        self._filter_side, self._filter_sets = self._load_other_filter_side()
+        self._set_type_boxes(self._load_hidden_types())
 
-    def _load_column_filters(self) -> dict[int, str]:
+    # Charakter- und Truhenansicht haben je eigene Filter (Peter,
+    # 2026-12-21: "Wenn ich kurz in die Truhe schalte und zurück, sind die
+    # Filter bisher immer gelöscht"). Der Satz der gerade gezeigten Seite
+    # steht in den Feldern/Kästchen selbst, der andere hier gemerkt.
+    _OTHER_FILTER_SIDE_KEY = "item_table/column_filters_other_side"
+    _HIDDEN_TYPES_KEY = "item_table/hidden_types"
+    _FILTER_SIDES = ("character", "stash")
+
+    @staticmethod
+    def _filters_from_names(roh) -> dict[int, str]:
         """Über den Spalten-NAMEN gespeichert, nicht die Nummer: Kommt eine
         Spalte dazu, rutschte ein gemerkter Filter sonst in die falsche."""
-        stored = self._settings().value(self._COLUMN_FILTERS_SETTING_KEY)
-        if not stored:
-            return {}
-        try:
-            roh = json.loads(str(stored))
-        except ValueError:
-            return {}
         if not isinstance(roh, dict):
             return {}
         return {COLUMNS.index(name): expr.strip() for name, expr in roh.items()
                 if name in COLUMNS and COLUMNS.index(name) > ICON_COL
                 and isinstance(expr, str) and expr.strip()}
 
+    def _types_from_list(self, roh) -> set[int]:
+        """Ausgeblendete Typen als Liste von Typ-Nummern; Unbekanntes fällt
+        weg (eine Kategorie, die es nicht mehr gibt, blendet nichts aus)."""
+        if not isinstance(roh, list):
+            return set()
+        return {tk for tk in roh if isinstance(tk, int) and tk in self._type_checks}
+
+    def _load_hidden_types(self) -> set[int]:
+        stored = self._settings().value(self._HIDDEN_TYPES_KEY)
+        if not stored:
+            return set()
+        try:
+            return self._types_from_list(json.loads(str(stored)))
+        except ValueError:
+            return set()
+
+    def _set_type_boxes(self, hidden: set[int]) -> None:
+        """Kästchen und Filter in einem Durchgang — ohne Signal liefe je
+        Kästchen ein eigener Filterdurchgang (und ein eigenes Speichern)."""
+        for tk, box in self._type_checks.items():
+            box.blockSignals(True)
+            box.setChecked(tk not in hidden)
+            box.blockSignals(False)
+        self.proxy.replace_filters(
+            {c: self.proxy.column_filter(c) for c in self.proxy.filtered_columns()}, hidden)
+
+    @staticmethod
+    def _filters_by_name(columns: dict[int, str]) -> dict[str, str]:
+        return {COLUMNS[c]: columns[c] for c in sorted(columns)}
+
+    def _load_column_filters(self) -> dict[int, str]:
+        stored = self._settings().value(self._COLUMN_FILTERS_SETTING_KEY)
+        if not stored:
+            return {}
+        try:
+            return self._filters_from_names(json.loads(str(stored)))
+        except ValueError:
+            return {}
+
+    def _load_other_filter_side(self) -> tuple[str, dict[str, dict]]:
+        """Welche Seite die gemerkten Spaltenfilter meinen, und die Filter
+        der anderen. Ohne Eintrag (erster Start nach dem Update) gilt die
+        Seite der zuletzt gezeigten Ansicht. Die Typ-Kästchen gehören mit
+        dazu (Peter, 2026-12-21: "ja mach bitte")."""
+        roh = None
+        stored = self._settings().value(self._OTHER_FILTER_SIDE_KEY)
+        if stored:
+            try:
+                roh = json.loads(str(stored))
+            except ValueError:
+                roh = None
+        if isinstance(roh, dict) and roh.get("side") in self._FILTER_SIDES:
+            andere = roh["side"]
+            gezeigt = next(s for s in self._FILTER_SIDES if s != andere)
+            spalten = self._filters_from_names(roh.get("columns"))
+            return gezeigt, {andere: {
+                "columns": spalten,
+                "hidden_types": self._types_from_list(roh.get("hidden_types")),
+                "from_last_session": bool(spalten)}}
+        pending = getattr(self, "_pending_view", None)
+        return (pending["kind"] if pending else "stash"), {}
+
     def _save_column_filters(self) -> None:
         self._settings().setValue(
             self._COLUMN_FILTERS_SETTING_KEY,
             json.dumps({COLUMNS[c]: self.proxy.column_filter(c)
                         for c in sorted(self.proxy.filtered_columns())}))
+        self._settings().setValue(self._HIDDEN_TYPES_KEY,
+                                  json.dumps(sorted(self.proxy.hidden_types())))
+        andere = next(s for s in self._FILTER_SIDES if s != self._filter_side)
+        satz = self._filter_sets.get(andere)
+        self._settings().setValue(self._OTHER_FILTER_SIDE_KEY, json.dumps(
+            {"side": andere,
+             "columns": self._filters_by_name(satz["columns"] if satz else {}),
+             "hidden_types": sorted(satz["hidden_types"]) if satz else []}))
+
+    def _use_filter_set(self, side: str) -> None:
+        """Auf die Filter der Charakter- bzw. Truhenseite umschalten: Die
+        bisherigen (Spaltenfilter UND Typ-Kästchen) werden für ihre Seite
+        gemerkt, die der neuen kommen zurück. Innerhalb einer Seite bleibt
+        alles wie es ist — zwischen Fächern räumt danach weiter
+        §_clear_view_relative_column_filters den Tab-Filter ab."""
+        if side == self._filter_side:
+            return
+        # Ein gerade getippter, noch gedämpfter Filter gehört zur alten Seite.
+        self._field_filter_debounce.stop()
+        self._apply_pending_field_filters()
+        self._filter_sets[self._filter_side] = {
+            "columns": {c: self.proxy.column_filter(c) for c in self.proxy.filtered_columns()},
+            "hidden_types": self.proxy.hidden_types(),
+            "from_last_session": self._filters_from_last_session}
+        neu = self._filter_sets.pop(side, None) or {
+            "columns": {}, "hidden_types": set(), "from_last_session": False}
+        self._filter_side = side
+        self.proxy.replace_filters(neu["columns"], neu["hidden_types"])
+        for col in range(len(COLUMNS)):
+            self._filter_header.set_filter_text_silently(col, neu["columns"].get(col, ""))
+        for tk, box in self._type_checks.items():
+            # Ohne Signal: sonst liefe je Kästchen ein eigener Filterdurchgang.
+            box.blockSignals(True)
+            box.setChecked(tk not in neu["hidden_types"])
+            box.blockSignals(False)
+        self._filters_from_last_session = neu["from_last_session"]
+        self._save_column_filters()
+        self._update_summaries()
 
     def _on_filter_field_changed(self, col: int, text: str) -> None:
         self._pending_field_filters[col] = text
@@ -3513,7 +3618,12 @@ class MainWindow(QMainWindow):
         Stelle, die auf eine tatsächlich ANDERE Quelle umschaltet (Baum-
         Klick, Charakter-Klick, Aggregat/Suche betreten) — NICHT bei einem
         stillen Refresh derselben Ansicht, dort soll ein aktiver Filter auf
-        anderen Spalten (Name, Value, …) bestehen bleiben."""
+        anderen Spalten (Name, Value, …) bestehen bleiben.
+
+        Jede dieser Stellen zeigt Truhen-Items (Fach, Auswahl, "All Tabs",
+        Suche) — vorher kommen deshalb die Filter der Truhenseite zurück
+        (§_use_filter_set); die eines Charakters bleiben für ihn gemerkt."""
+        self._use_filter_set("stash")
         if self.proxy.filtered_columns() & {TAB_COL, POSITION_COL}:
             for col in (TAB_COL, POSITION_COL):
                 self._pending_field_filters.pop(col, None)
@@ -3521,14 +3631,15 @@ class MainWindow(QMainWindow):
                 self.proxy.set_column_filter(col, "")
             self._save_column_filters()
 
-    def _clear_filters_unless_on_a_character(self) -> None:
-        """Beim Klick auf einen Charakter: Wer schon einen ansieht, behält
-        seinen Filter. Peter, 2026-12-15: "Wenn ich z.B. MainInventory
-        anpinne und den selben Char im Char-Menü klicke, verschwindet die
-        Anpinnung." Die Plätze heißen bei jedem Charakter gleich, der
-        Filter passt also auch beim Wechsel zu einem anderen."""
-        if self._current_character_name is None:
-            self._clear_view_relative_column_filters()
+    def _use_character_filters(self) -> None:
+        """Beim Klick auf einen Charakter: die Filter der Charakterseite.
+        Wer schon einen ansieht, behält seinen Filter — Peter, 2026-12-15:
+        "Wenn ich z.B. MainInventory anpinne und den selben Char im
+        Char-Menü klicke, verschwindet die Anpinnung." Die Plätze heißen
+        bei jedem Charakter gleich, der Filter passt also auch beim Wechsel
+        zu einem anderen. Kommt man aus der Truhe, kehren die zurück, die
+        beim Verlassen der Charakterseite galten (Peter, 2026-12-21)."""
+        self._use_filter_set("character")
 
     def _mark_shown(self, stash_ids=(), character: str | None = None) -> None:
         """In Charakterliste und Fach-Baum markieren, wessen Items die
@@ -4429,7 +4540,7 @@ class MainWindow(QMainWindow):
         if self._current_stash_selection is not None:
             self._show_stash_selection(self._current_stash_selection)
         elif character is not None and character in self._character_items:
-            self._clear_view_relative_column_filters()
+            self._use_character_filters()
             self._current_character_name = character
             self._show_character_items(character, self._character_items[character])
         elif self._current_stash_id is not None:
@@ -4565,7 +4676,7 @@ class MainWindow(QMainWindow):
         Doku §4.4/§5)."""
         self._remember_view("character", char.name)
         self.tree.clearSelection()
-        self._clear_filters_unless_on_a_character()
+        self._use_character_filters()
         self._search_all_active = False  # Charakter-Klick beendet die liga-weite Suchansicht
         self._large_search_items = None
         self._current_stash_selection = None  # Charakter-Auswahl beendet eine Mehrfachauswahl
@@ -4585,7 +4696,7 @@ class MainWindow(QMainWindow):
         """Rechtsklick → "Aktualisieren" — bewusst AM Cache vorbei, analog
         `_on_stash_refresh`. Schaltet die Ansicht (wie beim Stash-Refresh
         auch) auf diesen Charakter um, sobald das Ergebnis eintrifft."""
-        self._clear_filters_unless_on_a_character()
+        self._use_character_filters()
         self._current_stash_selection = None  # Charakter-Refresh beendet eine Mehrfachauswahl
         self._current_character_name = char.name
         self._status_msg.setText(f"Loading equipment: {char.name}…")

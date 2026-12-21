@@ -181,6 +181,9 @@ started from the values actually present in that column — press Return
 or Tab to take the suggestion. The filters are kept when you close the
 program; while any is active, a bar above the list says so and shows
 how many items are visible — <b>Clear filters</b> there removes them all.
+Characters and the stash keep <b>separate filters</b>, type filters
+included: filter a character down to <code>MainInventory</code> without
+currency, look into a stash tab, and both are back when you return.
 The ✕ in a field clears just that one, and right-clicking a column name
 also offers to clear them all. The zone table works the same way.</p>
 <p><b>📌 Pin</b> is the quick way to the same thing: right-click an item
@@ -204,7 +207,8 @@ rarity or category:</p>
 """ + _TYPE_LEGEND + """
 <p>Three gestures: a plain <b>click</b> shows only that type,
 <b>Ctrl+click</b> adds or removes one type, and <b>Ctrl+Shift+click</b>
-or a <b>double-click</b> brings all types back.</p>
+or a <b>double-click</b> brings all types back. Characters and the stash
+each keep their own selection, also across restarts.</p>
 """),
     ("Searching", """
 <h3>Searching</h3>

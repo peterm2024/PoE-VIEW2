@@ -6,6 +6,17 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Verbessert
+
+- **Charakter und Truhe haben eigene Filter** (Peter: "Wenn ich kurz in
+  die Truhe schalte und zurück, sind die Filter bisher immer gelöscht").
+  Spaltenfilter und Typ-Kästchen gelten je Seite: Im Charakter
+  `MainInventory` ohne Currency, Maps, Div. Cards und Gems, kurz in ein
+  Fach und zurück — beide Seiten stehen wieder so da, wie man sie
+  verlassen hat. Die liga-weite Suche zählt zur Truhe. Beide Seiten
+  überdauern einen Neustart, jetzt auch die Typ-Kästchen (vorher standen
+  sie nach jedem Start wieder auf "alle an").
+
 ## [0.34.0] - 2026-12-21
 
 ### Sicherheit

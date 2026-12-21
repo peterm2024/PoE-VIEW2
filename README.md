@@ -153,8 +153,10 @@ ring has seen it, greener where the depth pays more.
   for item level, with autocomplete over the values actually present in
   that column. Filters, including pinned ones, are kept between sessions;
   while any is active, a bar above the list says so, with how many items
-  are hidden and a button to clear them all. The zone table works the
-  same way.
+  are hidden and a button to clear them all. Characters and the stash
+  keep **separate filters**: filter a character down to `MainInventory`
+  without currency, glance at a stash tab, and both are back when you
+  return. The zone table works the same way.
 - **Picks up where you left off**: window position and size (including
   maximised), the dividers between the panels, the selected character
   or stash tab, the sort order, and in the zone table the group,
@@ -177,7 +179,9 @@ ring has seen it, greener where the depth pays more.
 - **Type filters** for Normal, Magic, Rare, Unique, Gem, Currency,
   Divination Card, Map, and Other, shown as color-coded checkboxes next
   to the league selector. Maps of every rarity sit under Map, so Rare
-  shows your gear and not your map tabs.
+  shows your gear and not your map tabs. Like the column filters, they
+  are set separately for characters and for the stash and kept between
+  sessions.
 - **Multi-selection in the stash tree**: Ctrl- or Shift-click several
   tabs, or pick a folder, to view their items together. This shows only
   what is already cached and never triggers a fetch of its own; tabs

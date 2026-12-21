@@ -1327,7 +1327,29 @@ vergleichen"-Workflow bei jedem Klick verloren. Von Charakter zu
 Charakter bleiben auch Tab- und Position-Filter stehen (seit 2026-12-15,
 von Peter gemeldet: MainInventory angepinnt, denselben Charakter
 angeklickt, Filter weg) — die Plätze heißen bei jedem gleich
-(`_clear_filters_unless_on_a_character`).
+(`_use_character_filters`).
+
+**Eigene Filter je Seite (seit 2026-12-21).** Charakter- und
+Truhenansicht haben je einen eigenen Satz aus Spaltenfiltern UND
+Typ-Kästchen (Peter: "Meistens filter ich im Character-View nach
+MainInventory und deaktiviere Currency, Maps, Div. Cards und Gems. Wenn
+ich kurz in die Truhe schalte und zurück, sind die Filter bisher immer
+gelöscht"). `MainWindow._use_filter_set(side)` merkt beim Seitenwechsel
+den bisherigen Satz und setzt den der neuen Seite in einem einzigen
+Filterdurchgang (`ItemFilterProxy.replace_filters`) — Fach, Auswahl,
+"All Tabs" und die liga-weite Suche zählen zur Truhenseite; der Einstieg
+ist `_clear_view_relative_column_filters`, der danach wie bisher den
+Tab-/Position-Filter zwischen Fächern abräumt. Ein noch gedämpft
+getippter Filter wird vorher angewandt und gehört damit zur alten Seite.
+Gespeichert: die Spaltenfilter der gezeigten Seite wie bisher unter
+`item_table/column_filters`, die der anderen unter
+`item_table/column_filters_other_side` (mit Seitenname — daraus folgt
+beim Start, welche Seite die gezeigten meinen; ohne Eintrag die Seite der
+gemerkten Ansicht). Die Typ-Kästchen der gezeigten Seite stehen unter
+`item_table/hidden_types` (Liste der ausgeblendeten Typ-Nummern), die der
+anderen im selben Eintrag wie ihre Spaltenfilter. Bewusst ohne Hinweis in
+der Filterleiste: Ein leeres Kästchen ist selbst sichtbar, ein
+Spaltenfilter im schmalen Feld war es nicht (Peter, 2026-12-21).
 
 **Liga-weite Suche:** Tippen ins
 Suchfeld schaltet die Tabelle auf ALLE gecachten Items der aktuellen Liga

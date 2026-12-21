@@ -884,6 +884,22 @@ class ItemFilterProxy(QSortFilterProxyModel):
         for col in cols:
             self.headerDataChanged.emit(Qt.Orientation.Horizontal, col, col)
 
+    def hidden_types(self) -> set[int]:
+        return set(self._hidden_types)
+
+    def replace_filters(self, columns: dict[int, str], hidden_types: set[int]) -> None:
+        """Spaltenfilter und ausgeblendete Typen in EINEM Durchgang tauschen
+        (Wechsel zwischen Charakter- und Truhen-Filtern, MainWindow.
+        _use_filter_set) — einzeln gesetzt liefe jede Änderung über alle
+        Zeilen, bei der liga-weiten Ansicht zehntausende."""
+        cols = set(self._column_filters) | set(columns)
+        self.beginFilterChange()
+        self._column_filters = {c: e.strip() for c, e in columns.items() if e and e.strip()}
+        self._hidden_types = set(hidden_types)
+        self.endFilterChange()
+        for col in cols:
+            self.headerDataChanged.emit(Qt.Orientation.Horizontal, col, col)
+
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):  # noqa: N802
         value = super().headerData(section, orientation, role)
         if (role == Qt.ItemDataRole.DisplayRole

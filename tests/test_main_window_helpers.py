@@ -4021,7 +4021,8 @@ def test_clicking_a_character_keeps_the_tab_filter(qapp, monkeypatch) -> None:
     """Peter, 2026-12-15: "Wenn ich z.B. MainInventory anpinne und den
     selben Char im Char-Menü klicke, verschwindet die Anpinnung." Die
     Plätze heißen bei jedem Charakter gleich — auch beim Wechsel zu einem
-    anderen bleibt der Filter. Von der Truhe kommend fällt er."""
+    anderen bleibt der Filter — und seit 2026-12-21 auch über einen
+    Abstecher in die Truhe (§test_character_and_stash_keep_their_own_filters)."""
     from poe_view.ui.item_table import TAB_COL
     win = MainWindow()
     try:
@@ -4040,12 +4041,173 @@ def test_clicking_a_character_keeps_the_tab_filter(qapp, monkeypatch) -> None:
         assert win.proxy.column_filter(TAB_COL) == "MainInventory"
         assert win.proxy.rowCount() == 1
 
-        win._current_character_name = None            # eine Truhe war zu sehen
-        win._on_character_selected(peter)
+        win._current_league = "Standard"
+        win._leaf_stashes = [_make_leaf("t1", "Currency 1")]
+        win._items["Standard"] = {"t1": [Item.model_validate({"typeLine": "Exalted Orb"})]}
+        win._on_stash_selected("t1", "Currency 1")
         assert win.proxy.filtered_columns() == set()
+        win._on_character_selected(peter)
+        assert win.proxy.column_filter(TAB_COL) == "MainInventory"
     finally:
         win.worker.stop()
         win.worker.wait(5000)
+
+
+# --- Eigene Filter je Seite (Peter, 2026-12-21: "Meistens filter ich im
+# Character-View nach MainInventory und deaktiviere Currency, Maps, Div.
+# Cards und Gems. Wenn ich kurz in die Truhe schalte und zurück, sind die
+# Filter bisher immer gelöscht") ----------------------------------------- #
+
+def _fenster_mit_charakter_und_truhe(monkeypatch) -> MainWindow:
+    win = MainWindow()
+    monkeypatch.setattr(win.worker, "submit", lambda job: None)
+    win._current_league = "Standard"
+    win._character_items["WitchOfPeter"] = [
+        Item.model_validate({"typeLine": "Chaos Orb", "frameType": 5,
+                             "inventoryId": "MainInventory"}),
+        Item.model_validate({"typeLine": "Iron Hat", "baseType": "Iron Hat", "frameType": 2,
+                             "inventoryId": "MainInventory"}),
+        Item.model_validate({"typeLine": "Iron Hat", "baseType": "Iron Hat", "frameType": 2,
+                             "inventoryId": "Helm"})]
+    win._all_characters = [make_char("WitchOfPeter", "Standard")]
+    win._leaf_stashes = [_make_leaf("t1", "Currency 1")]
+    win._items["Standard"] = {"t1": [
+        Item.model_validate({"typeLine": "Chaos Orb", "baseType": "Chaos Orb", "frameType": 5}),
+        Item.model_validate({"typeLine": "Exalted Orb", "baseType": "Exalted Orb",
+                             "frameType": 5})]}
+    return win
+
+
+def _sichtbare_typen(win) -> set[int]:
+    return {tk for tk, box in win._type_checks.items() if box.isChecked()}
+
+
+def test_character_and_stash_keep_their_own_filters(qapp, monkeypatch) -> None:
+    """Peters Ablauf: im Charakter MainInventory und ohne Currency, kurz in
+    die Truhe, zurück — beide Seiten behalten ihre eigenen Filter, Spalten
+    wie Typ-Kästchen."""
+    from poe_view.ui.item_table import BASE_COL, TAB_COL
+    from poe_view.ui.theme import MAP_TYPE
+    win = _fenster_mit_charakter_und_truhe(monkeypatch)
+    try:
+        witch = make_char("WitchOfPeter", "Standard")
+        win._on_character_selected(witch)
+        win._apply_column_filter(TAB_COL, "MainInventory")
+        for tk in (4, 5, 6, MAP_TYPE):          # Gems, Currency, Div. Cards, Maps
+            win._type_checks[tk].setChecked(False)
+        assert win.proxy.rowCount() == 1        # nur der Hut im Inventar
+        ohne = _sichtbare_typen(win)
+
+        win._on_stash_selected("t1", "Currency 1")
+        assert win.proxy.filtered_columns() == set()
+        assert _sichtbare_typen(win) == set(win._type_checks)
+        assert win.proxy.rowCount() == 2        # Currency in der Truhe sichtbar
+        win._apply_column_filter(BASE_COL, "Chaos")
+
+        win._on_character_selected(witch)
+        assert win.proxy.column_filter(TAB_COL) == "MainInventory"
+        assert win.proxy.filtered_columns() == {TAB_COL}
+        assert win._filter_header.filter_text(TAB_COL) == "MainInventory"
+        assert win._filter_header.filter_text(BASE_COL) == ""
+        assert _sichtbare_typen(win) == ohne
+        assert win.proxy.rowCount() == 1
+
+        win._on_stash_selected("t1", "Currency 1")
+        assert win.proxy.filtered_columns() == {BASE_COL}
+        assert _sichtbare_typen(win) == set(win._type_checks)
+        assert win.proxy.rowCount() == 1
+    finally:
+        _schliessen(win)
+
+
+def test_both_sides_filters_survive_a_restart(qapp, monkeypatch) -> None:
+    """Spaltenfilter und Typ-Kästchen beider Seiten überdauern einen
+    Neustart (Peter, 2026-12-21: "ja mach bitte" — vorher gingen die
+    Kästchen beim Start immer auf "alle an")."""
+    from poe_view.ui.item_table import BASE_COL, TAB_COL
+    from poe_view.ui.theme import MAP_TYPE
+    win = _fenster_mit_charakter_und_truhe(monkeypatch)
+    win._on_character_selected(make_char("WitchOfPeter", "Standard"))
+    win._apply_column_filter(TAB_COL, "MainInventory")
+    for tk in (4, 5, 6, MAP_TYPE):
+        win._type_checks[tk].setChecked(False)
+    win._on_stash_selected("t1", "Currency 1")
+    win._apply_column_filter(BASE_COL, "Chaos")
+    win._type_checks[0].setChecked(False)            # in der Truhe: Normal aus
+    _schliessen(win)
+
+    neu = _fenster_mit_charakter_und_truhe(monkeypatch)
+    try:
+        alle = set(neu._type_checks)
+        assert neu.proxy.filtered_columns() == {BASE_COL}
+        assert _sichtbare_typen(neu) == alle - {0}
+        assert neu.proxy.hidden_types() == {0}
+        neu._on_stash_selected("t1", "Currency 1")
+        assert neu.proxy.filtered_columns() == {BASE_COL}
+        assert neu.proxy.rowCount() == 1
+        neu._on_character_selected(make_char("WitchOfPeter", "Standard"))
+        assert neu.proxy.filtered_columns() == {TAB_COL}
+        assert neu.proxy.column_filter(TAB_COL) == "MainInventory"
+        assert neu._filter_header.filter_text(TAB_COL) == "MainInventory"
+        assert _sichtbare_typen(neu) == alle - {4, 5, 6, MAP_TYPE}
+        assert neu.proxy.rowCount() == 1             # nur der Hut im Inventar
+    finally:
+        _schliessen(neu)
+
+
+def test_a_broken_type_setting_is_ignored(qapp) -> None:
+    _vorab_einstellen(item_table__hidden_types="{kaputt",
+                      item_table__column_filters_other_side='{"side": "character", '
+                                                            '"hidden_types": [5, "x", 999]}')
+    win = MainWindow()
+    try:
+        assert all(box.isChecked() for box in win._type_checks.values())
+        assert win._filter_sets["character"]["hidden_types"] == {5}
+    finally:
+        _schliessen(win)
+
+
+def test_the_league_wide_search_uses_the_stash_filters(qapp, monkeypatch) -> None:
+    """Die Suche über alle Fächer ist keine Charakteransicht: Ein
+    MainInventory-Filter verschluckte dort alles. Nach dem Leeren des
+    Suchfelds ist der Charakter mit seinen Filtern wieder da."""
+    from poe_view.ui.item_table import TAB_COL
+    win = _fenster_mit_charakter_und_truhe(monkeypatch)
+    try:
+        win._on_character_selected(make_char("WitchOfPeter", "Standard"))
+        win._apply_column_filter(TAB_COL, "MainInventory")
+        win._type_checks[5].setChecked(False)
+
+        win._enter_search_all()
+        assert win.proxy.filtered_columns() == set()
+        assert _sichtbare_typen(win) == set(win._type_checks)
+
+        win._leave_search_all()
+        assert win.proxy.column_filter(TAB_COL) == "MainInventory"
+        assert 5 not in _sichtbare_typen(win)
+    finally:
+        _schliessen(win)
+
+
+def test_a_filter_still_being_typed_stays_with_its_side(qapp, monkeypatch) -> None:
+    """Getippt und sofort weggeklickt (die Dämpfung lief noch): Der Text
+    gehört zum Charakter, nicht zur Truhe."""
+    from poe_view.ui.item_table import BASE_COL
+    win = _fenster_mit_charakter_und_truhe(monkeypatch)
+    try:
+        witch = make_char("WitchOfPeter", "Standard")
+        win._on_character_selected(witch)
+        win._filter_header.filter_edit(BASE_COL).setText("Iron")
+        assert win._field_filter_debounce.isActive()
+
+        win._on_stash_selected("t1", "Currency 1")
+        assert not win._field_filter_debounce.isActive()
+        assert win.proxy.filtered_columns() == set()
+
+        win._on_character_selected(witch)
+        assert win.proxy.column_filter(BASE_COL) == "Iron"
+    finally:
+        _schliessen(win)
 
 
 def test_switching_from_character_to_stash_clears_a_stale_tab_filter(qapp, monkeypatch) -> None:
