@@ -6,6 +6,20 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Neu
+
+- **Prioritätenlisten für Flaschen, Juwelen und Maps** (Peter). Flaschen:
+  eine Liste für alle Arten; die Mod-Datenbank kennt dafür jetzt die
+  Flaschen-Mods (vorher gar nicht, nebenbei haben Flaschen-Mods damit
+  Tier-Balken). Juwelen: normale und Abyss, keine Cluster. Maps: eine
+  reine Wunschliste aus Item Quantity, Item Rarity, Monster Pack Size und
+  Atlas Drops. Die drei Kästen stehen im Character-Viewer in freien
+  Feldern neben der Puppe.
+- **"Elemental Resistance" und "Total Elemental Resistance"** als
+  Einträge: der stärkste Resistenz-Mod gleich welchen Elements (Peter:
+  per Harvest umwandelbar, nur im selben Tier) bzw. die Summe aller
+  Element-Resistenzen.
+
 ### Verbessert
 
 - **Delve: Die Zahlen im Knoten-Tooltip werden ein zweites Mal gelesen**,

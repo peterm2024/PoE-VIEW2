@@ -362,7 +362,12 @@ ring has seen it, greener where the depth pays more.
   or 6-link). A really good find also plays a deep organ chord.
 - **Priorities per slot**: double-click a character → *Priorities*. Each
   equipment slot has its own list, most important on top, with goals like
-  "≥ 70 Life" or "≥ T3 Life". Drag to sort, double-click to change,
+  "≥ 70 Life" or "≥ T3 Life". Flasks, jewels (abyss jewels included,
+  cluster jewels not) and maps have a list too; the map list is about
+  what a map gives — Item Quantity, Item Rarity, Pack Size, Atlas Drops.
+  *Elemental Resistance* counts the strongest resistance mod, whatever the
+  element (handy if you swap elements with Harvest); *Total Elemental
+  Resistance* adds them all up. Drag to sort, double-click to change,
   right-click a mod line on any item to add it. Save the lists to a file
   and load them again, to share them or to switch between your own
   templates: the page shows the name of the file, with a * once you

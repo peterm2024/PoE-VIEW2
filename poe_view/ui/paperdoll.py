@@ -77,6 +77,12 @@ DOLL_SLOTS = (
 # Trotzdem englisch gehalten wie alles andere — der Tag, an dem diese
 # Plätze doch dauerhaft stehen, soll nicht überraschen.
 SWAP_SLOTS = (("Weapon2", "Weapon (swap)"), ("Offhand2", "Off Hand (swap)"))
+
+# Prioritätenlisten ohne Platz an der Puppe (Peter, 2026-12-21) — in die
+# Felder, die die Anordnung von ``DOLL_SLOTS`` frei lässt, damit das
+# Fenster nicht wächst.
+EXTRA_PRIORITY_SLOTS = ((0, 4, "Map", "Map"), (2, 0, "Flask", "Flask"),
+                        (2, 4, "Jewel", "Jewel"))
 TRINKET_SLOT = ("Trinket", "Trinket")
 
 # Alle ``inventoryId``-Werte, die ein Charakter tatsächlich TRÄGT statt im
@@ -277,7 +283,8 @@ class PaperdollDialog(QDialog):
         self.priority_grid: PriorityGrid | None = None
         if priorities is not None:
             self.priority_grid = PriorityGrid(
-                priorities, DOLL_SLOTS, level or char.level or 1, knowledge,
+                priorities, DOLL_SLOTS + EXTRA_PRIORITY_SLOTS, level or char.level or 1,
+                knowledge,
                 {slot_id: item_category(by_slot[slot_id][0]) or ""
                  for _, _, slot_id, _ in DOLL_SLOTS if by_slot.get(slot_id)},
                 load_guide=load_guide)

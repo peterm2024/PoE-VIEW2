@@ -93,6 +93,9 @@ _CLASS_RENAME = {
     "One Hand Axe": "One Handed Axe", "Two Hand Axe": "Two Handed Axe",
     "One Hand Mace": "One Handed Mace", "Two Hand Mace": "Two Handed Mace",
     "AbyssJewel": "Jewel",
+    # ``item_category`` kennt nur "Flask" (an der Endung des Basisnamens).
+    "LifeFlask": "Flask", "ManaFlask": "Flask", "HybridFlask": "Flask",
+    "UtilityFlask": "Flask",
 }
 
 # Unsere Kategorien, auf denen Jewel-Mods leben. Getrennt von der
@@ -108,6 +111,12 @@ JEWEL_CATEGORIES = frozenset({"Jewel"})
 # die gewöhnlichen Jewels (nicht "item", was lange unbemerkt blieb),
 # "abyss_jewel" die aus den Abyss-Fassungen.
 _JEWEL_DOMAINS = frozenset({"misc", "abyss_jewel"})
+
+# Flaschen-Mods stehen in einer eigenen Domain (2026-12-21: 83 Präfixe,
+# 163 Suffixe), bis dahin gar nicht in der Datenbank — für die
+# Prioritätenliste "Flask" (§4.69) nachgetragen.
+FLASK_CATEGORIES = frozenset({"Flask"})
+_FLASK_DOMAINS = frozenset({"flask"})
 
 
 # --- Download/Cache (Muster: services/price_cache.py) ------------------- #
@@ -453,7 +462,7 @@ def build() -> Knowledge | None:
     mods, translations, base_items = raw
     by_id = {t["ids"][0]: t for t in translations if len(t.get("ids") or []) == 1}
     bases_by_category = _bases_by_category(base_items)
-    equipment = set(bases_by_category) - JEWEL_CATEGORIES
+    equipment = set(bases_by_category) - JEWEL_CATEGORIES - FLASK_CATEGORIES
 
     ladders: dict[tuple[str, str], list[TierStep]] = {}
     extra: dict[str, list[TierStep]] = {}
@@ -465,6 +474,7 @@ def build() -> Knowledge | None:
             _collect_extra(mod, by_id, extra)
             continue
         categories = (JEWEL_CATEGORIES if domain in _JEWEL_DOMAINS
+                      else FLASK_CATEGORIES if domain in _FLASK_DOMAINS
                       else equipment if domain == "item" else None)
         if not categories:
             continue

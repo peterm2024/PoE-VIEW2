@@ -10227,6 +10227,45 @@ engste, das es enthält, sonst das mit der höchsten Untergrenze darunter
 Am echten Guide geprüft: neun Sets, auf Level 73 „Level 61-80“ mit zwei
 bis sechs Einträgen je Platz. Gegenprobe 17 Sabotagen, alle gefangen.
 
+#### 4.69.3 Flaschen, Juwelen, Maps und Element-Resistenzen (2026-12-21)
+
+Peter: "Wir könnten Flaschen, Jewels und Maps zur Priority-Liste
+hinzufügen. Und noch den Zusatz-Punkt 'Elemental Resistance', da ich
+mittels Harvest-Crafting die Resistenzen umwandeln kann." Seine
+Entscheidungen auf Nachfrage:
+
+- **Flask:** eine Liste für alle Arten. Flaschen-Mods stehen in RePoE in
+  der Domain `flask`, die Basen in vier Klassen (LifeFlask … UtilityFlask);
+  `mod_knowledge` kannte beides nicht und führt sie seither als Kategorie
+  "Flask" (`FLASK_CATEGORIES`) — damit haben Flaschen-Mods auch Tier-Balken.
+- **Jewel:** normale und Abyss-Juwelen, keine Cluster (die leben von
+  Notables und Enchants). Ausgeschlossen am Namen der Basis
+  (`slot_priorities.slot_of_item`), auch beim Guide-Import.
+- **Map:** eine reine Wunschliste. Was eine Map bringt, steht als
+  Eigenschaft darauf (Item Quantity, Item Rarity, Monster Pack Size, seit
+  Covens Atlas Drops), ihre Mods sind fast nur Nachteile. Erkannt an der
+  Basis ("Map (Tier 16)", vor Covens "Cemetery Map") — NICHT über
+  `item_category`, nach der die Mod-Sammlung ordnet. Covens schreibt
+  "[AtlasDropScaling|Atlas Drops]" in den Namen der Eigenschaft;
+  `get_property_value` findet seither auch den lesbaren Namen.
+- **Elemental Resistance** (`combine="max"`): der stärkste einzelne Mod.
+  Peter: "Ich kann nur einen Mod innerhalb des gleichen Tiers ändern,
+  daher zählt hier der höchste Wert."
+- **Total Elemental Resistance** (`combine="elements"`): die Summe, eine
+  Zweier-Zeile doppelt, "all Elemental" dreifach, Chaos nicht. Peter, kurz
+  darauf: "für andere Skillungen macht das durchaus Sinn den Total Res mit
+  einzubeziehen."
+
+Die drei Listen stehen im Character-Viewer in Feldern, die die Puppe frei
+lässt (`paperdoll.EXTRA_PRIORITY_SLOTS`: rechts oben, links und rechts
+unten), damit das Fenster nicht wächst. Der Guide trägt die beiden
+Sammel-Einträge nicht ein — sonst stünde jede Fire-Res-Zeile dreimal da;
+im Rechtsklick auf eine Resistenz-Zeile werden sie angeboten. Den
+Vergleich mit dem Angelegten (§4.68) gibt es für die neuen Listen nicht.
+
+Tests in `tests/test_priority_extras.py`; Gegenprobe 13 Sabotagen, alle
+gefangen (eine erst nach einem schärferen Testfall).
+
 ### 4.70 Markierung des angezeigten Eintrags (`ui/shown_marker.py`)
 
 Peter, 2026-12-16: „Mir ist gerade aufgefallen, dass ich aus Versehen mein

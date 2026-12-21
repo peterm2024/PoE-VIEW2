@@ -389,9 +389,11 @@ class Item(BaseModel):
 
 
 def get_property_value(item: Item, prop_name: str) -> str | None:
-    """Property per Name suchen — es gibt keine festen JSON-Keys dafür."""
+    """Property per Name suchen — es gibt keine festen JSON-Keys dafür.
+    Seit Covens tragen Map-Eigenschaften Markierungen
+    ("[AtlasDropScaling|Atlas Drops]"); gefunden wird auch der lesbare Name."""
     for prop in item.properties:
-        if prop.name == prop_name:
+        if prop.name == prop_name or strip_links(prop.name) == prop_name:
             return prop.display_value
     return None
 

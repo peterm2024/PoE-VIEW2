@@ -537,7 +537,13 @@ skill and its weapon types. Links count too: 3-links up to level 20,
 4-links up to level 30, 5- and 6-links always.</p>
 <p><b>Priorities per slot</b>: right-click a character and pick
 <i>Priorities…</i>, or double-click it and open the <i>Priorities</i> tab. Every equipment slot has its own list, most
-important on top. A goal can be a number (<i>70</i>), a tier (<i>T3</i>)
+important on top. Flasks, jewels (with abyss jewels, without cluster
+jewels) and maps have one too; for maps it lists what a map gives: Item
+Quantity, Item Rarity, Monster Pack Size, Atlas Drops.
+<i>Elemental Resistance</i> counts the strongest resistance mod of any
+element, for when you swap elements with Harvest; <i>Total Elemental
+Resistance</i> is the sum, a double resistance counted twice and "all
+Elemental" three times. A goal can be a number (<i>70</i>), a tier (<i>T3</i>)
 or empty; a value counts from 70% of its goal, without a goal from a third
 of what your level can roll. Drag or Alt+Up/Down sorts, a double-click
 changes an entry, Del removes it, and both rings share one list.

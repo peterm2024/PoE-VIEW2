@@ -358,10 +358,13 @@ def test_the_menu_adds_changes_and_removes_priorities(win, monkeypatch) -> None:
     zeile = "+30% to Cold and Chaos Resistances"
     texte = lambda: [a.text() for a in win._show_mod_menu(  # noqa: E731
         _item([zeile]), zeile, None).actions()]
-    # Der Platz hat eine Liste: Nur sie gilt, die alten Stufen fehlen.
+    # Der Platz hat eine Liste: Nur sie gilt, die alten Stufen fehlen. Die
+    # Zeile zählt auch zu den beiden Sammel-Einträgen (seit 2026-12-21).
     assert texte() == ["Priorities — WitchOfPeter", "Add Cold Resistance to Ring priorities…",
                        "Change “≥ 20% Chaos Resistance” in Ring priorities…",
-                       "Remove Chaos Resistance from Ring priorities"]
+                       "Remove Chaos Resistance from Ring priorities",
+                       "Add Elemental Resistance to Ring priorities…",
+                       "Add Total Elemental Resistance to Ring priorities…"]
     gesehen = []
 
     def exec_(dialog):

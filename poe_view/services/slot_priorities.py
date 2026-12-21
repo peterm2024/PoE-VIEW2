@@ -38,28 +38,50 @@ from poe_view.services.find_wishes import GuideSet, groups_of
 log = logging.getLogger(__name__)
 
 # Schlüssel der Listen → Beschriftung. Beide Ringe teilen sich eine Liste.
+# Flask, Jewel und Map kamen am 2026-12-21 dazu (Peter): je eine Liste für
+# alle Flaschen, für Juwelen samt Abyss (ohne Cluster) und eine reine
+# Wunschliste für Maps.
 SLOTS: dict[str, str] = {
     "Helm": "Helmet", "Amulet": "Amulet", "Weapon": "Weapon", "Ring": "Ring",
     "BodyArmour": "Body Armour", "Offhand": "Off Hand", "Gloves": "Gloves",
-    "Belt": "Belt", "Boots": "Boots"}
+    "Belt": "Belt", "Boots": "Boots", "Flask": "Flask", "Jewel": "Jewel", "Map": "Map"}
 
 _WEAPONS = tuple(sorted(WEAPON_CLASSES - {"Fishing Rod"}))
 SLOT_CATEGORIES: dict[str, tuple[str, ...]] = {
     "Helm": ("Helmet",), "Amulet": ("Amulet",), "Weapon": _WEAPONS, "Ring": ("Ring",),
     "BodyArmour": ("Body Armour",), "Offhand": ("Shield", "Quiver", *_WEAPONS),
-    "Gloves": ("Gloves",), "Belt": ("Belt",), "Boots": ("Boots",)}
+    "Gloves": ("Gloves",), "Belt": ("Belt",), "Boots": ("Boots",),
+    "Flask": ("Flask",), "Jewel": ("Jewel",), "Map": ("Map",)}
 
 _ARMOUR = ("Helm", "BodyArmour", "Offhand", "Gloves", "Boots")
 
 
 _SLOT_OF_CATEGORY = {"Helmet": "Helm", "Amulet": "Amulet", "Ring": "Ring",
                      "Body Armour": "BodyArmour", "Shield": "Offhand", "Quiver": "Offhand",
-                     "Gloves": "Gloves", "Belt": "Belt", "Boots": "Boots"}
+                     "Gloves": "Gloves", "Belt": "Belt", "Boots": "Boots",
+                     "Flask": "Flask", "Jewel": "Jewel"}
 
 
 def slot_of_category(category: str) -> str | None:
     """"Helmet" → "Helm", jede Waffenart → "Weapon"."""
     return _SLOT_OF_CATEGORY.get(category) or ("Weapon" if category in WEAPON_CLASSES else None)
+
+
+# Maps erkennt ``item_category`` nicht (und soll es nicht: Die Mod-Sammlung
+# ordnet nach ihr). Seit Covens heißt die Basis "Map (Tier 16)", davor
+# "Cemetery Map".
+_MAP_BASE = re.compile(r"(?:^Map \(Tier \d+\)| Map)$")
+
+
+def slot_of_item(category: str, base: str) -> str | None:
+    """Die Liste für ein Teil: wie ``slot_of_category``, dazu Maps an
+    ihrer Basis — und ohne Cluster-Juwelen. Die leben von Notables und
+    Enchants, nicht von Zielwerten (Peter, 2026-12-21)."""
+    if _MAP_BASE.search(base):
+        return "Map"
+    if base.endswith("Cluster Jewel"):
+        return None
+    return slot_of_category(category)
 
 
 def list_slot(slot_id: str) -> str:
@@ -79,6 +101,12 @@ class Stat:
     slots: tuple[str, ...] = ()
     # Statt eines Mods eine Eigenschaft des Teils ("Armour: 1043").
     item_property: str = ""
+    # Wie mehrere Zeilen zusammen zählen: "sum" (Vorgabe), "max" (nur die
+    # stärkste) oder "elements" (Summe, jede Zeile so oft, wie sie
+    # Elemente nennt — "to all Elemental Resistances" dreifach).
+    combine: str = "sum"
+    # Prozent auch ohne Mod-Zeile (Eigenschaften wie "Item Quantity: +65%").
+    percent_property: bool = False
 
     @property
     def short(self) -> str:
@@ -87,7 +115,7 @@ class Stat:
 
     @property
     def percent(self) -> bool:
-        return bool(self.identities) and "#%" in self.identities[0]
+        return self.percent_property or (bool(self.identities) and "#%" in self.identities[0])
 
 
 def _res(art: str) -> tuple[str, ...]:
@@ -96,6 +124,23 @@ def _res(art: str) -> tuple[str, ...]:
                   for b in arten[i + 1:] if art in (a, b))
     alle = ("#% to all Elemental Resistances",) if art != "Chaos" else ()
     return (f"#% to {art} Resistance", *paare, *alle)
+
+
+# Alle Zeilen mit einer Element-Resistenz; die erste ist der Maßstab
+# (Tier-Leiter, Höchstwert).
+_ELE_RES = (
+    *(f"#% to {a} Resistance" for a in ("Fire", "Cold", "Lightning")),
+    *(f"#% to {a} and {b} Resistances" for a, b in (
+        ("Fire", "Cold"), ("Fire", "Lightning"), ("Cold", "Lightning"),
+        ("Fire", "Chaos"), ("Cold", "Chaos"), ("Lightning", "Chaos"))),
+    "#% to all Elemental Resistances")
+
+
+def elements_in(identity: str) -> int:
+    """Wie viele Element-Resistenzen eine Zeile nennt."""
+    if "all Elemental Resistances" in identity:
+        return 3
+    return sum(a in identity for a in ("Fire", "Cold", "Lightning"))
 
 
 def _attr(name: str) -> tuple[str, ...]:
@@ -120,6 +165,12 @@ STATS: tuple[Stat, ...] = (
     Stat("cold_res", "Cold Resistance", _res("Cold")),
     Stat("lightning_res", "Lightning Resistance", _res("Lightning")),
     Stat("chaos_res", "Chaos Resistance", _res("Chaos")),
+    # Peter, 2026-12-21: "mittels Harvest-Crafting die Resistenzen
+    # umwandeln" — welches Element, ist dann egal. Umgewandelt wird EIN
+    # Mod im selben Tier, also zählt der stärkste. Für andere Skillungen
+    # zählt die Summe ("Total Res"), Chaos nicht mit.
+    Stat("ele_res", "Elemental Resistance", _ELE_RES, combine="max"),
+    Stat("total_ele_res", "Total Elemental Resistance", _ELE_RES, combine="elements"),
     Stat("max_fire_res", "maximum Fire Resistance",
          ("#% to maximum Fire Resistance", "#% to all maximum Resistances"),
          ("BodyArmour", "Boots", "Offhand")),
@@ -162,7 +213,21 @@ STATS: tuple[Stat, ...] = (
     Stat("cast_speed", "Cast Speed", ("#% increased Cast Speed",)),
     Stat("crit_multi", "Critical Strike Multiplier",
          ("#% to Global Critical Strike Multiplier",)),
+    # Maps: Was eine Map bringt, steht als Eigenschaft darauf, ihre Mods
+    # sind fast nur Nachteile. Deshalb eine reine Wunschliste (Peter,
+    # 2026-12-21). "Atlas Drops" gibt es seit Covens.
+    Stat("map_quantity", "Item Quantity", item_property="Item Quantity", slots=("Map",),
+         percent_property=True),
+    Stat("map_rarity", "Item Rarity", item_property="Item Rarity", slots=("Map",),
+         percent_property=True),
+    Stat("pack_size", "Monster Pack Size", item_property="Monster Pack Size", slots=("Map",),
+         percent_property=True),
+    Stat("atlas_drops", "Atlas Drops", item_property="Atlas Drops", slots=("Map",),
+         percent_property=True),
 )
+# Sammeln mehrere Werte des Katalogs in einem; der Guide trägt sie nicht
+# ein — sonst stünde jede Fire-Res-Zeile dreimal in der Liste.
+_COMBINED = frozenset({"ele_res", "total_ele_res"})
 STAT_BY_KEY = {s.key: s for s in STATS}
 # Kurz, wie Peter es in seiner Skizze schreibt; der volle Name steht im
 # Tooltip und in der Auswahl.
@@ -172,6 +237,8 @@ _SHORT = {
     "energy_shield": "Energy Shield", "flat_es": "flat Energy Shield",
     "fire_res": "Fire Res", "cold_res": "Cold Res", "lightning_res": "Lightning Res",
     "chaos_res": "Chaos Res", "max_fire_res": "max Fire Res",
+    "ele_res": "Ele Res", "total_ele_res": "Total Ele Res", "map_quantity": "Quantity",
+    "map_rarity": "Rarity", "pack_size": "Pack Size",
     "phys_red": "Phys Dam Red", "crit_red": "Crit Dam Red", "suppress": "Spell Suppress",
     "movement": "Movement", "dot_multi": "DoT Multi", "fire_dot_multi": "Fire DoT Multi",
     "elemental_damage": "Ele Damage", "fire_gems": "Fire Gems", "aoe_gems": "AoE Gems",
@@ -441,7 +508,7 @@ def from_guide(satz: GuideSet, knowledge) -> SlotPriorities:
     je_platz: dict[str, dict[str, float]] = {}
     teile_mit: dict[str, int] = {}
     for teil in satz.items:
-        slot = slot_of_category(teil.category)
+        slot = slot_of_item(teil.category, teil.base)
         if teil.unique or slot is None:
             continue
         auf_dem_teil: dict[str, float] = {}
@@ -451,6 +518,8 @@ def from_guide(satz: GuideSet, knowledge) -> SlotPriorities:
                 continue                      # nicht messbar oder ein Nachteil
             gruppen = groups_of(identitaet, teil.category)
             for s in stats_for(identitaet, slot, knowledge):
+                if s.key in _COMBINED:
+                    continue
                 # Aus dem Katalog alles, sonst nur Mods einer bekannten
                 # Gruppe — ein Guide-Teil hat auch Füller ("increased Stun
                 # and Block Recovery").

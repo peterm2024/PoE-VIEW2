@@ -177,9 +177,11 @@ def test_an_ampersand_in_a_mod_is_no_shortcut(qapp, monkeypatch) -> None:
         win._current_character_name = "WitchOfPeter"
         menu = win._show_mod_menu(RING, "Fire & Ice", None)
         assert _texte(menu)[-1] == "Add Fire && Ice to Ring priorities…"
-        jewel = Item.model_validate({"typeLine": "Cobalt Jewel", "baseType": "Cobalt Jewel",
-                                     "frameType": 2, "explicitMods": ["5% increased Mana"]})
-        assert _texte(win._show_mod_menu(jewel, "5% increased Mana", None)) == [
+        # Juwelen haben seit 2026-12-21 eine Liste, Cluster-Juwelen nicht.
+        cluster = Item.model_validate({"typeLine": "Large Cluster Jewel",
+                                       "baseType": "Large Cluster Jewel", "frameType": 2,
+                                       "explicitMods": ["5% increased Mana"]})
+        assert _texte(win._show_mod_menu(cluster, "5% increased Mana", None)) == [
             "No priorities for this kind of item"]
     finally:
         _zu(win)

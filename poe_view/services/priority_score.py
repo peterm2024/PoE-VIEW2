@@ -40,7 +40,8 @@ BEYOND_GOAL = 0.25
 
 def slot_of(item: Item) -> str | None:
     """Auf welchen Platz (Listenschlüssel) dieses Teil gehört."""
-    return slot_priorities.slot_of_category(item_category(item) or "")
+    return slot_priorities.slot_of_item(item_category(item) or "",
+                                        item.baseType or item.typeLine)
 
 
 def rank_weight(index: int) -> float:
@@ -106,9 +107,14 @@ def _value(item: Item, s: Stat) -> float:
         text = (get_property_value(item, s.item_property) or "").replace(",", "")
         werte = mod_values(text)
         return werte[0] if werte else 0.0
-    return sum(slot_priorities.line_value(mod_values(zeile)) or 0.0
-               for zeile in (*item.implicit_mods, *item.explicit_mods)
-               if mod_identity(zeile) in s.identities)
+    werte = [((slot_priorities.line_value(mod_values(zeile)) or 0.0), mod_identity(zeile))
+             for zeile in (*item.implicit_mods, *item.explicit_mods)
+             if mod_identity(zeile) in s.identities]
+    if s.combine == "max":
+        return max((wert for wert, _ in werte), default=0.0)
+    if s.combine == "elements":
+        return sum(wert * slot_priorities.elements_in(i) for wert, i in werte)
+    return sum(wert for wert, _ in werte)
 
 
 def _best(s: Stat, category: str, level: int, knowledge) -> float | None:
