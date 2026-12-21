@@ -35,6 +35,12 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Behoben
 
+- **Juwelen-Mods fehlten in der Mod-Datenbank.** RePoE nennt die Domain
+  gewöhnlicher Juwelen inzwischen "jewel" statt "misc"; die Datenbank
+  kannte deshalb nur noch Abyss-Mods. Peters Cobalt Jewel ließ sich nicht
+  in die Jewel-Liste nehmen, und die Tier-Balken an Juwelen hatten keine
+  echte Leiter (FALLSTRICKE #121).
+
 - **Kein `/kills`-Gong mehr in der Stadt beim Einloggen.** Startete
   PoE-VIEW2 in derselben Sekunde, in der das Spiel einen in eine Zone
   lud, kannte es die Zone nur dem Namen nach und hielt sie für eine

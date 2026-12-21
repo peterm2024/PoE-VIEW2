@@ -362,6 +362,33 @@ def test_build_uses_the_misc_domain_for_jewels(tmp_path, monkeypatch) -> None:
     assert knowledge.has("# to Intelligence", "Jewel")
 
 
+def test_build_knows_the_new_jewel_domain_name(tmp_path, monkeypatch) -> None:
+    """RePoE nennt die gewöhnlichen Jewels inzwischen domain 'jewel'
+    (2026-12-21: kein 'misc'-Mod mehr im Export). Peters Cobalt Jewel mit
+    "7% increased maximum Life" ließ sich deshalb nicht in die Liste
+    nehmen — die Datenbank kannte für Juwelen nur noch Abyss-Mods.
+    'affliction_jewel' (Cluster) bleibt draußen."""
+    cache_dir = tmp_path / "mod-knowledge"
+    monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
+    _write_fixture(cache_dir)
+    mods = json.loads((cache_dir / "mods.min.json").read_text(encoding="utf-8"))
+    for name in ("IntJewelMisc", "IntJewelAbyss"):
+        del mods[name]
+    mods["IntJewelNew"] = {
+        "domain": "jewel", "generation_type": "suffix", "required_level": 1,
+        "stats": [{"id": "additional_intelligence", "min": 6, "max": 8}],
+        "spawn_weights": [{"tag": "not_int", "weight": 300}, {"tag": "default", "weight": 500}]}
+    mods["IntCluster"] = {
+        "domain": "affliction_jewel", "generation_type": "suffix", "required_level": 1,
+        "stats": [{"id": "additional_intelligence", "min": 40, "max": 40}],
+        "spawn_weights": [{"tag": "default", "weight": 500}]}
+    (cache_dir / "mods.min.json").write_text(json.dumps(mods), encoding="utf-8")
+
+    ladder = mk.build().ladder("# to Intelligence", "Jewel")
+
+    assert [(s.low, s.high) for s in ladder] == [(6, 8)]
+
+
 def test_build_skips_unreleased_bases(tmp_path, monkeypatch) -> None:
     cache_dir = tmp_path / "mod-knowledge"
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)

@@ -2805,3 +2805,28 @@ Hauptfenster mit echtem Beobachter: kein Gong.
 Start ebenfalls die Zeile davor. Wer ab dem Dateiende liest, schneidet
 sonst Paare auseinander.
 
+## 121. RePoE benannte die Juwel-Domain um, Juwelen hatten keine Leitern mehr
+
+**Symptom:** Peter, 2026-12-21, mit einem Cobalt Jewel ("7% increased
+maximum Life", "3% increased Cast Speed with Cold Skills", "9% increased
+Damage", "10% increased Damage over Time"): "das kann ich so in der
+Prio-Liste nicht konfigurieren". Keine der vier Zeilen stand in der
+Auswahl der neuen Jewel-Liste.
+
+**Ursache:** `mod_knowledge` nahm Juwel-Mods aus den Domains `misc` und
+`abyss_jewel`. Der aktuelle RePoE-Export nennt die gewöhnlichen Juwelen
+`jewel` (780 Mods), `misc` kommt gar nicht mehr vor. Die Datenbank kannte
+für Juwelen nur noch die 76 Abyss-Mods. Aufgefallen ist es erst mit der
+Jewel-Liste; die Tier-Balken an normalen Juwelen fielen seit der
+Umbenennung still auf eigene Sichtungen zurück.
+
+**Behoben:** `_JEWEL_DOMAINS` enthält `jewel` (und weiter `misc` für ältere
+Stände). Danach 194 Juwel-Mods, alle vier Zeilen mit Leitern, die den
+Spannen im Tooltip entsprechen (5–7, 3–5, 8–10, 10–12). Cluster
+(`affliction_jewel`) bleiben draußen.
+
+**Lehre:** Eine Kategorie, die nach einem Daten-Update plötzlich deutlich
+weniger Einträge hat, fällt nirgends auf. Bei Fremddaten nach den Werten
+fragen, die man erwartet (gibt es noch "misc"?), nicht nur danach, ob das
+Laden klappt.
+

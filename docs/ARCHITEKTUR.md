@@ -6787,6 +6787,9 @@ falsche):
    Jewel-Mod für JEDE Kategorie zugelassen und schob sich als
    zusätzliche Sprosse vor die echten. Jetzt gilt: `domain: "misc"` und
    `"abyss_jewel"` nur für Jewels, `"item"` für alles außer Jewels.
+   Nachtrag 2026-12-21: RePoE nennt `misc` inzwischen `jewel`; beide
+   Namen gelten (FALLSTRICKE #121). Flaschen haben seither ihre eigene
+   Domain `flask` (§4.69.3).
 
 Danach reproduziert das Modul Peters Screenblatt exakt (neun Sprossen,
 Freischaltung bei iLvl 1/11/22/33/44/55/66/74/82). Alle drei Fehler

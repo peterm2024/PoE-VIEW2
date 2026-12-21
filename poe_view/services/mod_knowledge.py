@@ -107,10 +107,16 @@ _CLASS_RENAME = {
 # Genau eine Sprosse zu viel gegenüber Peters CraftOfExile-Screenshot.
 JEWEL_CATEGORIES = frozenset({"Jewel"})
 
-# Domains, deren Mods ausschließlich auf Jewels erscheinen. "misc" sind
+# Domains, deren Mods ausschließlich auf Jewels erscheinen. "misc" waren
 # die gewöhnlichen Jewels (nicht "item", was lange unbemerkt blieb),
-# "abyss_jewel" die aus den Abyss-Fassungen.
-_JEWEL_DOMAINS = frozenset({"misc", "abyss_jewel"})
+# "abyss_jewel" die aus den Abyss-Fassungen. RePoE nennt die gewöhnlichen
+# inzwischen "jewel" — gefunden 2026-12-21, als Peter ein Cobalt Jewel mit
+# "% increased maximum Life" nicht in seine Liste bekam: Im aktuellen
+# Export gibt es keinen "misc"-Mod mehr, 780 "jewel"-Mods, und die
+# Datenbank kannte für Juwelen nur noch die Abyss-Mods (FALLSTRICKE #121).
+# "misc" bleibt für ältere Stände. "affliction_jewel" (Cluster) bleibt
+# draußen.
+_JEWEL_DOMAINS = frozenset({"jewel", "misc", "abyss_jewel"})
 
 # Flaschen-Mods stehen in einer eigenen Domain (2026-12-21: 83 Präfixe,
 # 163 Suffixe), bis dahin gar nicht in der Datenbank — für die
