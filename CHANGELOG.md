@@ -6,6 +6,22 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Sicherheit
+
+- **certifi und anyio aktualisiert.** Die erste Prüfung der Abhängigkeiten
+  (Peter: "mindestens einmal täglich überprüfen") fand sechs bekannte
+  Lücken. Die ernste: certifi 2026.6.17 in jeder bisherigen .exe vertraute
+  einer Zertifizierungsstelle mit kompromittierten Schlüsseln — ein
+  Angreifer in der Leitung hätte sich als GGG-Server ausgeben können.
+  Jetzt certifi 2026.11.20, anyio 4.16.0, setuptools 84.2.1; dazu alle
+  übrigen Pakete auf dem neuesten Stand (PySide6 6.12, httpx 0.29,
+  PyInstaller 6.22).
+- **Versionen festgeschrieben und täglich geprüft:** `requirements-lock.txt`
+  hält fest, was in die .exe geht; GitHub prüft sie täglich mit pip-audit,
+  Dependabot schlägt Updates vor, `tools/check_deps.py` prüft vor jedem
+  Bauen. Statt des Gesamtpakets PySide6 (mit Chromium) nur noch
+  PySide6-Essentials.
+
 ### Neu
 
 - **Prioritätenlisten für Flaschen, Juwelen und Maps** (Peter). Flaschen:

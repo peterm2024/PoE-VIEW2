@@ -11212,6 +11212,47 @@ Wer PoE-VIEW2 forkt und selbst verteilt, sollte `POE_CONTACT_EMAIL` per
 `.env` auf die eigene Adresse setzen — sonst landen GGG-Rückfragen zur
 fremden Distribution beim ursprünglichen Autor.
 
+### 7.2 Abhängigkeiten: festgeschrieben und täglich geprüft (2026-12-21)
+
+Peter: "Wir sollten uns auch generell über Sicherheit unseres Tools
+Gedanken machen und mindestens einmal täglich überprüfen, ob unsere
+Toolchain und unsere verwendeten Bibliotheken noch auf dem aktuellen Stand
+sind." Die erste Prüfung (`pip-audit` gegen die `.venv`) fand sechs
+bekannte Lücken in drei Paketen. Die ernste: **certifi 2026.6.17**
+vertraute der Wurzel `emSign ECC Root CA - G3`, unter der acht
+Zwischenzertifikate mit kompromittierten Schlüsseln hingen — wer sich in
+die Leitung hängt, hätte sich als `api.pathofexile.com` ausgeben und das
+Login-Token abgreifen können. Das steckte in jeder bis dahin
+veröffentlichten .exe. Dazu anyio (TLS bei Domains mit Umlauten,
+Unterprozesse; hier ohne Wirkung) und setuptools (nur beim Bauen).
+
+**Warum GitHub nichts gemeldet hatte:** Die Requirements nannten nur
+Mindestversionen (`httpx>=0.27`); welche Version tatsächlich in der .exe
+steckt, war nirgends festgehalten.
+
+Seither:
+- **`requirements-lock.txt`** hält jede Version fest, die in die .exe
+  geht (`pip freeze` einer frischen venv). Gebaut wird nur daraus
+  (RELEASING.md).
+- **`requirements.txt`** verlangt `PySide6-Essentials` statt `PySide6`:
+  Das Programm braucht nur QtCore/Gui/Widgets/Test, das Gesamtpaket bringt
+  seit 6.12 PDF und einen ganzen Chromium mit (655 statt 214 MB). Dazu
+  Mindestversionen für certifi und anyio, damit auch eine Installation
+  ohne Sperrdatei nicht auf eine verwundbare Version fällt.
+- **`tools/check_deps.py`** vor jedem Bauen: Umgebung = Sperrdatei?
+  Bekannte Lücke laut OSV (osv.dev, vereint PYSEC und GHSA)? Gesendet
+  werden nur Paketnamen und Versionen. Rückgabe 0/1/2.
+- **GitHub, täglich** (`.github/workflows/dependency-audit.yml`): pip-audit
+  gegen die Sperrdatei, nur Leserechte, Bausteine an ihre Commit-Kennung
+  gebunden. Ein Fehlschlag kommt als Mail.
+- **Dependabot** (`.github/dependabot.yml`): täglich ein gebündelter
+  Vorschlag für die Python-Pakete, wöchentlich für die Bausteine; dazu die
+  Sicherheits-Updates bei neuen Lücken.
+
+**Python selbst** gehört zur Werkzeugkette und steckt in der .exe: Die
+`.venv` lief auf 3.14.5, aktuell war 3.14.11. Patch-Versionen enthalten
+Sicherheitskorrekturen; RELEASING.md fragt danach.
+
 ---
 
 ## 8. Entwicklungsstand

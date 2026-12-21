@@ -32,16 +32,32 @@ Versionsstand in `CHANGELOG.md` und in `poe_view/__init__.py`
 
 ## 2. Windows-.exe bauen
 
-Einmalig, in der `.venv`:
+Gebaut wird aus einer Umgebung, die GENAU `requirements-lock.txt`
+entspricht (ARCHITEKTUR §7.2):
 
 ```bash
-pip install -r requirements-build.txt
+python -m venv .venv-build
+.venv-build\Scripts\python -m pip install -r requirements-lock.txt
+.venv-build\Scripts\python tools/check_deps.py   # muss "In Ordnung" melden
 ```
+
+`check_deps.py` vergleicht die Umgebung mit der Sperrdatei und fragt die
+Datenbank OSV nach bekannten Lücken. Meldet es etwas, wird nicht gebaut,
+sondern erst die Sperrdatei aktualisiert (unten). Vorher kurz prüfen, ob
+Python selbst eine neuere Patch-Version hat (endoflife.date/python) — es
+steckt in der .exe.
+
+**Sperrdatei aktualisieren** (bei einer Lücke, einem Dependabot-Vorschlag
+oder vor einem Release): frische venv, `pip install -r requirements.txt -r
+requirements-build.txt`, `pip freeze --exclude-editable` unter den Kopf von
+`requirements-lock.txt` schreiben, volle Testsuite mit DIESER venv,
+`check_deps.py`. Die tägliche GitHub-Prüfung und Dependabot laufen gegen
+dieselbe Datei.
 
 Danach bei jedem Release:
 
 ```bash
-pyinstaller PoE-VIEW2.spec
+.venv-build\Scripts\pyinstaller PoE-VIEW2.spec
 ```
 
 Ergebnis ist `dist/PoE-VIEW2.exe`, eine eigenständige Datei von rund

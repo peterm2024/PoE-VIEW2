@@ -1,0 +1,48 @@
+# GENAU diese Versionen stecken in der Release-.exe. Erzeugt mit
+#   python -m pip freeze --exclude-editable
+# aus einer frischen venv nach
+#   pip install -r requirements.txt -r requirements-build.txt
+# Gebaut wird nur aus dieser Datei (RELEASING.md); GitHub prüft sie
+# täglich auf bekannte Lücken (.github/workflows/dependency-audit.yml),
+# Dependabot schlägt Updates vor. Von Hand nur über diesen Weg ändern.
+#
+# Exactly these versions go into the release .exe; checked daily for known
+# vulnerabilities.
+altgraph==0.17.5
+annotated-types==0.8.0
+anyio==4.16.0
+certifi==2026.11.20
+colorama==0.4.6
+h11==0.16.0
+httpcore==1.0.9
+httpx==0.29.0
+idna==3.22
+iniconfig==2.3.1
+jaraco.classes==3.4.0
+jaraco.context==6.1.2
+jaraco.functools==4.6.0
+keyring==25.7.0
+more-itertools==11.2.1
+packaging==26.4
+pefile==2024.8.26
+pluggy==1.7.0
+pydantic==2.14.4
+pydantic_core==2.50.5
+Pygments==2.21.0
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+PySide6_Essentials==6.12.1
+pytest==9.2.0
+python-dotenv==1.2.4
+pywin32-ctypes==0.2.3
+setuptools==84.2.1
+shiboken6==6.12.1
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+winrt-runtime==4.2.1
+winrt-Windows.Foundation==4!10.0.28000.3231
+winrt-Windows.Foundation.Collections==4!10.0.28000.3231
+winrt-Windows.Globalization==4!10.0.28000.3231
+winrt-Windows.Graphics.Imaging==4!10.0.28000.3231
+winrt-Windows.Media.Ocr==4!10.0.28000.3231
+winrt-Windows.Storage.Streams==4!10.0.28000.3231

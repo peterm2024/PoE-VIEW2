@@ -1,0 +1,19 @@
+# Dependabot schlägt Updates vor (2026-12-21, Peter: "mindestens einmal
+# täglich überprüfen, ob unsere Toolchain und unsere verwendeten
+# Bibliotheken noch auf dem aktuellen Stand sind"). Bekannte Lücken prüft
+# zusätzlich .github/workflows/dependency-audit.yml.
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    # Alle Python-Pakete in EINEM Vorschlag statt einer Flut einzelner.
+    groups:
+      python-packages:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

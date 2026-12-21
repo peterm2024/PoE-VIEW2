@@ -7,6 +7,7 @@ config.json
 __pycache__/
 *.py[cod]
 .venv/
+.venv-build/
 venv/
 *.egg-info/
 dist/

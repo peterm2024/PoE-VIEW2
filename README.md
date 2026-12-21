@@ -4,6 +4,7 @@
 
 [![Release](https://img.shields.io/github/v/release/peterm2024/PoE-VIEW2?label=Release)](https://github.com/peterm2024/PoE-VIEW2/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Dependency audit](https://github.com/peterm2024/PoE-VIEW2/actions/workflows/dependency-audit.yml/badge.svg)](https://github.com/peterm2024/PoE-VIEW2/actions/workflows/dependency-audit.yml)
 
 PoE-VIEW2 (PoEView2) is a desktop tool for **Path of Exile**. It displays characters and stash
 tabs through the official GGG API, searches them league-wide across all
@@ -753,6 +754,11 @@ pip install -r requirements.txt
 pip install -r requirements-ocr.txt   # optional, Windows: the Delve ring
 python main.py
 ```
+
+`requirements-lock.txt` pins the exact versions that go into the release
+.exe (`pip install -r requirements-lock.txt` to get the same). GitHub
+checks them for known vulnerabilities every day (badge above), and
+Dependabot proposes updates.
 
 A `.env` file is not required; the client ID and contact address have
 working defaults. If you fork PoE-VIEW2 and distribute it yourself, you
