@@ -93,6 +93,23 @@ def test_a_depth_that_lost_its_first_digit_is_no_depth(qapp) -> None:
     assert gelesen["node_depth"] is None and gelesen["node_level"] == 68
 
 
+def test_a_misread_level_does_not_cost_the_depth(qapp) -> None:
+    """Real (2026-12-20 20:37): "Depth: 74" in allen vier Größen richtig,
+    "Monster Level: 77" als 97, 97, 77 und gar nicht — die Abstimmung nahm
+    97, und die Prüfung strich die richtige Tiefe."""
+    tooltip = [w("AZURITE", 1355, 345), w("CAVITY", 1450, 345), w("DEPTH:", 1355, 424, 72),
+               w("74", 1435, 424, 24), w("MONSTER", 1355, 464, 100), w("LEVEL:", 1462, 464),
+               w("CONTAINS", 1355, 503, 100), w("COST:", 1354, 552, 56),
+               w("547", 1418, 552, 36), w("SULPHITE", 1490, 552, 98)]
+    levels = iter(["97", "97", "77", None])
+
+    def erkennen(bild: QImage) -> list[Word]:
+        level = next(levels)
+        return tooltip + ([w(level, 1535, 464, 24)] if level else [])
+    gelesen = o.read_node(_bild(), o.find_tooltip(tooltip), erkennen)
+    assert (gelesen["node_depth"], gelesen["node_level"], gelesen["node_cost"]) == (74, 77, 547)
+
+
 def test_sulphite_without_a_tooltip_makes_none() -> None:
     assert o.find_tooltip([w("SULPHITE", 1520, 427), w("288", 1448, 427)]) is None
     assert o.find_tooltip([w("LEVEL:", 1492, 338), w("SULPHITE", 1520, 427)]) is None
@@ -334,3 +351,4 @@ def test_a_cost_that_lost_its_first_digit_does_not_win_the_vote(qapp) -> None:
             _bild(), o.find_tooltip(erkennen_einmal), erkennen) == {
         "node_depth": 64, "node_level": 75, "node_cost": 217,
         "node_name": "Azurite Fissure, Fungal Caverns"}
+

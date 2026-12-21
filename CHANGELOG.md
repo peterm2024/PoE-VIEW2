@@ -15,6 +15,12 @@ nach [SemVer](https://semver.org/lang/de/).
   Zonen-Beobachter jetzt die letzte Gebiets-Kennung vor seiner
   Startposition nach.
 
+- **Delve: Ein falsch gelesenes Monsterlevel kostet nicht mehr die Tiefe.**
+  Der Ring las "Depth: 74" viermal richtig, "Monster Level: 77" aber als
+  97, 97, 77 und gar nicht. Die Prüfung, die eine verstümmelte Tiefe
+  ("38" als "8") erkennen soll, hielt deshalb die Tiefe für falsch und
+  strich sie. Passt eine der Level-Lesungen zur Tiefe, gilt jetzt die Tiefe.
+
 ## [0.33.0] - 2026-12-21
 
 ### Geändert

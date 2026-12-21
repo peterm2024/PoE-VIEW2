@@ -516,7 +516,13 @@ def read_node(bild: QImage, tooltip: Tooltip | None,
     werte = [parse_tooltip(w) for w in lesungen]
     tiefe = vote(werte)["node_depth"]
     level = vote(werte)["node_level"]
-    if tiefe is not None and level is not None and level != monster_level(tiefe):
+    # Umgekehrt das Level falsch: "Monster Level: 77" kam am 2026-12-20 als
+    # 97, 97, 77 und gar nicht an, "Depth: 74" viermal richtig. Passt eine
+    # Level-Lesung zur Tiefe, gilt die Tiefe.
+    bestaetigt = tiefe is not None and any(
+        w["node_level"] == monster_level(tiefe) for w in werte)
+    if (tiefe is not None and level is not None and level != monster_level(tiefe)
+            and not bestaetigt):
         # Verlorene erste Ziffer: "Depth: 38" kam mehrheitlich als 8 an.
         for w in werte:
             w["node_depth"] = None

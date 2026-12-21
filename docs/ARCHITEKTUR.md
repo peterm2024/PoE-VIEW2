@@ -10789,6 +10789,11 @@ kam nur in einer von acht Lesungen an. Fehlt die Zahl, folgt deshalb ein
 zweiter Anlauf in Schwarz-Weiß (`_ZAHL_SW`); an den 28 bisher gelesenen
 Bildern ergab er nie eine andere Zahl.
 
+Umgekehrt das Level falsch (2026-12-21): "Monster Level: 77" kam als 97,
+97, 77 und gar nicht an, "Depth: 74" viermal richtig — die Prüfung strich
+die richtige Tiefe. Passt eine der Level-Lesungen zur Tiefe, gilt seither
+die Tiefe.
+
 **`/kills` mit demselben Klick** (`ui/game_command.py`, Peter: "Dürfen wir
 nach Betätigen des Ring Buttons auch ein /kills an PoE schicken?"). Ab Werk
 aus, Häkchen "Also send /kills". Es ist das Einzige, was PoE-VIEW2 je ans
