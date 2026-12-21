@@ -138,7 +138,7 @@ writes them: enchant, implicit, then explicit and the rest, with
 them on separate lines — the column shows as much as fits.</p>
 <p><b>Columns</b> can be shown, hidden and reordered — either in
 Settings, or quickly via right-click on a column header.</p>
-<p>The <b>Zones</b> button in the toolbar opens every zone you have
+<p><b>Extras → 🗺 Zones</b> in the toolbar opens every zone you have
 entered, with its <b>monster level</b>. Path of Exile writes that level
 into its <code>Client.txt</code> on every zone entry, so the table knows
 the level of the map you actually rolled, not just of the area. Sorted
@@ -308,11 +308,11 @@ the time of day in large print. A run counts from leaving the
 Aspirants' Plaza to Izaro's death; the treasure room afterwards does not.
 Runs you did not finish are left out. The list is read from the game
 log, so it includes every run you played before installing PoE-VIEW2,
-and it is kept even if the log is cleared. The <b>🏆 Lab</b> button in
+and it is kept even if the log is cleared. <b>Extras → 🏆 Lab</b> in
 the toolbar opens it at any time. An optional stopwatch on the left
 edge of the screen shows the running time of the current run; both are
 switched on and off on the same tab of the Settings.</p>
-<p><b>Delve:</b> the <b>⛏ Delve</b> button in the toolbar opens your trips
+<p><b>Delve:</b> <b>Extras → ⛏ Delve</b> in the toolbar opens your trips
 into the Azurite Mine in the league you are playing, newest first (every
 league has its own mine): one line per node with its depth, monster level,
 time, kills, the Azurite it brought, XP and Sulphite, the node you are in
@@ -678,7 +678,7 @@ everything that passes through your stash — it says what YOU have seen,
 not what the game allows. Temporary leagues are kept apart, since mod
 values change between them; Standard and the other permanent leagues
 share one pot, because they hold items rolled in every league there ever
-was. The <b>Mods</b> toolbar button opens the whole collection as an
+was. <b>Extras → 📚 Mods</b> in the toolbar opens the whole collection as an
 <b>album of cards</b> — every mod a card with its range and how often it
 was seen. Cards carry a <b>coloured edge and symbol</b> for their theme
 (fire red, lightning yellow, cold blue, chaos green, and so on — the

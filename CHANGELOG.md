@@ -6,6 +6,14 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- **Mods, Zones, Lab und Delve stehen jetzt unter "🧰 Extras"** in der
+  Werkzeugleiste statt als vier eigene Knöpfe. Sie sind zum Nachschlagen
+  da bzw. nur für den, der Lab oder Delve läuft; die Leiste zeigt so
+  zuerst, was über die API kommt. Die README stellt sie ebenso in einen
+  eigenen Abschnitt "Extras" hinter die API-Funktionen.
+
 ### Behoben
 
 - **Delve: Kein Bild mehr beim Heimweg.** Ein Ring-Klick auf "Visit: Mine

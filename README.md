@@ -11,6 +11,11 @@ tabs, and keeps the data up to date automatically without exhausting the
 API rate limit. If the GGG API is unreachable, PoE-VIEW2 keeps working
 from the local cache.
 
+Behind the **🧰 Extras** button sit a few windows for looking things up:
+a collection of every mod you have seen, and — read from the game's own
+`Client.txt` rather than the API — a zone table, Labyrinth best times and
+a log of your Delve trips.
+
 Login runs via OAuth2 directly against GGG (`www.pathofexile.com`). PoE-VIEW2
 never sees your password, and no third party is involved in the login.
 The access token is stored in the Windows Credential Manager. The
@@ -69,6 +74,14 @@ progress and the last three hours of experience.
 
 ![Character inventory with refresh highlighting and the item history](docs/screenshots/charakter-verlauf.png)
 
+Your passive tree, with named configurations for the fights that need
+them. Selected here: "Max fire res" — red is what you would refund,
+green what you would take instead, white stays. Click nodes to build a
+configuration right in the picture; the background shows whose part of
+the tree you are in.
+
+![The passive tree window with a configuration's respec drawn in green and red](docs/screenshots/passive-tree.png)
+
 The mod collection as an album: one card per mod, a coloured edge and
 symbol for its theme, a row of slots — one per tier the game can roll,
 filled means you have rolled it — and a golden frame for a complete set.
@@ -90,14 +103,6 @@ speedruns get a row of their own, counted in whole runs rather than
 chambers.
 
 ![The zone table, with Bazaar and the Azurite Mine expanded into one row per monster level](docs/screenshots/zonen.png)
-
-Your passive tree, with named configurations for the fights that need
-them. Selected here: "Max fire res" — red is what you would refund,
-green what you would take instead, white stays. Click nodes to build a
-configuration right in the picture; the background shows whose part of
-the tree you are in.
-
-![The passive tree window with a configuration's respec drawn in green and red](docs/screenshots/passive-tree.png)
 
 When Izaro falls, a small window in the top left corner of the game
 shows the run's time, your last ten runs and your best ever for that
@@ -138,50 +143,6 @@ ring has seen it, greener where the depth pays more.
   has, in the order the game writes them — enchant, implicit, explicit —
   with `|` between the groups; hover for the full text on separate
   lines.
-- **Zone table** (toolbar button "🗺 Zones"): every zone you have ever
-  entered, with the monster level the game generated it at — grouped
-  into story, maps, side areas, labyrinth, delve, special areas and the
-  places without monsters, and exportable as CSV. It is built from Path
-  of Exile's own `Client.txt`, which names the area level on every single
-  zone entry, and it keeps what it has seen even after the game
-  truncates that log. Columns: group, map tier, monster level, the
-  share of experience you get there at your current level, visits, entries, deaths, monsters, XP/h, the average time per visit and when
-  you were last there.
-  **Monsters** is the number killed per visit, worked out from the
-  game's own `/kills` answers in that log: the pace between two readings
-  with exactly one map in between, times the average time per visit; for
-  Labyrinth and Delve speedruns, the kills per run or node. It fills in
-  as you use `/kills` — including any readings you took before
-  installing PoE-VIEW2.
-  **XP/h** is what your character would earn there *now*: the pace
-  measured before the level penalty, times today's penalty, so it stays
-  right as you level up. It fills in from now on, from publications that
-  cover exactly one zone. The **monster level** cell is shaded by how
-  much experience you still get there: green at 100 %, yellow from 50 %,
-  red below. **Hover anywhere on a row** for the details: every level
-  seen, the experience you still get, and how long the rates were
-  measured.
-  **A visit is one map**, however often you went in and out of it:
-  walking to a vendor and back through the portal is still the same
-  visit. The game writes a seed for every area it generates, and the
-  same map keeps its seed across returns. **Entries** counts every time
-  you went in, so many entries per visit mean many trips out and back.
-  Hideouts and towns count every entry as a visit.
-  **Updates itself** on every zone change while it is open, keeping your
-  filters, expanded zones and scroll position; there is a ⟳ Refresh
-  button too.
-  **Expand a zone** to see one row per monster level, each with its own
-  visits, deaths and average time. A zone does not have a tier — a visit
-  does: maps are numbered items ("Map (Tier 4)") that send you to a map
-  of that tier *or lower*, so the same zone shows up at several levels,
-  and averaging across them mixes a tier 1 run with a tier 9 one.
-  **Separated by league**, because the atlas is rebuilt every season
-  (across the last switch, 44 of 233 areas changed level) and the
-  leagues of one season differ in content. Starts on the league you
-  played most recently.
-  **Filter fields right under the column names**: type `>=70`, `<45`,
-  `=Cells` or any substring and the table filters as you type, with the
-  same completion over the column's values as the item list.
 - **Configurable columns**: which columns are shown and in what order is
   set either in the settings dialog (checkboxes and drag & drop) or via
   a quick toggle in the header's right-click menu. The choice is saved
@@ -358,7 +319,7 @@ ring has seen it, greener where the depth pays more.
   every prefix and suffix per item base — checked against a real stash:
   81 % of all tier-capable sightings have a proven ladder. Hybrid mods
   (e.g. "Fire and Lightning Resistances") are a known gap.
-- **The album** (toolbar button "📚 Mods"): one card per mod, with a
+- **The album** (🧰 Extras → 📚 Mods): one card per mod, with a
   coloured edge and symbol for its theme, a row of tier slots (filled =
   rolled) and a golden frame for a complete set. Ghost cards show what
   the game can roll but you have never collected in the selected league;
@@ -559,47 +520,6 @@ ring has seen it, greener where the depth pays more.
   kills in between are split over your Labyrinth runs (a row of their
   own, per difficulty) or Delve nodes in the Zones window. Untick it to
   be reminded in every chamber or node.
-- **Labyrinth best times**: when Izaro falls, a window shows your time,
-  your last 10 runs and your three fastest for that difficulty, with the
-  time of day in large print — these runs go by fast. Read from
-  `Client.txt`, so your earlier runs are already in it; the **🏆 Lab**
-  button opens the list at any time. An optional stopwatch shows the
-  running time during a run (*Settings > Zone Refresh*). Moving on to
-  the next chamber briefly shows how long the last one took against your
-  best in that chamber.
-- **Delve window** (toolbar button "⛏ Delve"), built to find the depth
-  that pays best for your character: easy enough to clear without dying,
-  deep enough for good experience.
-  **One line per node** of your trips into the Azurite Mine in the league
-  you are playing (every league has its own mine): depth, monster level,
-  time, kills, the Azurite it brought, XP, XP per hour and Sulphite. A
-  symbol in front of a node says what its name gives away: ♛ city boss,
-  ⚔ boss, ◆ Azurite, ✦ fossils; hover for the boss. "All events" shows the
-  raw data instead: areas loaded, deaths, vendor stops, `/kills` and XP.
-  Earlier trips come from `Client.txt`; XP is recorded while PoE-VIEW2 is
-  running.
-  **Tiles** at the top sum up the trip: time in the mine, XP per hour,
-  Sulphite spent, deaths and the best depth for your level, next to your
-  last read stock of flares and dynamite (yellow when not full, red below
-  half).
-  **Graphs**: the depth of every node against the range that paid best at
-  your level back then (experience per monster after the level penalty,
-  against its life — it does not know your build), XP per hour by depth
-  from your own nodes, and more: XP per hour, XP per Sulphite, kills and
-  minutes per node, areas per hour, depth per hour. CSV export included.
-  **The ring** (experimental): hold a key of your choice over a node on
-  the Subterranean Chart and double-click it. The first click takes one
-  picture of the game and reads your Sulphite, Azurite, flares, dynamite,
-  the node's name, depth and cost and the paths you have walked; the
-  second starts the delve. With flares or dynamite not full the ring turns
-  red and holds the second click back. One key press is one picture, as
-  GGG's rules allow; the picture never leaves your computer. So far tried
-  at 2560×1440 with the English game client only.
-  **Mini map** at the right edge: your own mine, grown from the ring's
-  pictures, with depth and monster level; the greener the ground, the more
-  experience that depth promises at your level.
-  Without the ring, type your Sulphite and depth under **Add reading…**:
-  two readings in one trip show how much XP each Sulphite brought.
 - **Offline mode**: during GGG maintenance or a lost connection, the
   app shows the last known state from the cache, clearly marked as such
   (📴), with a red bar above the item list that says since when GGG has
@@ -635,6 +555,99 @@ ring has seen it, greener where the depth pays more.
   PoE1 data, the invented realm included, so whether an account has PoE2
   characters cannot be determined this way. PoE-VIEW2 reads Path of
   Exile 1 only.
+
+### Extras
+
+Windows for looking things up, behind the **🧰 Extras** button in the
+toolbar. The mod album is described under
+[Mod collection](#mod-collection); the other three need no API at all —
+they read Path of Exile's own `Client.txt`.
+
+- **Zone table** (🧰 Extras → 🗺 Zones): every zone you have ever
+  entered, with the monster level the game generated it at — grouped
+  into story, maps, side areas, labyrinth, delve, special areas and the
+  places without monsters, and exportable as CSV. It is built from Path
+  of Exile's own `Client.txt`, which names the area level on every single
+  zone entry, and it keeps what it has seen even after the game
+  truncates that log. Columns: group, map tier, monster level, the
+  share of experience you get there at your current level, visits, entries, deaths, monsters, XP/h, the average time per visit and when
+  you were last there.
+  **Monsters** is the number killed per visit, worked out from the
+  game's own `/kills` answers in that log: the pace between two readings
+  with exactly one map in between, times the average time per visit; for
+  Labyrinth and Delve speedruns, the kills per run or node. It fills in
+  as you use `/kills` — including any readings you took before
+  installing PoE-VIEW2.
+  **XP/h** is what your character would earn there *now*: the pace
+  measured before the level penalty, times today's penalty, so it stays
+  right as you level up. It fills in from now on, from publications that
+  cover exactly one zone. The **monster level** cell is shaded by how
+  much experience you still get there: green at 100 %, yellow from 50 %,
+  red below. **Hover anywhere on a row** for the details: every level
+  seen, the experience you still get, and how long the rates were
+  measured.
+  **A visit is one map**, however often you went in and out of it:
+  walking to a vendor and back through the portal is still the same
+  visit. The game writes a seed for every area it generates, and the
+  same map keeps its seed across returns. **Entries** counts every time
+  you went in, so many entries per visit mean many trips out and back.
+  Hideouts and towns count every entry as a visit.
+  **Updates itself** on every zone change while it is open, keeping your
+  filters, expanded zones and scroll position; there is a ⟳ Refresh
+  button too.
+  **Expand a zone** to see one row per monster level, each with its own
+  visits, deaths and average time. A zone does not have a tier — a visit
+  does: maps are numbered items ("Map (Tier 4)") that send you to a map
+  of that tier *or lower*, so the same zone shows up at several levels,
+  and averaging across them mixes a tier 1 run with a tier 9 one.
+  **Separated by league**, because the atlas is rebuilt every season
+  (across the last switch, 44 of 233 areas changed level) and the
+  leagues of one season differ in content. Starts on the league you
+  played most recently.
+  **Filter fields right under the column names**: type `>=70`, `<45`,
+  `=Cells` or any substring and the table filters as you type, with the
+  same completion over the column's values as the item list.
+- **Labyrinth best times**: when Izaro falls, a window shows your time,
+  your last 10 runs and your three fastest for that difficulty, with the
+  time of day in large print — these runs go by fast. Read from
+  `Client.txt`, so your earlier runs are already in it; **🧰 Extras → 🏆 Lab**
+  opens the list at any time. An optional stopwatch shows the
+  running time during a run (*Settings > Zone Refresh*). Moving on to
+  the next chamber briefly shows how long the last one took against your
+  best in that chamber.
+- **Delve window** (🧰 Extras → ⛏ Delve), built to find the depth
+  that pays best for your character: easy enough to clear without dying,
+  deep enough for good experience.
+  **One line per node** of your trips into the Azurite Mine in the league
+  you are playing (every league has its own mine): depth, monster level,
+  time, kills, the Azurite it brought, XP, XP per hour and Sulphite. A
+  symbol in front of a node says what its name gives away: ♛ city boss,
+  ⚔ boss, ◆ Azurite, ✦ fossils; hover for the boss. "All events" shows the
+  raw data instead: areas loaded, deaths, vendor stops, `/kills` and XP.
+  Earlier trips come from `Client.txt`; XP is recorded while PoE-VIEW2 is
+  running.
+  **Tiles** at the top sum up the trip: time in the mine, XP per hour,
+  Sulphite spent, deaths and the best depth for your level, next to your
+  last read stock of flares and dynamite (yellow when not full, red below
+  half).
+  **Graphs**: the depth of every node against the range that paid best at
+  your level back then (experience per monster after the level penalty,
+  against its life — it does not know your build), XP per hour by depth
+  from your own nodes, and more: XP per hour, XP per Sulphite, kills and
+  minutes per node, areas per hour, depth per hour. CSV export included.
+  **The ring** (experimental): hold a key of your choice over a node on
+  the Subterranean Chart and double-click it. The first click takes one
+  picture of the game and reads your Sulphite, Azurite, flares, dynamite,
+  the node's name, depth and cost and the paths you have walked; the
+  second starts the delve. With flares or dynamite not full the ring turns
+  red and holds the second click back. One key press is one picture, as
+  GGG's rules allow; the picture never leaves your computer. So far tried
+  at 2560×1440 with the English game client only.
+  **Mini map** at the right edge: your own mine, grown from the ring's
+  pictures, with depth and monster level; the greener the ground, the more
+  experience that depth promises at your level.
+  Without the ring, type your Sulphite and depth under **Add reading…**:
+  two readings in one trip show how much XP each Sulphite brought.
 
 ## Data sources
 

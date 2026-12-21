@@ -1472,33 +1472,49 @@ class MainWindow(QMainWindow):
         self._settings_action.triggered.connect(self._open_settings_dialog)
         toolbar.addAction(self._settings_action)
 
+        # Extras (Peter, 2026-12-21): Mod-Album, Zonen, Lab und Delve sind
+        # Statistiken zum Nachschlagen bzw. nur für den, der Lab/Delve läuft —
+        # keine API-Hauptfunktion. Deshalb hinter EINEM Knopf statt vier
+        # nebeneinander. Die QActions bleiben unter ihren Namen erhalten.
+        self._extras_menu = QMenu(self)
+        self._extras_menu.setToolTipsVisible(True)
+
         self._mod_album_action = QAction("📚 Mods", self)
         self._mod_album_action.setToolTip(
             "Browse your mod collection: every mod line ever seen, "
             "searchable, with the full range per rarity and league")
         self._mod_album_action.triggered.connect(self._open_mod_album)
-        toolbar.addAction(self._mod_album_action)
+        self._extras_menu.addAction(self._mod_album_action)
 
         self._zones_action = QAction("🗺 Zones", self)
         self._zones_action.setToolTip(
             "Every zone you have entered, with its monster level — "
             "story, maps, special areas; exportable as CSV")
         self._zones_action.triggered.connect(self._open_zone_table)
-        toolbar.addAction(self._zones_action)
+        self._extras_menu.addAction(self._zones_action)
 
         self._lab_action = QAction("🏆 Lab", self)
         self._lab_action.setToolTip(
             "Labyrinth best times: your last 10 runs and the fastest three, "
             "per difficulty, from the game log")
         self._lab_action.triggered.connect(self._open_lab_board)
-        toolbar.addAction(self._lab_action)
+        self._extras_menu.addAction(self._lab_action)
 
         self._delve_action = QAction("⛏ Delve", self)
         self._delve_action.setToolTip(
             "Your Delve trips from the game log: areas, monster levels, XP and "
             "the Sulphite you spent, with a graph")
         self._delve_action.triggered.connect(self._open_delve_window)
-        toolbar.addAction(self._delve_action)
+        self._extras_menu.addAction(self._delve_action)
+
+        self._extras_button = QToolButton()
+        self._extras_button.setText("🧰 Extras")
+        self._extras_button.setToolTip(
+            "Mod collection, zone table, Labyrinth best times and Delve trips")
+        self._extras_button.setAutoRaise(True)
+        self._extras_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._extras_button.setMenu(self._extras_menu)
+        toolbar.addWidget(self._extras_button)
 
         self._help_action = QAction("❓ Help", self)
         self._help_action.setToolTip("What the columns, filters and modes mean")

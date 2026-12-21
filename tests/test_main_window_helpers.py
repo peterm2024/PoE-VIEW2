@@ -11250,6 +11250,27 @@ def test_the_open_zone_table_follows_every_zone_change(qapp, tmp_path) -> None:
         win.worker.wait(5000)
 
 
+def test_mods_zones_lab_and_delve_sit_behind_the_extras_button(qapp) -> None:
+    """Peter, 2026-12-21: die vier Nachschlage-Fenster stehen nicht mehr
+    einzeln in der Leiste, sondern im Menü hinter "Extras"."""
+    from PySide6.QtWidgets import QToolBar, QToolButton
+    win = MainWindow()
+    try:
+        vier = [win._mod_album_action, win._zones_action, win._lab_action, win._delve_action]
+        in_leiste = [a for bar in win.findChildren(QToolBar) for a in bar.actions()]
+        assert not set(vier) & set(in_leiste)
+        knopf = win._extras_button
+        assert knopf.menu() is win._extras_menu
+        assert knopf.popupMode() == QToolButton.ToolButtonPopupMode.InstantPopup
+        assert any(bar.widgetForAction(a) is knopf
+                   for bar in win.findChildren(QToolBar) for a in bar.actions())
+        assert win._extras_menu.actions() == vier
+        assert win._extras_menu.toolTipsVisible()
+    finally:
+        win.worker.stop()
+        win.worker.wait(5000)
+
+
 def test_the_delve_window_follows_the_game_and_records_xp(qapp, tmp_path) -> None:
     """Öffnen, Zonenwechsel, Ablesung und XP über die echte Verdrahtung."""
     from poe_view.services import delve_log

@@ -10314,7 +10314,7 @@ Plaza neu gestartet; der eigene Merker der vorigen Zone war leer, und
 `_seed_running_stay` die laufende Zone beim Start nachträgt. Die Bestenliste kommt trotzdem aus dem
 Log, nicht aus der Stoppuhr. Einstellungen `lab/board` (an) und
 `lab/stopwatch` (aus) im Reiter "Zone Refresh"; das normale Fenster
-`LabBoardDialog` hinter dem Knopf "🏆 Lab" startet auf der Stufe des
+`LabBoardDialog` hinter "🧰 Extras → 🏆 Lab" startet auf der Stufe des
 jüngsten Runs.
 
 **Kammer-Zeiten** (`ChamberSplit`, Einstellung `lab/splits`, an):
@@ -10861,6 +10861,20 @@ oben Login/Refresh/Mode/Load-All-Tabs/Export/Settings, darunter
 Liga-Wahl, Typ-Filter, Suchfeld und Regex-Umschalter — die Widgets, die am
 ehesten gleichzeitig gebraucht werden und am meisten horizontalen Platz
 beanspruchen.
+
+**Extras-Menü** (Peter, 2026-12-21): Mod-Album, Zonen-Tabelle, Lab-
+Bestenliste und Delve-Fenster stehen nicht mehr als vier Knöpfe in der
+oberen Zeile, sondern im Menü hinter EINEM `QToolButton` "🧰 Extras"
+(`_extras_button`, `InstantPopup`, Menü `_extras_menu` mit
+`setToolTipsVisible(True)`, sonst zeigt ein `QMenu` die Tooltips der
+Aktionen nicht). Anlass war Peters Befund nach v0.32.0, dass Delve und Lab
+die API gar nicht nutzen und das Programm vom Hauptvorhaben wegwanderte;
+Mods und Zonen sind nach seinen Worten "im Prinzip reine Statistiken" zum
+Nachschlagen. Entschieden wurde: kein eigenes Programm abspalten (geteilter
+Client.txt-Code, doppelte Pflege), Delve/Lab bekommen nur noch Fixes, die
+Oberfläche stellt die API-Funktionen nach vorn. Die vier `QAction`s
+(`_mod_album_action` usw.) bleiben unter ihren Namen erhalten, nur ihr
+Platz ist das Menü.
 
 **Mindestfenstergröße 800x600** (`setMinimumSize`, Peter, 2026-08-01:
 "pragmatisch auf die bekannte Größe"), damit die zweite Zeile nie in den
