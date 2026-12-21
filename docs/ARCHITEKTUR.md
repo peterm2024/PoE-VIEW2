@@ -169,6 +169,7 @@ PoE-VIEW2/
 │       ├── gem_progress.py     # Gem-Balken (§4.42)
 │       ├── favourites.py       # beobachtete Stapelgrößen (§4.45)
 │       ├── good_find_sound.py  # Orgelton für einen guten Fund (§4.66)
+│       ├── good_find_overlay.py # Fund-Fenster über dem Spiel (§4.66.1)
 │       ├── paperdoll.py        # Charakter-Paperdoll (§4.16)
 │       ├── character_sheet.py  # Charakterbogen-Export (§4.46)
 │       ├── slot_priorities.py  # Prioritätenseite im Character-Viewer (§4.69)
@@ -9950,6 +9951,58 @@ Drop-Strom liegt der Anteil niedriger. Die Schwellen sind Konstanten in
 Tests in `tests/test_good_finds.py`; Gegenprobe 23 Sabotagen, alle
 gefangen (drei erst nach geschärften Tests: Mindest-Sprossen „nahe Top“,
 Movement Speed nur auf Boots, keine Begründung ohne Fund).
+
+#### 4.66.1 Das Fund-Fenster über dem Spiel (`ui/good_find_overlay.py`)
+
+Peter, 2026-12-21: „Wenn unser Item-Filter anspringt (2 oder mehr gute
+Stats) könnten wir ein Fenster öffnen lassen, wo die entsprechenden Items
+nebeneinander mit den Stats darunter wie im Detailbereich vergrößert
+angezeigt werden.“ Lage nach seiner Wahl: „links unten, rechts neben der
+Lebenskugel und oberhalb der Flaschen“.
+
+- **Wann:** dieselben Funde wie Zeilenfarbe und Statusleiste
+  (`_note_good_finds` liefert seit dem Fenster ALLE neuen Funde eines
+  Abrufs, nicht nur den besten; die Statusleiste nimmt weiter den
+  stärksten). Keine eigene Schwelle — „2 oder mehr gute Stats“ ist bei
+  einer Prioritätenliste die Regel aus §4.66 (3 Treffer, 2 bei starken
+  Rolls). Nur, wenn ein Spielfenster da ist
+  (`kills_reminder.game_window_rect`): Ein Abruf von Hand bei
+  geschlossenem Spiel soll kein Fenster auf den Desktop setzen.
+- **Fokus:** gebaut wie die /kills-Erinnerung — Werkzeugfenster ohne
+  Rahmen, immer oben, `WA_ShowWithoutActivating` und
+  `WindowDoesNotAcceptFocus`; auch der Klick, der es schließt, aktiviert
+  es nicht. Zu geht es per Klick oder beim nächsten Zonenwechsel
+  (`_on_zone_changed`), bei Peters Ablauf also beim Verlassen der Stadt.
+- **Lage:** als Anteil der HÖHE des Spielfensters, weil PoE seine
+  Oberfläche mit der Höhe skaliert und Kugel und Flaschen an den linken
+  Rand setzt. Gemessen an einem Bild aus Peters Spiel (2560×1440):
+  Kugel bis x≈305, Rahmen über den Flaschen ab y≈1240; dazu 8 px Luft.
+  Das Fenster wächst von dieser Ecke nach oben und rechts, nie über den
+  Bildschirmrand.
+- **Inhalt:** je Fund eine Karte — Bild (fehlt es, keine leere Fläche),
+  Name mit ★/★★, die Begründung aus `Verdict.reasons`, darunter alles aus
+  `item_detail._item_blocks` mit Balken und Tier-Etikett, über
+  `item_detail.full_html` ohne die Kürzung des Detailbereichs (escaped
+  wie dort). Schrift 1,25-fach, Kartenbreite 50 Zeichen einer Mod-Zeile
+  (40 brachen bei Peters erstem Fund „37% increased Critical Strike
+  Chance with Bows T2“ um). Der Hinweis „Click to close …“ steht UNTER
+  dem Titel: neben ihm war der Kopf breiter als eine einzelne Karte, und
+  rechts blieb eine leere Fläche (Peter: „Absicht?“). Die einzelnen Mod-Zeilen, die zum Fund
+  beitragen, sind NICHT markiert: Ein Eintrag wie „Total Elemental
+  Resistance“ entsteht aus mehreren Zeilen, die Zuordnung Zeile → Grund
+  gibt es in `good_finds` nicht. Höchstens fünf Karten und nur so viele,
+  wie rechts der Kugel ins Spielfenster passen; der Rest steht als
+  „+N more“-Zeile da.
+- **Rahmen:** `theme.ROW_FIND_COLOR` (#d04090), dieselbe Farbe wie die
+  Fund-Zeilen; gegen den dunklen Fenstergrund #1e1e1e (nativ gemalt)
+  3,82:1, gegen den hellen 3,82:1 — über 3:1 für Bedienelemente.
+- **Schalter:** `good_finds/overlay`, an bis man es abschaltet
+  (Settings → Zone Refresh, neben der /kills-Erinnerung).
+
+Tests in `tests/test_good_find_overlay.py` und `tests/test_good_finds.py`;
+Gegenprobe zehn Sabotagen (Fokus, Zonenwechsel, ohne Spiel, Schalter,
+Breite statt Höhe, Reihenfolge, Platzgrenze, Escaping, alte Karten, nur
+der beste Fund), alle gefangen.
 
 ### 4.67 Die Automatik hinter den guten Funden (`services/find_wishes.py`)
 

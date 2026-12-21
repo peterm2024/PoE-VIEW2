@@ -429,3 +429,108 @@ def test_each_kind_of_piece_is_measured_against_what_it_can_roll() -> None:
     zwei = ["+45 to maximum Life", "+32% to Fire Resistance"]
     assert evaluate(_item(zwei), 50, WISSEN, liste).worth == GREAT
     assert evaluate(_item(zwei, base="Leather Boots"), 50, WISSEN, liste).worth == GOOD
+
+
+# --- Fund-Fenster über dem Spiel (§4.66.1) ------------------------------------------------
+
+def _mit_spiel(monkeypatch):
+    from PySide6.QtCore import QRect
+    from poe_view.ui import kills_reminder
+    monkeypatch.setattr(kills_reminder, "game_window_rect", lambda: QRect(0, 0, 2560, 1440))
+
+
+def test_new_finds_appear_side_by_side_over_the_game(qapp, monkeypatch) -> None:
+    win, _ = _fenster(monkeypatch)
+    _mit_spiel(monkeypatch)
+    try:
+        win._on_character_items("WitchOfPeter", [], False)
+        win._on_character_items("WitchOfPeter", [_ring("r1", GUT), _ring("r2", TOLL),
+                                                 _ring("r3", ["+5 to maximum Life"])], False)
+        fenster = win._find_overlay
+        assert fenster is not None and fenster.isVisible()
+        assert [k.reasons.text() for k in fenster.cards] == [
+            "; ".join(win._good_finds["WitchOfPeter"][k].reasons) for k in ("r2", "r1")]
+        assert "2 good finds — WitchOfPeter" in fenster._titel.text()
+    finally:
+        _zu(win)
+        win.close()
+
+
+def test_no_window_without_a_running_game(qapp, monkeypatch) -> None:
+    """Abruf von Hand bei geschlossenem Spiel: Die Statusleiste reicht."""
+    win, _ = _fenster(monkeypatch)
+    try:
+        win._on_character_items("WitchOfPeter", [], False)
+        win._on_character_items("WitchOfPeter", [_ring("r1", TOLL)], False)
+        assert "Good find" in win._status_msg.text()
+        assert win._find_overlay is None
+    finally:
+        _zu(win)
+        win.close()
+
+
+def test_no_window_when_switched_off(qapp, monkeypatch) -> None:
+    win, _ = _fenster(monkeypatch)
+    _mit_spiel(monkeypatch)
+    try:
+        assert win._load_find_overlay_enabled()                 # an, bis man es abschaltet
+        win._save_find_overlay_enabled(False)
+        win._on_character_items("WitchOfPeter", [], False)
+        win._on_character_items("WitchOfPeter", [_ring("r1", TOLL)], False)
+        assert win._find_overlay is None
+    finally:
+        _zu(win)
+        win.close()
+
+
+def test_switching_it_off_closes_an_open_window(qapp, monkeypatch) -> None:
+    win, _ = _fenster(monkeypatch)
+    _mit_spiel(monkeypatch)
+    try:
+        win._on_character_items("WitchOfPeter", [], False)
+        win._on_character_items("WitchOfPeter", [_ring("r1", TOLL)], False)
+        win._save_find_overlay_enabled(False)
+        assert not win._find_overlay.isVisible()
+    finally:
+        _zu(win)
+        win.close()
+
+
+def test_the_next_zone_change_closes_it(qapp, monkeypatch) -> None:
+    """Peters Ablauf: Funde kommen beim Wechsel in die Stadt, er verkauft
+    und geht weiter — dann ist das Fenster erledigt."""
+    win, _ = _fenster(monkeypatch)
+    _mit_spiel(monkeypatch)
+    try:
+        win._on_character_items("WitchOfPeter", [], False)
+        win._on_character_items("WitchOfPeter", [_ring("r1", TOLL)], False)
+        assert win._find_overlay.isVisible()
+        win._on_zone_changed("The Twilight Strand")
+        assert not win._find_overlay.isVisible()
+    finally:
+        _zu(win)
+        win.close()
+
+
+def test_known_finds_do_not_open_it_again(qapp, monkeypatch) -> None:
+    win, _ = _fenster(monkeypatch)
+    _mit_spiel(monkeypatch)
+    try:
+        win._on_character_items("WitchOfPeter", [], False)
+        fund = _ring("r1", TOLL)
+        win._on_character_items("WitchOfPeter", [fund], False)
+        win._find_overlay.hide()
+        win._on_character_items("WitchOfPeter", [fund], False)     # nächster Abruf
+        assert not win._find_overlay.isVisible()
+    finally:
+        _zu(win)
+        win.close()
+
+
+def test_the_settings_dialog_offers_the_switch(qapp) -> None:
+    from poe_view.ui.settings_dialog import SettingsDialog
+    dialog = SettingsDialog([], [], False, "", find_overlay_enabled=False)
+    assert not dialog.result_find_overlay_enabled()
+    dialog._find_overlay_check.setChecked(True)
+    assert dialog.result_find_overlay_enabled()
+    dialog.deleteLater()

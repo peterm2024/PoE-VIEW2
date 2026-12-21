@@ -6032,7 +6032,8 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
         def __init__(self, entries, column_config, zone_watcher_enabled, zone_watcher_path,
                      parent=None, *, update_check_enabled=True,
                      kills_reminder_enabled=False, lab_board_enabled=True,
-                     lab_stopwatch_enabled=False, lab_splits_enabled=True):
+                     lab_stopwatch_enabled=False, lab_splits_enabled=True,
+                     find_overlay_enabled=True):
             pass
 
         def exec(self):
@@ -6062,6 +6063,9 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
         def result_lab_splits_enabled(self):
             return False
 
+        def result_find_overlay_enabled(self):
+            return False
+
     monkeypatch.setattr("poe_view.ui.main_window.SettingsDialog", _FakeDialog)
     win._open_settings_dialog()
     assert win._load_tool_entries() == new_entries
@@ -6075,6 +6079,8 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
     assert win._load_lab_setting(win._LAB_BOARD_KEY) is False
     assert win._load_lab_setting(win._LAB_STOPWATCH_KEY) is True
     assert win._load_lab_setting(win._LAB_SPLITS_KEY) is False
+    # Das Fund-Fenster (§4.66.1): standardmäßig an, nach OK wie gewählt.
+    assert win._load_find_overlay_enabled() is False
 
     win.worker.stop()
     win.worker.wait(5000)
@@ -6092,7 +6098,8 @@ def test_settings_dialog_does_not_save_when_cancelled(qapp, monkeypatch) -> None
         def __init__(self, entries, column_config, zone_watcher_enabled, zone_watcher_path,
                      parent=None, *, update_check_enabled=True,
                      kills_reminder_enabled=False, lab_board_enabled=True,
-                     lab_stopwatch_enabled=False, lab_splits_enabled=True):
+                     lab_stopwatch_enabled=False, lab_splits_enabled=True,
+                     find_overlay_enabled=True):
             pass
 
         def exec(self):
@@ -6113,12 +6120,16 @@ def test_settings_dialog_does_not_save_when_cancelled(qapp, monkeypatch) -> None
         def result_kills_reminder_enabled(self):
             raise AssertionError("result_kills_reminder_enabled darf bei Abbruch nicht abgefragt werden")
 
+        def result_find_overlay_enabled(self):
+            raise AssertionError("result_find_overlay_enabled darf bei Abbruch nicht abgefragt werden")
+
     monkeypatch.setattr("poe_view.ui.main_window.SettingsDialog", _FakeDialog)
     win._open_settings_dialog()
     assert win._load_tool_entries() == original
     assert win._load_column_config() == original_columns
     assert win._load_zone_watcher_config() == original_zone_config
     assert win._load_update_check_enabled() is True
+    assert win._load_find_overlay_enabled() is True
 
     win.worker.stop()
     win.worker.wait(5000)

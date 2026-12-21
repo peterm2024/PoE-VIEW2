@@ -539,6 +539,14 @@ PoE-VIEW2 works out what counts from what the character wears: life and
 resistances, the defence type of its armour, the damage type of its main
 skill and its weapon types. Links count too: 3-links up to level 20,
 4-links up to level 30, 5- and 6-links always.</p>
+<p>While the game runs, the new finds also appear <b>side by side in a
+window over the game</b>, right of the life globe and above the flasks,
+each with all its mods and tier bars — one glance tells you which items
+to look at before you sell. It never takes the focus from the game
+(keys keep going to the game) and closes when you click it or change
+zone. <i>Settings → Zone Refresh</i> switches it off. Like the /kills
+reminder, it shows over the game in windowed or windowed fullscreen
+mode, not in true fullscreen.</p>
 <p><b>Priorities per slot</b>: right-click a character and pick
 <i>Priorities…</i>, or double-click it and open the <i>Priorities</i> tab. Every equipment slot has its own list, most
 important on top. Flasks, jewels (with abyss jewels, without cluster

@@ -6,6 +6,18 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Neu
+
+- **Gute Funde nebeneinander über dem Spiel** (Peter: "Somit reicht ein
+  kurzer Blick um zu wissen welche Items man sich im Inventar näher
+  anschauen sollte"). Schlägt die Funde-Prüfung an, zeigt ein Fenster
+  rechts neben der Lebenskugel und über den Flaschen die neuen Funde als
+  Karten: Name, Grund, alle Mods mit Tier-Balken wie im Detailbereich,
+  größer, die stärksten zuerst; was rechts der Kugel nicht mehr passt,
+  nennt eine Zeile. Es nimmt dem Spiel nie den Fokus, geht per Klick oder
+  beim nächsten Zonenwechsel zu und nur auf, wenn das Spiel läuft.
+  Abschaltbar unter Settings → Zone Refresh.
+
 ### Verbessert
 
 - **Charakter und Truhe haben eigene Filter** (Peter: "Wenn ich kurz in

@@ -364,7 +364,14 @@ ring has seen it, greener where the depth pays more.
   a list PoE-VIEW2 works it out from what the character wears: life and
   resistances, the defence type of its armour, the damage type of its main
   skill, its weapon types. Links count too (an early 3- or 4-link, any 5-
-  or 6-link). A really good find also plays a deep organ chord.
+  or 6-link). A really good find also plays a deep organ chord. While
+  the game runs, the new finds also appear **side by side in a window
+  over the game**, next to the life globe and above the flasks — each
+  with its mods and tier bars, so one glance tells you which items to
+  look at before you sell. It never takes the focus from the game and
+  closes on a click or the next zone change; *Settings → Zone Refresh*
+  switches it off. It shows over the game in windowed or windowed
+  fullscreen mode, not in true fullscreen.
 - **Priorities per slot**: double-click a character → *Priorities*. Each
   equipment slot has its own list, most important on top, with goals like
   "≥ 70 Life" or "≥ T3 Life". Flasks, jewels (abyss jewels included,

@@ -431,6 +431,16 @@ def _item_blocks(item: Item,
     ]
 
 
+def full_html(item: Item, mark: Callable[[str, str], str] = _no_mark,
+              tail: Callable[[str, str], str] = _no_mark, dark: bool = True) -> str:
+    """Alle Blöcke ohne Kürzung und ohne Verweise — für Ansichten ohne
+    festes Höhenbudget und ohne Rechtsklick-Menü (Fund-Fenster über dem
+    Spiel, §good_find_overlay). Escaped wie ``_blocks_to_html``."""
+    return "<hr>".join(
+        "<br>".join(z.mark + escape(z.text) + z.tail for z in map(_as_line, block))
+        for block in _item_blocks(item, mark, tail, dark=dark) if block)
+
+
 def _flag_html(flags: Sequence[str], dark: bool = True) -> str:
     """" (crafted)" hinter einer Mod-Zeile, eingefärbt wie im Spiel."""
     farben, sonst = MOD_FLAG_COLORS[dark], MOD_FLAG_OTHER[dark]

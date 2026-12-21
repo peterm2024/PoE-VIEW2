@@ -66,7 +66,7 @@ from poe_view.ui.character_list import CharacterList
 from poe_view.ui.item_detail import ItemDetail
 from poe_view.ui.favourites import favourite_rows
 from poe_view.ui.gem_progress import gem_progress_of
-from poe_view.ui import good_find_sound
+from poe_view.ui import good_find_overlay, good_find_sound
 from poe_view.ui.leveling_panel import LevelingPanel
 from poe_view.ui.mod_album import ModAlbumDialog
 from poe_view.ui.xp_graph import GRAPH_SPAN_S, XpPoint, pace_for_next_level
@@ -807,6 +807,7 @@ class MainWindow(QMainWindow):
         self._kills_zones: list[str] = []
         self._kills_last_seed = ""
         self._kills_popup = None
+        self._find_overlay = None           # §_show_good_find_overlay
         # Speedruns (§_maybe_remind_kills): die Serie der letzten Kampfzone
         # bzw. des letzten Startpunkts, und je Serie das Häkchen im
         # Erinnerungsfenster — gemerkt, solange das Programm läuft.
@@ -5628,7 +5629,7 @@ class MainWindow(QMainWindow):
                           gem_stand.level if gem_stand else 0,
                           gem_stand.current_experience if gem_stand else 0)
         self._log_character_item_history(name, previous_items, items, stale_baseline)
-        fund = self._note_good_finds(name, previous_items, items, stale_baseline)
+        funde = self._note_good_finds(name, previous_items, items, stale_baseline)
         self._note_pending_loot(name, previous_items, items, stale_baseline)
         self._persist_cache()
         # Auch Charakter-Inventare zählen in die beobachteten Mengen
@@ -5653,7 +5654,8 @@ class MainWindow(QMainWindow):
                                        None if stale_baseline else previous_items)
         # NACH der Anzeige: Die setzt ihre eigene Statuszeile und überschriebe
         # die Meldung sonst sofort.
-        self._announce_good_find(fund)
+        self._announce_good_find(funde)
+        self._show_good_find_overlay(name, funde)
 
     def _on_character_paperdoll_requested(self, char: Character) -> None:
         """Doppelklick auf einen Charakter (ToDo.md: "Doppelklick auf einen
@@ -6160,7 +6162,7 @@ class MainWindow(QMainWindow):
 
     def _note_good_finds(self, name: str, previous_items: list[Item] | None,
                          items: list[Item], stale_baseline: bool
-                         ) -> tuple[Item, good_finds.Verdict] | None:
+                         ) -> list[tuple[Item, good_finds.Verdict]]:
         """Frisch im Inventar angekommene Items bewerten (§4.66).
 
         Peters Ablauf: Inventar vollsammeln, im Hideout bei Helena
@@ -6172,15 +6174,17 @@ class MainWindow(QMainWindow):
         erste Probe an Peters Daten meldete seinen eigenen 5-Link-
         Brustpanzer). Nicht beim ersten Abruf der Sitzung
         (``stale_baseline``) — sonst schlüge das halbe Inventar an, das
-        dort schon lag."""
+        dort schon lag.
+
+        Gibt alle neuen Funde zurück, in der Reihenfolge des Inventars."""
         gefunden = self._good_finds.setdefault(name, {})
         vorhanden = {item.id for item in items if item.id}
         for kennung in [k for k in gefunden if k not in vorhanden]:
             del gefunden[kennung]           # verkauft, eingelagert, angelegt
         level = self._level_of(name)
         if stale_baseline or self._mod_knowledge is None or not level:
-            return None
-        bester: tuple[Item, good_finds.Verdict] | None = None
+            return []
+        funde: list[tuple[Item, good_finds.Verdict]] = []
         wuensche = self._wishes_for(name, items)
         listen = self._priorities_for(name)
         for item in mod_collection.fresh_items(items, previous_items or []):
@@ -6192,9 +6196,8 @@ class MainWindow(QMainWindow):
             gefunden[item.id] = urteil
             log.info("Guter Fund (%s, Stufe %d): %s %s — %s", name, urteil.worth,
                      item.name, item.typeLine, "; ".join(urteil.reasons))
-            if bester is None or urteil.worth > bester[1].worth:
-                bester = (item, urteil)
-        return bester
+            funde.append((item, urteil))
+        return funde
 
     # --- Was bei guten Funden zählt (§4.67, §4.69) ------------------------------ #
 
@@ -6431,17 +6434,55 @@ class MainWindow(QMainWindow):
         if name == self._current_character_name:
             self.table_model.set_find_worth({i: v.worth for i, v in gefunden.items()})
 
-    def _announce_good_find(self, fund: tuple[Item, good_finds.Verdict] | None) -> None:
+    def _announce_good_find(self, funde: list[tuple[Item, good_finds.Verdict]]) -> None:
         """Den besten neuen Fund melden — Statusleiste, beim sehr guten
-        dazu der Orgelbass (§4.66)."""
-        if fund is None:
+        dazu der Orgelbass (§4.66). Bei Gleichstand der erste."""
+        if not funde:
             return
-        item, urteil = fund
+        item, urteil = max(funde, key=lambda f: f[1].worth)
         stern = "★★" if urteil.worth >= good_finds.GREAT else "★"
         titel = " ".join(t for t in (item.name, item.typeLine) if t)
         self._on_status(f"{stern} Good find: {titel} — {'; '.join(urteil.reasons)}")
         if urteil.worth >= good_finds.GREAT:
             good_find_sound.play()
+
+    # --- Gute Funde über dem Spiel (§4.66.1, §good_find_overlay) ---------- #
+
+    _FIND_OVERLAY_KEY = "good_finds/overlay"
+
+    def _load_find_overlay_enabled(self) -> bool:
+        """An, bis man es abschaltet: Peter wollte es so ("ja, bau es ein")."""
+        return str(self._settings().value(self._FIND_OVERLAY_KEY, "true")).lower() in ("true", "1")
+
+    def _save_find_overlay_enabled(self, enabled: bool) -> None:
+        self._settings().setValue(self._FIND_OVERLAY_KEY, "true" if enabled else "false")
+        if not enabled and self._find_overlay is not None:
+            self._find_overlay.hide()
+
+    def _show_good_find_overlay(self, name: str,
+                                funde: list[tuple[Item, good_finds.Verdict]]) -> None:
+        """Die neuen Funde nebeneinander über dem Spiel — nur, wenn es läuft:
+        Ohne Spielfenster (Abruf von Hand, Spiel zu) reicht die
+        Statusleiste, und ein Fenster mitten auf dem Desktop stünde im Weg."""
+        if not funde or not self._load_find_overlay_enabled():
+            return
+        spiel = kills_reminder.game_window_rect()
+        if spiel is None:
+            return
+        bildschirm = kills_reminder.target_screen(self.screen())
+        markierung = self._mod_mark_for
+        if self._find_overlay is None:
+            self._find_overlay = good_find_overlay.GoodFindOverlay()
+        self._find_overlay.show_finds(
+            name,
+            [good_find_overlay.Find(item, urteil, self.table_model.pixmap_for(item),
+                                    markierung(item, name), self._mod_tail_for(item))
+             for item, urteil in funde],
+            spiel, bildschirm.availableGeometry() if bildschirm is not None else None)
+
+    def _hide_good_find_overlay(self) -> None:
+        if self._find_overlay is not None:
+            self._find_overlay.hide()
 
     def _focus_search_field(self) -> None:
         """Strg+F (§Suchfeld). Der vorhandene Text wird MARKIERT, nicht
@@ -7458,6 +7499,9 @@ class MainWindow(QMainWindow):
         wer zwischen Hideout und Map hin- und herportet, löst sonst
         beliebig viele Abrufe aus."""
         self._zone_label.setText(self._zone_caption(zone_name))
+        # Die Funde gehörten zur Zone, in der sie ankamen (§4.66.1): Wer
+        # die Stadt verlässt, hat sie gesehen oder verkauft.
+        self._hide_good_find_overlay()
         self._refresh_open_zone_table()
         self._refresh_open_delve_window()
         # VOR den Abbruchbedingungen: Für die Messung zählt, dass ein
@@ -7672,7 +7716,8 @@ class MainWindow(QMainWindow):
                                 kills_reminder_enabled=self._load_kills_reminder_enabled(),
                                 lab_board_enabled=self._load_lab_setting(self._LAB_BOARD_KEY),
                                 lab_stopwatch_enabled=self._load_lab_setting(self._LAB_STOPWATCH_KEY),
-                                lab_splits_enabled=self._load_lab_setting(self._LAB_SPLITS_KEY))
+                                lab_splits_enabled=self._load_lab_setting(self._LAB_SPLITS_KEY),
+                                find_overlay_enabled=self._load_find_overlay_enabled())
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._save_tool_entries(dialog.result_entries())
             column_config = dialog.result_column_config()
@@ -7687,6 +7732,7 @@ class MainWindow(QMainWindow):
             self._save_lab_setting(self._LAB_STOPWATCH_KEY,
                                    dialog.result_lab_stopwatch_enabled())
             self._save_lab_setting(self._LAB_SPLITS_KEY, dialog.result_lab_splits_enabled())
+            self._save_find_overlay_enabled(dialog.result_find_overlay_enabled())
 
     def _on_status(self, text: str) -> None:
         """Reiner Verlaufstext — Busy-Zustand kommt separat über busy_changed
@@ -8482,6 +8528,8 @@ class MainWindow(QMainWindow):
         self._save_window_layout()
         if self._kills_popup is not None:
             self._kills_popup.close()
+        if self._find_overlay is not None:
+            self._find_overlay.close()
         # Ein offenes Zonen-Fenster geht mit dem Hauptfenster zu, ohne
         # ``finished`` zu senden — sein Stand wird deshalb hier gesichert.
         zonen = getattr(self, "_zone_table_dialog", None)

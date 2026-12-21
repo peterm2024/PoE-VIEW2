@@ -56,7 +56,8 @@ class SettingsDialog(QDialog):
                 parent=None, *, update_check_enabled: bool = True,
                 kills_reminder_enabled: bool = False, lab_board_enabled: bool = True,
                 lab_stopwatch_enabled: bool = False,
-                lab_splits_enabled: bool = True) -> None:
+                lab_splits_enabled: bool = True,
+                find_overlay_enabled: bool = True) -> None:
         super().__init__(parent)
         self.setWindowTitle("PoE-VIEW2 — Settings")
         self.resize(720, 420)
@@ -67,7 +68,8 @@ class SettingsDialog(QDialog):
         tabs.addTab(self._build_columns_tab(column_config), "Columns")
         tabs.addTab(self._build_zone_refresh_tab(zone_watcher_enabled, zone_watcher_path,
                                                  kills_reminder_enabled, lab_board_enabled,
-                                                 lab_stopwatch_enabled, lab_splits_enabled),
+                                                 lab_stopwatch_enabled, lab_splits_enabled,
+                                                 find_overlay_enabled),
                     "Zone Refresh")
         tabs.addTab(self._build_updates_tab(update_check_enabled), "Updates")
         layout.addWidget(tabs)
@@ -187,7 +189,8 @@ class SettingsDialog(QDialog):
 
     def _build_zone_refresh_tab(self, enabled: bool, path: str, kills_reminder: bool = False,
                                 lab_board: bool = True, lab_stopwatch: bool = False,
-                                lab_splits: bool = True) -> QWidget:
+                                lab_splits: bool = True,
+                                find_overlay: bool = True) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
         layout.addWidget(QLabel(
@@ -245,6 +248,15 @@ class SettingsDialog(QDialog):
         self._lab_stopwatch_check.setChecked(lab_stopwatch)
         layout.addWidget(self._lab_stopwatch_check)
 
+        # Gute Funde (§good_find_overlay): kommen mit dem Abruf beim
+        # Zonenwechsel und gehen beim nächsten — deshalb auch hier.
+        self._find_overlay_check = QCheckBox(
+            "Show good finds over the game, next to the life globe\n"
+            "(when identified items arrive; closes on a click or the next "
+            "zone change)")
+        self._find_overlay_check.setChecked(find_overlay)
+        layout.addWidget(self._find_overlay_check)
+
         layout.addStretch(1)
         return tab
 
@@ -266,6 +278,9 @@ class SettingsDialog(QDialog):
 
     def result_kills_reminder_enabled(self) -> bool:
         return self._kills_reminder_check.isChecked()
+
+    def result_find_overlay_enabled(self) -> bool:
+        return self._find_overlay_check.isChecked()
 
     def result_lab_board_enabled(self) -> bool:
         return self._lab_board_check.isChecked()
