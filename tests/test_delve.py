@@ -1039,6 +1039,30 @@ def test_the_ring_holds_back_without_full_supplies(qapp, vorrat, fehlt) -> None:
     ring.stop()
 
 
+# Ein Paar, nur zusammen und in dieser Reihenfolge aussagekräftig
+# (FALLSTRICKE #122): Der erste Test lässt ein Fenster mit laufendem
+# /kills-Zeitgeber liegen, wie es viele Tests hier tun, der zweite prüft,
+# dass die Autouse-Fixture in conftest.py ihn dazwischen angehalten hat.
+_LIEGEN_GELASSEN: list = []
+
+
+def test_a_window_left_behind_still_waits_for_the_kills_answer(qapp) -> None:
+    fenster, _ = _kills_fenster()
+    _ring_klick(fenster)
+    assert fenster._antwort_fehlt.isActive() and fenster._notice.isVisible()
+    _LIEGEN_GELASSEN.append(fenster)
+
+
+def test_no_timer_of_a_window_left_behind_fires_into_a_later_test(qapp) -> None:
+    """Sonst meldete es "No answer to /kills" mitten in einem fremden Test
+    und nahm dort einem Tooltip das Fenster weg."""
+    if not _LIEGEN_GELASSEN:
+        pytest.skip("braucht den Test davor im selben Prozess")
+    fenster = _LIEGEN_GELASSEN.pop()
+    assert not fenster._antwort_fehlt.isActive()
+    assert not fenster._notice.isVisible()
+
+
 def test_the_way_home_is_never_held_back(qapp) -> None:
     """Peter, 2026-12-20: "Wenn ich zurück in die Basis porten will kommt die
     Meldung bzgl restock auch, was nicht sinnvoll ist"."""

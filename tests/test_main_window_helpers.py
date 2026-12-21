@@ -6686,30 +6686,34 @@ def test_tooltips_show_while_another_window_is_active(qapp, monkeypatch) -> None
     win.show()
     anderes = QWidget()
     anderes.show()
-    anderes.windowHandle().requestActivate()
-    ende = time.monotonic() + 0.5
-    while time.monotonic() < ende:
-        qapp.processEvents()
-    assert not win.isActiveWindow()
+    try:
+        anderes.windowHandle().requestActivate()
+        ende = time.monotonic() + 0.5
+        while time.monotonic() < ende:
+            qapp.processEvents()
+        assert not win.isActiveWindow()
 
-    # Ein Klick ins andere Fenster: Nach ``QTest.mouseDClick`` in einem
-    # früheren Test hält QTest die linke Taste sonst noch für gedrückt,
-    # und mit gedrückter Taste startet Qt keinen Tooltip.
-    QTest.mouseClick(anderes, Qt.MouseButton.LeftButton)
-    viewport = win.table.viewport()
-    mitte = win.table.visualRect(win.proxy.index(0, POSITION_COL)).center()
-    QTest.mouseMove(viewport, mitte + QPoint(5, 0))
-    QTest.mouseMove(viewport, mitte)
-    ende = time.monotonic() + 2.0
-    while time.monotonic() < ende and not QToolTip.isVisible():
-        qapp.processEvents()
-    assert QToolTip.isVisible()
-    assert 'Stash tab #1 "Currency 1"' in QToolTip.text()
-
-    QToolTip.hideText()
-    anderes.close()
-    win.worker.stop()
-    win.worker.wait(5000)
+        # Ein Klick ins andere Fenster: Nach ``QTest.mouseDClick`` in einem
+        # früheren Test hält QTest die linke Taste sonst noch für gedrückt,
+        # und mit gedrückter Taste startet Qt keinen Tooltip.
+        QTest.mouseClick(anderes, Qt.MouseButton.LeftButton)
+        viewport = win.table.viewport()
+        mitte = win.table.visualRect(win.proxy.index(0, POSITION_COL)).center()
+        QTest.mouseMove(viewport, mitte + QPoint(5, 0))
+        QTest.mouseMove(viewport, mitte)
+        ende = time.monotonic() + 2.0
+        while time.monotonic() < ende and not QToolTip.isVisible():
+            qapp.processEvents()
+        assert QToolTip.isVisible()
+        assert 'Stash tab #1 "Currency 1"' in QToolTip.text()
+    finally:
+        # Auch nach einem Fehlschlag, sonst meldet conftest zusätzlich den
+        # weiterlaufenden Abruf-Thread und lenkt von der Ursache ab.
+        QToolTip.hideText()
+        anderes.close()
+        win.close()
+        win.worker.stop()
+        win.worker.wait(5000)
 
 
 def test_right_click_outside_the_selection_selects_that_row(qapp, monkeypatch) -> None:

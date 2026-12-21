@@ -2740,7 +2740,9 @@ lassen modale Fenster offen (`QProgressDialog`, `WelcomeDialog`), die
 die Maus für alle anderen Fenster sperren — der Test blendet sie vorher
 aus. Und nach `QTest.mouseDClick` hält QTest die linke Taste intern noch
 für gedrückt; mit gedrückter Taste startet Qt keinen Tooltip. Ein
-`QTest.mouseClick` ins andere Fenster setzt das zurück.
+`QTest.mouseClick` ins andere Fenster setzt das zurück. Ein dritter kam
+später dazu: ein Zeitgeber eines liegen gelassenen Delve-Fensters, der
+mitten im Test ein Fenster öffnet (#122).
 
 ## 118. Testpreise in Peters echtem Preis-Cache
 
@@ -2830,3 +2832,55 @@ weniger Einträge hat, fällt nirgends auf. Bei Fremddaten nach den Werten
 fragen, die man erwartet (gibt es noch "misc"?), nicht nur danach, ob das
 Laden klappt.
 
+## 122. Ein liegen gelassenes Delve-Fenster nahm einem späteren Test den Tooltip
+
+**Symptom:** `test_tooltips_show_while_another_window_is_active` (#117) fiel
+mit FAILED und einem ERROR im Teardown, wenn `test_zone_watcher.py`,
+`test_delve_ocr.py`, `test_delve.py` und `test_main_window_helpers.py` in
+EINEM pytest-Prozess liefen. Allein und mit `tools/run_tests.py` war er
+grün. Schon auf c90948f so, also älter als die Änderungen vom 2026-12-21.
+
+**Gesucht:** Durch Halbieren. Aus den Delve-Dateien reicht genau ein Test,
+`test_the_ring_holds_back_without_full_supplies[vorrat0-…]`. Von den
+Helfer-Tests reicht jeder beliebige Block von etwa zehn Tests, einer
+allein nicht: Sie dienen nur als Wartezeit. Mit 6 s Pause statt der
+Helfer-Tests fällt der Tooltip-Test jedes Mal, mit einem
+`processEvents()` am Ende der Pause nie.
+
+**Ursache:** Der Delve-Test klickt den Ring mit eingeschaltetem `/kills`.
+Damit startet `_antwort_fehlt` (5 s, „No answer to /kills“). Das Fenster
+wird im Test nie gezeigt, also kommt sein `hideEvent` nie, das im
+Programm alle Zeitgeber anhält. Es lebt nach dem Test weiter. Die
+Helfer-Tests drehen die Ereignisschleife kaum, deshalb feuert der längst
+überfällige Zeitgeber erst im Tooltip-Test, der als erster eine Weile
+`processEvents()` ruft. Dort öffnet er eine `Notice`. Offscreen wird sie
+trotz `WA_ShowWithoutActivating` das aktive Fenster, danach kam kein
+Tooltip mehr. Das Ausblenden aller offenen Fenster am Testanfang (#117)
+hilft dagegen nicht, weil die Notice erst danach aufgeht. Den genauen
+Weg in Qt ließ ich offen: Schon ein App-weiter Event-Filter zum
+Mitschreiben verschob die Aktivierungen so, dass der Fehler verschwand.
+Nachgestellt mit einem schlichten `QWidget` erschien der Tooltip trotz
+aktiver Notice.
+
+**Behoben:** Die Autouse-Fixture `_kein_delve_zeitgeber_bleibt_laufen` in
+`tests/conftest.py` hält nach jedem Test alle Zeitgeber von `DelveWindow`,
+`CursorRing` und `Notice` an und blendet sie aus. Das ist dasselbe Muster
+wie bei den Abruf-Threads (#110), hier aber ohne Fehlschlag: Viele
+Delve-Tests bauen ein Fenster nur, um es abzufragen. Am Programm ändert
+sich nichts, dort hält `hideEvent` die Zeitgeber beim Schließen
+an. Zusätzlich räumt der Tooltip-Test in `finally` auf. Sonst meldete
+conftest nach seinem Fehlschlag noch einen weiterlaufenden Abruf-Thread,
+und das lenkt von der Ursache ab.
+
+Test: ein Paar in `test_delve.py`. Der erste Test lässt ein Fenster mit
+laufendem `/kills`-Zeitgeber liegen, der zweite prüft, dass Zeitgeber und
+Notice danach still sind. Läuft der zweite ohne den ersten, überspringt
+er sich. Gegenprobe ohne die Fixture: Der zweite fällt, und ebenso die
+Reproduktion (Ring-Test, 6 s Pause, Tooltip-Test).
+
+**Lehre:** Ein Zeitgeber eines Fensters, das ein Test nur baut, ist nach
+dem Test nicht vorbei. Er feuert beim nächsten Test, der die
+Ereignisschleife dreht. Welcher Test das ist, hängt davon ab, wie lange
+die Tests dazwischen brauchen, und im parallelen Lauf sind es andere
+Tests. Das ist dieselbe Familie wie #112 (offenes Fenster fängt die Maus),
+nur zeitversetzt.

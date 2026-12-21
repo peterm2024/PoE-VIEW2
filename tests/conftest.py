@@ -130,3 +130,34 @@ def _kein_abruf_thread_bleibt_laufen():
         pytest.fail(f"{len(laufend)} Abruf-Thread(s) liefen nach dem Test weiter — "
                     "worker.stop() und worker.wait() fehlen (FALLSTRICKE #110).",
                     pytrace=False)
+
+
+# --- Kein Delve-Zeitgeber feuert in einen späteren Test (FALLSTRICKE #122) - #
+# Ein Delve-Fenster, das ein Test nur baut und nie zeigt, lebt nach dem Test
+# weiter, und sein ``hideEvent`` (das im Programm alles anhält) kommt nie.
+# Der 5-s-Zeitgeber "keine Antwort auf /kills" feuerte dann im nächsten
+# Test, der die Ereignisschleife dreht, und blendete dort eine ``Notice``
+# ein — offscreen wird sie trotz ``WA_ShowWithoutActivating`` das aktive
+# Fenster. Ein Tooltip-Test fiel dadurch, aber nur im Einzelprozess mit
+# genug Tests dazwischen. Deshalb nach JEDEM Test: alle Zeitgeber der
+# Delve-Fenster anhalten und Ring und Hinweis ausblenden.
+
+def _delve_fenster_anhalten() -> None:
+    import sys
+    delve_window = sys.modules.get("poe_view.ui.delve_window")
+    if delve_window is None:            # noch nie geladen: kein Fenster da
+        return
+    from PySide6.QtCore import QTimer
+
+    from poe_view.ui.delve_ring import CursorRing, Notice
+    for fenster in QApplication.topLevelWidgets():
+        if isinstance(fenster, (delve_window.DelveWindow, CursorRing, Notice)):
+            for zeitgeber in fenster.findChildren(QTimer):
+                zeitgeber.stop()
+            fenster.hide()
+
+
+@pytest.fixture(autouse=True)
+def _kein_delve_zeitgeber_bleibt_laufen():
+    yield
+    _delve_fenster_anhalten()
