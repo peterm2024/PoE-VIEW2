@@ -151,6 +151,11 @@ _PRIORITIES = {
                Wish("chaos_res", 20), Wish("attack_speed", 12)],
     "Belt": [Wish("life", None, 2), Wish("chaos_res", 20), Wish("strength", 40)],
     "Boots": [Wish("movement", 25), Wish("life", 50), Wish("chaos_res"), Wish("cold_res", 30)],
+    # Seit 2026-12-21: Flaschen, Juwelen, Maps und die Sammel-Einträge.
+    "Flask": [Wish("mod:#% increased Charge Recovery", 40),
+              Wish("mod:#% reduced Charges per use", 20)],
+    "Jewel": [Wish("life_pct", 7), Wish("total_ele_res", 30), Wish("ele_res", 15)],
+    "Map": [Wish("map_quantity", 80), Wish("pack_size", 25), Wish("atlas_drops")],
 }
 
 _PRICES = {"Chaos Orb": 1.0, "Divine Orb": 171.2, "Orb of Alchemy": 0.08,

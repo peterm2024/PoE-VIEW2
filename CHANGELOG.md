@@ -6,6 +6,8 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [0.34.0] - 2026-12-21
+
 ### Sicherheit
 
 - **certifi und anyio aktualisiert.** Die erste Prüfung der Abhängigkeiten
