@@ -18,6 +18,17 @@ nach [SemVer](https://semver.org/lang/de/).
   beim nächsten Zonenwechsel zu und nur auf, wenn das Spiel läuft.
   Abschaltbar unter Settings → Zone Refresh.
 
+- **GO >> für `/kills`** (Peter: "einen grünen Button 'Go' unter dem
+  Mauscursor platzieren, welcher das kills an PoE sendet"). Mit dem Gong
+  erscheint unter dem Mauszeiger ein schwarzer, hellgrün umrandeter
+  Knopf "GO >>", so hoch wie der Delve-Ring; ein Klick schickt genau ein
+  `/kills` ans Spiel. In Akt-Zonen nur, bis der Charakter die Kampagne
+  beendet hat (Peter: erkennbar daran, "ob der Char jemals in den Karui
+  Shores war"), außer im Blood Aqueduct; in Maps und allem anderen
+  immer. Weg, sobald die Maus mehr als 3 Pixel wandert.
+  Je Sitzung bewusst einzuschalten (im Gong-Fenster oder unter Settings →
+  Zone Refresh), gespeichert wird es nie.
+
 ### Verbessert
 
 - **Charakter und Truhe haben eigene Filter** (Peter: "Wenn ich kurz in

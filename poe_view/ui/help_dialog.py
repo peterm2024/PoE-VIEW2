@@ -295,6 +295,16 @@ leaves the game its focus. The answers, with the difference to the previous one,
 <code>kills-log.csv</code> in the log folder. Started while already in
 a map, you get the same gong with a yellow frame that disappears after
 three seconds.</p>
+<p><b>GO &gt;&gt; button</b>, for one session at a time: tick it in the gong
+window or on this tab, and from the next combat zone on a green
+<b>GO &gt;&gt;</b> button appears under the mouse with the gong. One click
+sends <code>/kills</code> to the game — exactly one chat command per click,
+as GGG's rules allow. In act zones it only appears until your character
+has finished the campaign — PoE-VIEW2 notes that when the character it
+follows (pinned or shown) enters Karui Shores, the epilogue town —
+except in the Blood Aqueduct; in maps and all other areas always. A small jitter while clicking is fine; moving the
+mouse away removes it. It is not remembered: next session, tick it
+again.</p>
 <p><b>Labyrinth and Delve speedruns:</b> in the Aspirants' Plaza and at
 the base of the Azurite Mine the reminder comes once, with a
 <b>Speedrun</b> tick. While it is ticked, the chambers and nodes stay

@@ -57,7 +57,7 @@ class SettingsDialog(QDialog):
                 kills_reminder_enabled: bool = False, lab_board_enabled: bool = True,
                 lab_stopwatch_enabled: bool = False,
                 lab_splits_enabled: bool = True,
-                find_overlay_enabled: bool = True) -> None:
+                find_overlay_enabled: bool = True, go_session: bool = False) -> None:
         super().__init__(parent)
         self.setWindowTitle("PoE-VIEW2 — Settings")
         self.resize(720, 420)
@@ -69,7 +69,7 @@ class SettingsDialog(QDialog):
         tabs.addTab(self._build_zone_refresh_tab(zone_watcher_enabled, zone_watcher_path,
                                                  kills_reminder_enabled, lab_board_enabled,
                                                  lab_stopwatch_enabled, lab_splits_enabled,
-                                                 find_overlay_enabled),
+                                                 find_overlay_enabled, go_session),
                     "Zone Refresh")
         tabs.addTab(self._build_updates_tab(update_check_enabled), "Updates")
         layout.addWidget(tabs)
@@ -190,7 +190,8 @@ class SettingsDialog(QDialog):
     def _build_zone_refresh_tab(self, enabled: bool, path: str, kills_reminder: bool = False,
                                 lab_board: bool = True, lab_stopwatch: bool = False,
                                 lab_splits: bool = True,
-                                find_overlay: bool = True) -> QWidget:
+                                find_overlay: bool = True,
+                                go_session: bool = False) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
         layout.addWidget(QLabel(
@@ -232,6 +233,12 @@ class SettingsDialog(QDialog):
             "kills-log.csv)")
         self._kills_reminder_check.setChecked(kills_reminder)
         layout.addWidget(self._kills_reminder_check)
+        # GO-Knopf (§go_button): nur für diese Sitzung, nie gespeichert.
+        self._go_session_check = QCheckBox(
+            "With the gong, put a GO >> button under the mouse that sends /kills\n"
+            "(this session only — only in zones that still give experience)")
+        self._go_session_check.setChecked(go_session)
+        layout.addWidget(self._go_session_check)
 
         # Labyrinth (§lab_board): hängt ebenfalls an der Client.txt.
         self._lab_board_check = QCheckBox(
@@ -278,6 +285,9 @@ class SettingsDialog(QDialog):
 
     def result_kills_reminder_enabled(self) -> bool:
         return self._kills_reminder_check.isChecked()
+
+    def result_go_session(self) -> bool:
+        return self._go_session_check.isChecked()
 
     def result_find_overlay_enabled(self) -> bool:
         return self._find_overlay_check.isChecked()

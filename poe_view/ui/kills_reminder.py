@@ -174,6 +174,8 @@ class KillsReminder(QWidget):
 
     # (Serie, an/aus) — das Häkchen "Speedrun" wurde umgestellt.
     speedrun_toggled = Signal(str, bool)
+    # Das Häkchen für den GO-Knopf dieser Sitzung (§go_button).
+    go_toggled = Signal(bool)
 
     def __init__(self) -> None:
         # WindowDoesNotAcceptFocus: Ein Klick auf "Skip" schließt das
@@ -231,6 +233,19 @@ class KillsReminder(QWidget):
         self.speedrun_check.hide()
         self._serie: str | None = None
         aufbau.addWidget(self.speedrun_check)
+        # GO-Knopf (§go_button), nur für diese Sitzung: Peter will das "eine
+        # bewusste Entscheidung der jeweiligen Session" sein lassen.
+        self.go_check = QCheckBox("GO >> button under the mouse for /kills (this session)")
+        self.go_check.setFont(zeile_schrift)
+        self.go_check.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.go_check.setToolTip(
+            "From the next combat zone on, a GO >> button appears under the mouse\n"
+            "with the gong — one click sends /kills to the game. Only in zones that\n"
+            "still give experience, and always in the Blood Aqueduct. Moving the\n"
+            "mouse away removes it. Not remembered: tick it again next session.")
+        self.go_check.toggled.connect(self.go_toggled)
+        self.go_check.hide()
+        aufbau.addWidget(self.go_check)
         zeile = QHBoxLayout()
         zeile.setContentsMargins(0, 6 * GROESSE, 0, 0)
         zeile.addWidget(self._hinweis, stretch=1)
@@ -259,7 +274,7 @@ class KillsReminder(QWidget):
 
     def pop(self, zone_name: str, screen: QScreen | None = None,
             late: bool = False, series: str | None = None,
-            speedrun: bool = True) -> None:
+            speedrun: bool = True, go: bool | None = None) -> None:
         """Oben mittig, etwas unter dem oberen Rand: Unten rechts liegen im
         Spiel Skill-Leiste und Mana-Kugel, ganz oben die Lebensleiste eines
         Bosses — knapp darunter verdeckt das Fenster am wenigsten.
@@ -272,7 +287,11 @@ class KillsReminder(QWidget):
 
         ``series``: Der Startpunkt eines Labyrinths oder des Bergwerks
         (§zone_catalog.series_of). Dann steht das Häkchen "Speedrun" da,
-        vorbelegt mit ``speedrun``."""
+        vorbelegt mit ``speedrun``.
+
+        ``go``: Stand des GO-Knopfs dieser Sitzung (§go_button); ``None``
+        blendet das Häkchen aus (gelber Hinweis: dort entscheidet man
+        selbst, ob gezählt wird)."""
         self._serie = None
         if series is not None:
             self.speedrun_check.setChecked(speedrun)
@@ -285,6 +304,11 @@ class KillsReminder(QWidget):
                 "(Zones window, column Monsters).")
         self.speedrun_check.setVisible(series is not None)
         self._serie = series
+        if go is not None:
+            self.go_check.blockSignals(True)
+            self.go_check.setChecked(go)
+            self.go_check.blockSignals(False)
+        self.go_check.setVisible(go is not None and not late)
         if late:
             dunkel = self.palette().color(QPalette.ColorRole.Window).lightnessF() < 0.5
             self._rahmen(SPAET_FARBE_DUNKEL if dunkel else SPAET_FARBE_HELL)

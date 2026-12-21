@@ -180,6 +180,7 @@ PoE-VIEW2/
 │       ├── mod_album.py        # das Album (§4.52.3)
 │       ├── zone_table.py       # Zonen-Tabelle (§4.56.2)
 │       ├── kills_reminder.py   # Gong und Fenster für /kills (§4.59)
+│       ├── go_button.py        # GO-Knopf für /kills unter der Maus (§4.59.1)
 │       ├── lab_board.py        # Lab-Bestenliste und Stoppuhr (§4.71)
 │       ├── delve_minimap.py    # Mini-Karte am Rand des Delve-Fensters (§4.73)
 │       ├── delve_ring.py       # Ring um den Mauszeiger, Rückmeldung im Spiel (§4.73)
@@ -8484,6 +8485,60 @@ Spiel, nicht nach über einer Stunde; ausgeschaltet nur vorgemerkt;
 Verdrahtung über `_apply_zone_watcher_config`, zweimal aufgesetzt
 gongt einmal; das gemalte Rahmen-Pixel). Gegenprobe mit zehn
 Sabotagen, alle fallen.
+
+#### 4.59.1 Der GO-Knopf (`ui/go_button.py`)
+
+Peter, 2026-12-21: „...beim Auftauchen des Kills-Gong Fenster einen
+grünen Button ‚Go' unter dem Mauscursor platzieren, welcher das kills an
+PoE sendet.“ Seine Vorgaben nach meinem ersten Vorschlag:
+
+- **Akt-Zonen nur während der Kampagne**, das Blood Aqueduct (`2_9_1`)
+  immer („schöne Farm-Gegend“), alles andere immer
+  (`go_button.wanted`, Akt-Zone = `zone_catalog.categorise` → Story).
+  Erst war es eine XP-Grenze („Solange es XP gibt“) mit 50 % — der
+  Knopf blieb in Peters erster Map weg: Level 88 in Gebietsstufe 76 sind
+  45,8 %, und ab Level 92 hätte keine Map mehr gereicht. Peter dann:
+  „nach Abschluss der Kampagne werden die Akt-Zonen bis auf Blood
+  Aqueduct ignoriert“ — erkennbar daran, „ob der Char jemals in den
+  Karui Shores war“ (`2_11_endgame_town`, erst nach der Kampagne
+  erreichbar). Die Client.txt nennt bei einem Zonenwechsel keinen
+  Charakter; vermerkt wird deshalb der, den PoE-VIEW2 verfolgt
+  (angepinnt, sonst angezeigt, `_leveling_target`), sobald der
+  Beobachter die Karui Shores meldet (`_note_campaign_done` in
+  `_on_zone_changed`), je Konto in `kills/campaign_done`. Ein Charakter,
+  der vor dieser Fassung dort war, zählt ab seinem nächsten Besuch —
+  bis dahin bekommt er auch in Akt-Zonen den Knopf, was nicht schadet.
+- **Je Sitzung bewusst** („Ich will dass das eine bewusste Entscheidung
+  der jeweiligen Session bleibt“): `MainWindow._go_session`, nie in
+  `ui-settings.ini`. Einzuschalten im Gong-Fenster (Häkchen, gilt ab dem
+  nächsten Gong; nicht im gelben Hinweis, dort entscheidet man ohnehin
+  selbst) oder unter Settings → Zone Refresh.
+- **Aussehen:** schwarzes Rechteck, 3 px hellgrüner Rahmen, fett
+  „GO >>“, 76 px hoch wie der Delve-Ring (`RING_PX`), 2,2-mal so breit.
+  #7cf27c auf Schwarz 14,9:1.
+- **Weg bei bewusster Bewegung:** mehr als `WACKEL_PX` (3) vom Punkt, an
+  dem er erschien, in x oder y („leichtes Zittern beim Klicken ist OK“);
+  geprüft alle 20 ms über `QCursor.pos()` — über dem Spiel bekommt der
+  Knopf keine Mausereignisse. Weg auch, sobald das Gong-Fenster geht
+  (Antwort im Log, 30 s, Skip), und nach spätestens 30 s.
+- **Klick wie beim Delve-Ring:** `/kills` beim Drücken, verschwinden beim
+  Loslassen — sonst bekäme das Spiel das Loslassen, einen halben Klick.
+  Während die Taste gedrückt ist, verschwindet er auch beim Zittern nicht.
+  Gesendet über `game_command.send_kills` (nur wenn das Spiel vorne ist,
+  keine Umschalttaste gehalten); ein Grund, warum nichts ging, landet in
+  der Statusleiste.
+- **GGG-Regeln:** von Hand ausgelöst, eine Chat-Nachricht je Klick
+  (ggg-api.md). Der Knopf erscheint dort, wo die Maus steht; PoE-VIEW2
+  bewegt sie nie. Ohne Spielfenster erscheint er nicht.
+
+Bewusst in Kauf genommen (mit Peter besprochen): In einer neuen Map
+klickt man fast sofort zum Laufen, der erste Klick trifft dann „GO >>“
+statt den Boden — die Figur bleibt bei diesem einen Klick stehen, und
+`/kills` geht hinaus, was die Erinnerung ohnehin will.
+
+Tests in `tests/test_go_button.py`; Gegenprobe der ersten Fassung zwölf
+Sabotagen (eine erwies sich als überflüssige Regel und flog raus), der
+Karui-Shores-Regel sieben, alle gefangen.
 
 ### 4.60 Der Passiv-Baum (`services/passive_tree.py`, `services/tree_history.py`)
 

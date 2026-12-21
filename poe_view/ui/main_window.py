@@ -66,7 +66,7 @@ from poe_view.ui.character_list import CharacterList
 from poe_view.ui.item_detail import ItemDetail
 from poe_view.ui.favourites import favourite_rows
 from poe_view.ui.gem_progress import gem_progress_of
-from poe_view.ui import good_find_overlay, good_find_sound
+from poe_view.ui import go_button, good_find_overlay, good_find_sound
 from poe_view.ui.leveling_panel import LevelingPanel
 from poe_view.ui.mod_album import ModAlbumDialog
 from poe_view.ui.xp_graph import GRAPH_SPAN_S, XpPoint, pace_for_next_level
@@ -808,6 +808,10 @@ class MainWindow(QMainWindow):
         self._kills_last_seed = ""
         self._kills_popup = None
         self._find_overlay = None           # §_show_good_find_overlay
+        # GO-Knopf für /kills (§go_button): je Sitzung bewusst einzuschalten,
+        # deshalb nicht in den Einstellungen gespeichert.
+        self._go_session = False
+        self._go_button = None
         # Speedruns (§_maybe_remind_kills): die Serie der letzten Kampfzone
         # bzw. des letzten Startpunkts, und je Serie das Häkchen im
         # Erinnerungsfenster — gemerkt, solange das Programm läuft.
@@ -6703,7 +6707,9 @@ class MainWindow(QMainWindow):
         if not self._kills_reminder_wanted(serie):
             return
         kills_reminder.play_gong()
-        self._kills_reminder_popup().pop(zone_name, kills_reminder.target_screen(self.screen()))
+        self._kills_reminder_popup().pop(zone_name, kills_reminder.target_screen(self.screen()),
+                                         go=self._go_session)
+        self._maybe_pop_go_button(area_id)
 
     def _kills_reminder_wanted(self, serie: str | None) -> bool:
         """Eingeschaltet, und der Ring zählt nicht schon selbst. Peter,
@@ -6719,7 +6725,59 @@ class MainWindow(QMainWindow):
         if getattr(self, "_kills_popup", None) is None:
             self._kills_popup = kills_reminder.KillsReminder()
             self._kills_popup.speedrun_toggled.connect(self._on_speedrun_toggled)
+            self._kills_popup.go_toggled.connect(self._set_go_session)
         return self._kills_popup
+
+    # --- GO-Knopf (§go_button) ------------------------------------------ #
+
+    # Wer jemals in den Karui Shores war, hat die Kampagne hinter sich
+    # (Peter, 2026-12-21). Je Konto: {Konto: [Charaktere]}.
+    _CAMPAIGN_DONE_KEY = "kills/campaign_done"
+
+    def _campaign_done_all(self) -> dict:
+        try:
+            roh = json.loads(str(self._settings().value(self._CAMPAIGN_DONE_KEY, "") or "{}"))
+        except ValueError:
+            return {}
+        return roh if isinstance(roh, dict) else {}
+
+    def _campaign_done(self) -> set[str]:
+        namen = self._campaign_done_all().get(self._account_name or "", [])
+        return {n for n in namen if isinstance(n, str)} if isinstance(namen, list) else set()
+
+    def _note_campaign_done(self, area_id: str) -> None:
+        """Betritt der verfolgte Charakter (angepinnt, sonst angezeigt) die
+        Karui Shores, ist seine Kampagne durch. Die Client.txt nennt bei
+        einem Zonenwechsel keinen Namen — deshalb der, den PoE-VIEW2 gerade
+        verfolgt."""
+        ziel = self._leveling_target()
+        if area_id != go_button.KARUI_SHORES or not ziel or ziel in self._campaign_done():
+            return
+        alle = self._campaign_done_all()
+        alle[self._account_name or ""] = sorted(self._campaign_done() | {ziel})
+        self._settings().setValue(self._CAMPAIGN_DONE_KEY, json.dumps(alle))
+        log.info("Kampagne abgeschlossen (Karui Shores): %s", ziel)
+
+    def _set_go_session(self, an: bool) -> None:
+        """Gilt ab dem nächsten Gong und nur bis zum Programmende."""
+        self._go_session = an
+        if not an and self._go_button is not None:
+            self._go_button.vanish()
+
+    def _maybe_pop_go_button(self, area_id: str) -> None:
+        """Mit dem roten Gong-Fenster, wenn für diese Sitzung eingeschaltet,
+        das Spiel läuft und die Zone passt (§go_button.wanted)."""
+        if not self._go_session or kills_reminder.game_window_rect() is None:
+            return
+        ziel = self._leveling_target()
+        if not go_button.wanted(area_id, bool(ziel) and ziel in self._campaign_done()):
+            return
+        if self._go_button is None:
+            self._go_button = go_button.GoButton(
+                send_kills,
+                lambda: self._kills_popup is not None and self._kills_popup.isVisible(),
+                lambda grund: self._on_status(f"/kills not sent: {grund}"))
+        self._go_button.pop()
 
     def _on_speedrun_toggled(self, serie: str, an: bool) -> None:
         if getattr(self, "_kills_speedrun", None) is None:
@@ -6742,7 +6800,10 @@ class MainWindow(QMainWindow):
         kills_reminder.play_gong()
         self._kills_reminder_popup().pop(zone_name, kills_reminder.target_screen(self.screen()),
                                          series=serie,
-                                         speedrun=self._speedrun_on(serie))
+                                         speedrun=self._speedrun_on(serie),
+                                         go=self._go_session)
+        beobachter = self._zone_watcher
+        self._maybe_pop_go_button(beobachter.last_area_id if beobachter is not None else "")
 
     def _remind_kills_at_start(self, log_path: Path) -> None:
         """Steht der Charakter beim Programmstart schon in einer Kampfzone:
@@ -7502,6 +7563,8 @@ class MainWindow(QMainWindow):
         # Die Funde gehörten zur Zone, in der sie ankamen (§4.66.1): Wer
         # die Stadt verlässt, hat sie gesehen oder verkauft.
         self._hide_good_find_overlay()
+        if self._zone_watcher is not None:
+            self._note_campaign_done(self._zone_watcher.last_area_id)
         self._refresh_open_zone_table()
         self._refresh_open_delve_window()
         # VOR den Abbruchbedingungen: Für die Messung zählt, dass ein
@@ -7717,7 +7780,8 @@ class MainWindow(QMainWindow):
                                 lab_board_enabled=self._load_lab_setting(self._LAB_BOARD_KEY),
                                 lab_stopwatch_enabled=self._load_lab_setting(self._LAB_STOPWATCH_KEY),
                                 lab_splits_enabled=self._load_lab_setting(self._LAB_SPLITS_KEY),
-                                find_overlay_enabled=self._load_find_overlay_enabled())
+                                find_overlay_enabled=self._load_find_overlay_enabled(),
+                                go_session=self._go_session)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._save_tool_entries(dialog.result_entries())
             column_config = dialog.result_column_config()
@@ -7733,6 +7797,7 @@ class MainWindow(QMainWindow):
                                    dialog.result_lab_stopwatch_enabled())
             self._save_lab_setting(self._LAB_SPLITS_KEY, dialog.result_lab_splits_enabled())
             self._save_find_overlay_enabled(dialog.result_find_overlay_enabled())
+            self._set_go_session(dialog.result_go_session())
 
     def _on_status(self, text: str) -> None:
         """Reiner Verlaufstext — Busy-Zustand kommt separat über busy_changed
@@ -8530,6 +8595,8 @@ class MainWindow(QMainWindow):
             self._kills_popup.close()
         if self._find_overlay is not None:
             self._find_overlay.close()
+        if self._go_button is not None:
+            self._go_button.close()
         # Ein offenes Zonen-Fenster geht mit dem Hauptfenster zu, ohne
         # ``finished`` zu senden — sein Stand wird deshalb hier gesichert.
         zonen = getattr(self, "_zone_table_dialog", None)

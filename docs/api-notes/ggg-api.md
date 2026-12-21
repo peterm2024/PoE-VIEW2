@@ -136,7 +136,8 @@ Wortlaut, was uns betrifft:
   have one set function", und sie "may only perform one action that
   interacts with the game (sending a single chat message or command counts
   as one action)". PoE-VIEW2 sendet genau eine: `/kills` nach dem Klick auf
-  den Ring, ab Werk aus (ARCHITEKTUR §4.73). Dass derselbe Klick auch ein
+  den Ring, ab Werk aus (ARCHITEKTUR §4.73), oder auf den GO-Knopf unter
+  dem Mauszeiger, je Sitzung von Hand einzuschalten (§4.59.1). Dass derselbe Klick auch ein
   Bild aufnimmt, erwähnen die Regeln nicht; Lesen ist keine Aktion im Spiel.
 - Programme, die das Spiel oder seine Dateien verändern, führen zur
   sofortigen Kündigung des Kontos.

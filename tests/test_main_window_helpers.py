@@ -6033,7 +6033,7 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
                      parent=None, *, update_check_enabled=True,
                      kills_reminder_enabled=False, lab_board_enabled=True,
                      lab_stopwatch_enabled=False, lab_splits_enabled=True,
-                     find_overlay_enabled=True):
+                     find_overlay_enabled=True, go_session=False):
             pass
 
         def exec(self):
@@ -6066,6 +6066,9 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
         def result_find_overlay_enabled(self):
             return False
 
+        def result_go_session(self):
+            return True
+
     monkeypatch.setattr("poe_view.ui.main_window.SettingsDialog", _FakeDialog)
     win._open_settings_dialog()
     assert win._load_tool_entries() == new_entries
@@ -6081,6 +6084,8 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
     assert win._load_lab_setting(win._LAB_SPLITS_KEY) is False
     # Das Fund-Fenster (§4.66.1): standardmäßig an, nach OK wie gewählt.
     assert win._load_find_overlay_enabled() is False
+    # GO-Knopf (§go_button): nur für die Sitzung, nicht gespeichert.
+    assert win._go_session is True
 
     win.worker.stop()
     win.worker.wait(5000)
@@ -6099,7 +6104,7 @@ def test_settings_dialog_does_not_save_when_cancelled(qapp, monkeypatch) -> None
                      parent=None, *, update_check_enabled=True,
                      kills_reminder_enabled=False, lab_board_enabled=True,
                      lab_stopwatch_enabled=False, lab_splits_enabled=True,
-                     find_overlay_enabled=True):
+                     find_overlay_enabled=True, go_session=False):
             pass
 
         def exec(self):

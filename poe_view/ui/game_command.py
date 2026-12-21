@@ -5,10 +5,10 @@ Peter, 2026-12-20: "Dürfen wir nach Betätigen des Ring Buttons auch ein
 (docs/api-notes/ggg-api.md): von Hand ausgelöst, eine Aktion je Auslösung,
 und "sending a single chat message or command counts as one action".
 
-Deshalb gibt es hier bewusst keine Funktion für beliebige Befehle. Der
-Aufrufer ist der Klick auf den Ring (§delve_ring), nie ein Timer, nie das
-Log, nie ein gelesenes Bild — und nur, wenn der Spieler es eingeschaltet
-hat.
+Deshalb gibt es hier bewusst keine Funktion für beliebige Befehle. Die
+Aufrufer sind Klicks: auf den Ring (§delve_ring) und auf den GO-Knopf
+unter der Maus (§go_button, 2026-12-21) — nie ein Timer, nie das Log,
+nie ein gelesenes Bild, und nur, wenn der Spieler es eingeschaltet hat.
 
 Enter, Text und Enter gehen in EINEM Rutsch hinaus, damit sich kein echter
 Tastendruck dazwischenschiebt. Im Spiel erprobt (2026-12-20): 9 von 9

@@ -537,6 +537,15 @@ ring has seen it, greener where the depth pays more.
   kills in between are split over your Labyrinth runs (a row of their
   own, per difficulty) or Delve nodes in the Zones window. Untick it to
   be reminded in every chamber or node.
+  **GO >> button** (per session): tick it in the gong window or in
+  *Settings > Zone Refresh*, and from then on a green **GO >>** button
+  appears under the mouse with each gong — one click sends `/kills` to
+  the game. In act zones only until your character has finished the
+  campaign — recognised by a visit to Karui Shores, the epilogue town —
+  except the Blood Aqueduct; in maps and everything else always. Moving the mouse more than a few pixels
+  removes it. It is never remembered: each session is your own decision.
+  Like the Delve ring, the click is yours and sends exactly one chat
+  command, as GGG's rules allow.
 - **Offline mode**: during GGG maintenance or a lost connection, the
   app shows the last known state from the cache, clearly marked as such
   (📴), with a red bar above the item list that says since when GGG has
