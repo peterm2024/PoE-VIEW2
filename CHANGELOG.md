@@ -6,6 +6,15 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- **Delve: Kein Bild mehr beim Heimweg.** Ein Ring-Klick auf "Visit: Mine
+  Encampment" legte jedes Mal ein Bild von 5 MB als "nicht gelesen" ab,
+  obwohl dort planmäßig kein Knoten steht. Bringt die Mini-Karte einen
+  Klick auf einen Knoten nicht unter, bleibt dagegen jetzt das Bild liegen
+  und das Log sagt, warum (Peters Lauf mit der v0.32.0-.exe: Die Karte
+  zeigte den Standort noch bei Tiefe 72 statt 2).
+
 ## [0.32.0] - 2026-12-21
 
 ### Neu

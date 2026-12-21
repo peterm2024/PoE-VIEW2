@@ -13,7 +13,7 @@ hält (ARCHITEKTUR §4.73):
   diesen Bereich zu screenshoten"). Das ganze Fenster nur beim Klick auf
   den Ring: Der Tooltip des Knotens steht überall auf der Karte.
 - **Das Bild verlässt den Rechner nie.** Gespeichert wird es nur, wenn
-  etwas darauf nicht zu lesen war (``keep_unread``), damit sich der Grund
+  etwas darauf nicht zu lesen war (``keep_image``), damit sich der Grund
   finden lässt: die letzten ``KEEP`` im Log-Ordner. Der Tooltip sagt es.
 - **Seit v0.32.0 auch in der .exe**, als "experimental" (Peter,
   2026-12-21: "Ja, als 'experimental'"), nachdem es sich zwei Tage im
@@ -540,10 +540,12 @@ def unread_dir() -> Path:
     return config.LOG_DIR / "delve-unread"
 
 
-def keep_unread(bild: QImage, gelesen: ScreenReading, whole: bool) -> Path | None:
-    """Ein nicht vollständig gelesenes Bild aufheben, von den eigenen nur die
-    jüngsten ``KEEP``. Ein Fehler dabei darf die Ablesung nicht kosten."""
-    fehlt = gelesen.missing(whole)
+def keep_image(bild: QImage, fehlt: list[str]) -> Path | None:
+    """Ein Bild aufheben, auf dem ``fehlt`` nicht zu lesen war, von den
+    eigenen nur die jüngsten ``KEEP``. Was fehlt, entscheidet das
+    Delve-Fenster: Nur dort ist bekannt, ob der Klick heim führte (dann fehlt
+    der Knoten zu Recht) und ob die Karte das Bild unterbringen konnte. Ein
+    Fehler dabei darf die Ablesung nicht kosten."""
     if not fehlt:
         return None
     ordner = unread_dir()

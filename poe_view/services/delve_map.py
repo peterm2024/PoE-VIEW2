@@ -416,6 +416,8 @@ def merge(mine: MineMap, section: Section | Fragment) -> bool:
     if isinstance(section, Fragment):
         angelegt = place(section, mine)
         if angelegt is None:
+            log.info("Delve-Karte: Bild ohne Schacht, keine eindeutige Stelle (%d gelbe "
+                     "Punkte, Tiefe laut Tooltip %s)", len(section.yellow), section.depth)
             return False
         section, tiefe = angelegt, 0
     else:
@@ -428,6 +430,10 @@ def merge(mine: MineMap, section: Section | Fragment) -> bool:
             return False
         tiefe = laut_tooltip
     if tiefe is None:
+        # Seit 2026-12-21 im Log: Ein Klick auf Tiefe 2 kam nicht in die Karte,
+        # ohne Spur, warum (Peters erster Lauf mit der v0.32.0-.exe).
+        log.info("Delve-Karte: Tiefe unbekannt (%d Wegpunkte, %d Knoten, Ziel %s, Tooltip %s)",
+                 len(section.cells), len(section.nodes), section.target, section.depth)
         return False
     k = tiefe * STEP
     # Auch die ganze Karte: Krümel früherer Bilder fallen so mit weg.

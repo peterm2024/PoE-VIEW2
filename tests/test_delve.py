@@ -1368,6 +1368,53 @@ def test_a_click_on_the_ring_adds_to_the_map(qapp) -> None:
     assert fenster.minimap._mine.empty
 
 
+class _Unplatzierbar(_Karten):
+    def add(self, section) -> bool:
+        self.dazu.append(section)
+        return False
+
+
+_TEIL = Section(frozenset({(0, 0)}), frozenset(), (-1, -1, 1, 1))
+_OHNE_KNOTEN = dict(node_depth=None, node_level=None, node_cost=None, node_name="")
+
+
+@pytest.mark.parametrize(("gelesen", "heim", "karten", "fehlt"), [
+    (BILD._replace(chart=_TEIL), False, _Karten, []),               # alles da
+    (BILD._replace(chart=_TEIL), False, _Unplatzierbar, ["map"]),   # 2026-12-21, Tiefe 2
+    (BILD, False, _Karten, ["map"]),                                # keine Karte gefunden
+    (BILD._replace(chart=_TEIL, **_OHNE_KNOTEN), True, _Unplatzierbar, []),     # Heimweg
+    (BILD._replace(**_OHNE_KNOTEN), False, _Karten,
+     ["node_depth", "node_level", "node_cost", "node_name"]),
+    (BILD._replace(sulphite=None, **_OHNE_KNOTEN), True, _Karten, ["sulphite"])])
+def test_a_picture_is_kept_when_something_was_missing(qapp, gelesen, heim, karten,
+                                                     fehlt) -> None:
+    """Auch, wenn die Karte es nicht unterbringen konnte: Am 2026-12-21 kam
+    ein Klick auf Tiefe 2 nicht hinein, und das Bild war weg, weil alle
+    Zahlen gelesen waren. Beim Heimweg fehlt der Knoten zu Recht."""
+    aufgehoben, gefragt = [], []
+    fenster = _Quelle(_daten()).fenster(
+        grab=lambda ganz: "Bild", maps=karten(), read=lambda bild, ganz: gelesen,
+        leads_home=lambda bild: gefragt.append(bild) or heim,
+        keep=lambda bild, was: aufgehoben.append((bild, was)))
+    fenster._ring_geklickt()                # voller Vorrat: Der Heimweg wird trotzdem erkannt
+    _abwarten(fenster)
+    _warten_bis(lambda: aufgehoben, 300 if fehlt else 0)
+    assert gefragt == ["Bild"]
+    assert aufgehoben == ([("Bild", fehlt)] if fehlt else [])
+
+
+def test_the_button_keeps_a_picture_only_without_sulphite(qapp) -> None:
+    aufgehoben = []
+    lesen = [BILD._replace(node_depth=None), ScreenReading()]
+    fenster = _Quelle(_daten()).fenster(grab=lambda ganz: "Ecke", maps=_Unplatzierbar(),
+                                        read=lambda bild, ganz: lesen.pop(0),
+                                        keep=lambda bild, was: aufgehoben.append(was))
+    for _ in range(2):
+        fenster.read_from_game()
+        _abwarten(fenster)
+    assert aufgehoben == [["sulphite"]]
+
+
 def test_a_narrow_window_keeps_the_room_for_the_table(qapp) -> None:
     fenster = _Quelle(_daten()).fenster(grab=lambda ganz: None, maps=_Karten())
     fenster.show()

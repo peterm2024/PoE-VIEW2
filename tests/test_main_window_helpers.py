@@ -11302,8 +11302,6 @@ def test_the_delve_ring_reads_the_whole_window_the_button_only_the_corner(
     monkeypatch.setattr(delve_ocr, "available", lambda: True)
     monkeypatch.setattr(delve_ocr, "read_image", lambda bild: ("ganz", bild))
     monkeypatch.setattr(delve_ocr, "read_corner", lambda bild: ("ecke", bild))
-    aufgehoben = []
-    monkeypatch.setattr(delve_ocr, "keep_unread", lambda *was: aufgehoben.append(was))
     monkeypatch.setattr(mw, "grab_game_window", lambda bereich=None: bereich)
     win = MainWindow()
     try:
@@ -11314,7 +11312,7 @@ def test_the_delve_ring_reads_the_whole_window_the_button_only_the_corner(
         assert fenster._grab(True) is None and fenster._grab(False) is delve_ocr.corner_rect
         assert fenster._read("b", True) == ("ganz", "b")
         assert fenster._read("b", False) == ("ecke", "b")
-        assert aufgehoben == [("b", ("ganz", "b"), True), ("b", ("ecke", "b"), False)]
+        assert fenster._keep is delve_ocr.keep_image       # aufgehoben wird im Fenster
         assert fenster.hotkey_combo.currentData() == "^"
         assert fenster._send_kills is mw.send_kills
         assert fenster._character_level == win._active_character_level

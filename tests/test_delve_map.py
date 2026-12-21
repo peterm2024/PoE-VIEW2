@@ -207,9 +207,19 @@ def test_the_tooltip_says_how_deep_the_picture_is(qapp, hoehe) -> None:
     assert round(ganz_links[1] / 10) == 64          # zwei Reihen unter ihm gemalt
 
 
-def test_without_a_tooltip_the_side_paths_are_recognised(qapp) -> None:
+def test_a_fragment_without_a_place_says_so(caplog) -> None:
+    with caplog.at_level("INFO", logger=dm.log.name):
+        assert dm.merge(dm.MineMap(), dm.Fragment([(1, 2)], [], (10, 10), [], 2)) is False
+    assert "Bild ohne Schacht, keine eindeutige Stelle (1 gelbe Punkte, Tiefe laut " \
+        "Tooltip 2)" in caplog.text
+
+
+def test_without_a_tooltip_the_side_paths_are_recognised(qapp, caplog) -> None:
     mine = dm.MineMap()
-    assert dm.merge(mine, lies()) is False and mine.empty      # nichts bekannt
+    with caplog.at_level("INFO", logger=dm.log.name):
+        assert dm.merge(mine, lies()) is False and mine.empty      # nichts bekannt
+    # Seit 2026-12-21 sagt das Log, warum: Ein Klick auf Tiefe 2 fehlte spurlos.
+    assert "Delve-Karte: Tiefe unbekannt" in caplog.text and "Ziel None" in caplog.text
     assert dm.merge(mine, _mit_tooltip())
     vorher = set(mine.nodes)
     weiter = lies(mitte=(1300, 640))

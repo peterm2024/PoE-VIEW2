@@ -10605,9 +10605,18 @@ Spiel"). Deshalb:
 - der Tooltip des Knopfs sagt, was aufgenommen wird und was damit
   geschieht;
 - das Bild wird nie verschickt. Gespeichert wird es nur, wenn etwas darauf
-  nicht zu lesen war (`keep_unread`, seit 2026-12-20, für die Fehlersuche):
+  nicht zu lesen war (`keep_image`, seit 2026-12-20, für die Fehlersuche):
   die letzten 20 in `logs/delve-unread`, der Tooltip sagt es. Darauf ist
-  das ganze Spielfenster samt Chat, also nie ins Repo oder einen Bericht;
+  das ganze Spielfenster samt Chat, also nie ins Repo oder einen Bericht.
+  Was fehlt, entscheidet seit 2026-12-21 das Fenster (`_aufheben`), nicht
+  mehr das Lesen: Beim Heimweg fehlt der Knoten zu Recht (vorher 5 MB je
+  Rückkehr), und bei einem Knoten zählt auch die Karte ("map"). Anlass:
+  Peters erster Lauf mit der v0.32.0-.exe, ein Klick auf Tiefe 2 kam nicht
+  in die Karte, ohne Warnung, und das Bild war weg, weil alle Zahlen
+  gelesen waren. `merge` schreibt seither ins Log, warum ein Bild nicht
+  passte. Ob ein Klick heim führt, prüft das Fenster dafür bei jedem
+  Klick, nicht nur bei knappem Vorrat; außerhalb der Kachel kostet das
+  nichts;
 - das Gelesene löst nie eine Eingabe ans Spiel aus;
 - seit v0.32.0 **auch in der .exe**, als "experimental" (Peter,
   2026-12-21), nach zwei Tagen im Alltag. Bis dahin hielten `available()`

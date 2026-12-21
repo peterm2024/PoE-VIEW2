@@ -735,8 +735,16 @@ class ReadingDialog(QDialog):
             self.accept()
 
 
+class _Klick(NamedTuple):
+    """Was zum Bild eines Drucks gehört, bis es gelesen ist."""
+
+    image: object                   # QImage, in Tests auch ein Platzhalter
+    whole: bool                     # vom Ring: das ganze Fenster mit Knoten
+    home: bool = False              # der Klick führte zurück ins Lager
+
+
 class DelveWindow(QDialog):
-    _fertig = Signal(object, object, object)       # Zeitpunkt, Mausstelle, Ergebnis
+    _fertig = Signal(object, object, object, object)  # Zeitpunkt, Mausstelle, Ergebnis, _Klick
 
     def __init__(self, load: Callable[[], dl.DelveData],
                  add_reading: Callable[[dl.Reading], None],
@@ -751,6 +759,7 @@ class DelveWindow(QDialog):
                  character_level: Callable[[], int] = lambda: 0,
                  read_supplies: Callable[[QImage], Supplies] | None = None,
                  leads_home: Callable[[QImage], bool] = lambda bild: False,
+                 keep: Callable[[QImage, list[str]], object] = lambda bild, fehlt: None,
                  league: Callable[[], str] = lambda: "",
                  league_lookup: Callable[[], Callable[[datetime], str]] | None = None,
                  level_lookup: Callable[[], Callable[[datetime], int]] | None = None,
@@ -761,7 +770,8 @@ class DelveWindow(QDialog):
         Ring. ``send_kills()`` schickt einmal ``/kills`` und nennt den Grund,
         wenn nicht (§game_command). ``read_supplies(bild)`` liest Flares und
         Dynamit sofort beim Klick, ``leads_home(bild)`` sagt, ob er zurück ins
-        Lager führt. ``league()`` ist die Liga, in der gespielt wird, und
+        Lager führt. ``keep(bild, fehlt)`` hebt ein Bild auf, auf dem etwas
+        fehlte (§delve_ocr.keep_image), im Hintergrund. ``league()`` ist die Liga, in der gespielt wird, und
         ``league_lookup()`` liefert "Zeitpunkt → Liga": Gezeigt werden nur die
         Ausflüge dieser Liga, denn jede hat ihre eigene Mine.
         ``level_lookup()`` liefert "Zeitpunkt → Charakterlevel" aus der
@@ -796,7 +806,7 @@ class DelveWindow(QDialog):
             self._wache.setInterval(300)
             self._wache.timeout.connect(self._taste_abgleichen)
         self._character_level = character_level
-        self._read_supplies, self._leads_home = read_supplies, leads_home
+        self._read_supplies, self._leads_home, self._keep = read_supplies, leads_home, keep
         self._league, self._league_lookup = league, league_lookup
         self._level_lookup = level_lookup
         self._heimweg = False
@@ -979,12 +989,18 @@ class DelveWindow(QDialog):
         return True
 
     def _vorrat_lesen(self, bild: QImage) -> None:
-        """Ein Fehler hier darf die Ablesung nicht kosten."""
+        """Ein Fehler hier darf die Ablesung nicht kosten. Ob der Klick heim
+        führt, bei jedem Klick: Dann fehlt auf dem Bild zu Recht der Knoten,
+        und es muss nicht aufgehoben werden (2026-12-21, ein Bild von 5 MB je
+        Heimweg). Kostet nichts, solange die Maus nicht auf der Kachel steht."""
+        try:
+            self._heimweg = self._leads_home(bild)
+        except Exception:  # noqa: BLE001 — siehe Docstring
+            log.exception("Delve: Heimweg nicht erkannt")
         if self._read_supplies is None:
             return
         try:
             self._vorrat = self._read_supplies(bild)
-            self._heimweg = bool(self._vorrat.short) and self._leads_home(bild)
         except Exception:  # noqa: BLE001 — siehe Docstring
             log.exception("Delve: Vorrat nicht gelesen")
 
@@ -1007,29 +1023,36 @@ class DelveWindow(QDialog):
             return
         if whole:
             self._vorrat_lesen(bild)
+        klick = _Klick(bild, whole, whole and self._heimweg)
         self._in_arbeit += 1
-        self._leser.submit(self._im_hintergrund, jetzt, stelle, bild, whole)
+        self._leser.submit(self._im_hintergrund, jetzt, stelle, klick)
 
-    def _im_hintergrund(self, jetzt: datetime, stelle: QPoint | None, bild, whole: bool) -> None:
+    def _im_hintergrund(self, jetzt: datetime, stelle: QPoint | None, klick: "_Klick") -> None:
         try:
-            ergebnis = self._read(bild, whole)
+            ergebnis = self._read(klick.image, klick.whole)
         except Exception as fehler:  # noqa: BLE001 — gemeldet wird im Qt-Thread
             ergebnis = fehler
-        self._fertig.emit(jetzt, stelle, ergebnis)
+        self._fertig.emit(jetzt, stelle, ergebnis, klick)
 
-    def _bild_fertig(self, jetzt: datetime, stelle: QPoint | None, ergebnis) -> None:
+    def _bild_fertig(self, jetzt: datetime, stelle: QPoint | None, ergebnis,
+                     klick: "_Klick") -> None:
         self._in_arbeit -= 1
-        self._bild_gelesen(jetzt, stelle, ergebnis)
+        self._bild_gelesen(jetzt, stelle, ergebnis, klick)
 
     def _bild_gelesen(self, jetzt: datetime, stelle: QPoint | None,
-                      ergebnis: ScreenReading | Exception) -> None:
+                      ergebnis: ScreenReading | Exception, klick: "_Klick | None" = None) -> None:
         if isinstance(ergebnis, Exception):
             log.error("Delve: Lesen vom Bildschirm fehlgeschlagen", exc_info=ergebnis)
             self._melden("Text recognition failed, please type the numbers in.", False, stelle)
             return
+        karte_fehlt = False
         if self._maps is not None and ergebnis.chart is not None:
             if self._maps.add(ergebnis.chart):
                 self._karte_zeigen()
+            else:
+                karte_fehlt = True
+        if klick is not None:
+            self._aufheben(ergebnis, klick, karte_fehlt)
         vorrat = self._vorrat if stelle is not None else Supplies()
         ablesungen = readings_from_screen(ergebnis, jetzt, vorrat)
         if not ablesungen:
@@ -1045,6 +1068,20 @@ class DelveWindow(QDialog):
             text, lang = f"{text}\n{vorrat.text}", f"{lang} · {vorrat.text}"
         self._melden(lang, gut, stelle, text)
         self.refresh()
+
+    def _aufheben(self, ergebnis: ScreenReading, klick: "_Klick", karte_fehlt: bool) -> None:
+        """Das Bild aufheben, wenn etwas fehlte, damit sich der Grund finden
+        lässt. Beim Heimweg fehlt der Knoten zu Recht. Die Karte zählt nur bei
+        einem Knoten: Am 2026-12-21 kam ein Klick auf Tiefe 2 nicht hinein,
+        und das Bild war weg, weil alle Zahlen gelesen waren."""
+        fehlt = ergebnis.missing(klick.whole)
+        if klick.home:
+            fehlt = [f for f in fehlt if not f.startswith("node_")]
+        elif (klick.whole and self._maps is not None and ergebnis.node_depth is not None
+              and (karte_fehlt or ergebnis.chart is None)):
+            fehlt.append("map")
+        if fehlt:
+            self._leser.submit(self._keep, klick.image, fehlt)
 
     def _melden(self, text: str, gut: bool, stelle: QPoint | None, kurz: str = "") -> None:
         """In die Statuszeile, nach einem Klick auf den Ring auch ins Spiel."""

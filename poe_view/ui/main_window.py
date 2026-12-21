@@ -6761,6 +6761,7 @@ class MainWindow(QMainWindow):
             save_kills_on=lambda an: self._settings().setValue(self._DELVE_KILLS_KEY, an),
             character_level=self._active_character_level,
             read_supplies=delve_ocr.read_supplies, leads_home=self._delve_click_leads_home,
+            keep=delve_ocr.keep_image,
             league=self._active_league, league_lookup=self._delve_league_lookup,
             level_lookup=self._delve_level_lookup,
             maps=MapStore(lambda: self._account_name or "", self._active_league))
@@ -6784,9 +6785,7 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _read_delve_image(bild: QImage, ganz: bool) -> delve_ocr.ScreenReading:
         """Läuft im Hintergrund (§delve_window)."""
-        gelesen = (delve_ocr.read_image if ganz else delve_ocr.read_corner)(bild)
-        delve_ocr.keep_unread(bild, gelesen, ganz)
-        return gelesen
+        return (delve_ocr.read_image if ganz else delve_ocr.read_corner)(bild)
 
     def _delve_level_lookup(self):
         """Das Level aus den Aufstiegen der Client.txt, für den Charakter,

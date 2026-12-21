@@ -223,19 +223,19 @@ def test_what_is_missing_on_a_picture(gelesen, whole, fehlt) -> None:
 def test_only_unread_pictures_are_kept_and_only_the_last_ones(qapp, monkeypatch) -> None:
     """Nur im Log-Ordner, den conftest umbiegt."""
     monkeypatch.setattr(o, "KEEP", 3)
-    assert o.keep_unread(_bild(), GELESEN, True) is None
+    assert o.keep_image(_bild(), []) is None
     assert not o.unread_dir().exists()
-    erstes = o.keep_unread(_bild(), o.ScreenReading(), True)
+    erstes = o.keep_image(_bild(), ["sulphite"])
     assert QImage(str(erstes)).width() == 2560
     fremd = o.unread_dir() / "notiz.png"
     fremd.write_bytes(b"")
-    neue = [o.keep_unread(_bild(), o.ScreenReading(), True) for _ in range(3)]
+    neue = [o.keep_image(_bild(), ["map"]) for _ in range(3)]
     assert not erstes.exists() and all(p.exists() for p in neue) and fremd.exists()
 
 
 def test_a_picture_that_cannot_be_saved_costs_nothing(qapp, monkeypatch) -> None:
     monkeypatch.setattr(QImage, "save", lambda self, ziel: False)
-    assert o.keep_unread(_bild(), o.ScreenReading(), True) is None
+    assert o.keep_image(_bild(), ["sulphite"]) is None
 
 
 @pytest.mark.parametrize(("text", "vorrat"), [
