@@ -690,7 +690,10 @@ check that the site's operator is fine with being opened this way.
 
 The Delve ring is the only feature that looks at the game's screen: one
 picture per key press, read on your computer with the text recognition
-built into Windows. The picture is never sent anywhere; only pictures
+built into Windows. The numbers in a node's tooltip are checked a second
+time against the digits of the game's own typeface, Fontin by Jos
+Buivenga ([exljbris](https://www.exljbris.com)); PoE-VIEW2 carries only
+small digit shapes drawn from it, not the font. The picture is never sent anywhere; only pictures
 that could not be read completely are kept, the last 20 in the log
 folder, so a reading error can be traced.
 

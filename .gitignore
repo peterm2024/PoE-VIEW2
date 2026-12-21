@@ -35,3 +35,6 @@ ToDo.md
 # Persoenliche Anweisungen fuer Claude Code (Namen, Konto, Arbeitsweise) —
 # liest Claude Code automatisch, gehoert aber nicht ins oeffentliche Repo
 CLAUDE.local.md
+
+# Lokale Arbeitsdateien, z. B. die Fontin-Schrift (Lizenz: nicht weitergeben)
+temp/

@@ -352,3 +352,53 @@ def test_a_cost_that_lost_its_first_digit_does_not_win_the_vote(qapp) -> None:
         "node_depth": 64, "node_level": 75, "node_cost": 217,
         "node_name": "Azurite Fissure, Fungal Caverns"}
 
+
+# --- Zweitmeinung: eigener Ziffernvergleich (§delve_digits) ------------ #
+
+@pytest.mark.parametrize(("windows", "eigen", "ergebnis"), [
+    # Fehlt eine, gilt die andere — das Level folgt aus der Tiefe.
+    ({"node_depth": None, "node_level": None, "node_cost": 547},
+     {"node_depth": 74, "node_level": 77, "node_cost": None},
+     {"node_depth": 74, "node_level": 77, "node_cost": 547}),
+    # Beide gleich.
+    ({"node_depth": 74, "node_level": 77, "node_cost": 547},
+     {"node_depth": 74, "node_level": 77, "node_cost": 547},
+     {"node_depth": 74, "node_level": 77, "node_cost": 547}),
+    # Widerspruch: lieber keine Zahl.
+    ({"node_depth": 8, "node_level": None, "node_cost": None},
+     {"node_depth": 38, "node_level": None, "node_cost": None},
+     {"node_depth": None, "node_level": None, "node_cost": None}),
+    # Die eigene Lesung besteht die Probe nicht: Level passt nicht zur Tiefe.
+    ({"node_depth": None, "node_level": 68, "node_cost": None},
+     {"node_depth": 74, "node_level": 68, "node_cost": None},
+     {"node_depth": None, "node_level": 68, "node_cost": None}),
+    # Ohne eigene Lesung wie bisher.
+    ({"node_depth": 64, "node_level": 75, "node_cost": 217}, {},
+     {"node_depth": 64, "node_level": 75, "node_cost": 217}),
+    # Kosten unter der Hälfte des Grundpreises: verlorene erste Ziffer.
+    ({"node_depth": None, "node_level": None, "node_cost": 17},
+     {"node_depth": 64, "node_level": 75, "node_cost": None},
+     {"node_depth": 64, "node_level": 75, "node_cost": None})])
+def test_the_second_opinion_fills_gaps_and_vetoes_contradictions(windows, eigen,
+                                                                 ergebnis) -> None:
+    assert o._zweitmeinung(windows, eigen) == ergebnis
+
+
+def test_a_contradiction_is_logged(caplog) -> None:
+    with caplog.at_level("INFO"):
+        o._zweitmeinung({"node_depth": 8, "node_level": None, "node_cost": None},
+                        {"node_depth": 38})
+    assert "node_depth widerspricht sich (Windows 8, Ziffernvergleich 38)" in caplog.text
+
+
+def test_the_digits_on_screen_rescue_a_number_windows_missed(qapp) -> None:
+    """Der Fall vom 2026-12-20 20:37, ganzer Weg durch ``read_node``: Die
+    Windows-Erkennung liefert das Level nie, die Ziffern im Bild schon."""
+    from tests.test_delve_digits import _bild as spielbild
+    from tests.test_delve_digits import _tooltip as male_tooltip
+    bild = spielbild()
+    tooltip = male_tooltip(bild)
+    woerter = [w("DEPTH:", 1355, 424, 72, 18), w("MONSTER", 1355, 464, 100), w("LEVEL:", 1462, 464),
+               w("COST:", 1354, 552, 56, 18), w("547", 1418, 552, 36), w("SULPHITE", 1490, 552, 98)]
+    gelesen = o.read_node(bild, tooltip, lambda b: woerter)
+    assert (gelesen["node_depth"], gelesen["node_level"], gelesen["node_cost"]) == (74, 77, 547)

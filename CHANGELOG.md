@@ -6,6 +6,19 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Verbessert
+
+- **Delve: Die Zahlen im Knoten-Tooltip werden ein zweites Mal gelesen**,
+  mit einem eigenen Ziffernvergleich statt der Windows-Texterkennung
+  (Peters Idee: feste Stelle, feste Schrift, Schwarzweiß). Verglichen wird
+  mit den Ziffern der Spielschrift Fontin (SmallCaps und Bold), aus denen
+  `tools/make_digit_patterns.py` kleine Bitmuster erzeugt; die Schrift
+  selbst kommt nicht ins Repo. Fehlt der Windows-Erkennung eine Zahl, gilt
+  der Vergleich; widersprechen sich beide, gilt die Zahl als nicht
+  gelesen. An Peters 9 Tooltip-Bildern: vorher 4 fehlende Tiefen und ein
+  falsches Level (97 statt 77), jetzt eine fehlende Tiefe und nichts
+  Falsches.
+
 ### Behoben
 
 - **Kein `/kills`-Gong mehr in der Stadt beim Einloggen.** Startete

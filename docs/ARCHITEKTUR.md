@@ -132,6 +132,8 @@ PoE-VIEW2/
 │   │   ├── delve_log.py        # Delve-Ausflüge, XP, Ablesungen (§4.73)
 │   │   ├── delve_map.py        # Gegangene Wege von der Minenkarte (§4.73)
 │   │   ├── delve_ocr.py        # Sulphite/Tiefe aus einem Bild lesen (§4.73)
+│   │   ├── delve_digits.py     # eigener Ziffernvergleich im Tooltip (§4.73)
+│   │   ├── delve_digit_patterns.py  # Ziffernmuster aus Fontin, ERZEUGT (§4.73)
 │   │   ├── zone_loot_log.py    # Beute je Zone, nur Entwicklung (§4.56.6)
 │   │   ├── gem_xp_log.py       # Gem-XP-Mitschrift, nur Entwicklung (§4.35)
 │   │   ├── gem_knowledge.py    # was die nächste Gem-Stufe bringt (§4.63)
@@ -10793,6 +10795,46 @@ Umgekehrt das Level falsch (2026-12-21): "Monster Level: 77" kam als 97,
 97, 77 und gar nicht an, "Depth: 74" viermal richtig — die Prüfung strich
 die richtige Tiefe. Passt eine der Level-Lesungen zur Tiefe, gilt seither
 die Tiefe.
+
+**Zweitmeinung: eigener Ziffernvergleich** (`services/delve_digits.py`,
+2026-12-21). Peters Einwand: "Wie kann es passieren, dass eine so
+eindeutige Zahl nicht richtig gelesen wird? Wir haben einen festen
+Bereich, die Zahlen bestehen immer aus dem selben Font, die Position der
+Zahlen zum Tooltip Ursprung ändert sich nicht." Die Windows-Erkennung ist
+für Fließtext gebaut und rät aus dem Zusammenhang; eine allein stehende
+"74" liest sie oft gar nicht. Ein Schwellwert vor der Windows-Erkennung
+half nicht (gemessen: schlechter, er löschte auch die grauen Beschriftungen,
+an denen der Leser die Zahlen zuordnet).
+
+Was trägt:
+- **Stelle:** fest zur "Depth:"-Zeile, in Vielfachen der Zeilenhöhe. Die
+  kommt aus der Bildhöhe (18 px bei 1440), NICHT aus dem Wortkasten: Den
+  maß Windows bei 1,5-facher Vergrößerung 20,7 px hoch, das Feld rutschte
+  nach rechts, und von "68" blieb die "8". Seither macht ein am linken Rand
+  angeschnittenes Zeichen die ganze Zahl ungültig.
+- **Farbe:** Beschriftungen grau (≤127), Zahlen weiß (254), Kosten gold
+  (231, 180, 119). Weiß heißt alle drei Kanäle über 150 — gelbe Kartenwege
+  scheinen durch den Tooltip und haben kaum Blau.
+- **Zeichen:** zusammenhängende Flecken, nicht Spalten; "7" und "4" teilen
+  sich Spalten.
+- **Vergleich:** auf Höhe 16, Seitenverhältnis bleibt, mittig, 3x3
+  weichgezeichnet, mittlere Pixeldifferenz. Ohne die Mitte glich eine
+  schmale "1" eher einer "3".
+- **Vorlagen aus der Schrift:** Peter legte Fontin Regular bei; damit wurde
+  keine einzige Spiel-"1" erkannt (langer Anstrich im Spiel). Fontin
+  SmallCaps und Bold von exljbris: 101 von 102 Spielziffern, die eine war
+  ein abgeschnittener Messausschnitt. `tools/make_digit_patterns.py`
+  zeichnet daraus 300 Muster (12–26 px) nach `delve_digit_patterns.py`.
+  Die Schriftdateien liegen nur lokal in `temp/` (gitignored): Die Lizenz
+  erlaubt die Nutzung in Programmen, nicht die Weitergabe der Schrift.
+
+Zusammengeführt wird in `delve_ocr._zweitmeinung`: Fehlt eine Zahl, gilt
+die andere; widersprechen sie sich, gilt keine (Log-Zeile mit beiden);
+die eigene Lesung muss dieselbe Probe bestehen (Level passt zur Tiefe).
+An Peters 9 Tooltip-Bildern: vorher 4 fehlende Tiefen und ein falsches
+Level, danach eine fehlende Tiefe (dort fand der Tooltip-Finder ein
+"Depth" in Nikos Dialogtext) und nichts Falsches. Zeit: ~25 ms je Tooltip.
+Erprobt nur bei 2560x1440.
 
 **`/kills` mit demselben Klick** (`ui/game_command.py`, Peter: "Dürfen wir
 nach Betätigen des Ring Buttons auch ein /kills an PoE schicken?"). Ab Werk

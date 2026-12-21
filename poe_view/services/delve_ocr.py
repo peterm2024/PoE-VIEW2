@@ -57,6 +57,7 @@ from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QColor, QImage, QPainter
 
 from poe_view import config
+from poe_view.services import delve_digits
 from poe_view.services.delve_depth import base_cost, monster_level
 from poe_view.services.delve_map import Fragment, Section, read_chart
 
@@ -534,8 +535,37 @@ def read_node(bild: QImage, tooltip: Tooltip | None,
                 w["node_cost"] = None
             # Steht fest, sobald die Tiefe feststeht.
             w["node_level"] = monster_level(tiefe)
-    return {**vote(werte),
+    return {**_zweitmeinung(vote(werte), delve_digits.read_tooltip(bild, tooltip)),
             "node_name": namen.most_common(1)[0][0] if namen else ""}
+
+
+def _zweitmeinung(windows: dict[str, int | None],
+                  eigen: dict[str, int | None]) -> dict[str, int | None]:
+    """Die Zahlen der Windows-Erkennung, ergänzt um den eigenen
+    Ziffernvergleich (§delve_digits). Fehlt eine, gilt die andere; sagen
+    beide dasselbe, gut; widersprechen sie sich, gilt die Zahl als nicht
+    gelesen — lieber keine als eine falsche. Die eigene Lesung muss
+    dieselbe Probe bestehen wie die der Windows-Erkennung: Das Level folgt
+    aus der Tiefe."""
+    tiefe, level = eigen.get("node_depth"), eigen.get("node_level")
+    if tiefe is not None and level is not None and level != monster_level(tiefe):
+        eigen = {**eigen, "node_depth": None, "node_level": None}
+    ergebnis: dict[str, int | None] = {}
+    for feld, wert in windows.items():
+        zweit = eigen.get(feld)
+        if wert is not None and zweit is not None and wert != zweit:
+            log.info("Delve: %s widerspricht sich (Windows %s, Ziffernvergleich %s)",
+                     feld, wert, zweit)
+            ergebnis[feld] = None
+        else:
+            ergebnis[feld] = wert if wert is not None else zweit
+    tiefe = ergebnis.get("node_depth")
+    if tiefe is not None:
+        ergebnis["node_level"] = monster_level(tiefe)
+        kosten = ergebnis.get("node_cost")
+        if kosten is not None and kosten < base_cost(tiefe) / 2:
+            ergebnis["node_cost"] = None
+    return ergebnis
 
 
 KEEP = 20
