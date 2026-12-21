@@ -290,6 +290,41 @@ def test_returning_to_the_same_map_keeps_the_same_instance_id(qapp, tmp_path) ->
                        ("Bramble Valley", "2308728564")]
 
 
+_TOWN_AREA = ('2026/12/21 15:20:18 286406 1186a803 [DEBUG Client 29176] '
+              'Generating level 69 area "2_11_endgame_town" with seed 1\n')
+_TOWN_ENTERED = ('2026/12/21 15:20:19 287656 cffb06be [INFO Client 29176] '
+                 ': You have entered Karui Shores.\n')
+
+
+def test_a_start_between_area_line_and_entry_still_knows_the_town(qapp, tmp_path) -> None:
+    """Peter, 2026-12-21: Kills-Gong beim Einloggen in Karui Shores. Der
+    Programmstart fiel zwischen die Kennungs-Zeile und "You have entered"."""
+    log = tmp_path / "Client.txt"
+    _write(log, _OTHER_LINE + _TOWN_AREA + _OTHER_LINE)
+    watcher = ZoneWatcher(log)
+    beim_wechsel = []
+    watcher.zone_changed.connect(lambda name: beim_wechsel.append(
+        (name, watcher.last_area_id, watcher.last_area_level, watcher.last_area_seed)))
+
+    with log.open("a", encoding="utf-8") as f:
+        f.write(_TOWN_ENTERED)
+    watcher.check_now()
+
+    assert beim_wechsel == [("Karui Shores", "2_11_endgame_town", 69, "1")]
+    assert is_rest_area(watcher.last_area_id, watcher.last_area_level)
+
+
+def test_the_look_back_is_bounded(qapp, tmp_path) -> None:
+    """Weiter zurück als ``_READ_BACK_BYTES`` wird nicht gelesen."""
+    log = tmp_path / "Client.txt"
+    fern = _TOWN_AREA
+    fuell = _OTHER_LINE * (ZoneWatcher._READ_BACK_BYTES // len(_OTHER_LINE) + 2)
+    _write(log, fern + fuell)
+    assert ZoneWatcher(log).last_area_id == ""
+    _write(log, fuell + fern)
+    assert ZoneWatcher(log).last_area_id == "2_11_endgame_town"
+
+
 def test_without_the_debug_line_the_id_stays_empty(qapp, tmp_path) -> None:
     """Es ist eine DEBUG-Zeile. Fehlt sie, bleibt die Kennung leer und
     alles verhaelt sich wie zuvor — jeder Aufenthalt zaehlt fuer sich.

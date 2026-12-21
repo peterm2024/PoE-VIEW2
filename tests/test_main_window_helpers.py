@@ -11977,6 +11977,28 @@ def test_entering_a_new_combat_zone_rings_and_shows_the_reminder(qapp, monkeypat
         _schliessen(win)
 
 
+def test_no_gong_when_the_program_starts_while_the_town_loads(qapp, monkeypatch,
+                                                             tmp_path) -> None:
+    """Peter, 2026-12-21: Kills-Gong beim Einloggen in Karui Shores — die
+    Kennungs-Zeile stand vor der Startposition, "You have entered" danach.
+    Echter Beobachter auf einer Datei, keine Ersatz-Kennung."""
+    from poe_view.services.zone_watcher import ZoneWatcher
+    log = tmp_path / "Client.txt"
+    log.write_text('2026/12/21 15:20:18 286406 1186a803 [DEBUG Client 29176] '
+                   'Generating level 69 area "2_11_endgame_town" with seed 1\n', encoding="utf-8")
+    win, gongs = _kill_fenster(qapp, monkeypatch, erinnern=True)
+    try:
+        win._zone_watcher = ZoneWatcher(log)
+        win._zone_watcher.zone_changed.connect(win._on_zone_changed)
+        with log.open("a", encoding="utf-8") as f:
+            f.write("2026/12/21 15:20:19 287656 cffb06be [INFO Client 29176] "
+                    ": You have entered Karui Shores.\n")
+        win._zone_watcher.check_now()
+        assert win._last_zone_name == "Karui Shores" and gongs == []
+    finally:
+        _schliessen(win)
+
+
 def test_no_reminder_in_hideout_or_on_return_to_the_same_map(qapp, monkeypatch) -> None:
     """Ein Portal zurück in dieselbe Map hat denselben Seed (FALLSTRICKE
     #90) — kein zweiter Gong."""

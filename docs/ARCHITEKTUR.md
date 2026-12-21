@@ -3860,6 +3860,17 @@ leer, und die Rechnung fällt auf die Verweildauer-Regel von oben zurück
 Spielzeit trennen, und Hideout-Zeit im Nenner wäre schlechter als die
 alte Verengung. Beide Wege stehen weiter unter Test.
 
+**Kennung beim Start** (`ZoneWatcher._read_back`, 2026-12-21): Der
+Beobachter liest ab dem Dateiende beim Start. Fällt der Start zwischen
+die Kennungs-Zeile und "You have entered", fehlte bisher die Kennung, und
+die Zone galt als Kampfzone. So gongte die `/kills`-Erinnerung beim
+Einloggen in Karui Shores (FALLSTRICKE #120). Deshalb liest der
+Konstruktor die letzten 64 KB vor der Startposition und übernimmt
+Kennung, Level, Seed und Instanz der letzten Zeile dort. Das ist
+ohnehin die Zone, in der man steht. Eine am Anfang des Stücks
+angeschnittene Zeile passt auf keines der Muster mehr, muss also nicht
+eigens übersprungen werden.
+
 **Offen für eine Fortsetzung:** Gem-XP/h pro Gem (kein Stellvertreter),
 ein echter Zeitreihen-Speicher fürs Diagramm selbst, die Stufe-20-
 Benachrichtigung, sowie die von Peter zusätzlich

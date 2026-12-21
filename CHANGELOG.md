@@ -6,6 +6,15 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- **Kein `/kills`-Gong mehr in der Stadt beim Einloggen.** Startete
+  PoE-VIEW2 in derselben Sekunde, in der das Spiel einen in eine Zone
+  lud, kannte es die Zone nur dem Namen nach und hielt sie für eine
+  Kampfzone (Peter: Gong in Karui Shores). Beim Start liest der
+  Zonen-Beobachter jetzt die letzte Gebiets-Kennung vor seiner
+  Startposition nach.
+
 ## [0.33.0] - 2026-12-21
 
 ### Geändert

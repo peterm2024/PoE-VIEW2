@@ -2782,3 +2782,26 @@ nennt `run_tests.py` jetzt den Test, bei dem ein Block abgestürzt ist
 **Lehre:** Bei "manchmal" zuerst genau die fehlgeschlagene Aufteilung
 wiederholen, nicht die verdächtigen Tests: 84 Wiederholungen der gerade
 geänderten Tests hatten nichts gezeigt.
+
+## 120. `/kills`-Gong in der Stadt, wenn Spiel und Programm zugleich starten
+
+**Symptom:** Peter, 2026-12-21: "Gerade ist der Kills-Gong beim Einloggen
+gekommen, Karui Shores. Das ist ne Stadt."
+
+**Ursache:** Der Zonen-Beobachter liest ab dem Dateiende, das er beim
+Start vorfindet. Das Spiel schreibt die Gebiets-Kennung
+(`Generating level 69 area "2_11_endgame_town"`, Byte 15.164.001) knapp
+eine Sekunde vor "You have entered Karui Shores" (Byte 15.164.903). Die
+Startposition lag mit Byte 15.164.622 genau dazwischen. Der Beobachter
+kannte den Namen, aber keine Kennung, und ohne Kennung gilt eine Zone
+absichtlich als Kampfzone (`is_rest_area("")`).
+
+**Behoben:** `ZoneWatcher._read_back` übernimmt beim Start Kennung,
+Level, Seed und Instanz aus den letzten 64 KB vor der Startposition
+(2,7 ms auf Peters 15-MB-Log). Getestet mit genau dieser Lage und am
+Hauptfenster mit echtem Beobachter: kein Gong.
+
+**Lehre:** Ein Wert, der "aus der Zeile davor" kommt, braucht beim
+Start ebenfalls die Zeile davor. Wer ab dem Dateiende liest, schneidet
+sonst Paare auseinander.
+

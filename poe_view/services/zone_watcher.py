@@ -456,6 +456,12 @@ class ZoneWatcher(QObject):
     # Levelaufstieg: (Name, neuer Level) — §_LEVEL_LINE.
     level_up = Signal(str, int)
 
+    # Wie weit ``_read_back`` vor die Startposition schaut. Zwischen der
+    # Kennungs-Zeile und "You have entered" liegen ein paar hundert Bytes
+    # (2026-12-21: 902); 64 KB decken auch eine Zone ab, in der das Spiel
+    # danach noch viel geschrieben hat, und lesen sich in Millisekunden.
+    _READ_BACK_BYTES = 64 * 1024
+
     def __init__(self, log_path: Path, parent: QObject | None = None) -> None:
         super().__init__(parent)
         # Kennung der zuletzt betretenen Instanz (§_INSTANCE_LINE).
@@ -476,6 +482,7 @@ class ZoneWatcher(QObject):
         self.last_area_seed = ""
         self._log_path = log_path
         self._position = log_path.stat().st_size
+        self._read_back()
         self._watcher = QFileSystemWatcher([str(log_path)], self)
         self._watcher.fileChanged.connect(self._on_file_changed)
         # Der eigentliche Motor (FALLSTRICKE #61): Qts Benachrichtigung
@@ -507,6 +514,38 @@ class ZoneWatcher(QObject):
             log.warning("Watch-Pfad nach Änderung verloren, erneut eingetragen: %s",
                         self._log_path)
             self._watcher.addPath(str(self._log_path))
+
+    def _read_back(self) -> None:
+        """Kennung, Level, Seed und Instanz der Zone, in der man beim Start
+        steht, aus dem Stück VOR der Startposition.
+
+        Peter, 2026-12-21: "Gerade ist der Kills-Gong beim Einloggen
+        gekommen, Karui Shores. Das ist ne Stadt." Programm und Spiel
+        starteten gleichzeitig; die Startposition fiel zwischen die Zeile
+        ``Generating level 69 area "2_11_endgame_town"`` (Byte 15.164.001)
+        und "You have entered Karui Shores" (Byte 15.164.903). Ohne Kennung
+        gilt eine Zone als Kampfzone (§is_rest_area) — daher der Gong.
+        Dieselbe Lücke ließ einen Start in der Stadt bis zum ersten
+        Zonenwechsel als Kampfzone gelten, etwa für eine ``/kills``-Antwort."""
+        anfang = max(0, self._position - self._READ_BACK_BYTES)
+        try:
+            with self._log_path.open("rb") as f:
+                f.seek(anfang)
+                stueck = f.read(self._position - anfang)
+        except OSError:
+            return
+        # Eine am Anfang angeschnittene Zeile passt auf keines der Muster
+        # mehr — die verlangen ihren Anfang ("Generating level", ...).
+        for line in stueck.decode("utf-8", errors="replace").splitlines():
+            instance = _INSTANCE_LINE.search(line)
+            if instance:
+                self.last_instance_id = instance.group(1)
+                continue
+            area = _AREA_LINE.search(line)
+            if area:
+                self.last_area_level = int(area.group(1))
+                self.last_area_id = area.group(2)
+                self.last_area_seed = area.group(3)
 
     def check_now(self) -> None:
         """Liest alle seit dem letzten Aufruf neu angehängten Zeilen und
