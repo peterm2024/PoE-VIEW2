@@ -9076,10 +9076,17 @@ zum Zeitpunkt des Zurücknehmens. Das Fenster rechnet deshalb bei
 Konfigurationen und Entwürfen mit dem **heutigen** Level und zeigt beim
 Verlauf keinen Preis (der Umbau liegt zurück). Nur Nehmen kostet nichts.
 
+**Im Spiel gemessen** (Peter, 2026-12-22, Covens, Charakter auf Level 89):
+7.766 Gold je Punkt, "Refund all" 862.026 Gold. Das ist der
+Tabellenwert für Level 89, und der Cache zeigt 111 Punkte im Hauptbaum
+plus 8 in der Aszendenz: 111 × 7.766 = 862.026 genau. "Refund all"
+nimmt also nur den Hauptbaum zurück, die Aszendenz bleibt stehen.
+
 **Nicht belegt** und deshalb so gekennzeichnet: was der Wechsel eines
-Mastery-Effekts kostet ("mastery changes not priced"), und ob Ruthless
-dieselbe Tabelle nutzt. Beides ließe sich mit einem einzigen Respec im
-Spiel nachprüfen.
+Mastery-Effekts kostet ("mastery changes not priced"), ob Ruthless
+dieselbe Tabelle nutzt und ob Aszendenz-Punkte wirklich das Fünffache
+kosten. Jedes davon ließe sich mit einem einzigen Respec im Spiel
+nachprüfen.
 
 Getestet: Tabelle (Länge, Stichproben, steigt nie), Aszendenz fünffach,
 Text mit und ohne Level, kein Preis ohne Rücknahme, Hinweis bei

@@ -823,8 +823,9 @@ def stat_delta(tree: Tree, current: dict, target: dict) -> list[str]:
 # Aus GGGs Spieldaten (VillageBalancePerLevelShared.dat, Spalte
 # GoldRespec), übernommen aus Path of Building (src/Data/Misc.lua,
 # data.goldRespecPrices), 2026-10-06. Gegengeprüft: Level 90 = 8.450, wie
-# in mehreren Spielerberichten. Aszendenz-Knoten kosten das Fünffache
-# (so rechnet PoB, TreeTab.lua). Peter, 2026-10-06: "Goldpreis eines
+# in mehreren Spielerberichten; im Spiel gemessen 2026-12-22: Level 89 =
+# 7.766 je Punkt, "Refund all" bei 111 Punkten = 862.026 (§4.60.7).
+# Aszendenz-Knoten kosten das Fünffache (so rechnet PoB, TreeTab.lua). Peter, 2026-10-06: "Goldpreis eines
 # Respecs bekommen wir bestimmt über die Patchnotes oder aus dem Netz".
 # Ob Ruthless dieselbe Tabelle nutzt, ist nicht belegt.
 GOLD_RESPEC = (
