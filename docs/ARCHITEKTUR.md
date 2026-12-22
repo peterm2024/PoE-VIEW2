@@ -10258,7 +10258,12 @@ Datei wird als `.unreadable.json` beiseitegelegt statt überschrieben — die
 Listen sind Handarbeit und stehen nur dort. Als Datei gespeichert ohne
 Konto- und Charakternamen; die Knöpfe heißen „Load…“ und „Save as…“ (bis
 v0.30.0 „Import…“/„Export…“) — „as“, weil jede Änderung beim Charakter
-ohnehin sofort gespeichert ist.
+ohnehin sofort gespeichert ist. Beide Dialoge schlagen
+`Dokumente\PoE-VIEW2` vor (beim Speichern angelegt), danach den zuletzt
+benutzten Ordner (`slot_priorities/folder`, `list_folder`). Vorher stand
+nur ein Dateiname im Vorschlag, und Windows öffnete im Arbeitsordner —
+bei der Quellfassung der Projektordner, wo Peters
+„RF-priorities_Leveling.json“ am 2026-12-22 neben dem Code lag.
 
 **Name der Liste** (Peter, 2026-12-16: „den Namen der Liste, falls sie
 importiert wurde, und einen *, falls Änderungen stattgefunden haben. Dann

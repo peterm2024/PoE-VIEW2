@@ -4,6 +4,8 @@ Zielwerten wie "> 70 Life" und "> T3 Life"."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import json
 
 import pytest
@@ -569,10 +571,51 @@ def test_the_export_is_a_save_as_and_carries_no_name_inside(qapp, monkeypatch, t
         return str(tmp_path / "Meine Liste.json"), ""
     monkeypatch.setattr(QFileDialog, "getSaveFileName", speichern)
     grid._save_as()
-    assert vorschlag == ["RF-Leveling.json"]
+    assert [Path(v).name for v in vorschlag] == ["RF-Leveling.json"]
     assert grid.name_label.full_text() == "Meine Liste"
     assert "RF-Leveling" not in (tmp_path / "Meine Liste.json").read_text(encoding="utf-8")
     assert len(meldungen) == 3                              # der neue Name wird gespeichert
+
+
+def test_lists_are_saved_to_documents_then_to_the_last_folder(qapp, monkeypatch, tmp_path) -> None:
+    """Vorher schlug der Dialog nur einen Namen vor und öffnete im
+    Arbeitsordner — bei der Quellfassung der Projektordner, wo Peters
+    Liste am 2026-12-22 neben dem Code lag."""
+    from poe_view.ui import slot_priorities as ui
+    grid, _ = _mit_datei(monkeypatch, tmp_path)
+    vorschlaege: list[tuple[str, str]] = []
+
+    def speichern(eltern, titel, vorschlag, filter_):
+        vorschlaege.append(("save", vorschlag))
+        return str(tmp_path / "eigen" / "Liste.json"), ""
+
+    def laden(eltern, titel, vorschlag, filter_):
+        vorschlaege.append(("load", vorschlag))
+        return "", ""
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", speichern)
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", laden)
+    dokumente = ui._documents_dir() / "PoE-VIEW2"
+    assert dokumente.parent == tmp_path / "Documents"         # nie die echten Dokumente
+    grid._load()
+    assert vorschlaege[-1] == ("load", str(dokumente.parent))  # Ordner gibt es noch nicht
+    (tmp_path / "eigen").mkdir()
+    grid._save_as()
+    assert vorschlaege[-1] == ("save", str(dokumente / "slot-priorities.json"))
+    assert dokumente.is_dir()                                  # angelegt, sonst Arbeitsordner
+    grid._save_as()
+    assert Path(vorschlaege[-1][1]).parent == tmp_path / "eigen"
+    grid._load()
+    assert vorschlaege[-1] == ("load", str(tmp_path / "eigen"))
+
+
+def test_the_folder_of_a_loaded_list_is_remembered_too(qapp, monkeypatch, tmp_path) -> None:
+    grid, _ = _mit_datei(monkeypatch, tmp_path)               # Datei liegt in tmp_path
+    grid._load()
+    vorschlaege = []
+    monkeypatch.setattr(QFileDialog, "getSaveFileName",
+                        lambda e, t, vorschlag, f: (vorschlaege.append(vorschlag), ("", ""))[1])
+    grid._save_as()
+    assert Path(vorschlaege[0]).parent == tmp_path
 
 
 def test_switching_between_files_only_asks_when_something_would_be_lost(

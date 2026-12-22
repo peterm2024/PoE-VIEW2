@@ -579,7 +579,9 @@ changes an entry, Del removes it, and both rings share one list.
 code and fills each slot with what the guide's rare or magic item has
 there, its values as goals. Guide items are examples, so check the result.
 <i>Save as…</i> writes the lists to a file and <i>Load…</i> reads them
-back, so you can keep your own templates and switch between them. Your
+back, so you can keep your own templates and switch between them. They
+start out in <code>Documents\\PoE-VIEW2</code>, afterwards in the folder you
+used last. Your
 changes are kept for the character either way. The name
 of the file stands at the top left, with a <b>*</b> once the lists differ
 from it.</p>

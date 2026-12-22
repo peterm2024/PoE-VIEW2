@@ -38,6 +38,10 @@ def _isolated_local_state(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     # _settings() baut den Pfad bei jedem Aufruf aus config.APP_DATA_DIR —
     # deshalb reicht das Patchen des Modul-Globals hier aus.
     monkeypatch.setattr("poe_view.config.APP_DATA_DIR", tmp_path / "appdata")
+    # Kein Test legt einen Ordner in den echten Dokumenten an (Speichern der
+    # Prioritätenlisten, §ui/slot_priorities.list_folder).
+    monkeypatch.setattr("poe_view.ui.slot_priorities._documents_dir",
+                        lambda: tmp_path / "Documents")
     # LOG_DIR ist dagegen eine KONSTANTE, einmal beim Import aus dem
     # UNGEPATCHTEN APP_DATA_DIR berechnet (config.py: "LOG_DIR =
     # APP_DATA_DIR / 'logs'") — das Patchen von APP_DATA_DIR oben ändert

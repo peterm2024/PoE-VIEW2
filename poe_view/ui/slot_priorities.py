@@ -13,7 +13,8 @@ import logging
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import (QEvent, QPoint, QSettings, QSize, QStandardPaths, Qt, QTimer,
+                            Signal)
 from PySide6.QtGui import QDragLeaveEvent, QGuiApplication, QKeyEvent
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QFileDialog,
                                QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
@@ -21,6 +22,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QFi
                                QListWidgetItem, QMenu, QMessageBox, QPushButton, QToolButton,
                                QVBoxLayout, QWidget)
 
+from poe_view import config
 from poe_view.services import find_wishes, slot_priorities
 from poe_view.services.slot_priorities import SLOTS, SlotPriorities, Wish
 from poe_view.ui.item_detail import ElidedLabel
@@ -30,6 +32,40 @@ log = logging.getLogger(__name__)
 _KEY_ROLE = Qt.ItemDataRole.UserRole
 _LIST_WIDTH = 150
 _VISIBLE_ROWS = 7        # wie in Peters Skizze
+
+
+
+# --- Wohin die Listen gespeichert werden ------------------------------------------------ #
+# Vorher schlug "Save as..." nur einen Dateinamen vor, und Windows öffnete den
+# Dialog im Arbeitsordner des Programms — bei der Quellfassung der
+# Projektordner, wo Peters "RF-priorities_Leveling.json" am 2026-12-22 neben
+# dem Code lag (und bei einem unbedachten "git add" ins öffentliche Repo
+# gegangen wäre). Jetzt: Dokumente\PoE-VIEW2, danach der zuletzt benutzte Ordner.
+
+_FOLDER_KEY = "slot_priorities/folder"
+
+
+def _documents_dir() -> Path:
+    """Als Funktion: Die Testsuite biegt sie um (tests/conftest.py) — sonst
+    legte ein Test einen Ordner in den echten Dokumenten an."""
+    return Path(QStandardPaths.writableLocation(
+        QStandardPaths.StandardLocation.DocumentsLocation))
+
+
+def _settings() -> QSettings:
+    return QSettings(str(config.APP_DATA_DIR / "ui-settings.ini"), QSettings.Format.IniFormat)
+
+
+def list_folder() -> Path:
+    """Der zuletzt benutzte Ordner, sonst Dokumente/PoE-VIEW2."""
+    gemerkt = str(_settings().value(_FOLDER_KEY, "") or "")
+    if gemerkt and Path(gemerkt).is_dir():
+        return Path(gemerkt)
+    return _documents_dir() / "PoE-VIEW2"
+
+
+def remember_folder(datei: Path) -> None:
+    _settings().setValue(_FOLDER_KEY, str(datei.parent))
 
 
 class WishDialog(QDialog):
@@ -483,11 +519,15 @@ class PriorityGrid(QWidget):
     _FILTER = "Slot priorities (*.json)"
 
     def _save_as(self) -> None:
+        ordner = list_folder()
+        ordner.mkdir(parents=True, exist_ok=True)
         ziel, _ = QFileDialog.getSaveFileName(
-            self, "Save priorities", f"{self.priorities.file_name or 'slot-priorities'}.json",
+            self, "Save priorities",
+            str(ordner / f"{self.priorities.file_name or 'slot-priorities'}.json"),
             self._FILTER)
         if not ziel:
             return
+        remember_folder(Path(ziel))
         try:
             slot_priorities.write_export(self.priorities, Path(ziel))
         except OSError as exc:
@@ -497,9 +537,13 @@ class PriorityGrid(QWidget):
         self._changed(None)                  # Name und Stern merken
 
     def _load(self) -> None:
-        quelle, _ = QFileDialog.getOpenFileName(self, "Load priorities", "", self._FILTER)
+        ordner = list_folder()
+        quelle, _ = QFileDialog.getOpenFileName(
+            self, "Load priorities", str(ordner if ordner.is_dir() else ordner.parent),
+            self._FILTER)
         if not quelle:
             return
+        remember_folder(Path(quelle))
         try:
             neu = slot_priorities.read_export(Path(quelle))
         except ValueError as exc:

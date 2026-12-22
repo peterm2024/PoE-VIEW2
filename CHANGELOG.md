@@ -44,6 +44,12 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Verbessert
 
+- **Prioritätenlisten landen in Dokumente\PoE-VIEW2.** "Save as…" schlug
+  nur einen Dateinamen vor, und Windows öffnete im Arbeitsordner des
+  Programms — bei Peter lag eine Liste so im Projektordner neben dem
+  Code. Jetzt schlagen "Save as…" und "Load…" Dokumente\PoE-VIEW2 vor,
+  danach den zuletzt benutzten Ordner.
+
 - **Charakter und Truhe haben eigene Filter** (Peter: "Wenn ich kurz in
   die Truhe schalte und zurück, sind die Filter bisher immer gelöscht").
   Spaltenfilter und Typ-Kästchen gelten je Seite: Im Charakter
