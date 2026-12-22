@@ -11090,9 +11090,32 @@ Kaom's Heart mit Feuerschaden (vor 3.25.0, heute entfernt).
 
 **Was es nicht kann:** sagen, ob sich das Aufheben lohnt. Legacy heißt
 nur „alte Fassung“; ob sie besser ist, zeigt der heutige Wert daneben.
-Rares mit Legacy-Mods (aus dem Pool genommene Affixe, alte Spannen)
-erkennt es nicht — das wäre ein Abgleich gegen die RePoE-Leitern,
-unscharf durch Essenzen, Crafts und Einflüsse, und noch nicht gemessen.
+Rares mit Legacy-Mods erkennt es nicht, und das bleibt so.
+
+**Gemessen 2026-12-22** (Peter: „Das mit den Rares kannst du mal
+messen“): jede explizite, nicht gecraftete Zeile identifizierter
+Magic-/Rare-Items gegen die heutigen RePoE-Leitern (§4.53), Covens als
+Gegenprobe:
+
+| | Covens | Standard | SSF-Standard |
+|---|---|---|---|
+| Zeilen | 754 | 21.779 | 34.750 |
+| auf der Leiter | 83 % | 73 % | 73 % |
+| keine Leiter | 13 % | 23 % | 24 % |
+| unter der untersten Sprosse | 0,7 % | 2,8 % | 2,8 % |
+| über der obersten Sprosse | 0,1 % | 0,6 % | 0,5 % |
+
+Der Unterschied lässt sich Legacy nicht zuordnen. „Über der obersten“
+ist meist eine ZUSAMMENGEFASSTE Zeile — das Spiel zeigt gleiche Werte
+zweier Mods als eine (Item Rarity aus Präfix und Suffix 41 % auf einem
+Ring, Armour aus Hybrid und reinem Armour 117 %, Life mit Einfluss-Mod
+164 auf einem Helm), und die API liefert nur die Summe. „Keine Leiter“
+ist schon in Covens 13 % (Hybrid-Mods über zwei Zeilen, Teile der
+Juwelen-, Flaschen- und Reflect-Mods); die zusätzlichen 10 % in
+Standard können entfernte Mods sein oder dieselben Lücken. Halbwegs
+sauber wären nur Flaschen (Umbau in 3.15, z. B. 135 % Recovery rate,
+heute höchstens 70) — die sind selten etwas wert. Entscheidung: keine
+Markierung für Rares; eine, die meist irrt, wäre schlimmer als keine.
 
 Tests in `tests/test_unique_variants.py`; Gegenprobe elf Sabotagen, zwei
 (älteste statt jüngste Fassung, kein Schnitt über alle Zeilen) erst nach
