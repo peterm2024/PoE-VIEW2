@@ -72,6 +72,9 @@ def _isolated_local_state(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     monkeypatch.setattr("poe_view.services.passive_tree.fetch", lambda http=None: False)
     # Und RePoEs Gem-Daten (§4.63), im selben Job — rund 14 MB.
     monkeypatch.setattr("poe_view.services.gem_knowledge.fetch", lambda http=None: False)
+    # Und die Unique-Fassungen von Path of Building (§4.74), ebenfalls im
+    # selben Job — gut 20 Dateien von GitHub.
+    monkeypatch.setattr("poe_view.services.unique_variants.fetch", lambda http=None: False)
     # Kein Abruf bei pobb.in/pastebin (§pob_import): Wer einen Build aus
     # dem Netz braucht, reicht einen eigenen Client mit MockTransport herein.
     def _kein_netz(request):

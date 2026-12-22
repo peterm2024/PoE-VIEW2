@@ -52,8 +52,10 @@ RARITY_COLORS = {
 # Paletten, Kontrast gerechnet (ARCHITEKTUR §4.61): dunkel gegen den
 # nativ gemalten Grund #2d2d2d 7,2 / 6,2 / 6,4, hell gegen #f0f0f0
 # 6,9 / 5,6 / 5,6.
-MOD_FLAG_COLORS = {True: {"crafted": "#b4b4ff", "fractured": "#c9a96e"},
-                   False: {"crafted": "#3f3fbf", "fractured": "#7a5a1f"}}
+MOD_FLAG_COLORS = {True: {"crafted": "#b4b4ff", "fractured": "#c9a96e",
+                         "legacy": "#e8915a"},
+                   False: {"crafted": "#3f3fbf", "fractured": "#7a5a1f",
+                           "legacy": "#9c4a12"}}
 MOD_FLAG_OTHER = {True: "#b0b0b0", False: "#5f5f5f"}
 
 # Leiste "Spaltenfilter aktiv" über der Item-Liste (Grund, Text), je für

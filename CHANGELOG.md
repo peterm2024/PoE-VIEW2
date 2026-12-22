@@ -29,6 +29,19 @@ nach [SemVer](https://semver.org/lang/de/).
   Je Sitzung bewusst einzuschalten (im Gong-Fenster oder unter Settings →
   Zone Refresh), gespeichert wird es nie.
 
+- **Legacy-Uniques erkennen** (Peter: "Mir geht es in erster Linie
+  darum, zu erkennen, ob ich irgendwo Legacy-Items habe, die ich
+  aufheben sollte"). Das Suchwort `legacy` findet jedes Unique, das
+  einer älteren Fassung entspricht als der heutigen. Der Detailbereich
+  nennt die Fassung ("legacy, before 3.25.0") und hinter jeder alten
+  Zeile den heutigen Wert ("legacy, now (60-80)") oder dass es sie nicht
+  mehr gibt. Quelle sind die Unique-Daten von Path of Building, einmal
+  je Woche von GitHub geladen; GGGs API kennt kein Legacy-Merkmal, und
+  außerhalb der Wikis gibt es keine andere Liste. An Peters Bestand: von
+  157 Uniques aus Covens keines, aus Standard und SSF-Standard gut 2.900.
+  Einen Preis gibt es dafür nicht, poe.ninja unterscheidet die Fassungen
+  nicht.
+
 ### Verbessert
 
 - **Charakter und Truhe haben eigene Filter** (Peter: "Wenn ich kurz in

@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLa
 from poe_view.api.models import (Item, item_category, mod_blocks,
                                  req_attribute, req_level)
 from poe_view.services.mod_collection import BASE_STAT_KIND, base_stat_line
+from poe_view.services.unique_variants import Legacy, now_short
 from poe_view.ui import mod_bar
 from poe_view.ui.theme import MOD_FLAG_COLORS, MOD_FLAG_OTHER, RARITY_COLORS
 
@@ -317,8 +318,9 @@ class ItemDetail(QFrame):
     def show_item(self, item: Item, pixmap: QPixmap | None,
                   mark: Callable[[str, str], str] = _no_mark,
                   tail: Callable[[str, str], str] = _no_mark,
-                  price: str = "") -> None:
-        """``price`` ist der fertige Text aus ``item_table.price_text``."""
+                  price: str = "", legacy: Legacy | None = None) -> None:
+        """``price`` ist der fertige Text aus ``item_table.price_text``;
+        ``legacy`` das Urteil aus ``unique_variants`` (§4.74)."""
         self._item = item
         colour = RARITY_COLORS.get(item.frameType, "#e8e6e3")
         tags = [tag for tag, present in
@@ -332,7 +334,7 @@ class ItemDetail(QFrame):
         self._name.setStyleSheet(f"font-weight:600; font-size:13px; color:{colour};")
         dunkel = self.palette().color(self.backgroundRole()).lightnessF() < 0.5
         self._props.setText(_blocks_to_html(
-            _item_blocks(item, mark, tail, dark=dunkel, price=price)))
+            _item_blocks(item, mark, tail, dark=dunkel, price=price, legacy=legacy)))
         self.set_comparison("", "")
 
         if pixmap:
@@ -358,7 +360,8 @@ class ItemDetail(QFrame):
 def _item_blocks(item: Item,
                  mark: Callable[[str, str], str] = _no_mark,
                  tail: Callable[[str, str], str] = _no_mark,
-                 dark: bool = True, price: str = "") -> list[list[Line]]:
+                 dark: bool = True, price: str = "",
+                 legacy: Legacy | None = None) -> list[list[Line]]:
     """Die Textblöcke eines Items in der Reihenfolge des Spiels. Reine
     Datenaufbereitung ohne Qt — dadurch ohne Fenster testbar.
 
@@ -420,12 +423,26 @@ def _item_blocks(item: Item,
     def verweis(feld: str) -> str:
         return f"{MOD_LINK}{next(explizit)}" if feld == "explicitMods" else ""
 
+    # Legacy (§4.74): hinter der ersten Zeile, aus welcher Zeit das Unique
+    # stammt, hinter jeder alten Zeile das Merkmal wie "(crafted)" — mit
+    # dem heutigen Wert, damit man sieht, ob die alte Fassung besser ist.
+    alt = {z.line: z.now for z in legacy.lines} if legacy else {}
+    kopf = f" · <b>{escape(price)}</b>" if price else ""
+    if legacy:
+        kopf += _flag_html([f"legacy, before {legacy.before}"], dark)
+
+    def zusatz(feld: str, zeile: str) -> list[str]:
+        if feld != "explicitMods" or zeile not in alt:
+            return []
+        return [f"legacy, {now_short(alt[zeile])}"]
+
     return [
-        [Line(zeile, tail=f" · <b>{escape(price)}</b>" if price else "") for zeile in kind],
+        [Line(zeile, tail=kopf) for zeile in kind],
         properties,
         [Line(" · ".join(requirements))] if requirements else [],
         *[[Line(zeile, mark(feld, zeile), tail(feld, zeile)
-                + _flag_html(next(merkmale[feld], []) if feld in merkmale else [], dark),
+                + _flag_html((next(merkmale[feld], []) if feld in merkmale else [])
+                             + zusatz(feld, zeile), dark),
                 verweis(feld))
            for feld, zeile in block] for block in mod_blocks(item)],
     ]
@@ -445,7 +462,8 @@ def _flag_html(flags: Sequence[str], dark: bool = True) -> str:
     """" (crafted)" hinter einer Mod-Zeile, eingefärbt wie im Spiel."""
     farben, sonst = MOD_FLAG_COLORS[dark], MOD_FLAG_OTHER[dark]
     return "".join(
-        f' <span style="color:{farben.get(f, sonst)}">({escape(f)})</span>' for f in flags)
+        f' <span style="color:{farben.get(f.split(",")[0], sonst)}">({escape(f)})</span>'
+        for f in flags)
 
 
 def _blocks_to_html(blocks: Sequence[Sequence[Line | str]]) -> str:

@@ -172,6 +172,13 @@ ring has seen it, greener where the depth pays more.
   such as `r-r-g|r-g-r|g-r-r` work directly. Searched is everything the
   item says about itself, down to the names of the gems socketed into
   it and states such as `corrupted`, `unidentified` or `shaper`.
+- **Legacy uniques**: search for `legacy` to list every unique in your
+  holdings that is an older version than what drops today. The item
+  panel says which version it comes from ("legacy, before 3.25.0") and,
+  behind each old mod line, what that line is today ("legacy, now
+  (60-80)") or that it no longer exists — so you can see whether the old
+  version is the better one before you vendor it. Prices for legacy
+  versions do not exist: poe.ninja does not tell versions apart.
 - **League-wide search** across all loaded tabs and characters at once.
   `*` as the search text lists the entire holdings, useful for
   exporting a whole league. Tick **Selection only** to search just the
@@ -698,7 +705,11 @@ PoE-VIEW2 contacts these hosts, and no others:
   Games; it is fetched at runtime and never shipped with PoE-VIEW2.
 - **`raw.githubusercontent.com`** — GGG's own `skilltree-export`, the
   passive tree data (normal and Ruthless) for the tree window and the
-  character sheet. Downloaded at start and cached for seven days.
+  character sheet; and Path of Building's unique item data (about
+  1 MB), which lists every unique's older versions, for recognising
+  legacy uniques. Both downloaded at start and cached for seven days.
+  Path of Building marks that item data as belonging to Grinding Gear
+  Games; it is fetched at runtime and never shipped with PoE-VIEW2.
 - **`api.github.com`** — one request at startup, to see whether a newer
   PoE-VIEW2 release exists (the .exe only; kept for six hours, can be
   switched off under Settings → Updates). It sends nothing about you or

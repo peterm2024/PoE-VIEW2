@@ -324,6 +324,10 @@ class ItemTableModel(QAbstractTableModel):
         # kennt die Truhenbäume, das Model nicht; ``None`` heißt "kein
         # Truhenfach", also ein Charakter-Item.
         self.tab_type_source: Callable[[str], str | None] = lambda stash_id: None
+        # Ist dieses Item ein Legacy-Unique (§4.74)? Gesetzt vom
+        # Hauptfenster, sobald die Unique-Fassungen geladen sind; für das
+        # Suchwort "legacy" (§_build_haystack).
+        self.legacy_source: Callable[[Item], bool] = lambda item: False
 
     # --- Daten setzen -------------------------------------------------- #
 
@@ -380,8 +384,7 @@ class ItemTableModel(QAbstractTableModel):
         # mehrere f-Strings/joins/lower() — bei liga-weiten Aggregaten mit
         # zehntausenden Items spürbar langsam, Peter 2026-07-28: "All Tabs
         # liefert mir 19704 Items").
-        self._search_haystacks = [self._build_haystack(item, source)
-                                  for item, source in zip(items, self._sources)]
+        self._search_haystacks = self._haystacks()
         self.endResetModel()
         if request_icons and self._icon_requester:
             for item in items:
@@ -420,6 +423,15 @@ class ItemTableModel(QAbstractTableModel):
         (Pythons String-Hashing ist pro Prozess zufällig). Sie wird
         nirgends gespeichert, insofern unerheblich."""
         return hash((tuple(self._rows), tuple(self._sources)))
+
+    def _haystacks(self) -> list[str]:
+        return [self._build_haystack(item, source) + (" legacy" if self.legacy_source(item) else "")
+                for item, source in zip(self._items, self._sources)]
+
+    def refresh_search_haystacks(self) -> None:
+        """Nach dem Laden der Unique-Fassungen: Die gezeigten Items sollen
+        "legacy" schon jetzt finden, nicht erst nach dem nächsten Laden."""
+        self._search_haystacks = self._haystacks()
 
     @staticmethod
     def _build_haystack(item: Item, source: str) -> str:

@@ -240,7 +240,13 @@ sockets, all its mods and properties, the tab it sits in, the names of
 the <b>gems socketed into it</b> — and its state, as the game words it:
 <code>corrupted</code>, <code>"double corrupted"</code>,
 <code>unidentified</code>, <code>mirrored</code>,
-<code>fractured</code>, <code>"shaper item"</code>.</p>
+<code>fractured</code>, <code>"shaper item"</code> — and
+<code>legacy</code> for uniques that are an older version than what drops
+today. Such an item names its version in the item panel ("legacy, before
+3.25.0"), and each old line says what it is today ("legacy, now (60-80)")
+or that it no longer exists. Whether the old version is worth keeping is
+your call: no price site tells versions apart. The versions come from
+Path of Building's unique item data, downloaded once a week.</p>
 <p>Two shorthands from the game work as well: <code>ilvl:84</code> finds
 item level exactly 84, <code>tier:16</code> map tier exactly 16. Both
 combine with everything else (<code>ilvl:84 ring</code>). For ranges use

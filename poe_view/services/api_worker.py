@@ -25,7 +25,8 @@ from poe_view.api.client import ApiError, AuthError, PoeApiClient
 from poe_view.api.models import StashTab
 from poe_view.api.rate_limiter import RateLimitManager
 from poe_view.services import (gem_knowledge, icon_cache, mod_knowledge, passive_tree,
-                               poe2_probe, season_log, token_store, update_check)
+                               poe2_probe, season_log, token_store, unique_variants,
+                               update_check)
 
 log = logging.getLogger(__name__)
 
@@ -305,6 +306,7 @@ class ApiWorker(QThread):
     poe2_probe_loaded = Signal(object)         # poe2_probe.Probe
     mod_knowledge_loaded = Signal(object)      # mod_knowledge.Knowledge | None
     gem_knowledge_loaded = Signal(object)      # gem_knowledge.GemKnowledge | None
+    unique_variants_loaded = Signal(object)    # unique_variants.UniqueVariants | None
     passive_tree_updated = Signal(bool)        # neuer Baum geladen? (§4.60.15)
     # Nur bei einem NEUEREN Release — "keins" und "Frage gescheitert"
     # bleiben stumm, die Statusleiste hat dafür nichts zu sagen.
@@ -554,6 +556,10 @@ class ApiWorker(QThread):
                 # bringt. Dieselbe Quelle, dieselbe Woche.
                 gem_knowledge.ensure_fresh(self._repoe_http)
                 self.gem_knowledge_loaded.emit(gem_knowledge.load())
+                # Und die Unique-Fassungen von Path of Building (§4.74):
+                # woran ein Legacy-Unique zu erkennen ist. Eine Woche.
+                unique_variants.ensure_fresh(self._repoe_http)
+                self.unique_variants_loaded.emit(unique_variants.load())
             case FetchPassiveTreeJob():
                 vorher = passive_tree.current_id()
                 ok = passive_tree.fetch(self._repoe_http)

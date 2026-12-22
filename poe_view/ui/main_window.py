@@ -898,6 +898,8 @@ class MainWindow(QMainWindow):
         # gar keine Antwort da ist. Rein lesend verwendet: Album
         # (§4.53.1–4.53.5), Balken und Tier-Etikett am Item (§4.53.4).
         self._mod_knowledge: mod_knowledge.Knowledge | None = None
+        # Unique-Fassungen von Path of Building (§4.74): erkennt Legacy-Uniques.
+        self._unique_variants = None
         # "full" = alles einlesen, "backfill" = nur Tier-Belege und/oder
         # Hauptwerte nachtragen, "rebuild" = Zaehlstaende neu aufbauen
         # (§_restore_mod_collection).
@@ -2998,6 +3000,7 @@ class MainWindow(QMainWindow):
         w.prices_loaded.connect(self._on_prices_loaded)
         w.mod_knowledge_loaded.connect(self._on_mod_knowledge_loaded)
         w.gem_knowledge_loaded.connect(self._on_gem_knowledge_loaded)
+        w.unique_variants_loaded.connect(self._on_unique_variants_loaded)
         w.passive_tree_updated.connect(self._on_passive_tree_updated)
         w.update_available.connect(self._on_update_available)
 
@@ -3432,6 +3435,21 @@ class MainWindow(QMainWindow):
         if knowledge is not None and dialog is not None and dialog.isVisible():
             dialog.update_knowledge(knowledge)
         self._refresh_priority_views()
+
+    def _on_unique_variants_loaded(self, varianten) -> None:
+        """Die Unique-Fassungen (§4.74) — ``None`` ohne Cache und ohne Netz;
+        dann bleibt Legacy einfach unerkannt."""
+        self._unique_variants = varianten
+        if varianten is None:
+            log.info("Unique-Fassungen: kein Stand verfügbar")
+            return
+        log.info("Unique-Fassungen geladen: %d Uniques mit alten Fassungen", len(varianten))
+        self.table_model.legacy_source = lambda item: self._legacy_of(item) is not None
+        self.table_model.refresh_search_haystacks()
+        self._refresh_detail()
+
+    def _legacy_of(self, item: Item):
+        return self._unique_variants.judge(item) if self._unique_variants is not None else None
 
     def _on_gem_knowledge_loaded(self, knowledge) -> None:
         """RePoEs Gem-Daten (§4.63) — ``None`` ohne Cache und ohne Netz;
@@ -6335,7 +6353,8 @@ class MainWindow(QMainWindow):
     def _show_in_detail(self, item: Item) -> None:
         self.detail.show_item(item, self.table_model.pixmap_for(item),
                               self._mod_mark_for(item), self._mod_tail_for(item),
-                              self.table_model.price_text_for(item))
+                              self.table_model.price_text_for(item),
+                              legacy=self._legacy_of(item))
 
     def _on_priorities_changed(self, name: str, listen: dict[str, slot_priorities.SlotPriorities],
                                konto: str | None) -> None:

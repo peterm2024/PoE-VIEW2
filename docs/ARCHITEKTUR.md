@@ -145,6 +145,7 @@ PoE-VIEW2/
 │   │   ├── leveling.py         # Leveling-Plan: der nächste Punkt (§4.60.14)
 │   │   ├── pob_import.py       # Bäume/Items aus PoB-Code, pobb.in, pastebin (§4.60.9)
 │   │   ├── good_finds.py       # gute Funde erkennen (§4.66)
+│   │   ├── unique_variants.py  # Legacy-Uniques aus den PoB-Daten (§4.74)
 │   │   ├── find_wishes.py      # was ein Charakter will, aus ihm abgeleitet (§4.67)
 │   │   ├── slot_priorities.py  # Prioritätenlisten je Platz (§4.69)
 │   │   ├── priority_score.py   # ein Teil an der Liste messen (§4.69.1)
@@ -11035,6 +11036,67 @@ Gegenprobe: 14 Sabotagen, für das Lesen vom Bildschirm weitere 11, für den
 Ring weitere 17, alle gefangen.
 
 ---
+
+### 4.74 Legacy-Uniques (`services/unique_variants.py`)
+
+Peter, 2026-12-22: „Mir geht es in erster Linie darum, zu erkennen, ob
+ich irgendwo Legacy-Items habe, die ich aufheben sollte.“
+
+**Die Suche nach einer Quelle** (2026-12-22): GGGs API kennt kein
+Legacy-Merkmal — geprüft an allen 71 Feldern von 62.445 Items in Peters
+Cache; nur `isRelic` (Relikte der Legacy-Liga 2017) ist sicher. RePoE
+führt 16.745 Unique-Mods mit Spannen, aber nicht, welches Unique welche
+trägt (ein Probelauf „Wert außerhalb aller Unique-Spannen“ ergab vor
+allem Textabgleich-Fehler). Im Netz außerhalb der Wikis: poedb führt
+unter „Legacy“ nur Kosmetik, poe.ninja unterscheidet keine Fassungen
+(`variant` sind dort Mod-Varianten wie „1 Jewel“). Path of Building
+dagegen pflegt je Unique alle Fassungen (`Variant: Pre 3.19.0`,
+`Variant: Current`) und je Zeile ihre Zugehörigkeit (`{variant:1,3}`).
+
+- **Download** wie RePoE (§4.53): 22 Dateien aus `src/Data/Uniques/`
+  (darunter `Special/New.lua`) von raw.githubusercontent.com,
+  abgespeckt auf die 719 Uniques mit alten Fassungen (gut 600 KB), eine
+  Woche gültig, im selben Job (`FetchModKnowledgeJob`). Fehlt eine
+  Datei, bleibt der alte Stand — ein halber wäre schlimmer. Die Dateien
+  tragen „Item data (c) Grinding Gear Games“, deshalb Laufzeit-Download
+  statt Repo.
+- **Einlesen:** Einträge zwischen `[[` und `]]`. Der Schnellparser der
+  Probe trennte an `]],[[` und verlor jeden Eintrag nach einem
+  Abschnitts-Kommentar — rund 960 Uniques aus Peters Bestand. Basis-
+  Zeile, Kopfzeilen und `Implicits: N` werden übersprungen, Tags wie
+  `{tags:…}` entfernt. Identität und Werte wie in der Mod-Sammlung
+  (`mod_identity`, `mod_values`).
+- **Urteil** (`UniqueVariants.judge`): Legacy, wenn eine explizite Zeile
+  zu keiner heutigen Zeile derselben Art passt, wohl aber zu einer alten
+  (Wert in deren Spanne). Ein Wert, der alt UND heute passt, sagt
+  nichts. Die Fassung: die jüngste, die zu ALLEN alten Zeilen passt —
+  „before 2.6.0“ ist für ein Teil aus der Zeit vor 1.0 auch wahr, aber
+  ungenauer. Foulborn (mutiert) bleibt außen vor.
+- **Anzeige:** im Detailbereich als Merkmal wie „(crafted)“, Farbe in
+  `MOD_FLAG_COLORS["legacy"]` (dunkel #e8915a 5,8–6,9:1, hell #9c4a12
+  5,4–6,2:1 — wie „fractured“): hinter der ersten Zeile „legacy, before
+  3.25.0“, hinter jeder alten Zeile „legacy, now (60-80)“ bzw. „removed
+  since“ — nur die Zahlen der heutigen Zeile, weil der Detailbereich
+  Zeilen zählt. Suchwort `legacy` über `ItemTableModel.legacy_source`;
+  nach dem Laden werden die Suchtexte der gezeigten Items nachgerechnet.
+
+**Probe an Peters Bestand** (echter Download, 2026-12-22): Covens 157
+Uniques, 0 Legacy — die Gegenprobe gegen Fehlalarme bei frischen
+Drops. Standard 1.491 von 5.561, SSF-Standard 1.429 von 6.693, SSF
+Ruthless 4 von 120 (Ruthless hat eigene Fassungen einzelner Uniques,
+die PoB womöglich nicht führt — dort ist ein Fehlalarm möglich).
+Beispiele: Death's Harp mit 121 % Physical Damage (heute 90–105),
+Kaom's Heart mit Feuerschaden (vor 3.25.0, heute entfernt).
+
+**Was es nicht kann:** sagen, ob sich das Aufheben lohnt. Legacy heißt
+nur „alte Fassung“; ob sie besser ist, zeigt der heutige Wert daneben.
+Rares mit Legacy-Mods (aus dem Pool genommene Affixe, alte Spannen)
+erkennt es nicht — das wäre ein Abgleich gegen die RePoE-Leitern,
+unscharf durch Essenzen, Crafts und Einflüsse, und noch nicht gemessen.
+
+Tests in `tests/test_unique_variants.py`; Gegenprobe elf Sabotagen, zwei
+(älteste statt jüngste Fassung, kein Schnitt über alle Zeilen) erst nach
+einem eigenen Test mit drei Fassungen gefangen.
 
 ## 5. UI-Konzept (Hauptfenster)
 
