@@ -742,6 +742,11 @@ PoE-VIEW2 contacts these hosts, and no others:
   link of theirs (passive tree import, *Fill from build guide…*), to
   read the Path of Building code behind it.
 
+The list of this season's atlas maps and their tiers (the *Atlas* column
+of the zone table) is not downloaded: its 100 names and tiers are written
+into PoE-VIEW2, taken from the atlas page of
+[poedb.tw](https://poedb.tw/us/Atlas_of_Worlds).
+
 Beyond that, the item lookups in the right-click menu are **empty out of
 the box**. PoE-VIEW2 deliberately ships without any preconfigured
 reference site, so it never opens a third-party page on its own. If you

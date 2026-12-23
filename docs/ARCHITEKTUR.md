@@ -11350,6 +11350,44 @@ Einstellungen, Menü). Gegenprobe 27 Sabotagen; eine (Shift+Enter springt
 vorwärts) hielt zuerst, weil vor und zurück bei zwei Treffern auf
 derselben Zeile landen — jetzt mit drei.
 
+### 4.77 Fremde Datenquellen: was erlaubt ist (geprüft 2026-12-23)
+
+Peter, 2026-12-23, beim Plan eines Unique-Moduls mit der Build-Statistik
+von poe.ninja: "Müssen wir da irgendwas berücksichtigen bzgl.
+Daten-Abruf, Lizenzen, Erlaubnis?" — und dann: "überprüfe unsere anderen
+Abrufe von Third-Party-Daten". Ergebnis je Quelle, mit dem, was dort
+selbst steht (die öffentliche Liste der Hosts steht in der README unter
+"Data sources"):
+
+| Quelle | Wofür | Regeln der Quelle | Befund |
+|---|---|---|---|
+| GGG-API (`api.pathofexile.com`) | Charaktere, Truhen | Developer Docs, "API Policies" | erlaubt; eigenständige Programme "while not encouraged, permitted", öffentlicher OAuth-Client, keine kommerzielle Nutzung |
+| `grindinggear/skilltree-export` | Passivbaum | GGGs "Data Exports" | offiziell; laut GGG die *einzigen* Spieldaten außerhalb der API (dazu `atlastree-export`) |
+| `web.poecdn.com` | Icons | GGG-CDN, Adressen aus der API | erlaubt |
+| poe.ninja, Preis-Endpunkte | Value-Spalte | poe.ninja.com/docs/api | erlaubt ("supported public surface"), mit Bedingungen, siehe unten |
+| poe.ninja, Build-Endpunkte | — (Unique-Modul geplant) | ebenda | **verboten**: "not available for third-party use" (Last und Privatsphäre der Spieler) — wird nicht gebaut |
+| RePoE (`repoe-fork.github.io`) | Mod-Leitern, Gems | MIT für den Code; die Daten "owned by Grinding Gear Games and shall not be used or published without being in accordance with their terms of use" | vertretbar: nicht kommerziell, zur Laufzeit geladen, nie mitgeliefert. GGG stellt diese Daten *nicht offiziell* bereit, verbietet sie aber nicht; dasselbe tun PoB, poedb und praktisch jedes Werkzeug |
+| Path of Building (`raw.githubusercontent.com`) | Legacy-Uniques | MIT; Item-Daten "(c) Grinding Gear Games" | wie RePoE |
+| pobb.in, pastebin.com | Build-Import | pobb.in: keine veröffentlichten Bedingungen; Pastebin: Massen-Abruf nur über die Scraping-API für PRO-Konten | vertretbar: nur auf ausdrückliche Eingabe des Nutzers, genau eine Anfrage je Link |
+| `api.github.com` | Update-Hinweis, Baum-Version | GitHub-Bedingungen, 60 Anfragen/h ohne Anmeldung | erlaubt; eine Anfrage je sechs Stunden |
+| poedb.tw | Atlas-Kartenliste und Stufen (§4.75) | keine Nutzungsbedingungen gefunden, "Copyright PoEDB" | nicht zur Laufzeit; 100 Kartennamen und Stufen stehen im Code — Spielfakten, Quelle genannt (Code und README) |
+
+**poe.ninja-Bedingungen im Einzelnen** ([docs/api](https://poe.ninja/docs/api),
+gelesen 2026-12-23): eigener User-Agent — erfüllt
+(`PoE-VIEW2-price-lookup` mit Repo-Link); Zwischenspeichern und keine
+übermäßige Nutzung — erfüllt (6 h je Liga, rund 30 Anfragen je Liga und
+Nutzer); bedingte Anfragen über ETag — nicht umgesetzt, bei 6 h Abstand
+ohne Belang, ließe sich nachrüsten; "Desktop apps … should proxy these
+requests through their own backend" — nicht erfüllt und bewusst so:
+Eine Empfehlung, kein Verbot, und ein eigener Server widerspräche dem
+lokalen Grundsatz des Projekts und kostete laufend. Wieder ansehen,
+falls die Nutzerzahl stark steigt oder poe.ninja sich meldet.
+
+**Für neue Quellen gilt:** erst die Regeln der Quelle lesen, dann bauen.
+Nicht-offizielle Spieldaten nur zur Laufzeit laden, nie mitliefern,
+nie kommerziell; Fremdes nur auf ausdrückliche Eingabe des Nutzers
+abrufen, wenn es um Inhalte Dritter geht.
+
 ## 5. UI-Konzept (Hauptfenster)
 
 Ein Hauptfenster: Navigation links (Charaktere + Stash getrennt), Items
