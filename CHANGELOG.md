@@ -29,6 +29,17 @@ nach [SemVer](https://semver.org/lang/de/).
   Je Sitzung bewusst einzuschalten (im Gong-Fenster oder unter Settings →
   Zone Refresh), gespeichert wird es nie.
 
+- **Client.txt-Viewer, das erste abschaltbare Extra** (Peter: "Ich wollte
+  mir gerade die Ereignisse um einen bestimmten Zeitpunkt in einer Map
+  anschauen"). Unter Extras → Client log steht die Client.txt als eine
+  Tabelle, neueste Zeile oben: Zonen, Tode, Level-ups, /kills,
+  Atlas-Punkte, Handel, Whisper, NPC-Sätze und Systemmeldungen, je in
+  eigener Farbe. Kästchen blenden jede Art ein und aus (Technisches
+  anfangs aus), die Suche springt zur Zeile, Enter zur nächsten älteren.
+  Läuft live mit, ohne die Ansicht zu verschieben. Speichert nichts vom
+  Inhalt. Neu dazu: Settings → Extras, ein Häkchen je Modul — aus heißt
+  kein Menüeintrag und nichts läuft.
+
 - **Welche Atlas-Karten fehlen noch?** (Peter: "Mich würden die Karten
   interessieren, welche noch fehlen.") Die Zonen-Tabelle hat eine Spalte
   "Atlas": `done` für jede Karte, in der ein Atlas-Punkt kam (steht in

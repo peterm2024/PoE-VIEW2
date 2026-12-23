@@ -151,6 +151,11 @@ PoE-VIEW2/
 │   │   ├── slot_priorities.py  # Prioritätenlisten je Platz (§4.69)
 │   │   ├── priority_score.py   # ein Teil an der Liste messen (§4.69.1)
 │   │   └── item_compare.py     # Vergleich mit dem angelegten Teil (§4.68)
+│   ├── extras/                 # abschaltbare Module (§4.76)
+│   │   ├── __init__.py         # Extra, ExtraContext, an/aus in den Einstellungen
+│   │   └── client_log/         # Client.txt-Viewer (§4.76.1)
+│   │       ├── parse.py        # Zeilen einordnen, Datei nachlesen
+│   │       └── window.py       # Tabelle, Kästchen, Suche
 │   └── ui/                     # Widgets und Fenster
 │       ├── main_window.py      # Hauptfenster: verdrahtet Worker und Widgets
 │       ├── theme.py            # Farbkonstanten
@@ -11246,6 +11251,104 @@ Tests in `tests/test_atlas.py` (20) und zwei Verdrahtungstests in
 sie das Ergebnis nicht ändert, nur den Hinweis im Log — jetzt mit eigenem
 Test; dazu vier für die Stufe (fehlt, nicht sortiert, Ruthless, keine
 Liga), alle gefangen.
+
+### 4.76 Abschaltbare Extras (`poe_view/extras`)
+
+Peter, 2026-12-22: "Was hältst du von einer Plugin-Struktur? Lab und
+Delve als Plugins zum runterladen zur Verfügung stellen statt im
+Programm integriert. Zusätzlich würden später dann noch Heist und
+Kingsmarch hinzukommen." Download-Plugins habe ich abgeraten: fremder
+Code, den die .exe ausführt, wäre ein Sicherheitsthema; die .exe würde
+kaum kleiner (Delve und Lab sind rund 5.300 Zeilen von 54 MB, fast alles
+ist Qt und Python); ein Plugin könnte keine Bibliothek mitbringen, die
+die .exe nicht schon hat; und Versionen müssten zueinander passen.
+Stattdessen Module im Programm, je eins in einem eigenen Ordner, einzeln
+abschaltbar (Peter: "Ja, Module klingen gut"). Gebaut wird die
+Schnittstelle mit dem ersten neuen Extra, nicht auf Vorrat — das ist der
+Client.txt-Viewer (§4.76.1, Peter: "Dann mach mal das erste Modul").
+
+**Die Schnittstelle ist so klein wie das, was das erste Modul braucht:**
+
+- `Extra` (Schlüssel, Menütext, Tooltip, Beschreibung, `open`, `close`)
+  und `all_extras()`, das die Module ausdrücklich importiert — so packt
+  PyInstaller sie mit, ohne den Ordner durchsuchen zu müssen.
+- `ExtraContext` beim Öffnen: das Elternfenster und eine *Funktion* für
+  den Pfad der Client.txt (er kann sich in den Einstellungen ändern,
+  während ein Fenster offen ist).
+- Ein Menüeintrag je Modul unter 🧰 Extras, hinter einem Strich unter den
+  festen Einträgen.
+- Ein Häkchen je Modul im neuen Reiter **Settings → Extras**, gespeichert
+  als `extras/<key>/enabled` in `ui-settings.ini`, voreingestellt an (ein
+  neues Modul soll man finden). Aus heißt: kein Menüeintrag, ein offenes
+  Fenster geht zu (`Extra.close`), nichts läuft.
+
+Zonenwechsel und Client.txt-Zeilen als Ereignisse an die Module gibt es
+noch nicht. Sie kommen, wenn Lab oder Delve umziehen und sie wirklich
+brauchen; dann ziehen beide einzeln um, je mit eigenem Commit und eigener
+Prüfung (ToDo, "Extras als abschaltbare Module").
+
+#### 4.76.1 Client.txt-Viewer (`extras/client_log`)
+
+Peter, 2026-12-23: "Ich wollte mir gerade die Ereignisse um einen
+bestimmten Zeitpunkt in einer Map anschauen, was dort alles passiert
+ist." Mein erster Vorschlag, eine Gliederung nach Zonen-Besuchen mit
+einem Feld "Go to time", fiel durch: "Keine Gliederung, eine
+durchgehende Liste/Tabelle wäre mir lieber. Das Feld 'Go to time'
+benötigen wir nicht, dazu haben wir ja die freie Suche, welche dann zur
+entsprechenden Zeile springt. Gefiltert wird lediglich durch die
+Kästchen." Neue Zeilen stehen oben. Vor dem Einbau lief eine
+eigenständige Demo an seiner echten Datei ("ok, sieht gut aus").
+
+**Arten statt Rohzeilen.** Gezählt an Peters Client.txt (151.665 Zeilen):
+gut 85 % sind technische Meldungen. `parse.classify` ordnet jede Zeile
+einer von zwölf Arten zu (Zone, Death, Level up, /kills, Atlas point,
+Trade, Identify, Whisper, Chat channel, NPC / chat, System, Technical);
+"Technical" ist anfangs aus. Zwei Fallen, beide in der Demo gefunden:
+
+- Zeilen der Form "Name: Text" sind meist NPC-Sätze, aber je 6.858
+  "Tile hash:" und "Doodad hash:" und 447 Grafikkarten-Zeilen sehen
+  genauso aus — sie sind technisch.
+- "Successfully allocated passive skill … name: Shaping the Mountains"
+  sieht ebenso aus, ist aber für "was ist passiert" interessant: direkt
+  nach einem Atlas-Punkt steht, welcher Atlas-Knoten es wurde. Das und
+  Verbindungsabbrüche zählen als "System".
+
+**Suchen springt, filtert nicht.** Beim Tippen (150 ms nach dem letzten
+Buchstaben) zum neuesten Treffer, in die Mitte der Ansicht; Enter zum
+nächsten älteren, Shift+Enter zurück, am Ende von vorn; daneben
+"3 of 17". Gesucht wird in Zeit, Art und Text, ohne Groß/klein.
+
+**Kein Filtermodell.** Das Modell führt die Liste der sichtbaren Zeilen
+selbst (`_visible`, neueste zuerst) und zu jeder Zeile einen
+vorbereiteten Suchtext. Bei 150.000 Zeilen ist ein Kästchen eine
+einfache Schleife und die Suche ein Durchlauf über Zeichenketten statt
+über `index().data()` je Zelle. Die ganze Datei lädt in gut einer
+Sekunde.
+
+**Live, ohne dass die Ansicht wegspringt.** Alle zwei Sekunden liest
+`LogTail` nur, was dazukam — ganze Zeilen; eine angefangene wartet, eine
+kürzere Datei (frische Client.txt nach einem Update) beginnt von vorn.
+Neue sichtbare Zeilen kommen oben hinein. Liest man weiter unten, rückt
+die Bildlaufleiste um ebenso viele Zeilen weiter. Das setzt voraus, dass
+sie in Zeilen zählt: `ScrollPerItem` ist deshalb ausdrücklich gesetzt
+(nativ unter dem windows11-Stil geprüft).
+
+**Farben gerechnet**, je für dunkles und helles Design (`parse.KINDS`):
+auf beiden Zeilenstreifen mindestens 5:1, nativ gemalt gemessen
+5,6–13,8:1. Zonen und Tode fett, aber nur in der Textspalte — fett in
+der Zeitspalte schnitt die Uhrzeit ab, wie auch `ResizeToContents`, das
+nur die beim ersten Zeichnen sichtbaren Zeilen misst. Die beiden ersten
+Spalten haben deshalb feste Breiten nach der Schrift.
+
+**Gemerkt** werden die Kästchen und die Fenstergröße
+(`extras/client_log/…`). **Nichts gespeichert** wird vom Inhalt: Chat und
+Whisper enthalten Namen anderer Spieler.
+
+Tests in `tests/test_client_log.py` (48: Einordnung, Nachlesen, Tabelle,
+Suche, Kästchen, Mitlaufen, Fenster öffnen/schließen, Modul an/aus,
+Einstellungen, Menü). Gegenprobe 27 Sabotagen; eine (Shift+Enter springt
+vorwärts) hielt zuerst, weil vor und zurück bei zwei Treffern auf
+derselben Zeile landen — jetzt mit drei.
 
 ## 5. UI-Konzept (Hauptfenster)
 

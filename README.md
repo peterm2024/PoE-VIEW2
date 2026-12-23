@@ -692,6 +692,19 @@ they read Path of Exile's own `Client.txt`.
   Without the ring, type your Sulphite and depth under **Add reading…**:
   two readings in one trip show how much XP each Sulphite brought.
 
+Below a line in the same menu sit the **optional extras**. Each can be
+switched off under **Settings → Extras**; it then disappears from the
+menu and stops running.
+
+- **Client log** (🧰 Extras → 📜 Client log): Path of Exile's
+  `Client.txt` as one table, newest line first — zone changes, deaths,
+  level-ups, /kills, atlas points, trades, whispers, NPC lines and
+  system messages, each in its own colour. Tick boxes show and hide each
+  type (technical lines start hidden); the search jumps to the newest
+  matching line, Enter to the next older one, Shift+Enter back. It
+  follows the file live without moving what you are reading. It only
+  reads; nothing from the log is stored.
+
 ## Data sources
 
 PoE-VIEW2 contacts these hosts, and no others:

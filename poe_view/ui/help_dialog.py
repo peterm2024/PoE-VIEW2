@@ -386,6 +386,15 @@ Mine Encampment</i>). <b>Going back to the camp works the same way</b>:
 point at <i>Visit: Mine Encampment</i>, hold the ring key and
 double-click. That click ends or pauses the delve; without it the last
 node has no end. The <b>?</b> next to the key explains it step by step.</p>
+<p><b>Extras → 📜 Client log</b> shows Path of Exile's <code>Client.txt</code>
+as one table, newest line first: zone changes, deaths, level-ups,
+<code>/kills</code>, atlas points, trades, whispers, NPC lines and system
+messages. The tick boxes above it show or hide each type; technical lines
+start hidden. The search does not filter — it jumps to the newest matching
+line, <b>Enter</b> to the next older one, <b>Shift+Enter</b> back. New
+lines come in at the top while you play, and what you are reading stays
+where it is. Like every optional extra, it can be switched off under
+<b>Settings → Extras</b>.</p>
 <p><b>Chamber times:</b> moving on to the next chamber shows, for six
 seconds at the top left, how long the last one took against your best
 in that very chamber (<i>best 0:27 · +0:02</i>, gold for a new best),

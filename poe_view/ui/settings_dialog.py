@@ -57,7 +57,8 @@ class SettingsDialog(QDialog):
                 kills_reminder_enabled: bool = False, lab_board_enabled: bool = True,
                 lab_stopwatch_enabled: bool = False,
                 lab_splits_enabled: bool = True,
-                find_overlay_enabled: bool = True, go_session: bool = False) -> None:
+                find_overlay_enabled: bool = True, go_session: bool = False,
+                extras: list[tuple[str, str, bool]] | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("PoE-VIEW2 — Settings")
         self.resize(720, 420)
@@ -72,6 +73,7 @@ class SettingsDialog(QDialog):
                                                  find_overlay_enabled, go_session),
                     "Zone Refresh")
         tabs.addTab(self._build_updates_tab(update_check_enabled), "Updates")
+        tabs.addTab(self._build_extras_tab(extras or []), "Extras")
         layout.addWidget(tabs)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
@@ -324,3 +326,24 @@ class SettingsDialog(QDialog):
 
     def result_update_check_enabled(self) -> bool:
         return self._update_check_box.isChecked()
+
+    # --- Reiter "Extras" (§4.76) ------------------------------------------ #
+
+    def _build_extras_tab(self, extras: list[tuple[str, str, bool]]) -> QWidget:
+        """Ein Häkchen je Modul: ``(Schlüssel, Beschreibung, an)``."""
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        layout.addWidget(QLabel(
+            "Optional tools under 🧰 Extras. An extra you switch off disappears "
+            "from the menu\nand stops running; its window closes."))
+        self._extra_checks: dict[str, QCheckBox] = {}
+        for key, beschreibung, an in extras:
+            box = QCheckBox(beschreibung)
+            box.setChecked(an)
+            layout.addWidget(box)
+            self._extra_checks[key] = box
+        layout.addStretch(1)
+        return tab
+
+    def result_extras_enabled(self) -> dict[str, bool]:
+        return {key: box.isChecked() for key, box in self._extra_checks.items()}

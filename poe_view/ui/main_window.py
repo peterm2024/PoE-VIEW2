@@ -36,6 +36,7 @@ from poe_view.services import (atlas, cache_backup, cache_writer, data_cache, de
                                icon_cache, mod_collection, mod_knowledge,
                                lab_runs, league_log, poe2_probe, price_cache,
                                season_log, xp_history, zone_catalog)
+from poe_view import extras
 from poe_view.services.delve_map import MapStore
 from poe_view.services.experience import (death_loss, experience_multiplier, penalty_caption,
                                           time_to_next_level)
@@ -1514,10 +1515,23 @@ class MainWindow(QMainWindow):
         self._delve_action.triggered.connect(self._open_delve_window)
         self._extras_menu.addAction(self._delve_action)
 
+        # Abschaltbare Module (§4.76, poe_view/extras): unter einem Strich,
+        # je eins mit eigenem Häkchen unter Settings > Extras.
+        self._extras_menu.addSeparator()
+        self._extra_actions: dict[str, QAction] = {}
+        for extra in extras.all_extras():
+            aktion = QAction(extra.title, self)
+            aktion.setToolTip(extra.tooltip)
+            aktion.triggered.connect(lambda _c=False, e=extra: e.open(self._extra_context()))
+            aktion.setVisible(extras.is_enabled(extra.key))
+            self._extras_menu.addAction(aktion)
+            self._extra_actions[extra.key] = aktion
+
         self._extras_button = QToolButton()
         self._extras_button.setText("🧰 Extras")
         self._extras_button.setToolTip(
-            "Mod collection, zone table, Labyrinth best times and Delve trips")
+            "Mod collection, zone table, Labyrinth best times, Delve trips "
+            "and the optional extras (Settings > Extras)")
         self._extras_button.setAutoRaise(True)
         self._extras_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self._extras_button.setMenu(self._extras_menu)
@@ -7824,7 +7838,9 @@ class MainWindow(QMainWindow):
                                 lab_stopwatch_enabled=self._load_lab_setting(self._LAB_STOPWATCH_KEY),
                                 lab_splits_enabled=self._load_lab_setting(self._LAB_SPLITS_KEY),
                                 find_overlay_enabled=self._load_find_overlay_enabled(),
-                                go_session=self._go_session)
+                                go_session=self._go_session,
+                                extras=[(e.key, e.description, extras.is_enabled(e.key))
+                                        for e in extras.all_extras()])
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._save_tool_entries(dialog.result_entries())
             column_config = dialog.result_column_config()
@@ -7841,6 +7857,22 @@ class MainWindow(QMainWindow):
             self._save_lab_setting(self._LAB_SPLITS_KEY, dialog.result_lab_splits_enabled())
             self._save_find_overlay_enabled(dialog.result_find_overlay_enabled())
             self._set_go_session(dialog.result_go_session())
+            self._apply_extras_enabled(dialog.result_extras_enabled())
+
+    def _extra_context(self) -> extras.ExtraContext:
+        return extras.ExtraContext(parent=self, client_log_path=lambda: self._client_log_path)
+
+    def _apply_extras_enabled(self, enabled: dict[str, bool]) -> None:
+        """Häkchen aus Settings > Extras: merken, Menüeintrag zeigen oder
+        verbergen, ein abgeschaltetes Modul schließt sein Fenster."""
+        for extra in extras.all_extras():
+            if extra.key not in enabled:
+                continue
+            an = enabled[extra.key]
+            extras.set_enabled(extra.key, an)
+            self._extra_actions[extra.key].setVisible(an)
+            if not an:
+                extra.close()
 
     def _on_status(self, text: str) -> None:
         """Reiner Verlaufstext — Busy-Zustand kommt separat über busy_changed
@@ -8649,6 +8681,8 @@ class MainWindow(QMainWindow):
             self._raw_data_viewer.close()
         if self._poe2_viewer is not None:
             self._poe2_viewer.close()
+        for extra in extras.all_extras():
+            extra.close()
         # Die Login-Dialoge hängen als Kinder am Hauptfenster (§4.47) und
         # gingen mit ihm ohnehin zu. Ausdrücklich schließen kostet nichts
         # und macht die Absicht sichtbar, statt sie Qts Aufräumen zu
