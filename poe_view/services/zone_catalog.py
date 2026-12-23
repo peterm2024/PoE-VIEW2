@@ -421,6 +421,11 @@ class ZoneRecord:
     name: str
     category: str
     leagues: dict[str, LeagueStats] = field(default_factory=dict)
+    # Nur für die Anzeige, nie gespeichert (§atlas.annotate): Liga →
+    # "done"/"open" für Karten des laufenden Atlas, und ``placeholder``
+    # für eine Atlas-Karte, die in der Liga nie betreten wurde.
+    atlas: dict[str, str] = field(default_factory=dict)
+    placeholder: bool = False
 
     def stats(self, league: str | None) -> LeagueStats:
         """Die Zahlen einer Liga, oder — mit ``None`` — aller zusammen.

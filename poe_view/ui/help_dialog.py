@@ -173,6 +173,15 @@ average — the game writes nothing when you quit, so the last zone of an
 evening would otherwise run until the next start.
 The zone display next to it names the level of the zone you are in, and
 once the experience penalty bites, the share you still get there.</p>
+<p><b>Atlas</b> shows which maps of this season's atlas you still need:
+<code>done</code> for every map that gave you an atlas point (the game
+notes that in <code>Client.txt</code>), <code>open</code> for the rest.
+Atlas maps you have never entered in the chosen league appear as grey
+rows with their tier (left empty in Ruthless, whose tiers differ), and
+the counter at the top reads e.g. <i>atlas 64/100</i> — the
+same number the atlas shows in game. Type <code>open</code> into the
+column's filter to list only the missing maps. Each league has its own
+atlas; the column appears once a league has its first atlas point.</p>
 <p><b>Column filters</b> sit in the row of fields right below the column
 names. They accept comparisons, so <code>&gt;=20</code> on Quality or
 <code>&lt;45</code> on iLvl work as expected. A filtered column is also

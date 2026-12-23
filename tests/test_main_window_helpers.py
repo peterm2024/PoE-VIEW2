@@ -11432,6 +11432,58 @@ def test_the_open_zone_table_follows_every_zone_change(qapp, tmp_path) -> None:
         win.worker.wait(5000)
 
 
+def test_the_zone_table_marks_atlas_maps_done_and_adds_the_missing_ones(qapp, tmp_path) -> None:
+    """Peter, 2026-12-22/23: welche Karten des Atlas noch fehlen. Port
+    gab einen Atlas-Punkt und ist "done"; die übrigen 99 Karten stehen
+    als Platzhalter in derselben Liga (§atlas.annotate)."""
+    from poe_view.services import atlas
+    log = tmp_path / "Client.txt"
+    _zonen_log(log, [("20:00:00", 70, "MapWorldsPort", "Port", "77"),
+                     ("20:05:00", 60, "HideoutSlum", "Hideout", "1")])
+    zeilen = log.read_text(encoding="utf-8").splitlines()
+    zeilen.insert(3, "2026/09/30 20:04:00 1 abc [INFO Client 1] : "
+                     "You have received an Atlas Skill Point.")
+    log.write_text("\n".join(zeilen) + "\n", encoding="utf-8")
+    win = MainWindow()
+    try:
+        win._client_log_path = log
+        win._account_name = "TestAccount#1234"
+        records = win._load_zone_records()
+        port = next(r for r in records if r.area_id == "MapWorldsPort")
+        (liga, stand), = port.atlas.items()
+        assert stand == atlas.DONE
+        assert atlas.progress(records, liga) == (1, 100)
+        assert sum(1 for r in records if r.placeholder) == 99
+    finally:
+        win.worker.stop()
+        win.worker.wait(5000)
+
+
+def test_a_broken_atlas_does_not_keep_the_zone_table_from_loading(
+        qapp, tmp_path, monkeypatch) -> None:
+    """Der Atlas ist eine Zugabe: Geht er schief, kommt die Tabelle
+    trotzdem, nur ohne Atlas-Spalte."""
+    from poe_view.services import atlas
+
+    def kaputt(*_a, **_k):
+        raise ValueError("kaputt")
+
+    monkeypatch.setattr(atlas, "annotate", kaputt)
+    log = tmp_path / "Client.txt"
+    _zonen_log(log, [("20:00:00", 70, "MapWorldsPort", "Port", "77"),
+                     ("20:05:00", 60, "HideoutSlum", "Hideout", "1")])
+    win = MainWindow()
+    try:
+        win._client_log_path = log
+        win._account_name = "TestAccount#1234"
+        records = win._load_zone_records()
+        assert any(r.area_id == "MapWorldsPort" for r in records)
+        assert not any(r.placeholder for r in records)
+    finally:
+        win.worker.stop()
+        win.worker.wait(5000)
+
+
 def test_mods_zones_lab_and_delve_sit_behind_the_extras_button(qapp) -> None:
     """Peter, 2026-12-21: die vier Nachschlage-Fenster stehen nicht mehr
     einzeln in der Leiste, sondern im Menü hinter "Extras"."""

@@ -29,6 +29,18 @@ nach [SemVer](https://semver.org/lang/de/).
   Je Sitzung bewusst einzuschalten (im Gong-Fenster oder unter Settings →
   Zone Refresh), gespeichert wird es nie.
 
+- **Welche Atlas-Karten fehlen noch?** (Peter: "Mich würden die Karten
+  interessieren, welche noch fehlen.") Die Zonen-Tabelle hat eine Spalte
+  "Atlas": `done` für jede Karte, in der ein Atlas-Punkt kam (steht in
+  der Client.txt), sonst `open`. Karten des Atlas, die in der Liga nie
+  betreten wurden, stehen als graue Zeilen dabei (Peter: "als
+  dunkelgraue Zeilen bereits unter 'Map'"), schon mit ihrer Stufe
+  (außer in Ruthless, das eigene Stufen hat), und der Zähler oben nennt
+  den Stand, z. B. "atlas 64/100" — genau die Zahl des Atlas im Spiel.
+  Filter `open` in der Spalte zeigt nur die fehlenden. Je Liga und nur
+  für die laufende Season; die Kartenliste stammt von poedb.tw und steht
+  fest im Programm.
+
 - **Legacy-Uniques erkennen** (Peter: "Mir geht es in erster Linie
   darum, zu erkennen, ob ich irgendwo Legacy-Items habe, die ich
   aufheben sollte"). Das Suchwort `legacy` findet jedes Unique, das

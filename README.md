@@ -628,6 +628,14 @@ they read Path of Exile's own `Client.txt`.
   **Updates itself** on every zone change while it is open, keeping your
   filters, expanded zones and scroll position; there is a ⟳ Refresh
   button too.
+  **Atlas** says `done` for every map of this season's atlas that gave
+  you an atlas point and `open` for the rest; atlas maps you have never
+  entered in that league show up as grey rows with their tier (not in
+  Ruthless, whose tiers differ), and the counter above the
+  table reads e.g. "atlas 64/100", the same number as the atlas in game.
+  Filter the column for `open` to see just the maps you still need.
+  Read from `Client.txt`, per league, for leagues with at least one
+  atlas point.
   **Expand a zone** to see one row per monster level, each with its own
   visits, deaths and average time. A zone does not have a tier — a visit
   does: maps are numbered items ("Map (Tier 4)") that send you to a map

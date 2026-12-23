@@ -48,6 +48,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFileDialog, QH
                                QMessageBox, QPushButton, QTreeView,
                                QVBoxLayout, QWidget)
 
+from poe_view.services import atlas
 from poe_view.services.csv_export import sanitize_filename
 from poe_view.ui.column_filter import (PLACEHOLDER, FilterBar, FilterHeader,
                                        expression_matches)
@@ -103,12 +104,22 @@ def _league_choices(records: list[ZoneRecord]) -> list[str]:
 #
 # "XP %" ist der Anteil, den der Charakter dort JETZT noch bekommt (Peter,
 # 2026-12-19) — direkt neben dem Level, dessen Tönung dasselbe grob sagt.
-COLUMNS = ("Group", "Zone", "Tier", "Monster Level", "XP %", "Visits", "Entries",
-           "Deaths", "Monsters", "XP/h", "Avg. time", "Last seen", "Area id")
-(_GROUP_COL, _NAME_COL, _TIER_COL, _LEVEL_COL, _SHARE_COL, _VISITS_COL, _ENTRIES_COL,
- _DEATHS_COL, _MONSTERS_COL, _XP_COL, _TIME_COL, _SEEN_COL, _ID_COL) = range(13)
+#
+# "Atlas" (Peter, 2026-12-23) sagt je Karte des laufenden Atlas "done"
+# oder "open" (§services/atlas); die Karten, die in der Liga nie betreten
+# wurden, stehen als gedimmte Zeilen dabei — "die geholten Zones als
+# dunkelgraue Zeilen bereits unter Map in der Tabelle anzeigen".
+COLUMNS = ("Group", "Zone", "Atlas", "Tier", "Monster Level", "XP %", "Visits",
+           "Entries", "Deaths", "Monsters", "XP/h", "Avg. time", "Last seen", "Area id")
+(_GROUP_COL, _NAME_COL, _ATLAS_COL, _TIER_COL, _LEVEL_COL, _SHARE_COL, _VISITS_COL,
+ _ENTRIES_COL, _DEATHS_COL, _MONSTERS_COL, _XP_COL, _TIME_COL, _SEEN_COL,
+ _ID_COL) = range(14)
 
 _HEADER_TOOLTIPS = {
+    _ATLAS_COL: "Maps of this season's atlas: \"done\" once the map gave you an "
+                "atlas point,\n\"open\" otherwise. Grey rows are atlas maps you "
+                "have not entered in this league.\nRead from Client.txt; shown "
+                "for leagues with at least one atlas point.",
     _VISITS_COL: "Separate runs. Going back into the same map — after a "
                  "vendor trip or a death —\nis still the same visit. "
                  "Hideouts and towns count every entry.",
@@ -208,6 +219,19 @@ def _monster_tooltip(zahlen, category: str = "") -> str | None:
 # Sortierrolle wie in der Item-Tabelle: "70–77" ist als Text sinnlos
 # sortierbar, als Zahl (höchster gesehener Level) nicht.
 NUMERIC_SORT_ROLE = Qt.ItemDataRole.UserRole + 1
+
+
+# Die gedimmten Atlas-Zeilen: Schrift zu 40 % Richtung Grund gemischt.
+# Nicht ``theme.dimmed_text`` (50 %): Nativ gemessen (2026-12-23, dunkles
+# Windows) stand das auf dem helleren Zeilenstreifen #393939 bei 3,9:1.
+# Mit 40 % #ababab: 5,0:1 auf #393939, 6,0:1 auf #2d2d2d, und noch klar
+# dunkler als die normale Schrift (13,8:1). Hell: #666666 auf Weiß 5,7:1.
+_PLATZHALTER_DIMMUNG = 0.4
+
+
+def placeholder_text(palette: QPalette) -> QColor:
+    return blend(palette.color(QPalette.ColorRole.Text),
+                 palette.color(QPalette.ColorRole.Base), _PLATZHALTER_DIMMUNG)
 
 
 class ZoneTreeModel(QAbstractItemModel):
@@ -364,10 +388,12 @@ class ZoneTreeModel(QAbstractItemModel):
 
     def _zone_data(self, record: ZoneRecord, col: int, role):
         """Die zusammengefasste Zeile eines Gebiets."""
+        if record.placeholder:
+            return self._placeholder_data(record, col, role)
         zahlen = record.stats(self._league)
         tier = record.tier_text(self._league)
         if role == Qt.ItemDataRole.DisplayRole:
-            return (record.category, record.name or "–", tier,
+            return (record.category, record.name or "–", self._atlas_text(record), tier,
                     record.level_text(self._league),
                     _share_text(self._share(record, self._best_level(record))),
                     str(zahlen.visits), str(zahlen.entries),
@@ -409,13 +435,48 @@ class ZoneTreeModel(QAbstractItemModel):
             return self._shade(record, self._best_level(record))
         return None
 
+    def _atlas_text(self, record: ZoneRecord) -> str:
+        return record.atlas.get(self._league, "") if self._league is not None else ""
+
+    def _atlas_tooltip(self, record: ZoneRecord) -> str | None:
+        stand = self._atlas_text(record)
+        if stand == atlas.DONE:
+            return "Atlas: done — this map gave you an atlas point."
+        if stand == atlas.OPEN:
+            return ("Atlas: open — not entered in this league yet." if record.placeholder
+                    else "Atlas: open — entered, but no atlas point yet.")
+        return None
+
+    def _placeholder_data(self, record: ZoneRecord, col: int, role):
+        """Eine Atlas-Karte, die in dieser Liga nie betreten wurde: nur
+        Gruppe, Name, Atlas-Stand und die Stufe laut Kartenliste, gedimmt
+        (§services/atlas). Leere Zahlen statt Nullen — "0 Visits" sähe aus
+        wie gemessen."""
+        tier = atlas.tier_of(record.name, self._league)
+        if role == Qt.ItemDataRole.DisplayRole:
+            return {_GROUP_COL: record.category, _NAME_COL: record.name,
+                    _ATLAS_COL: self._atlas_text(record),
+                    _TIER_COL: str(tier) if tier else ""}.get(col, "")
+        if role == NUMERIC_SORT_ROLE:
+            if col == _TIER_COL:
+                return tier or -1
+            if col in (_GROUP_COL, _NAME_COL, _ATLAS_COL, _ID_COL, _SEEN_COL):
+                return (self._placeholder_data(record, col, Qt.ItemDataRole.DisplayRole)
+                        or "").lower()
+            return -1
+        if role == Qt.ItemDataRole.ForegroundRole:
+            return QBrush(placeholder_text(QGuiApplication.palette()))
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return self._atlas_tooltip(record)
+        return None
+
     def _row_tooltip(self, record: ZoneRecord, zahlen, by_level: dict,
                      level_teil: str | None) -> str | None:
         """Derselbe Tooltip über jeder Spalte: Level, XP, Monster und Zeit,
         je ein Absatz, Unbekanntes fehlt. Anfangs hatte jede dieser Spalten
         ihren eigenen, die übrigen keinen — Peter wusste gar nicht, dass es
         sie gibt (2026-12-19: "für jede Spalte die gleiche Information")."""
-        teile = [level_teil, self._xp_tooltip(by_level),
+        teile = [self._atlas_tooltip(record), level_teil, self._xp_tooltip(by_level),
                  _monster_tooltip(zahlen, record.category),
                  (f"{zahlen.visits} visits ({zahlen.entries} entries), "
                   f"{_dauer_text(zahlen.seconds) or '0 s'} in total"
@@ -473,7 +534,7 @@ class ZoneTreeModel(QAbstractItemModel):
         tier = (map_tier_from_level(level)
                 if record.category in TIER_CATEGORIES else None)
         if role == Qt.ItemDataRole.DisplayRole:
-            return ("", "", str(tier) if tier else "",
+            return ("", "", "", str(tier) if tier else "",
                     str(level) if level != NO_LEVEL else "–",
                     _share_text(self._share(record, level)),
                     str(zahlen.visits), str(zahlen.entries),
@@ -647,6 +708,9 @@ class ZoneFilterProxy(QSortFilterProxyModel):
         # Ruthless gibt es keine Vaal-Side-Areas.
         if not record.seen_in(model.league()):
             return False
+        # Über alle Ligen hinweg gibt es keinen einen Atlas (§atlas.annotate).
+        if record.placeholder and model.league() is None:
+            return False
         if self._group and record.category != self._group:
             return False
         for spalte, ausdruck in self._column_filters.items():
@@ -683,7 +747,10 @@ def export_zones(path: str, records: list[ZoneRecord],
                             "Total seconds", "Average seconds", "Last seen",
                             "Kills counted", "Kill seconds", "Kills per minute",
                             "Monsters per visit", "Base XP per hour",
-                            "XP seconds", "Runs counted", "Kills per run"])
+                            "XP seconds", "Runs counted", "Kills per run",
+                            # Hinten angehängt, damit bestehende Auswertungen
+                            # ihre Spalten an derselben Stelle finden.
+                            "Atlas"])
         for record in records:
             namen = [league] if league is not None else sorted(record.leagues)
             for name in namen:
@@ -706,6 +773,7 @@ def export_zones(path: str, records: list[ZoneRecord],
                         round(w.xp_seconds) if w.xp_seconds else "",
                         w.runs or "",
                         round(w.run_kills / w.runs) if w.runs else "",
+                        record.atlas.get(name, ""),
                     ])
 
 
@@ -1096,13 +1164,21 @@ class ZoneTableDialog(QDialog):
         # Gesamt sind die Zonen DIESER Liga, nicht alle im Katalog: Sonst
         # stünde nach dem Wechsel auf eine Liga mit zwei Zonen "2 of 4"
         # da, als versteckte ein Filter zwei davon.
-        sichtbar = self._proxy.rowCount()
+        #
+        # Die gedimmten Atlas-Karten zählen nicht mit: Sie sind keine
+        # betretenen Zonen. Für sie steht dahinter der Atlas-Stand.
         liga = self._model.league()
-        gesamt = sum(1 for zeile in range(self._model.rowCount())
-                     if self._model.record_at(zeile).seen_in(liga))
-        self._count_label.setText(
-            f"{sichtbar} zones" if sichtbar == gesamt
-            else f"{sichtbar} of {gesamt} zones")
+        sichtbar = sum(1 for zeile in range(self._proxy.rowCount())
+                       if not self._model.record_at(self._proxy.mapToSource(
+                           self._proxy.index(zeile, 0)).row()).placeholder)
+        alle = [self._model.record_at(zeile) for zeile in range(self._model.rowCount())]
+        gesamt = sum(1 for r in alle if r.seen_in(liga) and not r.placeholder)
+        text = (f"{sichtbar} zones" if sichtbar == gesamt
+                else f"{sichtbar} of {gesamt} zones")
+        stand = atlas.progress(alle, liga)
+        if stand is not None:
+            text += f" · atlas {stand[0]}/{stand[1]}"
+        self._count_label.setText(text)
         # "last time", nicht "last session": Gemerkt wird auch, wenn nur
         # dieses Fenster zu- und wieder aufging.
         self._filter_bar.update_filters(

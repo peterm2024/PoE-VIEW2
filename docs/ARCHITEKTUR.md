@@ -121,6 +121,7 @@ PoE-VIEW2/
 │   │   ├── poe2_probe.py       # PoE2-Rohdaten-Abzug (§4.43)
 │   │   ├── zone_watcher.py     # liest die Client.txt mit (§4.19)
 │   │   ├── zone_catalog.py     # jede Zone mit Monsterlevel, Besuchen, Kills (§4.56)
+│   │   ├── atlas.py            # Atlas der Season: fertige und fehlende Karten (§4.75)
 │   │   ├── league_log.py       # wer hat wann in welcher Liga gespielt (§4.56.4)
 │   │   ├── season_log.py       # welche Season lief wann (§4.56.3)
 │   │   ├── experience.py       # Strafformel: was eine Zone noch an XP bringt (§4.56)
@@ -11132,6 +11133,95 @@ Markierung für Rares; eine, die meist irrt, wäre schlimmer als keine.
 Tests in `tests/test_unique_variants.py`; Gegenprobe elf Sabotagen, zwei
 (älteste statt jüngste Fassung, kein Schnitt über alle Zeilen) erst nach
 einem eigenen Test mit drei Fassungen gefangen.
+
+### 4.75 Atlas: welche Karten fehlen noch? (`services/atlas.py`)
+
+Peter, 2026-12-22: "Mich würden die Karten interessieren, welche noch
+fehlen." Den Atlas-Baum wollte er ausdrücklich nicht ("da gibt es
+genügend, die sich um die Tree-Planung kümmern"), und der stünde ohnehin
+nur hinter der Berechtigung `account:league_accounts`, die unsere
+Anmeldung nicht hat (`ggg-api.md`).
+
+**Fertig = ein Atlas-Punkt kam in der Karte.** Die Client.txt schreibt
+`: You have received an Atlas Skill Point.` ohne Kartennamen, aber
+während man in der Karte ist; die Zone ist die des letzten
+`You have entered` davor (`zone_watcher.atlas_points`). Gemessen an
+Peters Log seit dem Covens-Start: 65 Punkte, je einer in 64
+verschiedenen Karten plus einer im Maven's Crucible, keine Karte doppelt.
+Der Atlas im Spiel zeigte dazu "64/100" (Peters Screenshot, 2026-12-23).
+Nicht verwechseln mit `You have received 2 Atlas Passive Respec Points.`
+— die erste Zählung nahm diese Zeile mit und kam auf 66.
+
+**Welche Karten es gibt, steht fest im Programm** (`atlas.MAPS`). Eine
+abrufbare Quelle gibt es nicht:
+
+| Quelle | Ergebnis |
+|---|---|
+| GGG-API | kein Atlas-Fortschritt; Karten-Items heißen nur "Map (Tier 6)" |
+| poe.ninja | führt aus demselben Grund keine einzelnen Karten mehr |
+| poewiki.net | Bot-Prüfung (Anubis) vor jedem Abruf |
+| RePoE (3.30.0.9.2) | 219 Kartenzonen, aber feste Stufen: für 6 von 68 Covens-Karten stimmte die Stufe, keine Atlas-Tabelle |
+| poedb.tw "Atlas of Worlds" | Atlas-Grafik mit allen Knotennamen — die Quelle |
+
+Von den 116 Kartenknoten der poedb-Grafik fallen 16 Sonderknoten weg
+(vier Watchstone-Plätze, vier Shaper-Wächter, Vaal Temple, Valdo's
+Oubliette, Abomination, Blighted Lands, Citadel, Fortress, Sanctuary,
+Ziggurat). Übrig bleiben genau 100, die Zahl des Spiels, und alle 64
+fertigen Karten sind darunter; die 36 fehlenden lagen alle im roten
+Bereich, weiße und gelbe waren komplett. Zur Laufzeit von poedb laden
+wäre wackelig (Cloudflare, HTML auslesen) und brächte wenig: Der Atlas
+ändert sich mit großen Patches, nicht täglich. **Bei einem großen Patch
+prüfen**, ob die Gesamtzahl im Spiel noch `len(MAPS)` ist; Punkte in
+Karten außerhalb der Liste zählt das Log mit ("außerhalb der
+Kartenliste").
+
+**Anzeige: in der Zonen-Tabelle, kein eigenes Fenster.** Zuerst war ein
+eigener Atlas-Teil geplant; Peter, 2026-12-23: "Außerdem könnten wir die
+geholten Zones als dunkelgraue Zeilen bereits unter 'Map' in der Tabelle
+anzeigen." Daraus wurde:
+
+- Spalte **Atlas** mit `done`/`open` für jede Karte aus `MAPS`
+  (filterbar: `open` listet genau die fehlenden).
+- Karten, die in der Liga nie betreten wurden, als **Platzhalter-Zeilen**:
+  nur Gruppe, Name, Atlas-Stand und Stufe, sonst leer statt Null ("0
+  Visits" sähe aus wie gemessen), Schrift zu 40 % Richtung Grund gemischt. Nicht
+  `theme.dimmed_text` (50 %): nativ auf dem helleren Zeilenstreifen
+  #393939 nur 3,9:1; mit 40 % 5,0:1 dort und 5,9:1 auf #2d2d2d.
+- Der Zähler nennt nur betretene Zonen und dahinter `atlas 64/100`.
+- Platzhalter und Stand entstehen beim Laden (`MainWindow.
+  _load_zone_records` → `atlas.annotate`), nie im gespeicherten Katalog —
+  sie sind aus der Client.txt jederzeit neu zu bilden. Ein Fehler dabei
+  lässt die Tabelle ohne Atlas-Spalte stehen.
+
+**Je Liga ein Atlas, nur in der laufenden Season.** Covens und SSF
+Covens haben getrennte Atlanten; die Liga eines Punkts kommt aus
+derselben Zuordnung wie die Besuche (§4.56.4). Gezählt wird ab dem
+Beginn der laufenden Season (`season_log`), weil `MAPS` deren Atlas ist.
+Eine Liga ohne einen einzigen Punkt bekommt keine Atlas-Spalte: Ob dort
+gar nicht gemappt wurde oder alles fehlt, ist nicht zu unterscheiden,
+und 100 graue Zeilen in einer Leveling-Liga wären Rauschen. Über "All
+leagues" gibt es keinen einen Atlas, dort fehlen die Platzhalter.
+
+**Die Stufe offener Karten** (Peter, 2026-12-23: "Der Tier sollte bei
+den offenen Karten auch schon drin stehen") steht in `atlas.TIERS`, von
+derselben poedb-Seite (je Karte "Tier: N"). Gegengeprüft an allen 68
+Karten, die Peter in Covens betrat: gemessene Stufe (Monsterlevel − 67)
+und poedb stimmen jedes Mal. Ruthless hat eigene Stufen
+(`poe-verhalten.md`, Colonnade 6 statt 5), dort bleibt die Zelle leer —
+lieber keine Zahl als eine falsche. Nur die Stufe, kein Monsterlevel
+und keine XP-Tönung: Die übrigen Spalten bleiben gemessenen Werten
+vorbehalten.
+
+Die CSV bekommt "Atlas" als **letzte** Spalte, damit bestehende
+Auswertungen ihre Spalten an derselben Stelle finden; Platzhalter haben
+keine Stufe und damit keine CSV-Zeile.
+
+Tests in `tests/test_atlas.py` (20) und zwei Verdrahtungstests in
+`tests/test_main_window_helpers.py`; Gegenprobe 16 Sabotagen, eine
+(Punkte außerhalb der Liste nicht mehr ausgesondert) hielt zuerst, weil
+sie das Ergebnis nicht ändert, nur den Hinweis im Log — jetzt mit eigenem
+Test; dazu vier für die Stufe (fehlt, nicht sortiert, Ruthless, keine
+Liga), alle gefangen.
 
 ## 5. UI-Konzept (Hauptfenster)
 

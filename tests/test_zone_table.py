@@ -17,22 +17,25 @@ from poe_view.services.league_log import UNKNOWN
 from poe_view.services.zone_catalog import (MAP, REST, SIDE_AREA, STORY,
                                             LeagueStats, LevelStats,
                                             ZoneRecord)
-from poe_view.ui.zone_table import (NUMERIC_SORT_ROLE, ZoneFilterProxy,
+from poe_view.ui.zone_table import (COLUMNS, NUMERIC_SORT_ROLE, ZoneFilterProxy,
                                     ZoneTableDialog, ZoneTreeModel, _dauer_text,
                                     _league_choices, export_zones)
 
-_GROUP_COL = 0
-_NAME_COL = 1
-_TIER_COL = 2
-_LEVEL_COL = 3
-_SHARE_COL = 4
-_VISITS_COL = 5
-_ENTRIES_COL = 6
-_DEATHS_COL = 7
-_MONSTERS_COL = 8
-_XP_COL = 9
-_TIME_COL = 10
-_ID_COL = 12
+# Über den Spaltennamen, nicht als feste Zahl: Mit der Atlas-Spalte
+# (2026-12-23) rückten alle dahinter um eins.
+_GROUP_COL = COLUMNS.index("Group")
+_NAME_COL = COLUMNS.index("Zone")
+_ATLAS_COL = COLUMNS.index("Atlas")
+_TIER_COL = COLUMNS.index("Tier")
+_LEVEL_COL = COLUMNS.index("Monster Level")
+_SHARE_COL = COLUMNS.index("XP %")
+_VISITS_COL = COLUMNS.index("Visits")
+_ENTRIES_COL = COLUMNS.index("Entries")
+_DEATHS_COL = COLUMNS.index("Deaths")
+_MONSTERS_COL = COLUMNS.index("Monsters")
+_XP_COL = COLUMNS.index("XP/h")
+_TIME_COL = COLUMNS.index("Avg. time")
+_ID_COL = COLUMNS.index("Area id")
 
 ALLFLAME = "Allflame"
 MIRAGE = "SSF Ruthless (earlier)"

@@ -274,6 +274,38 @@ def deaths_since(log_path: Path, cutoff: datetime) -> dict[str, list[datetime]]:
     return gefunden
 
 
+_ATLAS_POINT_LINE = ": You have received an Atlas Skill Point."
+
+
+def atlas_points(log_path: Path, since: datetime | None = None) -> list[tuple[datetime, str]]:
+    """Jeder Atlas-Punkt ab ``since`` mit der Zone, in der er kam (§atlas).
+
+    Peter, 2026-12-22: "Mich würden die Karten interessieren, welche noch
+    fehlen." Die Zeile nennt keine Karte, aber sie kommt IN der Karte:
+    Gemessen an Peters Client.txt seit dem Covens-Start 66 Punkte, je
+    einer in 64 verschiedenen Karten plus zwei im Maven's Crucible —
+    keine Karte zweimal, und der Atlas im Spiel zeigte genau "64/100"."""
+    gefunden: list[tuple[datetime, str]] = []
+    try:
+        raw = log_path.read_bytes()
+    except OSError:
+        log.warning("Atlas-Punkte: Client.txt nicht lesbar: %s", log_path)
+        return gefunden
+    zone = ""
+    for line in raw.decode("utf-8", errors="replace").splitlines():
+        if ": You have entered " in line:
+            treffer = _ZONE_LINE.search(line)
+            if treffer:
+                zone = treffer.group(1)
+            continue
+        if _ATLAS_POINT_LINE not in line:
+            continue
+        zeit = _line_time(line)
+        if zeit is not None and zone and (since is None or zeit >= since):
+            gefunden.append((zeit, zone))
+    return gefunden
+
+
 class ZoneStay(NamedTuple):
     """Ein Aufenthalt in einer Zone: betreten, verlassen (``None`` =
     noch drin), angezeigter Name, Gebiets-Kennung, Instanz und

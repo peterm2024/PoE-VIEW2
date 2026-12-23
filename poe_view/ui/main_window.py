@@ -31,7 +31,7 @@ from poe_view import __version__, config
 from poe_view.api.models import (Character, Item, StashTab,
                                  dominant_category, is_ggg_suffix, item_category)
 from poe_view.api.ninja import PriceIndex
-from poe_view.services import (cache_backup, cache_writer, data_cache, delve_log,
+from poe_view.services import (atlas, cache_backup, cache_writer, data_cache, delve_log,
                                delve_ocr, gem_xp_log,
                                icon_cache, mod_collection, mod_knowledge,
                                lab_runs, league_log, poe2_probe, price_cache,
@@ -44,7 +44,7 @@ from poe_view.services import (find_wishes, good_finds, item_compare, pob_import
                                priority_score, slot_priorities)
 from poe_view.services import (kills_log, passive_tree, tree_history, update_check,
                                zone_loot_log)
-from poe_view.services.zone_watcher import (ZoneWatcher, deaths_since,
+from poe_view.services.zone_watcher import (ZoneWatcher, atlas_points, deaths_since,
                                               is_rest_area,
                                               resolve_client_log_path, zone_stays)
 from poe_view.services.api_worker import (ApiWorker, BootstrapJob,
@@ -7694,15 +7694,26 @@ class MainWindow(QMainWindow):
         Aktualisieren-Knopf im Dialog und der Zonenwechsel
         (§_refresh_open_zone_table). Kostet auf Peters 11-MB-Log rund
         180 ms (gemessen 2026-10-01: Aufenthalte 122, Tode 25,
-        Liga-Marken 30)."""
+        Liga-Marken 30).
+
+        Danach der Atlas-Stand (§atlas.annotate): Punkte erst ab dem
+        Beginn der laufenden Season, denn die Kartenliste ist die dieser
+        Season. Er geht nur in die Anzeige, nicht in den Katalog."""
         pfad = self._client_log_path
         if pfad is None:
             return None
+        liga_von = self._league_lookup(pfad)
         records = zone_catalog.refresh_from_log(
-            pfad, self._account_name or "", self._league_lookup(pfad),
+            pfad, self._account_name or "", liga_von,
             [zeit for zeiten in deaths_since(pfad, datetime.min).values()
              for zeit in zeiten])
-        return sorted(records.values(), key=lambda r: (r.category, r.name))
+        liste = sorted(records.values(), key=lambda r: (r.category, r.name))
+        try:
+            beginn = max((s.start for s in season_log.load()), default=None)
+            liste = atlas.annotate(liste, atlas_points(pfad, beginn), liga_von)
+        except Exception:  # noqa: BLE001 — der Atlas darf die Tabelle nicht verhindern
+            log.exception("Atlas-Stand nicht ermittelbar")
+        return liste
 
     def _refresh_open_zone_table(self) -> None:
         """Die Zonen-Tabelle nachziehen, wenn sie offen ist (Peter,
