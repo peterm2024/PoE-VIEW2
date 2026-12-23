@@ -8067,6 +8067,27 @@ Katalog lässt sich das nicht aus der Client.txt nachbauen** — sie
 kennt keine Erfahrung. Wechselt die Katalog-VERSION, beginnt die
 Spalte von vorn.
 
+**Nachgebessert 2026-12-23** (Peter: "Warum fehlen eigentlich in der
+Tabelle XP/h-Werte?"). Gemessen an seinem Covens-Katalog: 11 von 68
+Karten ohne Wert, 7 weitere mit unter der Hälfte gemessener Zeit.
+
+- *Kurze Abstecher stören nicht mehr.* Carcass blieb leer: Der
+  Abschnitt 23:58–00:06 enthielt neben Carcass fünf Sekunden eines
+  Rücksprungs nach Caldera. Jetzt zählt ein Abschnitt, wenn alle
+  Nebenzonen zusammen unter 30 Sekunden bleiben
+  (`_ZONE_XP_GRACE_S`, dieselbe Grenze wie `_KILL_GRACE_S` bei den
+  /kills-Ablesungen); die ganze Erfahrung geht an die längste Zone, mit
+  deren Zeit. Wirkt nur ab jetzt — verworfene Abschnitte lassen sich
+  nicht nachholen.
+- *Zu wenig gemessen heißt leer.* Caldera zeigte 3,2 M: gemessen waren
+  60 von 465 Sekunden, ausgerechnet das Einsammeln nach dem Boss. Die
+  Tabelle zeigt XP/h nur noch, wenn mindestens die Hälfte der
+  Aufenthaltszeit gemessen ist (`zone_table._XP_MIN_COVERAGE`), je
+  Zeile — Zusammenfassung und Stufe für sich. Sonst bleibt die Zelle
+  leer, und der Tooltip nennt den gemessenen Anteil. Eine Karte ohne
+  beendeten Aufenthalt (sie läuft noch) zeigt ihre Messung. Wirkt
+  sofort, auch auf alte Werte; gespeichert wird weiter alles.
+
 **Bewusst NICHT gebaut: Map-Mods.** Peters Einwand, als ich die
 Zuordnung verschwundener Karten-Items vorschlug: "die Maps [bekommen]
 ihre Mods erst oft im Map Device ... ohne Screen-Capture [würde] nichts
@@ -8082,9 +8103,12 @@ Getestet: `tests/test_experience.py` (wirksamer Level, Sicherheitszone),
 `tests/test_zone_catalog.py` (Buchen und Speichern, Kills-Marke bleibt,
 Summe über Ligen), `tests/test_main_window_helpers.py` (vor der Strafe
 gebucht, sechs Ausschlüsse, Verdrahtung über eine echte
-Veröffentlichung), `tests/test_zone_table.py` (Spalte mit heutiger
-Strafe und Zusammenfassung, leer, drei Farben, Hideout und unbekannte
-Stufe, beste Stufe). Gegenprobe mit zwölf Sabotagen, alle fallen.
+Veröffentlichung, kurzer Abstecher, 30 Sekunden zusammen),
+`tests/test_zone_table.py` (Spalte mit heutiger Strafe und
+Zusammenfassung, leer, drei Farben, Hideout und unbekannte Stufe, beste
+Stufe, unter/über der Hälfte gemessen, laufende Karte). Gegenprobe mit
+zwölf Sabotagen, alle fallen; für die Nachbesserung zehn weitere, alle
+gefangen.
 
 ### 4.57 Hinweis auf neue Versionen (`services/update_check.py`)
 

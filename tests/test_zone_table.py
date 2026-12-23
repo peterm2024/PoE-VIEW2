@@ -1088,6 +1088,49 @@ def test_without_measurements_the_xp_column_is_empty(qapp) -> None:
     assert model.index(0, _XP_COL).data(NUMERIC_SORT_ROLE) == -1
 
 
+def _bazaar_teilweise(gemessen_71: float):
+    """Bazaar mit 750 s Aufenthalt auf Stufe 71, davon ``gemessen_71``
+    mit Erfahrung; Stufe 72 ohne Messung."""
+    bazaar = _bazaar()
+    stufe = bazaar.leagues[ALLFLAME].by_level[71]
+    stufe.xp_base, stufe.xp_seconds = 25_000 * gemessen_71, gemessen_71   # 90 M/h
+    return bazaar
+
+
+def test_xp_stays_empty_while_less_than_half_the_time_is_measured(qapp) -> None:
+    """Peter, 2026-12-23 ("ja bitte"): Caldera zeigte 3,2 M, gemessen waren
+    60 von 465 Sekunden — das Einsammeln nach dem Boss. Unter der Hälfte
+    bleibt die Zelle leer, und der Tooltip sagt warum."""
+    model = ZoneTreeModel([_bazaar_teilweise(360.0)], league=ALLFLAME)
+    eltern = model.index(0, 0)
+    stufe71 = next(model.index(r, _XP_COL, eltern) for r in range(model.rowCount(eltern))
+                   if model.index(r, _LEVEL_COL, eltern).data() == "71")
+    assert stufe71.data() == ""
+    assert stufe71.data(NUMERIC_SORT_ROLE) == -1
+    assert "only 48% of the time" in stufe71.data(Qt.ItemDataRole.ToolTipRole)
+    # Die Zusammenfassung: 360 von 1488 s — ebenso leer.
+    assert model.index(0, _XP_COL).data() == ""
+    assert model.index(0, _XP_COL).data(NUMERIC_SORT_ROLE) == -1
+
+
+def test_xp_shows_once_half_the_time_is_measured(qapp) -> None:
+    model = ZoneTreeModel([_bazaar_teilweise(375.0)], league=ALLFLAME)
+    eltern = model.index(0, 0)
+    stufe71 = next(model.index(r, _XP_COL, eltern) for r in range(model.rowCount(eltern))
+                   if model.index(r, _LEVEL_COL, eltern).data() == "71")
+    assert stufe71.data() == "90.0 M"
+    assert stufe71.data(NUMERIC_SORT_ROLE) == pytest.approx(90_000_000)
+
+
+def test_a_zone_still_running_shows_its_measured_xp(qapp) -> None:
+    """Die laufende Karte steht noch ohne beendeten Aufenthalt im Katalog
+    (§zone_catalog.add_experience) — dort gilt die Messung."""
+    port = record_by_level("MapWorldsPort", "Port", MAP, {ALLFLAME: {
+        75: LevelStats(xp_base=2_500_000, xp_seconds=100.0)}})
+    model = ZoneTreeModel([port], league=ALLFLAME)
+    assert model.index(0, _XP_COL).data() == "90.0 M"
+
+
 def _farbe(model, zeile, eltern=None):
     from PySide6.QtCore import QModelIndex
     pinsel = model.index(zeile, _LEVEL_COL, eltern or QModelIndex()).data(

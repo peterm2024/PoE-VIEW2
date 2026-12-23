@@ -129,8 +129,10 @@ _HEADER_TOOLTIPS = {
     _TIME_COL: "Average time per visit, all entries of a map added up.",
     _XP_COL: "Experience per hour your character would get here NOW: the pace "
              "measured before the\nlevel penalty, times today's penalty. "
-             "Measured from publications covering exactly one zone,\n"
-             "without a death. Fills in as you play.",
+             "Measured from publications covering one zone\n(a detour of "
+             "under 30 seconds into another is fine), without a death. "
+             "Shown once at least\nhalf of your time there is measured. "
+             "Fills in as you play.",
     _LEVEL_COL: "Shaded by how much experience your character still gets "
                 "here:\ngreen 100 %, yellow 50 % or more, red below. A "
                 "collapsed zone shows its best level.",
@@ -174,6 +176,24 @@ def _xp_now(by_level: dict, character_level: int) -> tuple[float, float]:
              for lv, w in by_level.items() if lv != NO_LEVEL)
     sekunden = sum(w.xp_seconds for lv, w in by_level.items() if lv != NO_LEVEL)
     return (xp * 3600 / sekunden if sekunden else 0.0), sekunden
+
+
+# Unter diesem Anteil gemessener Zeit bleibt XP/h leer (Peter, 2026-12-23,
+# "ja bitte"). Anlass Caldera in Covens: 60 von 465 Sekunden gemessen —
+# ausgerechnet das Einsammeln nach dem Boss —, angezeigt 3,2 M statt rund
+# 90. Am 2026-12-23 lagen 7 von 57 Covens-Karten mit Messung darunter.
+_XP_MIN_COVERAGE = 0.5
+
+
+def _xp_shown(by_level: dict, character_level: int,
+              aufenthalt: float) -> tuple[float, float]:
+    """Wie ``_xp_now``, aber (0, 0), solange weniger als die Hälfte der
+    Aufenthaltszeit gemessen ist. Ohne beendeten Aufenthalt (die Karte
+    läuft noch, ``aufenthalt`` 0) gilt die Messung."""
+    rate, sekunden = _xp_now(by_level, character_level)
+    if aufenthalt > 0 and sekunden < _XP_MIN_COVERAGE * aufenthalt:
+        return 0.0, 0.0
+    return rate, sekunden
 
 
 def _share_text(anteil: float | None) -> str:
@@ -399,7 +419,8 @@ class ZoneTreeModel(QAbstractItemModel):
                     str(zahlen.visits), str(zahlen.entries),
                     str(zahlen.deaths) if zahlen.deaths else "",
                     _monster_text(zahlen),
-                    _xp_text(*_xp_now(zahlen.by_level, self._character_level)),
+                    _xp_text(*_xp_shown(zahlen.by_level, self._character_level,
+                                        zahlen.seconds)),
                     _dauer_text(zahlen.average_seconds),
                     zahlen.last_seen.replace("T", " "),
                     record.area_id)[col]
@@ -422,7 +443,8 @@ class ZoneTreeModel(QAbstractItemModel):
             if col == _MONSTERS_COL:
                 return zahlen.monsters_estimate if zahlen.monsters_measured else -1
             if col == _XP_COL:
-                rate, sekunden = _xp_now(zahlen.by_level, self._character_level)
+                rate, sekunden = _xp_shown(zahlen.by_level, self._character_level,
+                                           zahlen.seconds)
                 return rate if sekunden else -1
             if col == _TIME_COL:
                 return zahlen.average_seconds
@@ -476,7 +498,8 @@ class ZoneTreeModel(QAbstractItemModel):
         je ein Absatz, Unbekanntes fehlt. Anfangs hatte jede dieser Spalten
         ihren eigenen, die übrigen keinen — Peter wusste gar nicht, dass es
         sie gibt (2026-12-19: "für jede Spalte die gleiche Information")."""
-        teile = [self._atlas_tooltip(record), level_teil, self._xp_tooltip(by_level),
+        teile = [self._atlas_tooltip(record), level_teil,
+                 self._xp_tooltip(by_level, zahlen.seconds),
                  _monster_tooltip(zahlen, record.category),
                  (f"{zahlen.visits} visits ({zahlen.entries} entries), "
                   f"{_dauer_text(zahlen.seconds) or '0 s'} in total"
@@ -512,10 +535,14 @@ class ZoneTreeModel(QAbstractItemModel):
         anteil = self._share(record, level)
         return None if anteil is None else _ampel_brush(anteil)
 
-    def _xp_tooltip(self, by_level: dict) -> str | None:
+    def _xp_tooltip(self, by_level: dict, aufenthalt: float = 0.0) -> str | None:
         rate, sekunden = _xp_now(by_level, self._character_level)
         if not sekunden:
             return None
+        if not _xp_shown(by_level, self._character_level, aufenthalt)[1]:
+            return (f"XP measured over only {sekunden / aufenthalt:.0%} of the time here "
+                    f"({_dauer_text(sekunden) or '0 s'} of {_dauer_text(aufenthalt)}) — "
+                    f"too little for a rate, so XP/h stays empty.")
         basis = sum(w.xp_base for lv, w in by_level.items() if lv != NO_LEVEL) * 3600 / sekunden
         wer = (f"at character level {self._character_level}"
                if self._character_level else "without a character level, so no penalty")
@@ -540,7 +567,8 @@ class ZoneTreeModel(QAbstractItemModel):
                     str(zahlen.visits), str(zahlen.entries),
                     str(zahlen.deaths) if zahlen.deaths else "",
                     _monster_text(zahlen),
-                    _xp_text(*_xp_now({level: zahlen}, self._character_level)),
+                    _xp_text(*_xp_shown({level: zahlen}, self._character_level,
+                                        zahlen.seconds)),
                     _dauer_text(zahlen.average_seconds),
                     zahlen.last_seen.replace("T", " "), "")[col]
         if role == NUMERIC_SORT_ROLE:
@@ -560,7 +588,8 @@ class ZoneTreeModel(QAbstractItemModel):
             if col == _MONSTERS_COL:
                 return zahlen.monsters_estimate if zahlen.monsters_measured else -1
             if col == _XP_COL:
-                rate, sekunden = _xp_now({level: zahlen}, self._character_level)
+                rate, sekunden = _xp_shown({level: zahlen}, self._character_level,
+                                           zahlen.seconds)
                 return rate if sekunden else -1
             if col == _TIME_COL:
                 return zahlen.average_seconds

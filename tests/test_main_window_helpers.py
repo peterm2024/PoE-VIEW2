@@ -12636,6 +12636,34 @@ def test_these_stretches_are_not_credited(qapp, aenderung) -> None:
         _schliessen(win)
 
 
+def test_a_short_detour_still_credits_the_main_zone(qapp) -> None:
+    """Peter, 2026-12-23: "Warum fehlen eigentlich in der Tabelle
+    XP/h-Werte?" — Carcass blieb leer, weil sein Abschnitt fünf Sekunden
+    eines Rücksprungs nach Caldera enthielt. Unter 30 Sekunden geht die
+    ganze Erfahrung an die Hauptzone, mit deren Zeit; die Hauptzone ist
+    die längste, egal an welcher Stelle sie steht."""
+    from poe_view.services.experience import experience_multiplier
+    win = MainWindow()
+    try:
+        stufe = _zonen_xp(win, _punkt(zones=(("Atoll", "MapWorldsAtoll", 77, 5.0),
+                                             ("The Blood Aqueduct", "2_9_1", 61, 145.0))))
+        assert stufe.xp_seconds == 145
+        assert stufe.xp_base == pytest.approx(200_000 / experience_multiplier(79, 61))
+    finally:
+        _schliessen(win)
+
+
+def test_detours_of_thirty_seconds_together_spoil_the_stretch(qapp) -> None:
+    """Die Grenze gilt für alle Nebenzonen zusammen."""
+    win = MainWindow()
+    try:
+        assert _zonen_xp(win, _punkt(zones=(("The Blood Aqueduct", "2_9_1", 61, 120.0),
+                                            ("Atoll", "MapWorldsAtoll", 77, 15.0),
+                                            ("Cells", "MapWorldsCells", 68, 15.0)))) is None
+    finally:
+        _schliessen(win)
+
+
 def test_a_real_publication_credits_its_zone(qapp, monkeypatch) -> None:
     """Die Verdrahtung: Nach einer Veröffentlichung aus genau einer Zone
     landet die Erfahrung im Katalog — ohne dass jemand die Methode von

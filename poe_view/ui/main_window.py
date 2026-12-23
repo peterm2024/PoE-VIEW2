@@ -5343,19 +5343,32 @@ class MainWindow(QMainWindow):
     # wahre Strafe liegen kann.
     _ZONE_XP_MIN_SHARE = 0.02
 
+    # So lange darf eine zweite Kampfzone in einem Abschnitt stehen, ohne
+    # ihn unbrauchbar zu machen — dieselbe Grenze wie bei den /kills-
+    # Ablesungen (§zone_catalog._KILL_GRACE_S). Anlass (Peter, 2026-12-23,
+    # "Warum fehlen eigentlich in der Tabelle XP/h-Werte?"): Carcass blieb
+    # leer, weil sein Abschnitt fünf Sekunden eines Rücksprungs nach
+    # Caldera enthielt; 11 von 68 Covens-Karten hatten keinen Wert.
+    _ZONE_XP_GRACE_S = 30.0
+
     def _note_zone_experience(self, name: str, point: XpPoint) -> None:
         """Die Erfahrung eines Abschnitts seiner Zone gutschreiben — vor der
         Strafe (§zone_catalog.add_experience).
 
-        Nur ein Abschnitt aus genau EINER Kampfzone, ohne Tod, mit
-        Zuwachs und nicht geschätzt: Zwei Zonen ließen sich nicht teilen,
-        ein Tod zöge die Zahl ins Minus (Sulphur Vents, 2026-10-03), ein
-        geschätzter Abschnitt ist keine Messung. Länger als eine Stunde
-        heißt Pause, wie überall im Katalog. Ein Fehler hier darf die
+        Nur ein Abschnitt aus EINER Kampfzone, ohne Tod, mit Zuwachs und
+        nicht geschätzt: Zwei Zonen ließen sich nicht teilen, ein Tod zöge
+        die Zahl ins Minus (Sulphur Vents, 2026-10-03), ein geschätzter
+        Abschnitt ist keine Messung. Weitere Zonen mit zusammen unter
+        ``_ZONE_XP_GRACE_S`` stören nicht: Die ganze Erfahrung geht an die
+        Hauptzone, gerechnet mit deren Zeit. Länger als eine Stunde heißt
+        Pause, wie überall im Katalog. Ein Fehler hier darf die
         XP-Rechnung nicht stören."""
-        if point.estimated or point.deaths or len(point.zones) != 1 or point.level <= 0:
+        if point.estimated or point.deaths or not point.zones or point.level <= 0:
             return
-        zone, area_id, level, sekunden = point.zones[0]
+        haupt = max(point.zones, key=lambda z: z[3])
+        if sum(z[3] for z in point.zones) - haupt[3] >= self._ZONE_XP_GRACE_S:
+            return
+        zone, area_id, level, sekunden = haupt
         gewinn = point.gain
         if not area_id or level <= 0 or gewinn <= 0 or not 0 < sekunden <= 3600:
             return

@@ -56,6 +56,15 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Verbessert
 
+- **XP/h in der Zonen-Tabelle öfter und verlässlicher** (Peter: "Warum
+  fehlen eigentlich in der Tabelle XP/h-Werte?"). Ein kurzer Abstecher
+  in eine andere Karte (zusammen unter 30 Sekunden) verdirbt die Messung
+  nicht mehr — vorher blieb z. B. Carcass leer, weil fünf Sekunden
+  Caldera im selben Abschnitt lagen. Und ein Wert erscheint erst, wenn
+  mindestens die Hälfte der Zeit in der Karte gemessen ist: Caldera
+  zeigte 3,2 M, gemessen waren nur die 60 Sekunden Einsammeln nach dem
+  Boss. Der Tooltip nennt dann den gemessenen Anteil.
+
 - **Prioritätenlisten landen in Dokumente\PoE-VIEW2.** "Save as…" schlug
   nur einen Dateinamen vor, und Windows öffnete im Arbeitsordner des
   Programms — bei Peter lag eine Liste so im Projektordner neben dem

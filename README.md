@@ -614,7 +614,9 @@ they read Path of Exile's own `Client.txt`.
   **XP/h** is what your character would earn there *now*: the pace
   measured before the level penalty, times today's penalty, so it stays
   right as you level up. It fills in from now on, from publications that
-  cover exactly one zone. The **monster level** cell is shaded by how
+  cover one zone (a detour of under 30 seconds into another is fine),
+  and shows once at least half of your time there is measured — the
+  tooltip says how much is. The **monster level** cell is shaded by how
   much experience you still get there: green at 100 %, yellow from 50 %,
   red below. **Hover anywhere on a row** for the details: every level
   seen, the experience you still get, and how long the rates were

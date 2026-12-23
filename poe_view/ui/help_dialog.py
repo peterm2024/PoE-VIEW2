@@ -165,7 +165,10 @@ to <code>/kills</code>: two readings with exactly one map in between give
 a pace, and the pace times the average visit gives the number. Readings
 with two maps in between cannot be split and are left out.
 <b>XP/h</b> is what your character would get there now: the pace measured
-before the level penalty, times today's penalty. The <b>Monster Level</b>
+before the level penalty, times today's penalty. It needs a stretch of
+play in one zone (a detour of under 30 seconds is fine) and appears once
+at least half of your time there is measured; until then the tooltip
+says how much is. The <b>Monster Level</b>
 cell is shaded green where you still get all the experience, yellow from
 50 %, red below, and <b>XP %</b> next to it gives the exact share at your
 current level — for a collapsed zone, that of its best level. A stay longer than an hour counts as a visit but not towards the
