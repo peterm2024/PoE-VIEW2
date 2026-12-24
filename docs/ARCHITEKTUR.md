@@ -11537,7 +11537,12 @@ Seite gesucht hat. Kein extra Aufruf."
 - **Wann ein Knopf erscheint:** nach dem ersten Öffnen über das
   Rechtsklick-Menü (`_open_tool_url` merkt den Rechner in
   `external_tools/visited_hosts`), solange ein aktiver Eintrag auf ihn
-  zeigt. Ein Knopf je Rechner; der Tooltip nennt die Einträge dazu. Die
+  zeigt. Ein Knopf je Seite; der Tooltip nennt die Einträge dazu.
+  "Seite" heißt Rechnername ohne `www.` (Peter, 2026-12-24: "Wir haben
+  hier zweimal das gleiche Symbol" — Favorit pathofexile.com,
+  Trade-Eintrag www.pathofexile.com); die Startseite behält den Namen
+  aus dem Eintrag. Ältere gemerkte Besuche mit `www.` zählen weiter, ihre
+  Symbole holt der nächste Start neu aus der Edge-Ablage. Die
   Leiste baut `_refresh_site_links` neu, beim Start, nach einem neuen
   Besuch und nach OK in den Settings. Platz: rechts außen, links neben
   der Uhr (Peter: "probiere die Position mal links neben dem

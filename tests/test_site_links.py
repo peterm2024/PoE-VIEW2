@@ -37,8 +37,8 @@ def test_only_visited_sites_with_an_active_entry_get_a_button() -> None:
 
 
 def test_two_entries_of_one_site_share_one_button() -> None:
-    gefunden = site_links.sites([NINJA_A, WIKI, NINJA_B], {"poe.ninja", "www.poewiki.net"})
-    assert [s.host for s in gefunden] == ["poe.ninja", "www.poewiki.net"]
+    gefunden = site_links.sites([NINJA_A, WIKI, NINJA_B], {"poe.ninja", "poewiki.net"})
+    assert [s.host for s in gefunden] == ["poe.ninja", "poewiki.net"]
     assert gefunden[0].names == ("poe.ninja Currency", "poe.ninja Search")
     assert gefunden[1].label == "poewiki.net"
 
@@ -160,7 +160,7 @@ def test_icons_are_taken_from_the_compact_window_s_profile(win, tmp_path, monkey
     monkeypatch.setattr(compact_browser, "profile_dir", lambda: profil)
     win._open_tool_url("https://www.poewiki.net/wiki/Chaos_Orb")
     win._harvest_site_icons()
-    assert site_links.icon_path("www.poewiki.net").read_bytes() == b"wiki-png"
+    assert site_links.icon_path("poewiki.net").read_bytes() == b"wiki-png"
 
 
 def test_the_settings_dialog_refreshes_the_buttons(win, monkeypatch) -> None:
@@ -194,7 +194,7 @@ def test_a_visit_without_an_icon_looks_again_after_edge_has_stored_it(win, monke
     win._open_tool_url("https://www.poewiki.net/wiki/Chaos_Orb")
     assert [ms for ms, _ in geplant] == [20_000, 60_000]
     assert all(fn == win._harvest_site_icons for _, fn in geplant)
-    site_links.save_icons({"www.poewiki.net": b"png"})
+    site_links.save_icons({"poewiki.net": b"png"})
     geplant.clear()
     win._open_tool_url("https://www.poewiki.net/wiki/Exalted_Orb")
     assert geplant == []
@@ -260,3 +260,21 @@ def test_the_menu_fills_in_the_viewer_s_league_and_skips_empty_entries(win) -> N
     next(a for a in win._build_item_tools_menu(ring).actions()
          if a.text() == "Open in ninja uniques").trigger()
     assert geoeffnet == ["https://poe.ninja/poe1/economy/covens/unique-accessories/kalandras-touch-iron-ring"]
+
+
+
+def test_www_and_the_bare_name_are_one_site() -> None:
+    """Peter, 2026-12-24: "Wir haben hier zweimal das gleiche Symbol" —
+    Favorit pathofexile.com, Trade-Eintrag www.pathofexile.com."""
+    favorit = ToolEntry("PoE", "https://pathofexile.com/")
+    trade = ToolEntry("Trade", "https://www.pathofexile.com/trade/search/{league}?q={\"query\":{\"name\":\"{unique:json}\"}}")
+    gefunden = site_links.sites([favorit, trade], {"pathofexile.com"})
+    assert [(s.host, s.url) for s in gefunden] == [("pathofexile.com", "https://pathofexile.com/")]
+    # Die Startseite behält den Namen aus dem Eintrag.
+    assert site_links.homepage_of("https://www.poewiki.net/wiki/{slug}") == "https://www.poewiki.net/"
+
+
+def test_an_older_visit_with_www_still_counts(win) -> None:
+    win._settings().setValue(win._VISITED_HOSTS_KEY, "www.poewiki.net")
+    win._refresh_site_links()
+    assert _labels(win) == ["poewiki.net"]

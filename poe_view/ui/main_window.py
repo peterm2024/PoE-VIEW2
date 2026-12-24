@@ -7501,7 +7501,8 @@ class MainWindow(QMainWindow):
 
     def _visited_hosts(self) -> set[str]:
         wert = str(self._settings().value(self._VISITED_HOSTS_KEY, "") or "")
-        return {h for h in wert.split(",") if h}
+        # Ältere Einträge trugen noch "www." (site_links.host_of).
+        return {h.removeprefix("www.") for h in wert.split(",") if h}
 
     def _add_visited_host(self, url: str) -> bool:
         """True, wenn die Seite neu dazukam."""

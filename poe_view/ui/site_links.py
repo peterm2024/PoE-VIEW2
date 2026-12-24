@@ -59,23 +59,27 @@ class Site:
 
     @property
     def label(self) -> str:
-        return self.host.removeprefix("www.")
+        return self.host
 
 
 def host_of(url: str) -> str | None:
+    """Die Seite als Schlüssel — ohne ``www.``: Peters Favorit zeigte auf
+    pathofexile.com, sein Trade-Eintrag auf www.pathofexile.com, und die
+    Leiste trug zweimal dasselbe Symbol (2026-12-24)."""
     teile = urlsplit(url.strip())
     if teile.scheme not in ("http", "https") or not teile.hostname:
         return None
-    return teile.hostname.lower()
+    return teile.hostname.lower().removeprefix("www.")
 
 
 def homepage_of(url: str) -> str | None:
+    """Die Startseite mit dem Rechnernamen, wie er im Eintrag steht —
+    ``www.`` bleibt, manche Seiten sind ohne es nicht erreichbar."""
     teile = urlsplit(url.strip())
-    host = host_of(url)
-    if host is None:
+    if host_of(url) is None:
         return None
     port = f":{teile.port}" if teile.port else ""
-    return f"{teile.scheme}://{host}{port}/"
+    return f"{teile.scheme}://{teile.hostname.lower()}{port}/"
 
 
 def sites(entries: list[ToolEntry], visited: set[str]) -> list[Site]:
