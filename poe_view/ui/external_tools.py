@@ -38,11 +38,31 @@ import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from urllib.parse import quote_plus
+from urllib.parse import quote, quote_plus
 
 from poe_view.api.models import (ENCHANT_MOD_FIELD, FRAME_TYPE_NAMES,
                                  WEAPON_CLASSES, Item, all_extra_mod_lines,
                                  extra_mod_lines, item_category)
+
+# Platzhalter in der URL-Vorlage (Peter, 2026-12-23: "Kann man sowas nicht
+# verallgemeinern? So dass ich so einer Art Expression habe, mit der ich
+# universell jede Seitenabfrage nachbilden kann?"). ``{feld}`` oder
+# ``{feld:schreibweise}``; nur Kleinbuchstaben im Namen, damit die
+# geschweiften Klammern einer eingebetteten JSON-Suche (``{"query":…}``)
+# nie als Platzhalter gelesen werden.
+_PLACEHOLDER = re.compile(r"\{([a-z]+)(?::([a-z_+\-]+))?\}")
+FIELDS = ("slug", "name", "unique", "base", "class", "group", "league")
+
+# Grobe Item-Gruppe, englisch im Plural — so heißen die Abteilungen etwa
+# auch in poe.ninjas Adressen ("unique-weapons/…"; gegen dessen fünf
+# Unique-Übersichten geprüft, 2026-12-23, Köcher bei den Rüstungen).
+_GROUPS = {
+    **{klasse: "weapons" for klasse in WEAPON_CLASSES},
+    **{klasse: "armours" for klasse in
+       ("Helmet", "Body Armour", "Gloves", "Boots", "Shield", "Quiver")},
+    "Ring": "accessories", "Amulet": "accessories", "Belt": "accessories",
+    "Flask": "flasks", "Jewel": "jewels",
+}
 
 # GGGs eigenes CDN — dieselbe Quelle, aus der die App ohnehin schon jedes
 # Item-Icon lädt, also kein zusätzlicher Drittanbieter (deshalb von der
@@ -103,20 +123,82 @@ SEPARATORS: dict[str, Callable[[str], str]] = {
 }
 
 
-def build_url(entry: ToolEntry, item: Item) -> str:
-    """``{slug}`` in der Vorlage durch den (nach Rarity passenden, siehe
-    ``Item.lookup_name``) Item-Namen ersetzen, in der Schreibweise des
-    Eintrags (``SEPARATORS``).
-    Weitere Platzhalter gibt es bewusst nicht — das deckt Ein-Wert-Schemas
-    ab, wie sie MediaWiki-artige Seiten nutzen, siehe Modul-Docstring.
+# Schreibweisen hinter dem Doppelpunkt — nur allgemeine, keine für eine
+# einzelne Seite (Peter, 2026-12-23: "Ich möchte ungern für spezielle
+# Seiten Ausnahmen machen"; eine Schreibweise ``ninja`` für poe.ninjas
+# "covenshc" flog deshalb wieder raus). Ohne Angabe wird der Wert nur
+# URL-sicher gemacht. ``json`` für eine Suche, die als JSON in der Adresse
+# steht (``…?q={"query":{"name":"{unique:json}"}}``): Anführungszeichen
+# und Backslashes maskiert, danach URL-kodiert.
+FORMATS: dict[str, Callable[[str], str]] = {
+    **SEPARATORS,
+    "lower": lambda text: quote(text.strip().lower(), safe="'"),
+    "json": lambda text: quote(json.dumps(text.strip())[1:-1], safe=""),
+}
+
+
+def _field_values(item: Item, league: str | None) -> dict[str, str | None]:
+    unique = item.name if item.frameType in (3, 9, 10) and item.name else None
+    klasse = item_category(item)
+    return {
+        "name": item.lookup_name,
+        "unique": unique,
+        "base": item.baseType or item.typeLine or None,
+        "class": klasse,
+        "group": _GROUPS.get(klasse or ""),
+        "league": league or None,
+    }
+
+
+def is_favourite(entry: ToolEntry) -> bool:
+    """Ein Eintrag ohne Item-Platzhalter kann kein Item nachschlagen — er
+    ist ein Favorit: nur als Schnellknopf in der Leiste (``site_links``),
+    nicht im Rechtsklick-Menü. Peter, 2026-12-23: "Hab die Suche-Settings
+    als Favoriten misbraucht ;)" — pathofexile.com und pohx.net standen
+    danach bei jedem Item im Menü. ``{league}`` allein macht noch keinen
+    Item-Eintrag."""
+    return not any(m.group(1) in FIELDS and m.group(1) != "league"
+                   for m in _PLACEHOLDER.finditer(entry.url_template))
+
+
+def build_url(entry: ToolEntry, item: Item, league: str | None = None) -> str | None:
+    """Platzhalter der Vorlage füllen; None, wenn einer keinen Wert hat
+    (``{unique}`` bei einem Rare, ``{group}`` bei Currency) — der Eintrag
+    erscheint dann für dieses Item nicht im Menü.
+
+    ``{slug}`` ist der alte Platzhalter: der (nach Rarity passende, siehe
+    ``Item.lookup_name``) Name in der Schreibweise des Eintrags
+    (``SEPARATORS``); eine Angabe hinter dem Doppelpunkt geht vor. Alle
+    anderen Felder ohne Angabe werden nur URL-sicher gemacht. Unbekannte
+    Platzhalter bleiben stehen, wie sie sind — so sieht man im Browser,
+    was falsch geschrieben ist.
 
     Die Regel "Uniques unter ihrem Eigennamen, alles andere unter der
     Basis" entstand hier (FALLSTRICKE #54: PoEDB fand Rares unter ihrem
     gewürfelten Fantasienamen nicht), steht aber seit 2026-08-06 im Modell
     — die Paperdoll beschriftet ihre Ausrüstungsplätze nach derselben
     Überlegung."""
-    schreibweise = SEPARATORS.get(entry.separator, _underscore_name)
-    return entry.url_template.replace("{slug}", schreibweise(item.lookup_name))
+    werte = _field_values(item, league)
+    fehlt = False
+
+    def ersetze(treffer: re.Match) -> str:
+        nonlocal fehlt
+        feld, angabe = treffer.group(1), treffer.group(2)
+        if feld == "slug":
+            schreibweise = FORMATS.get(angabe or "") or SEPARATORS.get(entry.separator,
+                                                                        _underscore_name)
+            return schreibweise(item.lookup_name)
+        if feld not in werte:
+            return treffer.group(0)
+        wert = werte[feld]
+        if not wert:
+            fehlt = True
+            return ""
+        schreibweise = FORMATS.get(angabe or "")
+        return schreibweise(wert) if schreibweise else quote(wert.strip(), safe="'")
+
+    url = _PLACEHOLDER.sub(ersetze, entry.url_template)
+    return None if fehlt else url
 
 
 def tools_to_json(entries: list[ToolEntry]) -> str:

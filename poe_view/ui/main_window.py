@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterator
 
-from PySide6.QtCore import QByteArray, QSettings, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QByteArray, QRect, QSettings, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (QAction, QDesktopServices, QGuiApplication, QImage,
                            QKeySequence, QMouseEvent, QPixmap, QShortcut)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout,
@@ -60,7 +60,7 @@ from poe_view.services.api_worker import (ApiWorker, BootstrapJob,
                                           LOGIN_NO_TOKEN, LoginJob,
                                           LogoutJob, Poe2ProbeJob)
 from poe_view.services.csv_export import export_items, sanitize_filename
-from poe_view.ui import external_tools, item_location, mod_bar
+from poe_view.ui import compact_browser, external_tools, item_location, mod_bar, site_links
 from poe_view.ui.help_dialog import HelpDialog
 from poe_view.ui.login_prompts import SessionExpiredDialog, WelcomeDialog
 from poe_view.ui.character_list import CharacterList
@@ -1519,6 +1519,7 @@ class MainWindow(QMainWindow):
         # je eins mit eigenem Häkchen unter Settings > Extras.
         self._extras_menu.addSeparator()
         self._extra_actions: dict[str, QAction] = {}
+        self._compact_browser: compact_browser.CompactBrowser | None = None
         for extra in extras.all_extras():
             aktion = QAction(extra.title, self)
             aktion.setToolTip(extra.tooltip)
@@ -1580,7 +1581,18 @@ class MainWindow(QMainWindow):
         self._clock_label.setToolTip(
             "Current date and time — so a screenshot shows how fresh the "
             "\"Updated\" time in the status bar actually is")
+        # Schnellknöpfe der eigenen Nachschlage-Seiten (§4.79) direkt links
+        # neben der Uhr (Peter, 2026-12-23: "probiere die Position mal links
+        # neben dem Timestamp"). Anker für insertAction ist eine schmale
+        # Lücke vor der Uhr, sonst klebte das letzte Symbol an der Ziffer.
+        self._toolbar = toolbar
+        self._site_link_actions: list[QAction] = []
+        luecke = QWidget()
+        luecke.setFixedWidth(8)
+        self._site_links_anchor = toolbar.addWidget(luecke)
         toolbar.addWidget(self._clock_label)
+        self._refresh_site_links()
+        QTimer.singleShot(2000, self, self._harvest_site_icons)
 
         filter_toolbar.addWidget(QLabel(" League: "))
         self._league_combo = QComboBox()
@@ -7362,11 +7374,14 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         added = False
         for entry in self._load_tool_entries():
-            if not entry.enabled:
+            if not entry.enabled or external_tools.is_favourite(entry):
                 continue
-            url = external_tools.build_url(entry, item)
+            url = external_tools.build_url(entry, item, self._current_league)
+            if url is None:
+                # Ein Platzhalter ohne Wert, etwa {unique} bei einem Rare.
+                continue
             menu.addAction(f"Open in {entry.name}".replace("&", "&&"),
-                           lambda checked=False, u=url: QDesktopServices.openUrl(QUrl(u)))
+                           lambda checked=False, u=url: self._open_tool_url(u))
             added = True
         if not added:
             hint = menu.addAction("No item tools configured — see Settings")
@@ -7434,6 +7449,110 @@ class MainWindow(QMainWindow):
             return
         menu = self._build_item_tools_menu(entry.item)
         menu.exec(self.history_table.viewport().mapToGlobal(pos))
+
+    # --- Schmales Edge-Fenster für die Nachschlage-Links (§4.78) -------- #
+    _COMPACT_WINDOW_KEY = "external_tools/compact_window"
+    _COMPACT_GEOMETRY_KEY = "external_tools/compact_window_geometry"
+
+    def _load_compact_window_enabled(self) -> bool:
+        """Ab Werk AUS (Peter, 2026-12-23: "explizit über Settings
+        eingestellt")."""
+        wert = self._settings().value(self._COMPACT_WINDOW_KEY, "false")
+        return str(wert).lower() in ("true", "1")
+
+    def _save_compact_window_enabled(self, enabled: bool) -> None:
+        self._settings().setValue(self._COMPACT_WINDOW_KEY, enabled)
+
+    def _save_compact_window_geometry(self, rect: QRect) -> None:
+        self._settings().setValue(self._COMPACT_GEOMETRY_KEY,
+                                  f"{rect.x()},{rect.y()},{rect.width()},{rect.height()}")
+
+    def _compact_window_rect(self) -> QRect:
+        """Wo das Fenster zuletzt stand, sonst rechts neben dem
+        Hauptfenster (``compact_browser.place_beside``)."""
+        saved = None
+        try:
+            x, y, w, h = (int(v) for v in
+                          str(self._settings().value(self._COMPACT_GEOMETRY_KEY, "")).split(","))
+            saved = QRect(x, y, w, h)
+        except ValueError:
+            pass
+        screens = [s.availableGeometry() for s in QGuiApplication.screens()]
+        if compact_browser.usable_saved(saved, screens):
+            return saved
+        return compact_browser.place_beside(self.frameGeometry(),
+                                            self.screen().availableGeometry())
+
+    def _compact_browser_instance(self) -> compact_browser.CompactBrowser:
+        if self._compact_browser is None:
+            self._compact_browser = compact_browser.CompactBrowser(
+                on_geometry=self._save_compact_window_geometry,
+                on_failed=lambda u: QDesktopServices.openUrl(QUrl(u)))
+        return self._compact_browser
+
+    def _open_compact_addon_setup(self) -> None:
+        """Knopf "Set up add-ons…" in Settings → External Tools."""
+        edge = compact_browser.find_edge()
+        if edge is not None:
+            self._compact_browser_instance().open_setup(edge)
+
+    # --- Schnellknöpfe der Nachschlage-Seiten (§4.79) -------------------- #
+    _VISITED_HOSTS_KEY = "external_tools/visited_hosts"
+
+    def _visited_hosts(self) -> set[str]:
+        wert = str(self._settings().value(self._VISITED_HOSTS_KEY, "") or "")
+        return {h for h in wert.split(",") if h}
+
+    def _add_visited_host(self, url: str) -> bool:
+        """True, wenn die Seite neu dazukam."""
+        host = site_links.host_of(url)
+        bekannt = self._visited_hosts()
+        if host is None or host in bekannt:
+            return False
+        self._settings().setValue(self._VISITED_HOSTS_KEY, ",".join(sorted(bekannt | {host})))
+        return True
+
+    def _refresh_site_links(self) -> None:
+        """Knöpfe neu aufbauen: je besuchter Seite mit aktivem Eintrag einer."""
+        for aktion in self._site_link_actions:
+            self._toolbar.removeAction(aktion)
+            aktion.deleteLater()
+        self._site_link_actions = []
+        for site in site_links.sites(self._load_tool_entries(), self._visited_hosts()):
+            aktion = QAction(site_links.site_icon(site, self.palette()), site.label, self)
+            aktion.setToolTip(f"{site.label} — opens {site.url}\n"
+                              f"From your item tools: {', '.join(site.names)}")
+            aktion.triggered.connect(lambda checked=False, u=site.url: self._open_tool_url(u))
+            self._toolbar.insertAction(self._site_links_anchor, aktion)
+            self._site_link_actions.append(aktion)
+
+    def _harvest_site_icons(self) -> None:
+        """Symbole besuchter Seiten aus dem eigenen Edge-Profil übernehmen
+        (keine eigene Anfrage, siehe ``site_links``)."""
+        fehlen = {h for h in self._visited_hosts() if not site_links.icon_path(h).exists()}
+        if not fehlen:
+            return
+        symbole = site_links.icons_from_edge_profile(compact_browser.profile_dir(), fehlen)
+        if site_links.save_icons(symbole):
+            self._refresh_site_links()
+
+    def _open_tool_url(self, url: str) -> None:
+        """Rechtsklick-Link öffnen: im schmalen Edge-Fenster, wenn in den
+        Settings eingeschaltet und Edge da ist, sonst im normalen Browser.
+        Die erste Seite eines Rechners bekommt einen Schnellknopf; sein
+        Symbol legt Edge nach etwa 13 s ab, darum zweimal nachsehen."""
+        if self._add_visited_host(url):
+            self._refresh_site_links()
+        if not site_links.icon_path(site_links.host_of(url) or "-").exists():
+            QTimer.singleShot(20_000, self, self._harvest_site_icons)
+            QTimer.singleShot(60_000, self, self._harvest_site_icons)
+        if self._load_compact_window_enabled():
+            edge = compact_browser.find_edge()
+            if edge is not None:
+                self._compact_browser_instance().open(edge, url, self._compact_window_rect())
+                return
+            log.warning("Edge nicht gefunden — Link geht in den normalen Browser")
+        QDesktopServices.openUrl(QUrl(url))
 
     def _load_tool_entries(self) -> list[external_tools.ToolEntry]:
         stored = self._settings().value("external_tools/entries")
@@ -7840,9 +7959,13 @@ class MainWindow(QMainWindow):
                                 find_overlay_enabled=self._load_find_overlay_enabled(),
                                 go_session=self._go_session,
                                 extras=[(e.key, e.description, extras.is_enabled(e.key))
-                                        for e in extras.all_extras()])
+                                        for e in extras.all_extras()],
+                                compact_window_enabled=self._load_compact_window_enabled(),
+                                setup_addons=self._open_compact_addon_setup)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._save_tool_entries(dialog.result_entries())
+            self._refresh_site_links()
+            self._save_compact_window_enabled(dialog.result_compact_window_enabled())
             column_config = dialog.result_column_config()
             self._save_column_config(column_config)
             self._apply_column_config(column_config)
@@ -8666,6 +8789,9 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:  # noqa: N802
         self._save_window_layout()
+        # Das schmale Edge-Fenster gehört zu PoE-VIEW2 und geht mit zu.
+        if self._compact_browser is not None:
+            self._compact_browser.close()
         if self._kills_popup is not None:
             self._kills_popup.close()
         if self._find_overlay is not None:

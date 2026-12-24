@@ -2884,3 +2884,60 @@ Ereignisschleife dreht. Welcher Test das ist, hängt davon ab, wie lange
 die Tests dazwischen brauchen, und im parallelen Lauf sind es andere
 Tests. Das ist dieselbe Familie wie #112 (offenes Fenster fängt die Maus),
 nur zeitversetzt.
+
+## 123. Edge vergisst Fenstergröße und -lage, wenn es schon läuft
+
+**Symptom:** `msedge --app=<Adresse> --window-size=480,900
+--window-position=200,100` öffnete auf Peters Rechner ein Fenster mit
+1149×1420 an 92,10, also mit Edges eigener gemerkter Größe (Edge 159,
+2026-12-23, gemessen mit `GetWindowRect`).
+
+**Ursache:** Edge läuft bei Peter immer (acht Hintergrundprozesse). Ein
+neuer Aufruf startet keinen Browser, sondern reicht die Adresse an den
+laufenden Prozess weiter, und der wertet die Fensterschalter nicht aus.
+Dasselbe passiert im eigenen Profil, sobald dort schon ein Fenster offen
+ist: Das zweite Fenster landete auf dem Platz des ersten statt an der
+bestellten Stelle.
+
+**Behoben** (`ui/compact_browser.py`, ARCHITEKTUR §4.78): eigenes
+`--user-data-dir` unter `APP_DATA_DIR`, damit ein eigener Prozess
+startet, der die Schalter einhält. Für jeden neuen Link wird das alte
+Fenster geschlossen und das Ende seines Prozesses abgewartet (0,2 s),
+erst dann wird neu gestartet. Probe dazu: Fenster öffnen, von Hand
+verschieben, nächsten Link öffnen, und das neue Fenster muss an der
+verschobenen Stelle stehen. Mit echtem Edge nachgemessen, 0,35 s für den
+Wechsel.
+
+## 124. Edge meldete das eigene Profil mit Peters Microsoft-Konto an
+
+**Symptom:** Beim ersten Test des schmalen Edge-Fensters (#123) gingen
+neben der Wiki-Seite normale Browserfenster mit den Willkommensseiten von
+Peters Add-ons auf (Adblock Plus, Bitwarden). Peter: "Außerdem werden alle
+Addons nochmal aktiviert. Ist das normal?"
+
+**Ursache:** Edge meldet ein neues Profil von selbst mit dem Konto an,
+mit dem Windows angemeldet ist ("implicit sign-in"), und schaltet die
+volle Synchronisierung ein. In `Default/Preferences` des Profils standen
+danach `account_info` und `sync.has_setup_completed: true`, mit
+Erweiterungen, Passwörtern, Favoriten, Tabs und Verlauf. Die
+synchronisierten Add-ons installierten sich und öffneten ihre Seiten.
+
+**Gemessen** (Edge 159, je ein Wegwerf-Profil, 20 s gewartet):
+`--disable-sync --disable-extensions` ergab keine Synchronisierung und
+keine Add-ons, aber weiter angemeldet. `--guest` und `--inprivate` waren
+ebenso angemeldet, nur das Fenster nicht. Mit
+`--disable-features=msImplicitSignin` blieb das Profil abgemeldet, auch
+nach 45 s. Die ähnlich klingenden Namen `msEdgeImplicitSignIn` und
+`EdgeImplicitSignin` wirken nicht.
+
+**Behoben** (`ui/compact_browser.py`, ARCHITEKTUR §4.78): Mit allen drei
+Schaltern gestartet. Weil der Feature-Name nicht dokumentiert ist und
+sich mit einer Edge-Version ändern kann, wird ein trotzdem angemeldetes
+Profil vor dem nächsten Start verworfen (`signed_in`). Probe: Edge über
+das Modul starten, 25 s warten, `signed_in()` muss False sein, und
+`Default/Extensions` muss fehlen.
+
+**Nachtrag:** Auf Peters Wunsch nach einem Werbeblocker ist
+`--disable-extensions` wieder weg (ARCHITEKTUR §4.78). Ohne
+Synchronisierung kam trotzdem kein Add-on aus dem Konto (Wegwerf-Profil,
+45 s); Add-ons installiert man über *Set up add-ons…* selbst.

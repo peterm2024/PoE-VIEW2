@@ -8,6 +8,41 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Neu
 
+- **Nachschlage-Vorlagen mit mehreren Platzhaltern** (Peter: "eine Art
+  Expression, mit der ich universell jede Seitenabfrage nachbilden
+  kann"). Neben `{slug}` gibt es `{name}`, `{unique}`, `{base}`,
+  `{class}`, `{group}` und `{league}`, jeweils mit Schreibweise hinter
+  einem Doppelpunkt (`_`, `-`, `+`, `lower`, `json`). Damit
+  öffnet ein Eintrag zum Beispiel die eigene poe.ninja-Seite eines
+  Uniques statt der Ergebnisliste. Fehlt einem Platzhalter der Wert
+  (`{unique}` bei einem Rare), steht der Eintrag bei diesem Item nicht im
+  Menü.
+
+- **Schnellknöpfe für die eigenen Nachschlage-Seiten** (Peter: "Deren
+  Seiten-Symbole könnten wir automatisch in die Menüleiste oben einfügen
+  und als Quicklink zu deren Hauptseite benutzen"). Sobald eine Seite
+  einmal per Rechtsklick geöffnet wurde, steht ihr Symbol rechts in der
+  Leiste links neben der Uhr
+  und öffnet ihre Startseite, im Edge-Fenster, wenn es eingeschaltet
+  ist. Ein Knopf je Seite; das Symbol stammt aus der Ablage des eigenen
+  Edge-Profils, ohne eigene Anfrage, sonst der Anfangsbuchstabe.
+  Einträge ohne `{slug}` sind Favoriten (Peter: "Hab die Suche-Settings
+  als Favoriten misbraucht ;)"): Knopf sofort, öffnet genau ihre Adresse,
+  nicht im Rechtsklick-Menü.
+
+- **Nachschlage-Links im eigenen Edge-Fenster** (Peter: "so eine Art
+  Mini-Browser … um ohne viel außenrum Infos im Wiki oder poe.ninja
+  anzuzeigen"). Unter Settings → External Tools einschaltbar, ab Werk
+  aus; beim Einschalten wird geprüft, ob Edge da ist. Die Links im
+  Rechtsklick-Menü öffnen dann ein Fenster ohne Adressleiste und Tabs
+  neben PoE-VIEW2, 1202 px breit (von Peter ausprobiert). Es gibt nur ein Fenster: Ein
+  neuer Link ersetzt die Seite, das Fenster bleibt, wo und wie groß man
+  es zieht, auch beim nächsten Start, und geht mit PoE-VIEW2 zu. Eigenes
+  Edge-Profil ohne Microsoft-Konto und Synchronisierung (Edge hatte es
+  beim ersten Versuch von selbst angemeldet); Add-ons wie ein
+  Werbeblocker lassen sich über „Set up add-ons…“ einmal selbst darin
+  installieren. Die Seite bleibt unverändert.
+
 - **Gute Funde nebeneinander über dem Spiel** (Peter: "Somit reicht ein
   kurzer Blick um zu wissen welche Items man sich im Inventar näher
   anschauen sollte"). Schlägt die Funde-Prüfung an, zeigt ein Fenster

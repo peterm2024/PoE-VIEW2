@@ -197,6 +197,8 @@ PoE-VIEW2/
 │       ├── game_command.py     # /kills ans Spiel, nach einem Klick (§4.73)
 │       ├── settings_dialog.py  # Settings-Dialog
 │       ├── external_tools.py   # eigene Nachschlageseiten (§4.15)
+│       ├── compact_browser.py  # schmales Edge-Fenster für deren Links (§4.78)
+│       ├── site_links.py       # Schnellknöpfe dieser Seiten in der Leiste (§4.79)
 │       ├── help_dialog.py      # Hilfe-Fenster (§4.28)
 │       ├── login_prompts.py    # Login sichtbar machen (§4.47)
 │       ├── startup_splash.py   # Startfenster (§4.64)
@@ -2068,6 +2070,53 @@ auch für die Tests nötig: `QMenu.exec()` öffnet eine blockierende
 Nested-Event-Loop und lässt sich nicht sinnvoll direkt aufrufen,
 `_build_item_tools_menu()` dagegen liefert das fertige `QMenu`-Objekt
 ohne es anzuzeigen.
+Wohin ein Link aufgeht (normaler Browser oder schmales Edge-Fenster):
+§4.78.
+
+**Platzhalter mit Schreibweise** (2026-12-23). Peter wollte bei
+poe.ninja direkt auf die Seite eines Uniques statt auf die Ergebnisliste
+("Ist es möglich auf poe.ninja direkt zu suchen?") und dann allgemein
+"eine Art Expression, mit der ich universell jede Seitenabfrage
+nachbilden kann". Entschieden: keine Ausdruckssprache mit Bedingungen
+(für Nicht-Programmierer zu fehleranfällig), sondern `{feld}` bzw.
+`{feld:schreibweise}`:
+
+- Felder (`FIELDS`): `name` (wie bisher `{slug}`: Unique-Name, sonst
+  Basis), `unique` (nur frameType 3/9/10), `base`, `class`
+  (`item_category`), `group` (poe.ninjas Gruppen weapons/armours/
+  accessories/flasks/jewels, Köcher bei armours) und `league` (die im
+  Viewer gewählte Liga).
+- Schreibweisen (`FORMATS`): `_`, `-`, `+` wie die Separatoren, `lower`,
+  `json` (für `…?q={"query":…}`; JSON-maskiert, dann URL-kodiert). Ohne
+  Angabe nur URL-kodiert. **Keine Schreibweise für eine einzelne Seite**
+  (Peter: "Ich möchte ungern für spezielle Seiten Ausnahmen machen"): Ein
+  `ninja` für poe.ninjas Liga-Schreibweise (`Hardcore Covens` →
+  `covenshc`, an seinen Seiten gemessen; Ruthless führt poe.ninja nicht)
+  war kurz drin und flog wieder raus. `{league:lower}` trifft dort die
+  Softcore-Ligen (`covens`, `standard`); Hardcore schreibt man von Hand
+  in die Vorlage.
+- Hat ein Feld keinen Wert, liefert `build_url` None und der Eintrag
+  fehlt im Menü dieses Items — so ist "nur bei Uniques" ohne eigene
+  Bedingung erledigt. Unbekannte Platzhalter bleiben stehen (man sieht
+  den Tippfehler im Browser). Die Regex kennt nur Kleinbuchstaben-Namen,
+  damit JSON-Klammern nie als Platzhalter gelten. `{slug}` bleibt mit
+  der Separator-Spalte gültig.
+- Gemessen gegen poe.ninjas Preis-Schnittstelle (`detailsId`, Covens):
+  "Name Basis" in `-`-Schreibweise trifft 641/641 Waffen, 370/370
+  Schmuck, 173/173 Juwelen, 929/937 Rüstungen (Ausnahme: Atziri's
+  Splendour mit poe.ninjas eigenen Varianten), aber 0/39 Flaschen —
+  deren Kennung ist nur der Name. Eine Spalte "Nur für" bräuchte es erst,
+  wenn das stört. Seitenaufbau `unique-<gruppe>/<kennung>` an den
+  Seitentiteln geprüft. Das ist ein Link, keine Datenabfrage; poe.ninjas
+  Regeln (docs/api) betreffen nur die Schnittstelle.
+- **Offizielle Trade-Seite:** `…/trade/search/{league}?q={"query":{"name":
+  "{unique:json}","type":"{base:json}"}}` übernimmt die Suche aus der
+  Adresse — von Peter nach Anmeldung bestätigt (2026-12-24). Ohne
+  Anmeldung zeigt die Seite nur "You must sign in to your Path of Exile
+  account to access this page"; deshalb konnte ich es nicht selbst
+  prüfen. Die Anmeldung bei pathofexile.com ist ein Website-Cookie im
+  eigenen Edge-Profil, kein Edge-Konto — der Wächter aus §4.78
+  (`signed_in`) bleibt davon unberührt.
 
 **Ab Werk ist die Liste LEER** (Peter, 2026-08-02: "Wir nehmen das
 komplett raus und verallgemeinern die Benutzung in der Anleitung, ohne
@@ -11387,6 +11436,137 @@ falls die Nutzerzahl stark steigt oder poe.ninja sich meldet.
 Nicht-offizielle Spieldaten nur zur Laufzeit laden, nie mitliefern,
 nie kommerziell; Fremdes nur auf ausdrückliche Eingabe des Nutzers
 abrufen, wenn es um Inhalte Dritter geht.
+
+### 4.78 Nachschlage-Links im schmalen Edge-Fenster (`ui/compact_browser.py`)
+
+Peter, 2026-12-23: "Können und dürfen wir so eine Art Mini-Browser öffnen
+um ohne viel außenrum Infos im Wiki oder poe.ninja anzuzeigen?" — dann:
+"der muss auch explizit über Settings eingestellt werden, zuvor
+überprüft. Evtl. können wir auch den Mobile-View der Seiten nutzen" und
+"Wir haben ja momentan auch das Rechtsklick-Menü bei Items … somit jetzt
+schon testen". Gedacht für das spätere Unique-Modul, eingehängt in die
+vorhandenen Nachschlage-Einträge (§4.15).
+
+**Entscheidungen:**
+
+- **Edge im App-Modus statt Qt WebEngine.** WebEngine brächte ein
+  eigenes Chromium mit (die .exe von gut 50 auf rund 200 MB) und dessen
+  Sicherheits-Updates in unsere Pflege. Edge liegt auf jedem Windows 11
+  und aktualisiert sich selbst; `--app=<Adresse>` öffnet ein Fenster ohne
+  Adressleiste und Tabs.
+- **Seite unverändert.** Nichts ausblenden, keinen fremden User-Agent
+  vorgeben — eine umgebaute Seite wäre Abgrasen (§4.77). Die schmale
+  Ansicht kommt allein über die Breite: poe.ninja ist responsiv
+  (`viewport width=device-width`); poewiki.net hat keine Handy-Fassung
+  (Vector-legacy, `?useformat=mobile` ändert nichts, geprüft
+  2026-12-23). Zuerst 480 px — Peter: "doch ein bisschen zu klein", die
+  feste Seitenleiste des Wikis lag über dem Inhalt. Dann zog Peter es
+  selbst zurecht: "1202px Breite scheint ganz gut zu funktionieren"
+  (PoEDB zeigt die Mod-Tabellen da zweispaltig). Standard deshalb 1216
+  (`GetWindowRect` und `--window-size` zählen Windows 11s unsichtbare
+  Ränder mit). Die Handy-Ansicht war damit kein Ziel mehr.
+- **Ab Werk aus**, ein Kästchen für alle Einträge (Settings → External
+  Tools). Beim Anhaken sucht `find_edge()` die `msedge.exe` (App-Paths-
+  Eintrag, dann die üblichen Orte); fehlt sie, kommt ein Hinweis und das
+  Kästchen bleibt leer. Ein gespeichertes "an" ohne Edge öffnet als
+  "aus", und `_open_tool_url` fällt dann auf den normalen Browser
+  zurück, ebenso, wenn Edge nicht startet.
+- **Genau ein Fenster**, das ein neuer Link ersetzt; es bleibt, wo der
+  Nutzer es hinschiebt (gemerkt in `external_tools/compact_window_geometry`,
+  über Sitzungen; solange es offen ist, wird alle 2 s nachgesehen, weil
+  ein selbst mit X geschlossenes Fenster seine eben gezogene Größe sonst
+  nicht hinterließe — so geschehen bei Peters zweitem Test), sonst rechts neben dem Hauptfenster in dessen Höhe,
+  ohne Platz links, sonst am rechten Bildschirmrand
+  (`place_beside`). Ein gemerkter Platz zählt nur, solange er zur
+  Hälfte auf einem Bildschirm liegt. Beim Beenden von PoE-VIEW2 geht
+  das Fenster mit zu.
+
+**Wie Edge sich verhält** (gemessen an Peters Rechner, Edge 159, 100 %
+Skalierung, FALLSTRICKE #123): Läuft Edge schon, ignoriert ein neuer
+Aufruf `--window-size`/`--window-position`. Mit eigenem
+`--user-data-dir` (`APP_DATA_DIR/edge-window`, als Funktion) startet ein
+eigener Prozess, der beides einhält — aber nur für sein ERSTES Fenster.
+Deshalb schließt `CompactBrowser.open` ein offenes Fenster (`WM_CLOSE`
+an die Fenster des Prozesses, den wir selbst gestartet haben), wartet
+per `QTimer`, bis der Prozess weg ist (gemessen 0,2–0,35 s, höchstens
+3 s), und startet neu an der Stelle, an der das alte stand.
+Platten-Cache auf 50 MB begrenzt (`--disk-cache-size`).
+
+**Kein Konto im Profil** (FALLSTRICKE #124): Edge meldete das neue
+Profil beim ersten Test von selbst mit Peters Windows-Konto an und
+schaltete die volle Synchronisierung ein, installierte seine Add-ons und
+öffnete deren Willkommensseiten. Gegen Wegwerf-Profile gemessen:
+`--disable-sync --disable-extensions` verhindern Synchronisierung und
+Add-ons, aber nicht die Anmeldung, `--guest` und `--inprivate` auch
+nicht; erst `--disable-features=msImplicitSignin` hielt das Profil
+abgemeldet (auch nach 45 s). Weil der Name nicht dokumentiert ist, prüft
+`_launch` vor jedem Start `signed_in()` (`account_info` in
+`Default/Preferences`) und verwirft ein angemeldetes Profil, statt es
+weiterzubenutzen.
+
+**Add-ons selbst installiert** (Peter: "AdBlock und Co. wären schon
+gut"). Zur Wahl standen ein Haken "Privat/Standard" — im normalen Profil
+gingen aber Größe, Lage und das eine Fenster nicht (der laufende Edge
+übernimmt den Aufruf, seine Fenster findet PoE-VIEW2 nicht) — und
+Add-ons im eigenen Profil; Peter nahm Letzteres. `--disable-extensions`
+ist deshalb weg; ohne Synchronisierung kommt trotzdem nichts herein
+(Wegwerf-Profil, 45 s). Der Knopf *Set up add-ons…* neben dem Haken
+startet `open_setup`: dasselbe Profil als normales Fenster im Add-on-
+Store von Microsoft. Es ersetzt ein offenes Nachschlage-Fenster
+(derselbe Prozess), merkt sich aber keinen Platz (`_tracking`), und ein
+Fehlstart fällt nicht auf den normalen Browser zurück — dort landete das
+Add-on im falschen Profil. Meldet sich der Nutzer im Store-Fenster an,
+verwirft der Wächter das Profil beim nächsten Start samt Add-ons; der
+Tooltip des Knopfes sagt das.
+
+**Offen:** Bei anderer Skalierung als 100 % ist die Umrechnung zwischen
+Qts logischen Punkten (an Edge übergeben) und `GetWindowRect`
+(physische Pixel) nicht nachgemessen. Läuft aus einer abgestürzten
+Sitzung noch ein Edge mit unserem Profil, übernimmt der den Aufruf und
+das Fenster steht, wo er will.
+
+### 4.79 Schnellknöpfe der Nachschlage-Seiten (`ui/site_links.py`)
+
+Peter, 2026-12-23: "Deren Seiten-Symbole könnten wir automatisch in die
+Menüleiste oben einfügen und als Quicklink zu deren Hauptseite benutzen,
+auch im Minibrowser geöffnet." Mein Vorschlag, die Symbole beim
+Speichern der Settings einmal abzurufen, ersetzte Peter durch: "Wir
+aktivieren die Symbole, sobald man das erste mal per Rechtsklick auf der
+Seite gesucht hat. Kein extra Aufruf."
+
+- **Wann ein Knopf erscheint:** nach dem ersten Öffnen über das
+  Rechtsklick-Menü (`_open_tool_url` merkt den Rechner in
+  `external_tools/visited_hosts`), solange ein aktiver Eintrag auf ihn
+  zeigt. Ein Knopf je Rechner; der Tooltip nennt die Einträge dazu. Die
+  Leiste baut `_refresh_site_links` neu, beim Start, nach einem neuen
+  Besuch und nach OK in den Settings. Platz: rechts außen, links neben
+  der Uhr (Peter: "probiere die Position mal links neben dem
+  Timestamp"; zuerst stand er hinter "Help"). Anker für `insertAction`
+  ist eine 8 px breite Lücke vor der Uhr.
+- **Ziel:** die Startseite (`scheme://host/`), geöffnet wie ein Link —
+  im Edge-Fenster, wenn eingeschaltet (§4.78).
+- **Favoriten:** Peter trug pathofexile.com und pohx.net als
+  Such-Einträge ein, um Knöpfe zu bekommen ("Hab die Suche-Settings als
+  Favoriten misbraucht ;)") — sie standen danach bei jedem Item im
+  Rechtsklick-Menü. Regel seither (`external_tools.is_favourite`): Ein
+  Eintrag ohne `{slug}` kann kein Item nachschlagen und ist ein Favorit —
+  nicht im Menü, Knopf sofort (ohne Besuch), Ziel genau seine Adresse.
+  Teilt er die Seite mit einem Such-Eintrag, gewinnt seine Adresse.
+  Keine eigene Liste und keine Spalte: dieselbe Wirkung ohne neue
+  Bedienung.
+- **Symbol ohne eigene Anfrage:** aus `Default/Favicons` des eigenen
+  Edge-Profils, einer SQLite-Datei (`icon_mapping` → `favicon_bitmaps`,
+  PNG je Größe; gesehen bei Edge 159). Gelesen wird eine Kopie, weil Edge
+  das Original sperrt; die Kopie wird gleich wieder gelöscht. Genommen
+  wird das Bild, das 32 px am nächsten kommt, abgelegt unter
+  `APP_DATA_DIR/site-icons/<host>.png` und danach nie überschrieben.
+  Gemessen: Edge schreibt das Symbol einer neu besuchten Seite nach
+  etwa 13 s in die Ablage; deshalb wird 20 s und 60 s nach einem Besuch
+  nachgesehen, solange es fehlt, und 2 s nach jedem Start. Ist die
+  Ablage unlesbar (neues Format, mitten im Schreiben kopiert), bleibt es
+  beim Anfangsbuchstaben in den Auswahlfarben der Palette
+  (Highlight/HighlightedText). Mit Links im normalen Browser gibt es nur
+  den Buchstaben.
 
 ## 5. UI-Konzept (Hauptfenster)
 

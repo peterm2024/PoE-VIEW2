@@ -344,3 +344,78 @@ def test_mod_markup_is_stripped_from_the_extra_lists() -> None:
 
     assert "+35% to all Elemental Resistances" in text
     assert "<enchanted>" not in text
+
+
+# --- Platzhalter mit Schreibweise (Peter: "eine Art Expression") ------------- #
+
+def _staff() -> Item:
+    """Waffen nennen ihre Klasse als erste, wertlose Property."""
+    return Item.model_validate({"name": "The Yielding Mortality", "typeLine": "Imperial Staff",
+                                "baseType": "Imperial Staff", "frameType": 3,
+                                "properties": [{"name": "Staff", "values": []}]})
+
+
+def _fill(template: str, item: Item, league: str | None = "Covens") -> str | None:
+    return external_tools.build_url(ToolEntry("X", template), item, league)
+
+
+def test_poe_ninja_s_unique_page_is_built_from_name_base_and_group() -> None:
+    """Gegen poe.ninjas eigene Kennungen geprüft: Name + Basis, Gruppe aus
+    der Item-Klasse (``detailsId`` the-yielding-mortality-imperial-staff)."""
+    vorlage = "https://poe.ninja/poe1/economy/{league:lower}/unique-{group}/{unique:-}-{base:-}"
+    assert _fill(vorlage, _staff()) == (
+        "https://poe.ninja/poe1/economy/covens/unique-weapons/the-yielding-mortality-imperial-staff")
+
+
+def test_the_other_styles() -> None:
+    staff = _staff()
+    assert _fill("https://poedb.tw/us/{name:_}", staff) == "https://poedb.tw/us/The_Yielding_Mortality"
+    assert _fill("https://x.test/?q={name:+}", staff) == "https://x.test/?q=The+Yielding+Mortality"
+    assert _fill("https://x.test/{class:lower}", staff) == "https://x.test/staff"
+    # Ohne Angabe nur URL-sicher.
+    assert _fill("https://x.test/{league}", staff, "Hardcore Covens") == "https://x.test/Hardcore%20Covens"
+
+
+def test_there_is_no_style_for_a_single_site() -> None:
+    """Peter: "Ich möchte ungern für spezielle Seiten Ausnahmen machen" —
+    eine unbekannte Angabe wie ``ninja`` wirkt wie keine."""
+    assert "ninja" not in external_tools.FORMATS
+    assert _fill("https://x.test/{league:ninja}", _staff(), "Hardcore Covens") == (
+        "https://x.test/Hardcore%20Covens")
+
+
+def test_a_json_search_keeps_its_braces_and_escapes_the_value() -> None:
+    """Die offizielle Trade-Suche steht als JSON in der Adresse — deren
+    Klammern sind keine Platzhalter."""
+    vorlage = 'https://www.pathofexile.com/trade/search/{league}?q={"query":{"name":"{unique:json}","type":"{base:json}"}}'
+    url = _fill(vorlage, _staff())
+    assert url == ('https://www.pathofexile.com/trade/search/Covens?q={"query":{"name":'
+                   '"The%20Yielding%20Mortality","type":"Imperial%20Staff"}}')
+    gequotet = Item.model_validate({"name": 'Say "Hi"', "typeLine": "Ring", "baseType": "Ruby Ring",
+                                    "frameType": 3})
+    assert '%5C%22Hi%5C%22' in _fill('https://x.test/?q={"n":"{unique:json}"}', gequotet)
+
+
+def test_a_placeholder_without_value_leaves_the_entry_out() -> None:
+    rare = Item.model_validate({"name": "Vortex Bane", "typeLine": "Gutting Knife",
+                                "baseType": "Gutting Knife", "frameType": 2})
+    chaos = Item.model_validate({"typeLine": "Chaos Orb", "baseType": "Chaos Orb", "frameType": 5})
+    assert _fill("https://x.test/{unique:-}", rare) is None
+    assert _fill("https://x.test/unique-{group}/{name:-}", chaos) is None
+    assert _fill("https://x.test/{league}/{name:-}", chaos, league=None) is None
+    assert _fill("https://x.test/{base:-}", rare) == "https://x.test/gutting-knife"
+
+
+def test_unknown_placeholders_stay_visible_and_slug_takes_a_style() -> None:
+    assert _fill("https://x.test/{nmae}/{name:-}", _staff()) == (
+        "https://x.test/{nmae}/the-yielding-mortality")
+    assert external_tools.build_url(ToolEntry("X", "https://x.test/{slug:-}", separator="_"),
+                                    _staff()) == "https://x.test/the-yielding-mortality"
+
+
+def test_favourites_are_entries_without_an_item_placeholder() -> None:
+    assert external_tools.is_favourite(ToolEntry("Pohx", "https://pohx.net/"))
+    assert external_tools.is_favourite(ToolEntry("ninja", "https://poe.ninja/poe1/economy/{league:lower}"))
+    assert external_tools.is_favourite(ToolEntry("JSON", 'https://x.test/?q={"query":{}}'))
+    assert not external_tools.is_favourite(ToolEntry("Wiki", "https://x.test/{base:_}"))
+    assert not external_tools.is_favourite(ToolEntry("Wiki", "https://x.test/{slug}"))

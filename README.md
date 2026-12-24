@@ -299,10 +299,41 @@ ring has seen it, greener where the depth pays more.
   this item with the game's own stash search (Ctrl+F). Opening the tab in
   the game stays your click: no outside program may do that for you.
 - **Configurable item lookups**: right-clicking an item can open it in
-  reference sites you define yourself (name, a URL template with a
-  `{slug}` placeholder, and how the site writes names: `Chaos_Orb`,
-  `chaos-orb` or `Chaos+Orb`). Nothing is preconfigured — see
-  [Data sources](#data-sources).
+  reference sites you define yourself (name and a URL template). The
+  template takes placeholders — `{name}`, `{unique}`, `{base}`,
+  `{class}`, `{group}` (weapons, armours, accessories, flasks, jewels)
+  and `{league}` — each with an optional style after a colon: `_`
+  (`Chaos_Orb`), `-` (`chaos-orb`), `+` (`Chaos+Orb`), `lower`, and
+  `json` for a search written as JSON in the address. For example
+  `https://poe.ninja/poe1/economy/{league:lower}/unique-{group}/{unique:-}-{base:-}`
+  opens a unique's own poe.ninja page (poe.ninja spells hardcore
+  leagues differently; write those into the template by hand), and
+  `https://www.pathofexile.com/trade/search/{league}?q={"query":{"name":"{unique:json}","type":"{base:json}"}}`
+  opens the official trade site with the search filled in (the trade
+  site needs you to be signed in there). If a placeholder has no value
+  (`{unique}` on a rare item), the entry is left out of that item's
+  menu. The older `{slug}` keeps working. Nothing is preconfigured — see
+  [Data sources](#data-sources). Optionally (Settings → External Tools,
+  off by default) the links open in a **compact Microsoft Edge window**
+  next to PoE-VIEW2, without address bar or tabs. There is one such
+  window; a new link replaces its page, and it stays where and how big
+  you make it. It uses its own Edge profile, never signed in to your
+  Microsoft account and without sync, so your normal Edge's add-ons and
+  data stay out. *Set up add-ons…* next to the option opens that profile
+  once in Microsoft's add-on store, for example to install an ad blocker
+  there.
+- **Quick links**: once you have opened a site through the right-click
+  menu, a button with its icon appears at the right end of the toolbar,
+  next to the clock, and
+  opens the site's front page (in the compact window, if it is on). One
+  button per site, even with several entries for it. The icon is taken
+  from what the compact Edge window has already stored, so PoE-VIEW2
+  sends no request of its own; without it the button shows the site's
+  first letter. An entry without `{slug}` is a **favourite**: it gets its
+  button straight away, opens exactly its own address and stays out of
+  the right-click menu.
+  PoE-VIEW2 checks that Edge is installed before the option can be
+  switched on.
 
 ### Mod collection
 
@@ -751,7 +782,10 @@ Beyond that, the item lookups in the right-click menu are **empty out of
 the box**. PoE-VIEW2 deliberately ships without any preconfigured
 reference site, so it never opens a third-party page on its own. If you
 add an entry in the settings dialog, that is your own decision — please
-check that the site's operator is fine with being opened this way.
+check that the site's operator is fine with being opened this way. The
+compact Edge window shows the page exactly as the site serves it,
+nothing is hidden or changed. The quick-link icons are read from that
+window's own Edge profile, not downloaded.
 
 The Delve ring is the only feature that looks at the game's screen: one
 picture per key press, read on your computer with the text recognition

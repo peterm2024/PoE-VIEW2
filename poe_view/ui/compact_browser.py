@@ -1,0 +1,369 @@
+"""Schmales Edge-Fenster für die Nachschlage-Einträge im Rechtsklick-Menü.
+
+Peter, 2026-12-23: "Können und dürfen wir so eine Art Mini-Browser öffnen
+um ohne viel außenrum Infos im Wiki oder poe.ninja anzuzeigen?" — und
+dazu: "der muss auch explizit über Settings eingestellt werden, zuvor
+überprüft. Evtl. können wir auch den Mobile-View der Seiten nutzen".
+
+**Warum Edge im App-Modus und kein eingebauter Browser:** Qt WebEngine
+brächte ein eigenes Chromium mit (die .exe wüchse von gut 50 auf rund
+200 MB) und damit dessen Sicherheits-Updates in unsere Pflege. Edge liegt
+auf jedem Windows 11 und aktualisiert sich selbst; ``--app=<Adresse>``
+öffnet ein Fenster ohne Adressleiste und Tabs.
+
+**Die Seite bleibt unverändert** — nichts wird ausgeblendet, kein fremder
+User-Agent vorgegeben. Eine Seite umzubauen (Werbung, Navigation weg)
+wäre im Kern Abgrasen (ARCHITEKTUR §4.77). Die "Handy-Ansicht" kommt nur
+über die Fensterbreite — verworfen: In 480 px lag poewikis Seitenleiste
+über dem Inhalt (keine Handy-Fassung, ``?useformat=mobile`` ändert
+nichts), und PoEDB zeigt seine Mod-Tabellen erst breit zweispaltig.
+Peter fand 1202 px sichtbar richtig (``DEFAULT_WIDTH``).
+
+**Gemessen an Peters Rechner (2026-12-23, Edge 159, 100 % Skalierung):**
+
+- Läuft Edge schon (bei Peter immer, Hintergrundprozesse), übergibt ein
+  neuer Aufruf an den laufenden Prozess, und der IGNORIERT
+  ``--window-size``/``--window-position`` (480×900 bestellt, 1149×1420
+  bekommen). Mit eigenem ``--user-data-dir`` startet ein eigener Prozess,
+  und der hält beides ein.
+- Ein ZWEITES Fenster im schon laufenden eigenen Profil ignoriert die
+  Vorgaben wieder. Deshalb gibt es nur EIN Fenster: Ein neuer Klick
+  schließt das alte (``WM_CLOSE``), wartet, bis sich der Prozess beendet
+  (0,2 s gemessen), und startet neu — an der Stelle, an der das alte
+  Fenster zuletzt stand.
+- Die Fenster gehören dem Prozess, den wir starten (``Popen.pid``); das
+  ist der Griff, über den wir sie finden. Nur diese werden geschlossen.
+- **Edge meldet ein neues Profil von selbst mit dem Windows-Konto an**
+  und schaltet die volle Synchronisierung ein — Erweiterungen,
+  Passwörter, Favoriten, Verlauf. Bei Peters erstem Test installierte es
+  so seine Add-ons neu und öffnete deren Willkommensseiten in normalen
+  Browserfenstern (FALLSTRICKE #124). ``--disable-sync`` und
+  ``--disable-extensions`` verhindern Synchronisierung und Add-ons, aber
+  nicht die Anmeldung; ``--guest`` und ``--inprivate`` auch nicht (das
+  Profil dahinter wurde trotzdem angemeldet). Erst
+  ``--disable-features=msImplicitSignin`` hielt es abgemeldet, auch nach
+  45 s. Der Name ist nicht dokumentiert; deshalb prüft ``open`` vor
+  jedem Start, ob das Profil doch angemeldet ist, und verwirft es dann
+  (``signed_in``).
+- **Add-ons dürfen sein, aber nur selbst installiert** (Peter,
+  2026-12-23: "AdBlock und Co. wären schon gut", Variante B statt seines
+  normalen Profils, in dem Größe/Lage und das eine Fenster nicht gingen).
+  ``--disable-extensions`` ist deshalb wieder weg; ohne Synchronisierung
+  kommt trotzdem nichts aus dem Konto (gegen ein Wegwerf-Profil geprüft,
+  45 s: abgemeldet, keine Erweiterungen). ``open_setup`` öffnet das
+  Profil einmal als normales Fenster im Add-on-Store von Microsoft.
+
+Bei anderer Skalierung als 100 % ist die Umrechnung zwischen Qts
+logischen Punkten (an Edge übergeben) und ``GetWindowRect`` (physische
+Pixel) nicht nachgemessen.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import json
+import logging
+import os
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+from PySide6.QtCore import QRect, QTimer
+
+from poe_view import config
+
+log = logging.getLogger(__name__)
+
+# 480 war zu schmal (Peter, 2026-12-23: "doch ein bisschen zu klein"):
+# poewikis feste Seitenleiste schob sich über den Inhalt. Peter zog das
+# Fenster dann selbst zurecht: "1202px Breite scheint ganz gut zu
+# funktionieren" (PoEDB-Modifier-Seite zweispaltig). Gemerkt wurden 1216 —
+# ``GetWindowRect`` zählt Windows 11s unsichtbare Ränder mit, und
+# ``--window-size`` meint dieselbe Größe (480 bestellt, 480 gemessen).
+DEFAULT_WIDTH = 1216
+# Chromiums Platten-Cache wüchse sonst auf mehrere hundert MB — für ein
+# Nachschlagefenster reichen 50.
+_DISK_CACHE_BYTES = 50 * 1024 * 1024
+# So lange warten wir höchstens, bis das alte Fenster samt Prozess weg ist
+# (gemessen 0,2 s); danach wird trotzdem gestartet.
+_CLOSE_TIMEOUT_MS = 3000
+_POLL_MS = 50
+# So oft wird nachgesehen, wo das offene Fenster steht: Schließt der
+# Nutzer es selbst mit X, wäre eine eben gezogene Größe sonst verloren
+# (Peter, 2026-12-23: "Die Breite passt noch nicht" — der alte, gemerkte
+# Platz hatte gewonnen).
+_WATCH_MS = 2000
+
+
+def profile_dir() -> Path:
+    """Eigenes Edge-Profil — als Funktion, damit die Test-Fixture
+    ``APP_DATA_DIR`` umbiegen kann (CLAUDE.md, Tests)."""
+    return config.APP_DATA_DIR / "edge-window"
+
+
+def _registry_edge() -> Path | None:
+    try:
+        import winreg
+    except ImportError:
+        return None
+    schluessel = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe"
+    for wurzel in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(wurzel, schluessel) as key:
+                wert, _ = winreg.QueryValueEx(key, "")
+        except OSError:
+            continue
+        if wert:
+            return Path(str(wert).strip('"'))
+    return None
+
+
+def _standard_edge_paths() -> list[Path]:
+    pfade = []
+    for variable in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
+        basis = os.environ.get(variable)
+        if basis:
+            pfade.append(Path(basis) / "Microsoft" / "Edge" / "Application" / "msedge.exe")
+    return pfade
+
+
+def find_edge() -> Path | None:
+    """Pfad zur ``msedge.exe`` oder None. Erst der Eintrag, den Windows
+    selbst zum Starten nutzt (App Paths), dann die üblichen Orte."""
+    kandidaten = [p for p in [_registry_edge()] if p] + _standard_edge_paths()
+    for pfad in kandidaten:
+        if pfad.is_file():
+            return pfad
+    return None
+
+
+# Microsofts eigener Add-on-Store — kein Drittanbieter; welches Add-on
+# der Nutzer dort holt, entscheidet er.
+ADDON_STORE_URL = "https://microsoftedge.microsoft.com/addons/Microsoft-Edge-Extensions-Home"
+
+
+def _profile_flags(profile: Path) -> list[str]:
+    return [f"--user-data-dir={profile}", f"--disk-cache-size={_DISK_CACHE_BYTES}",
+            "--no-first-run", "--no-default-browser-check",
+            # Kein Konto, keine Synchronisierung (Docstring).
+            "--disable-sync", "--disable-features=msImplicitSignin"]
+
+
+def launch_args(edge: Path, url: str, rect: QRect, profile: Path) -> list[str]:
+    return [str(edge), f"--app={url}",
+            f"--window-position={rect.x()},{rect.y()}",
+            f"--window-size={rect.width()},{rect.height()}",
+            *_profile_flags(profile)]
+
+
+def setup_args(edge: Path, profile: Path) -> list[str]:
+    """Dasselbe Profil als NORMALES Fenster (mit Adressleiste und
+    Erweiterungs-Knopf) im Add-on-Store — zum einmaligen Einrichten."""
+    return [str(edge), ADDON_STORE_URL, *_profile_flags(profile)]
+
+
+def signed_in(profile: Path) -> bool:
+    """Hat Edge das Profil doch mit einem Konto verbunden? Steht in
+    ``Default/Preferences`` unter ``account_info``."""
+    try:
+        daten = json.loads((profile / "Default" / "Preferences").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return bool(isinstance(daten, dict) and daten.get("account_info"))
+
+
+def place_beside(main: QRect, available: QRect, width: int = DEFAULT_WIDTH) -> QRect:
+    """Rechts neben dem Hauptfenster, so hoch wie es; passt das nicht auf
+    den Bildschirm, links daneben; passt auch das nicht, an den rechten
+    Bildschirmrand (dann über dem Hauptfenster)."""
+    width = min(width, available.width())
+    top = max(main.top(), available.top())
+    height = min(main.bottom(), available.bottom()) - top + 1
+    if height < 200:
+        top, height = available.top(), available.height()
+    if main.right() + width <= available.right():
+        x = main.right() + 1
+    elif main.left() - width >= available.left():
+        x = main.left() - width
+    else:
+        x = available.right() - width + 1
+    return QRect(x, top, width, height)
+
+
+def usable_saved(saved: QRect | None, screens: list[QRect]) -> bool:
+    """Ein gemerkter Platz zählt nur, wenn er noch zu einem guten Teil
+    auf einem Bildschirm liegt — sonst ginge das Fenster nach einem
+    Monitorwechsel unsichtbar auf."""
+    if saved is None or saved.width() < 100 or saved.height() < 100:
+        return False
+    flaeche = saved.width() * saved.height()
+    return any((saved & s).width() * (saved & s).height() >= flaeche // 2 for s in screens)
+
+
+class _Win32:
+    """Die drei Fensteraufrufe, die wir brauchen — eigene Klasse, damit
+    Tests sie ersetzen können."""
+
+    def windows_of(self, pid: int) -> list[int]:
+        if sys.platform != "win32":
+            return []
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        gefunden: list[int] = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def rueckruf(hwnd, _):
+            besitzer = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(besitzer))
+            if besitzer.value == pid and user32.IsWindowVisible(hwnd) \
+                    and user32.GetWindowTextLengthW(hwnd):
+                gefunden.append(hwnd)
+            return True
+
+        user32.EnumWindows(rueckruf, 0)
+        return gefunden
+
+    def rect(self, hwnd: int) -> QRect | None:
+        if sys.platform != "win32":
+            return None
+        from ctypes import wintypes
+        r = wintypes.RECT()
+        if not ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(r)):
+            return None
+        return QRect(r.left, r.top, r.right - r.left, r.bottom - r.top)
+
+    def close(self, hwnd: int) -> None:
+        if sys.platform == "win32":
+            ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+
+
+class CompactBrowser:
+    """Genau ein Edge-Fenster ohne Adressleiste. ``open`` ersetzt ein offenes
+    Fenster; ``close`` schließt es (beim Beenden von PoE-VIEW2).
+
+    ``on_geometry`` bekommt den Platz des alten Fensters, wenn es ersetzt
+    oder geschlossen wird — damit ihn der Aufrufer über Sitzungen merken
+    kann. ``on_failed`` bekommt die Adresse, wenn Edge nicht startet; der
+    Aufrufer öffnet sie dann im normalen Browser."""
+
+    def __init__(self, *, popen: Callable = subprocess.Popen, win32: _Win32 | None = None,
+                 on_geometry: Callable[[QRect], None] | None = None,
+                 on_failed: Callable[[str], None] | None = None) -> None:
+        self._popen = popen
+        self._win32 = win32 or _Win32()
+        self._on_geometry = on_geometry
+        self._on_failed = on_failed
+        self._process = None
+        self._pending: tuple[list[str], str, bool] | None = None
+        # Nur das Nachschlage-Fenster merkt sich seinen Platz, nicht das
+        # Einrichtungsfenster für Add-ons.
+        self._tracking = False
+        self._timer = QTimer()
+        self._timer.setInterval(_POLL_MS)
+        self._timer.timeout.connect(self._poll)
+        self._waited_ms = 0
+        self._seen: QRect | None = None
+        self._watch = QTimer()
+        self._watch.setInterval(_WATCH_MS)
+        self._watch.timeout.connect(self._remember_place)
+
+    def _alive(self) -> bool:
+        return self._process is not None and self._process.poll() is None
+
+    def current_rect(self) -> QRect | None:
+        """Wo das offene Fenster gerade steht (vom Nutzer verschoben oder
+        nicht), sonst None."""
+        if not self._alive():
+            return None
+        for hwnd in self._win32.windows_of(self._process.pid):
+            rect = self._win32.rect(hwnd)
+            if rect is not None:
+                return rect
+        return None
+
+    def _remember_place(self) -> None:
+        """Jede Änderung von Lage oder Größe sofort melden, solange das
+        Fenster offen ist; danach ruhen."""
+        if not self._alive():
+            self._watch.stop()
+            return
+        if not self._tracking:
+            return
+        rect = self.current_rect()
+        if rect is not None and rect != self._seen:
+            self._seen = rect
+            if self._on_geometry is not None:
+                self._on_geometry(rect)
+
+    def _close_windows(self) -> bool:
+        """Schließt die Fenster unseres Prozesses; True, wenn es welche gab."""
+        if not self._alive():
+            return False
+        self._remember_place()
+        fenster = self._win32.windows_of(self._process.pid)
+        for hwnd in fenster:
+            self._win32.close(hwnd)
+        return bool(fenster)
+
+    def open(self, edge: Path, url: str, rect: QRect) -> None:
+        """``rect`` ist der gewünschte Platz; steht schon ein Fenster
+        offen, gewinnt dessen aktueller Platz (der Nutzer hat es vielleicht
+        verschoben)."""
+        offen = self.current_rect() if self._tracking else None
+        args = launch_args(edge, url, offen if offen is not None else rect, profile_dir())
+        self._start(args, url, tracking=True)
+
+    def open_setup(self, edge: Path) -> None:
+        """Das Profil als normales Fenster im Add-on-Store öffnen. Ein
+        offenes Nachschlage-Fenster geht dafür zu (derselbe Prozess)."""
+        self._start(setup_args(edge, profile_dir()), ADDON_STORE_URL, tracking=False)
+
+    def _start(self, args: list[str], url: str, *, tracking: bool) -> None:
+        if self._close_windows():
+            # Erst starten, wenn der alte Prozess weg ist — sonst übergibt
+            # Edge an ihn und vergisst Größe und Lage (Modul-Docstring).
+            self._pending = (args, url, tracking)
+            self._waited_ms = 0
+            self._timer.start()
+        else:
+            self._launch(args, url, tracking)
+
+    def _poll(self) -> None:
+        self._waited_ms += _POLL_MS
+        if self._alive() and self._waited_ms < _CLOSE_TIMEOUT_MS:
+            return
+        self._timer.stop()
+        if self._alive():
+            log.warning("Edge-Fenster schloss nicht innerhalb von %d ms — starte trotzdem",
+                        _CLOSE_TIMEOUT_MS)
+        pending, self._pending = self._pending, None
+        if pending is not None:
+            self._launch(*pending)
+
+    def _launch(self, args: list[str], url: str, tracking: bool = True) -> None:
+        profil = profile_dir()
+        if signed_in(profil):
+            # Unser eigenes Profil, und angemeldet darf es nie sein: Es
+            # trüge sonst Passwörter und Verlauf des Kontos in sich.
+            log.warning("Edge-Profil %s war mit einem Konto angemeldet — verworfen", profil)
+            shutil.rmtree(profil, ignore_errors=True)
+        try:
+            self._process = self._popen(args)
+            self._seen = None
+            self._tracking = tracking
+            self._watch.start()
+        except OSError:
+            log.exception("Edge-Fenster ließ sich nicht starten")
+            self._process = None
+            # Das Einrichtungsfenster nicht im normalen Browser nachholen:
+            # Dort landete das Add-on im falschen Profil.
+            if self._on_failed is not None and tracking:
+                self._on_failed(url)
+
+    def close(self) -> None:
+        self._timer.stop()
+        self._pending = None
+        self._close_windows()
+        self._watch.stop()

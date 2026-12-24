@@ -6033,7 +6033,8 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
                      parent=None, *, update_check_enabled=True,
                      kills_reminder_enabled=False, lab_board_enabled=True,
                      lab_stopwatch_enabled=False, lab_splits_enabled=True,
-                     find_overlay_enabled=True, go_session=False, extras=None):
+                     find_overlay_enabled=True, go_session=False, extras=None,
+                     compact_window_enabled=False, setup_addons=None):
             pass
 
         def exec(self):
@@ -6072,6 +6073,9 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
         def result_extras_enabled(self):
             return {"client_log": False}
 
+        def result_compact_window_enabled(self):
+            return True
+
     monkeypatch.setattr("poe_view.ui.main_window.SettingsDialog", _FakeDialog)
     win._open_settings_dialog()
     assert win._load_tool_entries() == new_entries
@@ -6093,6 +6097,8 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
     from poe_view import extras
     assert extras.is_enabled("client_log") is False
     assert not win._extra_actions["client_log"].isVisible()
+    # Schmales Edge-Fenster (§4.78): ab Werk aus, nach OK wie gewählt.
+    assert win._load_compact_window_enabled() is True
 
     win.worker.stop()
     win.worker.wait(5000)
@@ -6111,7 +6117,8 @@ def test_settings_dialog_does_not_save_when_cancelled(qapp, monkeypatch) -> None
                      parent=None, *, update_check_enabled=True,
                      kills_reminder_enabled=False, lab_board_enabled=True,
                      lab_stopwatch_enabled=False, lab_splits_enabled=True,
-                     find_overlay_enabled=True, go_session=False, extras=None):
+                     find_overlay_enabled=True, go_session=False, extras=None,
+                     compact_window_enabled=False, setup_addons=None):
             pass
 
         def exec(self):

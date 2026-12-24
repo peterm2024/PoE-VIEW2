@@ -211,6 +211,26 @@ right-click and pick <b>🔍 Copy search text for the game (Ctrl+F)</b>:
 open that tab in the game, press Ctrl+F and paste, and the item lights
 up. Currency, map and other special tabs have fixed slots rather than a
 free grid, so there the search does the work alone.</p>
+<p><b>Looking an item up:</b> right-click and pick <b>Open in …</b> for
+the reference sites you added under Settings → External Tools (the list
+starts empty). A template can use <code>{name}</code>,
+<code>{unique}</code>, <code>{base}</code>, <code>{class}</code>,
+<code>{group}</code> and <code>{league}</code>, each with a style such as
+<code>{base:-}</code>; the settings list them all. An entry whose
+placeholder has no value for an item, such as <code>{unique}</code> on a
+rare, is left out of that item's menu. Tick <i>Open these links in a compact Microsoft Edge
+window</i> there to get a window without address bar or tabs next to PoE-VIEW2 instead of a
+new browser tab: one window that each new link replaces, and that keeps
+the place and size you give it. It closes together with PoE-VIEW2 and
+runs in its own Edge profile without your Microsoft account or sync.
+<i>Set up add-ons…</i> opens that profile in Microsoft's add-on store,
+for example to add an ad blocker.</p>
+<p><b>Quick links:</b> after you have opened a site this way once, its
+icon appears at the right end of the toolbar, next to the clock, and opens the site's
+front page. Switching its entry off removes the button. An entry
+without <code>{slug}</code> is a favourite: its button is there at once,
+opens exactly the address you entered, and it does not appear in the
+right-click menu.</p>
 """),
     ("Type filters", """
 <h3>Type filters</h3>

@@ -35,11 +35,13 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QDialogButtonBox, QFileDialog, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QPushButton, QTableWidget,
+                               QListWidgetItem, QMessageBox, QPushButton,
+                               QTableWidget,
                                QTableWidgetItem, QTabWidget, QVBoxLayout,
                                QWidget)
 
 from poe_view.services.zone_watcher import resolve_client_log_path
+from poe_view.ui import compact_browser
 from poe_view.ui.external_tools import SEPARATORS, ToolEntry
 
 _COL_ENABLED, _COL_NAME, _COL_TEMPLATE, _COL_SEPARATOR = range(4)
@@ -58,14 +60,19 @@ class SettingsDialog(QDialog):
                 lab_stopwatch_enabled: bool = False,
                 lab_splits_enabled: bool = True,
                 find_overlay_enabled: bool = True, go_session: bool = False,
-                extras: list[tuple[str, str, bool]] | None = None) -> None:
+                extras: list[tuple[str, str, bool]] | None = None,
+                compact_window_enabled: bool = False,
+                edge_finder=compact_browser.find_edge,
+                setup_addons=None) -> None:
         super().__init__(parent)
+        self._edge_finder = edge_finder
+        self._setup_addons = setup_addons
         self.setWindowTitle("PoE-VIEW2 — Settings")
         self.resize(720, 420)
 
         layout = QVBoxLayout(self)
         tabs = QTabWidget()
-        tabs.addTab(self._build_tools_tab(entries), "External Tools")
+        tabs.addTab(self._build_tools_tab(entries, compact_window_enabled), "External Tools")
         tabs.addTab(self._build_columns_tab(column_config), "Columns")
         tabs.addTab(self._build_zone_refresh_tab(zone_watcher_enabled, zone_watcher_path,
                                                  kills_reminder_enabled, lab_board_enabled,
@@ -84,7 +91,8 @@ class SettingsDialog(QDialog):
 
     # --- Reiter "External Tools" ------------------------------------- #
 
-    def _build_tools_tab(self, entries: list[ToolEntry]) -> QWidget:
+    def _build_tools_tab(self, entries: list[ToolEntry],
+                         compact_window_enabled: bool = False) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
         layout.addWidget(QLabel(
@@ -103,11 +111,17 @@ class SettingsDialog(QDialog):
             self._add_row(entry)
         layout.addWidget(self._table)
 
-        layout.addWidget(QLabel(
-            "The {slug} placeholder is replaced with the item name, for example "
-            "https://<your-site>/wiki/{slug}\n"
-            "Separator: how the site writes names. _ for wikis, - for page names "
-            "in an address, + for searches."))
+        # Platzhalter und Schreibweisen: external_tools.FIELDS/FORMATS.
+        hinweis = QLabel(
+            "Placeholders: {name} {unique} {base} {class} {group} {league}. "
+            "Style after a colon, e.g. {base:-}:\n"
+            "_ wiki style, - page-name style, + search style, lower, json. "
+            "{slug} is {name} in the Separator column's style.\n"
+            "If a placeholder has no value (e.g. {unique} on a rare), the entry "
+            "is left out for that item. Entries without placeholders are "
+            "favourites: a toolbar button only, not in the right-click menu.")
+        hinweis.setWordWrap(True)
+        layout.addWidget(hinweis)
 
         row_buttons = QHBoxLayout()
         add_button = QPushButton("Add")
@@ -118,7 +132,62 @@ class SettingsDialog(QDialog):
         row_buttons.addWidget(remove_button)
         row_buttons.addStretch(1)
         layout.addLayout(row_buttons)
+
+        # Schmales Edge-Fenster (compact_browser.py): ab Werk aus, beim
+        # Einschalten wird geprüft, ob Edge da ist (Peter, 2026-12-23:
+        # "explizit über Settings eingestellt werden, zuvor überprüft").
+        self._compact_check = QCheckBox(
+            "Open these links in a compact Microsoft Edge window next to PoE-VIEW2")
+        self._compact_check.setToolTip(
+            "An Edge window without address bar or tabs, beside PoE-VIEW2.\n"
+            "One window: a new link replaces "
+            "the open page, and the window keeps the place you move it to.\n"
+            "Off: links open in your normal browser.")
+        self._compact_status = QLabel()
+        self._compact_status.setWordWrap(True)
+        if compact_window_enabled and self._edge_finder() is None:
+            compact_window_enabled = False
+        # Add-ons wie ein Werbeblocker: einmal selbst im eigenen Profil
+        # installieren (Peter, 2026-12-23, "Variante B").
+        self._addons_button = QPushButton("Set up add-ons…")
+        self._addons_button.setToolTip(
+            "Opens the compact window's own Edge profile as a normal window in\n"
+            "Microsoft's add-on store, so you can install an ad blocker there.\n"
+            "Your normal Edge stays untouched. Don't sign in there: PoE-VIEW2\n"
+            "keeps this profile free of accounts and resets it if one appears.")
+        self._addons_button.clicked.connect(self._on_setup_addons)
+        self._compact_check.setChecked(compact_window_enabled)
+        self._update_compact_status()
+        self._compact_check.toggled.connect(self._on_compact_toggled)
+        zeile = QHBoxLayout()
+        zeile.addWidget(self._compact_check)
+        zeile.addStretch(1)
+        zeile.addWidget(self._addons_button)
+        layout.addLayout(zeile)
+        layout.addWidget(self._compact_status)
         return tab
+
+    def _on_setup_addons(self) -> None:
+        if self._setup_addons is not None:
+            self._setup_addons()
+
+    def _update_compact_status(self) -> None:
+        edge = self._edge_finder() if self._compact_check.isChecked() else None
+        self._compact_status.setText(f"Edge: {edge}" if edge else "")
+        self._compact_status.setVisible(edge is not None)
+        self._addons_button.setEnabled(edge is not None and self._setup_addons is not None)
+
+    def _on_compact_toggled(self, checked: bool) -> None:
+        if checked and self._edge_finder() is None:
+            QMessageBox.information(
+                self, "Microsoft Edge not found",
+                "PoE-VIEW2 could not find Microsoft Edge (msedge.exe) on this "
+                "computer.\nLinks keep opening in your normal browser.")
+            self._compact_check.setChecked(False)
+        self._update_compact_status()
+
+    def result_compact_window_enabled(self) -> bool:
+        return self._compact_check.isChecked()
 
     def _add_row(self, entry: ToolEntry) -> None:
         row = self._table.rowCount()
