@@ -1509,16 +1509,23 @@ def test_the_notice_shows_the_coloured_form_only_when_held_back(qapp) -> None:
 
 # --- Wie viel fehlen darf, nach den Kosten der Strecke ---------------------- #
 
-def test_the_allowance_follows_peter_s_steps() -> None:
-    """Peter, 2026-12-24: kleine Strecken mit 10/11 Flares sind in Ordnung,
-    große voll. Unter 250 Sulphite 2, unter 400 einer, sonst keiner."""
+def test_the_allowance_follows_the_length_of_the_trip() -> None:
+    """Peter: "Wir müssen die Sulphitegrenze dynamisch in Abhängigkeit der
+    Tiefe machen" — Kosten ÷ Grundpreis der Tiefe ist die Länge der
+    gestrichelten Linie: 1,0 kurz, 1,9 mittel, 2,7 lang (gemessen an seinen
+    44 Knoten). (Flares, Dynamit), die fehlen dürfen."""
     from poe_view.ui import delve_window as dw
-    assert [dw.allowed_missing(k) for k in (None, 100, 249, 250, 399, 400, 482)] == [0, 2, 2, 1, 1, 0, 0]
-    v = Supplies(500, (10, 11), (3, 3))
-    assert dw.too_short(v, 1) == ""
-    assert dw.too_short(v, 0) == "flares 10/11"
-    # Dynamit muss immer voll sein (Peter: "Dynamit immer voll").
-    assert dw.too_short(Supplies(500, (11, 11), (3, 4)), 2) == "dynamite 3/4"
+    assert dw.allowed_missing(358, 95) == (2, 1)        # 1,0× auf Tiefe 95
+    assert dw.allowed_missing(680, 93) == (1, 1)        # 1,9×
+    assert dw.allowed_missing(872, 86) == (0, 0)        # 2,7×
+    assert dw.allowed_missing(217, 62) == dw.allowed_missing(358, 95)   # gleiche Länge, andere Tiefe
+    assert dw.allowed_missing(17, 64) == (2, 1)         # schon erkundet, fast umsonst
+    assert dw.allowed_missing(None, 95) == dw.allowed_missing(358, None) == (0, 0)
+    assert dw.allowed_missing(358, 0) == (0, 0)         # Basis: kein Grundpreis
+    v = Supplies(500, (10, 11), (3, 4))
+    assert dw.too_short(v, (1, 1)) == ""
+    assert dw.too_short(v, (0, 0)) == "flares 10/11, dynamite 3/4"
+    assert dw.too_short(Supplies(500, (11, 11), (2, 4)), (2, 1)) == "dynamite 2/4"
 
 
 def _strecke(vorrat: Supplies, kosten: int | None, fehler: bool = False):
@@ -1549,11 +1556,11 @@ def test_a_short_trip_with_one_flare_missing_lets_you_go(qapp) -> None:
 
 
 def test_a_long_trip_with_one_flare_missing_warns(qapp) -> None:
-    fenster, ring = _strecke(Supplies(500, (10, 11), (3, 3)), 482)
+    fenster, ring = _strecke(Supplies(500, (10, 11), (3, 3)), 590)     # 2,7× auf Tiefe 62
     _abwarten(fenster)
     assert ring.holding() and not ring._wartet
-    assert "Not restocked: flares 10/11 for a 482 Sulphite trip" in fenster._notice.text
-    assert "482 Sulphite trip — needs full supplies" in fenster._notice.label.text()
+    assert "Not restocked: flares 10/11 for a long trip (590 Sulphite)" in fenster._notice.text
+    assert "Long trip (2.7× the depth's base cost) — needs full supplies" in fenster._notice.label.text()
     QTest.mouseClick(ring, Qt.MouseButton.LeftButton)          # trotzdem los
     assert not ring.isVisible()
     ring.stop()
@@ -1566,7 +1573,9 @@ def test_a_middle_trip_allows_exactly_one(qapp) -> None:
     ring1.stop()
     zwei, ring2 = _strecke(Supplies(500, (9, 11), (3, 3)), 323)
     _abwarten(zwei)
-    assert ring2.holding() and "up to 1 may be missing" in zwei._notice.label.text()
+    assert ring2.holding()
+    assert ("Medium trip (1.5× the depth's base cost) — up to 1 flare and 1 dynamite may be missing"
+            in zwei._notice.label.text())
     ring2.stop()
 
 
@@ -1591,11 +1600,11 @@ def test_a_second_click_while_waiting_was_held_back_and_says_so_in_red(qapp) -> 
     """Peter, 2026-12-24: grün angezeigt, "obwohl der Start durch fehlen von
     Explosives verhindert wurde". Der Ring nahm beide Klicks, das Spiel
     keinen: Der Hinweis ist rot und sagt, was fehlt."""
-    fenster, ring = _strecke(Supplies(500, (10, 11), (3, 3)), 482)
+    fenster, ring = _strecke(Supplies(500, (10, 11), (3, 3)), 590)
     QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
     assert not ring.isVisible()
     _abwarten(fenster)
-    assert "Not restocked: flares 10/11 for a 482 Sulphite trip" in fenster._notice.text
+    assert "Not restocked: flares 10/11 for a long trip (590 Sulphite)" in fenster._notice.text
     assert "NOT RESTOCKED" in fenster._notice.label.text()
     ring.stop()
 
@@ -1645,14 +1654,14 @@ def test_the_badge_shows_the_supplies_right_after_the_key(qapp) -> None:
 
 
 def test_a_long_trip_turns_the_ring_red_before_the_click(qapp) -> None:
-    quelle, fenster, ring, _ = _druck(Supplies(500, (10, 11), (3, 3)), kosten=482)
+    quelle, fenster, ring, _ = _druck(Supplies(500, (10, 11), (3, 3)), kosten=590)
     assert "…" in _schild(ring) and not ring._gesperrt   # wartet auf die Kosten
     _abwarten(fenster)
     assert "✗" in _schild(ring) and ring._gesperrt       # vor dem Klick schon rot
     QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
     assert ring.holding() and not ring._wartet           # hält sofort, ohne zu warten
     QTest.qWait(5)
-    assert "for a 482 Sulphite trip" in fenster._notice.text
+    assert "for a long trip (590 Sulphite)" in fenster._notice.text
     QTest.mouseClick(ring, Qt.MouseButton.LeftButton)    # trotzdem los
     assert not ring.isVisible()
     ring.stop()
@@ -1742,7 +1751,7 @@ def test_an_old_press_does_not_decide_for_the_current_one(qapp) -> None:
         if bild == "Bild 1":
             halt.wait(2)
             return BILD._replace(node_cost=100)
-        return BILD._replace(node_cost=482)
+        return BILD._replace(node_cost=590)
     bilder = []
     fenster = quelle.fenster(grab=lambda ganz: bilder.append(ganz) or f"Bild {len(bilder)}",
                              read=lesen, read_supplies=lambda bild: Supplies(500, (10, 11), (3, 3)))
@@ -1827,18 +1836,21 @@ def test_an_unread_dynamite_shows_a_question_mark_and_keeps_the_picture(qapp) ->
 
 
 
-def test_missing_dynamite_is_never_allowed_and_warns_at_once(qapp) -> None:
-    """Peter, 2026-12-24: "Dynamit immer voll" — auch auf kurzer Strecke,
-    und ohne erst auf die Kosten zu warten."""
-    from poe_view.ui import delve_window as dw
-    quelle, fenster, ring, _ = _druck(Supplies(500, (12, 12), (3, 4)), kosten=100)
-    assert ring._gesperrt and "…" not in _schild(ring)
-    assert "✗" in _schild(ring).split("🧨")[1]
-    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
-    assert ring.holding() and not ring._wartet
-    QTest.qWait(5)
-    _abwarten(fenster)
-    assert "Not restocked: dynamite 3/4" in fenster._notice.text
-    assert "Dynamite must always be full" in fenster._notice.label.text()
-    assert dw.supply_badge_html(Supplies(1, (11, 11), (3, 4)), 100, False).count("✗") == 1
-    ring.stop()
+def test_one_dynamite_may_be_missing_except_on_a_long_trip(qapp) -> None:
+    """Peter: "Danymite wird in der Regel nur bei Mauern benötigt und die sind
+    seltener" — eins darf fehlen, auf langer Strecke nicht; zwei nie."""
+    kurz, f1, ring1, _ = _druck(Supplies(500, (12, 12), (3, 4)), kosten=217)
+    _abwarten(f1)
+    assert not ring1._gesperrt and "✓" in _schild(ring1).split("🧨")[1]
+    ring1.stop()
+    lang, f2, ring2, _ = _druck(Supplies(500, (12, 12), (3, 4)), kosten=590)
+    _abwarten(f2)
+    assert ring2._gesperrt and "✗" in _schild(ring2).split("🧨")[1]
+    ring2.stop()
+    zwei, f3, ring3, _ = _druck(Supplies(500, (12, 12), (2, 4)), kosten=217)
+    assert ring3._gesperrt and "…" not in _schild(ring3)       # sofort, ohne zu warten
+    QTest.mouseClick(ring3, Qt.MouseButton.LeftButton)
+    _abwarten(f3)
+    assert "Not restocked: dynamite 2/4" in f3._notice.text
+    assert "More missing than any trip allows" in f3._notice.label.text()
+    ring3.stop()

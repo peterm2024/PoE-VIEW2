@@ -405,8 +405,9 @@ the delve; letting go without a click records nothing. Then let go of the key. A
 means your flares or dynamite are short for this trip and the second
 click is held back: click once more to go anyway, or restock first
 (never on <i>Visit: Mine Encampment</i>). How much may be missing depends
-on the node's cost: below 250 Sulphite two flares, below 400 one, from
-400 on none; dynamite must always be full. <b>Going back to the camp works the same way</b>:
+on how long the trip is — the node's cost against the base cost of its
+depth: short trips allow two flares and one dynamite to be missing,
+medium ones a flare and a dynamite, long ones nothing. <b>Going back to the camp works the same way</b>:
 point at <i>Visit: Mine Encampment</i>, hold the ring key and
 double-click. That click ends or pauses the delve; without it the last
 node has no end. The <b>?</b> next to the key explains it step by step.</p>

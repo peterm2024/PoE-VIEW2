@@ -37,7 +37,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
 
 from poe_view.services import delve_log as dl
 from poe_view.services.delve_bosses import AZURITE, BOSS, CITY, FOSSILS, boss_of, node_kinds
-from poe_view.services.delve_depth import best_range, depth_range, monster_level, shares
+from poe_view.services.delve_depth import (base_cost, best_range, depth_range, monster_level,
+                                           shares)
 from poe_view.services.delve_map import MapStore
 from poe_view.services.delve_ocr import ScreenReading, Supplies
 from poe_view.services.lab_runs import format_duration
@@ -95,8 +96,9 @@ RING_HELP = """How to use the ring
 
 If the ring turns red, your flares or dynamite are short for this trip
 and the second click is held back. How much may be missing depends on
-what the node costs: below 250 Sulphite two flares, below 400 one, from
-400 on none. Dynamite must always be full. If something is missing, the ring
+how long the trip is, read from the node's cost against its depth: on a
+short trip two flares and one dynamite, on a medium one a flare and a
+dynamite, on a long one nothing. If something is missing, the ring
 waits a moment for the cost to be read before it decides. Click once
 more to go anyway, or let go and restock first. On "Visit: Mine
 Encampment" it never turns red.
@@ -114,31 +116,50 @@ WARNING_MS = 6000
 _ROT, _GELB, _GRUEN, _GRAU = "#ff7b6b", "#ffd166", "#86d67a", "#aab3bd"
 _VORRAT_ZEILEN = (("🔥", "Flares", "flares"), ("🧨", "Dynamite", "dynamite"))
 
-# Wie viel fehlen darf, nach den Kosten der Strecke (Peter, 2026-12-24: "je
+# Wie viel fehlen darf, nach der Länge der Fahrt (Peter, 2026-12-24: "je
 # mehr Sulphite verbraucht wird, desto mehr Abzweigungen sind unterwegs,
 # desto mehr Flares benötigen wir. Bei kleinen Strecken ist es ja OK wenn
-# ich 10/11 Flares habe" — Stufen von ihm bestätigt). Unter 250 Sulphite
-# dürfen 2 Flares fehlen, unter 400 einer, sonst keiner. Dynamit muss immer
-# voll sein (Peter, 2026-12-24: "Dynamit immer voll" — bei nur drei oder
-# vier Plätzen waren "2 fehlen" mehr als die Hälfte).
-# Gemessen bisher nur: 3 und 4 Flares für einen Knoten zu 323 (Tiefe 78).
-_RESTOCK_STUFEN = ((250, 2), (400, 1))
-_MAX_FEHLEND = max(erlaubt for _, erlaubt in _RESTOCK_STUFEN)
+# ich 10/11 Flares habe"). Zuerst nach festen Sulphite-Grenzen (250/400);
+# Peter dann: "Wir müssen die Sulphitegrenze dynamisch in Abhängigkeit der
+# Tiefe machen". Gemessen an seinen 44 Knoten: Kosten = Grundpreis der
+# Tiefe (``delve_depth.base_cost``) × 1,0, 1,9 oder 2,7 — die Länge der
+# gestrichelten Linie vom Startpunkt, den das Spiel wählt, zum Ziel. Das
+# Verhältnis misst also genau die Fahrt, auf der die Flares gebraucht
+# werden. Stufen von Peter bestätigt, Dynamit eine Stufe sparsamer ("Danymite
+# wird in der Regel nur bei Mauern benötigt"): (Flares, Dynamit).
+_FAHRTEN = ((1.45, "short", (2, 1)), (2.3, "medium", (1, 1)))
+_LANG = ("long", (0, 0))
+_MAX_FEHLEND = (2, 1)
 
 
-def allowed_missing(cost: int | None) -> int:
-    """Wie viele Flares fehlen dürfen; ohne gelesene Kosten keine. Für
-    Dynamit gilt immer null (``too_short``)."""
-    if cost is None:
-        return 0
-    return next((erlaubt for grenze, erlaubt in _RESTOCK_STUFEN if cost < grenze), 0)
+def trip_length(cost: int | None, depth: int | None) -> float | None:
+    """Kosten ÷ Grundpreis der Tiefe; None, wenn eins fehlt."""
+    grund = base_cost(depth) if depth else 0
+    if cost is None or not grund:
+        return None
+    return cost / grund
 
 
-def too_short(vorrat: Supplies, erlaubt: int) -> str:
-    """Was mehr fehlt, als erlaubt ist: "flares 7/11". ``erlaubt`` gilt für
-    die Flares; beim Dynamit fehlt nie etwas ungestraft."""
+def trip_kind(cost: int | None, depth: int | None) -> tuple[str, tuple[int, int]] | None:
+    """("short", (2, 1)) usw.; None ohne Kosten oder Tiefe."""
+    laenge = trip_length(cost, depth)
+    if laenge is None:
+        return None
+    return next(((name, frei) for grenze, name, frei in _FAHRTEN if laenge < grenze), _LANG)
+
+
+def allowed_missing(cost: int | None, depth: int | None) -> tuple[int, int]:
+    """Wie viele (Flares, Dynamit) fehlen dürfen; ohne Kosten oder Tiefe
+    keine."""
+    art = trip_kind(cost, depth)
+    return art[1] if art else (0, 0)
+
+
+def too_short(vorrat: Supplies, erlaubt: tuple[int, int]) -> str:
+    """Was mehr fehlt, als erlaubt ist: "flares 7/11"."""
     return ", ".join(f"{name} {wert[0]}/{wert[1]}" for name, wert, frei in
-                     (("flares", vorrat.flares, erlaubt), ("dynamite", vorrat.dynamite, 0))
+                     (("flares", vorrat.flares, erlaubt[0]),
+                      ("dynamite", vorrat.dynamite, erlaubt[1]))
                      if wert is not None and wert[1] - wert[0] > frei)
 
 
@@ -151,11 +172,13 @@ def _farbige_zeile(zeile: str) -> str:
     return zeile
 
 
-def supply_badge_html(vorrat: Supplies, cost: int | None, offen: bool) -> str:
+def supply_badge_html(vorrat: Supplies, cost: int | None, offen: bool,
+                      depth: int | None = None) -> str:
     """Das Schild neben dem Ring (Peter, 2026-12-24: "rechts neben dem Ring
     das Ergebnis anzeigen: Haken/Kreuz bei Flare/Dynamite"). ✓ reicht, ✗
     reicht nicht für diese Strecke, … wartet noch auf ihre Kosten."""
-    erlaubt = allowed_missing(cost)
+    erlaubt = dict(zip(("flares", "dynamite"), allowed_missing(cost, depth), strict=True))
+    hoechstens = dict(zip(("flares", "dynamite"), _MAX_FEHLEND, strict=True))
     teile = []
     for symbol, _name, feld in _VORRAT_ZEILEN:
         wert = getattr(vorrat, feld)
@@ -164,10 +187,9 @@ def supply_badge_html(vorrat: Supplies, cost: int | None, offen: bool) -> str:
             teile.append(f'{symbol}&nbsp;<span style="color:{_GELB}; font-weight:700">?</span>')
             continue
         fehlt = wert[1] - wert[0]
-        frei = erlaubt if feld == "flares" else 0
-        if fehlt <= 0 or fehlt <= frei:
+        if fehlt <= 0 or fehlt <= erlaubt[feld]:
             zeichen, farbe = "✓", _GRUEN
-        elif offen and fehlt <= _MAX_FEHLEND:
+        elif offen and fehlt <= hoechstens[feld]:
             zeichen, farbe = "…", _GELB
         else:
             zeichen, farbe = "✗", _ROT
@@ -177,7 +199,8 @@ def supply_badge_html(vorrat: Supplies, cost: int | None, offen: bool) -> str:
     return "<br>".join(teile)
 
 
-def restock_html(vorrat: Supplies, rest: str, cost: int | None = None) -> str:
+def restock_html(vorrat: Supplies, rest: str, cost: int | None = None,
+                 depth: int | None = None) -> str:
     """Der Hinweis "nicht aufgefüllt", gegliedert: groß und rot die
     Überschrift, je Vorrat eine Zeile mit Zahl (rot, was fehlt, grün, was
     voll ist), klein und grau, wie es trotzdem weitergeht, darunter das
@@ -197,16 +220,19 @@ def restock_html(vorrat: Supplies, rest: str, cost: int | None = None) -> str:
             f'{wert[0]} / {wert[1]}</td>'
             f'<td style="color:{farbe}; font-weight:700; padding-left:6px">{zeichen}</td></tr>')
     gelesen = "<br>".join(_farbige_zeile(z) for z in rest.splitlines() if z.strip())
-    erlaubt = allowed_missing(cost)
-    if vorrat.dynamite is not None and vorrat.dynamite[0] < vorrat.dynamite[1]:
-        regel = "Dynamite must always be full"
-    elif too_short(vorrat, _MAX_FEHLEND):
+    art = trip_kind(cost, depth)
+    if too_short(vorrat, _MAX_FEHLEND):
         regel = "More missing than any trip allows"
-    elif cost is None:
+    elif art is None:
         regel = "Trip length not read — needs full supplies"
     else:
-        regel = f"{cost} Sulphite trip — " + (f"up to {erlaubt} may be missing" if erlaubt
-                                               else "needs full supplies")
+        name, (flares, dynamit) = art
+        erlaubt = " and ".join(f"{n} {was}" for n, was in
+                               ((flares, "flare" if flares == 1 else "flares"),
+                                (dynamit, "dynamite")) if n)
+        regel = (f"{name.capitalize()} trip ({trip_length(cost, depth):.1f}× the depth's "
+                 f"base cost) — " + (f"up to {erlaubt} may be missing" if erlaubt
+                                     else "needs full supplies"))
     return (f'<div style="color:{_ROT}; font-size:15pt; font-weight:700">⚠ NOT RESTOCKED</div>'
             f'<div style="color:{_GRAU}; font-size:10pt">{regel}</div>'
             f'<table cellspacing="0" cellpadding="1">{"".join(zeilen)}</table>'
@@ -923,7 +949,7 @@ class DelveWindow(QDialog):
             self._hinweis = ""              # wartet auf die Rückmeldung zum Bild
             self._warnung = ""
             self._warnung_vorrat = Supplies()
-            self._warnung_kosten: int | None = None
+            self._warnung_strecke: tuple[int | None, int | None] = (None, None)
             self._kosten_offen = False       # wartet auf die Kosten der Strecke
             self._leser = ThreadPoolExecutor(1, thread_name_prefix="delve-read")
             self._fertig.connect(self._bild_fertig)
@@ -1124,7 +1150,7 @@ class DelveWindow(QDialog):
             self._ring.set_badge(None)
             return
         if v.short and too_short(v, _MAX_FEHLEND):
-            self._warnen(v, None)
+            self._warnen(v, None, None)
             self._ring.set_blocked(True)
         elif v.short:
             # Fehlt nur wenig: Ob das reicht, entscheiden die Kosten.
@@ -1176,24 +1202,25 @@ class DelveWindow(QDialog):
             self._druck = None
         self._bild_gelesen(druck.geklickt, druck.stelle, druck.ergebnis, druck.klick, druck.vorrat)
 
-    def _warnen(self, vorrat: Supplies, kosten: int | None) -> None:
-        fehlt = too_short(vorrat, allowed_missing(kosten))
-        strecke = f" for a {kosten} Sulphite trip" if kosten is not None else ""
+    def _warnen(self, vorrat: Supplies, kosten: int | None, tiefe: int | None) -> None:
+        fehlt = too_short(vorrat, allowed_missing(kosten, tiefe))
+        art = trip_kind(kosten, tiefe)
+        strecke = f" for a {art[0]} trip ({kosten} Sulphite)" if art else ""
         self._warnung = f"✗ Not restocked: {fehlt}{strecke}\nClick the node again to go anyway"
-        self._warnung_vorrat, self._warnung_kosten = vorrat, kosten
+        self._warnung_vorrat, self._warnung_strecke = vorrat, (kosten, tiefe)
 
-    def _kosten_entscheiden(self, kosten: int | None) -> None:
+    def _kosten_entscheiden(self, kosten: int | None, tiefe: int | None = None) -> None:
         """Die Kosten sind gelesen (oder nicht): vor dem Klick das Schild und
         die Farbe des Rings setzen, nach dem Klick durchlassen oder warnen.
         Hat der Nutzer schon ein zweites Mal geklickt, ist es entschieden."""
         if self._vorrat.short and not self._heimweg:
-            self._ring.set_badge(supply_badge_html(self._vorrat, kosten, False))
+            self._ring.set_badge(supply_badge_html(self._vorrat, kosten, False, tiefe))
         if not self._kosten_offen:
             return
         self._kosten_offen = False
-        zu_wenig = bool(too_short(self._vorrat, allowed_missing(kosten)))
+        zu_wenig = bool(too_short(self._vorrat, allowed_missing(kosten, tiefe)))
         if zu_wenig:
-            self._warnen(self._vorrat, kosten)
+            self._warnen(self._vorrat, kosten, tiefe)
         geklickt = self._druck is not None and self._druck.geklickt is not None
         if not geklickt:
             self._ring.set_blocked(zu_wenig)
@@ -1276,7 +1303,10 @@ class DelveWindow(QDialog):
                 self._druck_eintragen(druck)
             return
         druck.ergebnis = ergebnis
-        self._kosten_entscheiden(None if isinstance(ergebnis, Exception) else ergebnis.node_cost)
+        if isinstance(ergebnis, Exception):
+            self._kosten_entscheiden(None)
+        else:
+            self._kosten_entscheiden(ergebnis.node_cost, ergebnis.node_depth)
         # Erst nach dem Loslassen des Klicks — kommt das Bild dazwischen,
         # trägt ``_nach_dem_klick`` es ein.
         if druck.losgelassen:
@@ -1344,7 +1374,7 @@ class DelveWindow(QDialog):
         if self._warnung:
             # Bleibt oben stehen, auch wenn gleich das Gelesene dazukommt.
             rest = (kurz or text).strip()
-            html = restock_html(self._warnung_vorrat, rest, self._warnung_kosten)
+            html = restock_html(self._warnung_vorrat, rest, *self._warnung_strecke)
             kurz, gut = f"{self._warnung}\n{rest}".strip(), False
         self.read_status.setText(text)
         if stelle is not None:

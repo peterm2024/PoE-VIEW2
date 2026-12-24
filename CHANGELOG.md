@@ -112,12 +112,14 @@ nach [SemVer](https://semver.org/lang/de/).
 - **Delve: wie voll der Vorrat sein muss, hängt von der Strecke ab**
   (Peter: "Bei kleinen Strecken ist es ja OK wenn ich 10/11 Flares habe,
   aber wenn ich was größeres laufen will, will ich die voll haben"). Nach
-  den Kosten des Knotens dürfen unter 250 Sulphite zwei Flares fehlen,
-  unter 400 einer, ab 400 keiner; Dynamit muss immer voll sein (Peter:
-  "Dynamit immer voll"). Fehlt etwas, wartet der
+  der Länge der Fahrt dürfen fehlen: kurz zwei Flares und ein Dynamit,
+  mittel je eins, lang nichts. Die Länge ist Kosten ÷ Grundpreis der Tiefe
+  (Peter: "Wir müssen die Sulphitegrenze dynamisch in Abhängigkeit der
+  Tiefe machen"); an seinen Knoten gemessen kommen nur 1,0×, 1,9× und 2,7×
+  vor — die gestrichelte Linie vom Startpunkt zum Ziel. Fehlt etwas, wartet der
   Ring knapp eine Sekunde, bis die Kosten gelesen sind; nicht gelesene
-  Kosten heißen voll. Der Hinweis nennt die Strecke („482 Sulphite trip —
-  needs full supplies“).
+  Kosten heißen voll. Der Hinweis nennt die Strecke („Long trip (2.7× the
+  depth's base cost) — needs full supplies“).
 
 - **Delve: das Bild entsteht beim Drücken der Ring-Taste, rechts neben dem
   Ring steht der Vorrat** (Peter: "Wir könnten den Sulphite Check

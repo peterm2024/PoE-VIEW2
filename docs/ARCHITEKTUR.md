@@ -10881,12 +10881,23 @@ Grün #86d67a 10,1, Grau #aab3bd 8,4 : 1 (DASH_BAD als Schrift nur 4,1).
 **Wie voll der Vorrat sein muss, nach der Strecke** (Peter, 2026-12-24:
 "je mehr Sulphite verbraucht wird, desto mehr Abzweigungen sind
 unterwegs, desto mehr Flares benötigen wir. Bei kleinen Strecken ist es
-ja OK wenn ich 10/11 Flares habe"). Stufen von Peter bestätigt
-(`_RESTOCK_STUFEN`): unter 250 Sulphite dürfen 2 Flares fehlen, unter
-400 einer, sonst keiner; nicht gelesene Kosten heißen voll. Dynamit
-zuerst nach denselben Stufen, dann "Dynamit immer voll" (Peter): Bei drei
-oder vier Plätzen waren "2 fehlen" mehr als die Hälfte. Fehlt Dynamit,
-warnt der Ring deshalb sofort, ohne auf die Kosten zu warten. Gemessen
+ja OK wenn ich 10/11 Flares habe"). Die Stufen standen
+zuerst nach festen Sulphite-Grenzen (unter 250 zwei Flares, unter 400
+einer). Das passte nicht: Peter, "da bei niedrigen Tiefen alle Strecken
+unter 250 Sulphite sind und bei hohen Tiefen die kleinen Strecken auch
+über 400". An seinen 44 Knoten gemessen: **Kosten = Grundpreis der Tiefe
+(`delve_depth.base_cost`) × 1,0, 1,9 oder 2,7** (30, 9 und 1 Knoten; dazu
+wenige Ausreißer: flache Tiefen, 1,8× auf Tiefe 92, erkundete Wege für 2
+und 17). Das Wiki bestätigt nur "depends on the distance between the two
+nodes and the depth of the destination node". Der Faktor ist die Länge
+der gestrichelten Linie: Das Spiel wählt selbst den Startpunkt, portet
+dorthin, und die Linie von dort zum Ziel ist die Fahrt (Peter; zuerst
+hatte ich ein Zwischenfeld mitgezählt). Genau auf ihr braucht man die
+Flares. Regel (`_FAHRTEN`, `trip_kind`): unter 1,45× kurz (2 Flares,
+1 Dynamit dürfen fehlen), unter 2,3× mittel (je 1), sonst lang (nichts).
+Dynamit kurz "immer voll", dann eine Stufe sparsamer als die Flares
+(Peter: "Danymite wird in der Regel nur bei Mauern benötigt"). Ohne
+gelesene Kosten oder Tiefe gilt voll. Gemessen
 bisher nur 3 und 4 Flares für einen Knoten zu 323 (Tiefe 78) — der
 Vorrat steht seit dem 2026-12-24 bei jeder Ablesung im Delve-Speicher,
 die Stufen lassen sich also später nachrechnen. Den Vorrat liest

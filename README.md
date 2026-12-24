@@ -717,8 +717,9 @@ they read Path of Exile's own `Client.txt`.
   dynamite are enough for that node. The first click records the node,
   the second starts the delve. With flares or dynamite short for the trip the
   ring turns red and holds the second click back — how much may be
-  missing depends on the node's cost (below 250 Sulphite two flares,
-  below 400 one, from 400 on none; dynamite must always be full). One key press is one picture, as
+  missing depends on how long the trip is, worked out from the node's cost
+  and depth (short: two flares and one dynamite, medium: one of each,
+  long: nothing). One key press is one picture, as
   GGG's rules allow; the picture never leaves your computer. So far tried
   at 2560×1440 with the English game client only.
   **Mini map** at the right edge: your own mine, grown from the ring's
