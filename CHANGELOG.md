@@ -6,6 +6,8 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [0.35.0] - 2026-12-24
+
 ### Neu
 
 - **Nachschlage-Vorlagen mit mehreren Platzhaltern** (Peter: "eine Art
@@ -26,7 +28,7 @@ nach [SemVer](https://semver.org/lang/de/).
   und öffnet ihre Startseite, im Edge-Fenster, wenn es eingeschaltet
   ist. Ein Knopf je Seite; das Symbol stammt aus der Ablage des eigenen
   Edge-Profils, ohne eigene Anfrage, sonst der Anfangsbuchstabe.
-  Einträge ohne `{slug}` sind Favoriten (Peter: "Hab die Suche-Settings
+  Einträge ohne Platzhalter sind Favoriten (Peter: "Hab die Suche-Settings
   als Favoriten misbraucht ;)"): Knopf sofort, öffnet genau ihre Adresse,
   nicht im Rechtsklick-Menü.
 

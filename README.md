@@ -14,8 +14,8 @@ from the local cache.
 
 Behind the **🧰 Extras** button sit a few windows for looking things up:
 a collection of every mod you have seen, and — read from the game's own
-`Client.txt` rather than the API — a zone table, Labyrinth best times and
-a log of your Delve trips.
+`Client.txt` rather than the API — a zone table, Labyrinth best times,
+a log of your Delve trips and the log file itself as a colour-coded table.
 
 Login runs via OAuth2 directly against GGG (`www.pathofexile.com`). PoE-VIEW2
 never sees your password, and no third party is involved in the login.
@@ -419,6 +419,7 @@ ring has seen it, greener where the depth pays more.
   element (handy if you swap elements with Harvest); *Total Elemental
   Resistance* adds them all up. Drag to sort, double-click to change,
   right-click a mod line on any item to add it. Save the lists to a file
+  (in Documents\PoE-VIEW2 unless you pick another folder)
   and load them again, to share them or to switch between your own
   templates: the page shows the name of the file, with a * once you
   change something. *Fill from build guide…* reads a pobb.in link or Path of Building
