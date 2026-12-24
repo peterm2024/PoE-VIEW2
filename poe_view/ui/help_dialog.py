@@ -396,15 +396,17 @@ and open the Subterranean Chart. Move the mouse onto the next node and
 <b>wait until the game shows its tooltip</b>; without it the node's depth
 and cost are missing. Only then hold the <b>ring key</b> — <code>^</code>,
 the key left of 1, unless you chose another under <i>Ring key</i> — and a
-ring appears around the mouse. <b>Double-click the node</b>: the first
-click takes one picture and reads your Sulphite, Azurite, flares and
-dynamite, the node and the paths for the mini map (the game does not get
-it), the second starts the delve. Then let go of the key. A red ring
+ring appears around the mouse. The key takes one picture and reads your
+Sulphite, Azurite, flares and dynamite, the node and the paths for the
+mini map; right of the ring a tick or a cross shows whether your flares
+and dynamite are enough for this node. <b>Double-click the node</b>: the
+first click records it (the game does not get it), the second starts
+the delve; letting go without a click records nothing. Then let go of the key. A red ring
 means your flares or dynamite are short for this trip and the second
 click is held back: click once more to go anyway, or restock first
 (never on <i>Visit: Mine Encampment</i>). How much may be missing depends
-on the node's cost: below 250 Sulphite two of each, below 400 one, from
-400 on nothing. <b>Going back to the camp works the same way</b>:
+on the node's cost: below 250 Sulphite two flares, below 400 one, from
+400 on none; dynamite must always be full. <b>Going back to the camp works the same way</b>:
 point at <i>Visit: Mine Encampment</i>, hold the ring key and
 double-click. That click ends or pauses the delve; without it the last
 node has no end. The <b>?</b> next to the key explains it step by step.</p>

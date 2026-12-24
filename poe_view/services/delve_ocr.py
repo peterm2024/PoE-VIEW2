@@ -439,7 +439,12 @@ def read_supplies(bild: QImage, erkennen: Recognizer | None = None) -> Supplies:
         werte = []
         for skala, schwelle in _VERSUCHE:
             teil = _skaliert(ausschnitt, skala / faktor)
-            woerter = erkennen(teil if schwelle is None else _schwarzweiss(teil, schwelle))
+            # Mit dunklem Rand: Die Zahl steht ganz rechts im Ausschnitt, und
+            # Schrift am Rand erkennt Windows schlecht. Gemessen an Peters 20
+            # aufgehobenen Bildern (2026-12-24): ohne Rand blieben viermal die
+            # Flares und einmal sein neues 4/4 Dynamit ungelesen, mit Rand
+            # keins, bei gleichen Werten (67 statt 54 ms je Ablesung).
+            woerter = erkennen(_mit_rand(teil if schwelle is None else _schwarzweiss(teil, schwelle)))
             werte.append({"x": deuten(woerter[0].text) if len(woerter) == 1 else None})
         if (wert := vote(werte)["x"]) is not None or deuten is not stock:
             return wert

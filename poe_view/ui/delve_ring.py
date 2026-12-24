@@ -70,15 +70,24 @@ class CursorRing(QWidget):
     bekäme das Spiel einen halben Klick. Danach kommt ``released``.
 
     Liefert ``clicked`` wahr, bleibt der Ring rot stehen, bis noch einmal auf
-    ihn geklickt oder die Taste losgelassen wird."""
+    ihn geklickt oder die Taste losgelassen wird.
+
+    ``started`` läuft, sobald der Ring erscheint — also beim Druck der
+    Taste: Dort entsteht das eine Bild (Peter, 2026-12-24: "ein Bild beim
+    Hotkey"). Rechts neben dem Ring steht dann, was der Vorrat hergibt
+    (``set_badge``)."""
 
     def __init__(self, held: Callable[[], bool], clicked: Callable[[], bool | None],
-                 released: Callable[[], None] = lambda: None) -> None:
+                 released: Callable[[], None] = lambda: None,
+                 started: Callable[[], None] = lambda: None) -> None:
         super().__init__(None, _ART)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setFixedSize(RING_PX, RING_PX)
         self._held, self._clicked, self._released = held, clicked, released
+        self._started = started
+        self._badge = SupplyBadge()
+        self._gesperrt = False           # schon vor dem Klick klar: reicht nicht
         self._gedrueckt = False
         self._verbraucht = False
         self._haelt_auf = False
@@ -91,16 +100,41 @@ class CursorRing(QWidget):
     def start(self) -> None:
         if self.isVisible() or self._verbraucht:
             return
-        self._gedrueckt = self._haelt_auf = self._wartet = False
+        self._gedrueckt = self._haelt_auf = self._wartet = self._gesperrt = False
+        self._badge.hide()
         self._an_den_zeiger()
         self.show()
         hide_from_capture(self)
         self._takt.start()
+        self._started()
 
     def stop(self) -> None:
         self._takt.stop()
         self._verbraucht = False
         self.hide()
+
+    def hideEvent(self, event) -> None:  # noqa: N802 — Qt-Name
+        self._badge.hide()
+        super().hideEvent(event)
+
+    def set_badge(self, html: str | None) -> None:
+        """Rechts neben dem Ring: ✓/✗ je Vorrat; None blendet es aus."""
+        if not html or not self.isVisible():
+            self._badge.hide()
+            return
+        self._badge.label.setText(html)
+        self._badge.adjustSize()
+        self._badge_an_den_ring()
+        self._badge.show()
+        hide_from_capture(self._badge)
+
+    def set_blocked(self, gesperrt: bool) -> None:
+        """Rot schon vor dem Klick: Für diese Strecke reicht der Vorrat nicht."""
+        self._gesperrt = gesperrt
+        self.update()
+
+    def _badge_an_den_ring(self) -> None:
+        self._badge.move(self.pos() + QPoint(RING_PX + 2, (RING_PX - self._badge.height()) // 2))
 
     def wait(self) -> None:
         """Hält fest, ohne rot zu werden: Die Entscheidung kommt gleich
@@ -124,6 +158,8 @@ class CursorRing(QWidget):
 
     def _an_den_zeiger(self) -> None:
         self.move(QCursor.pos() - QPoint(RING_PX // 2, RING_PX // 2))
+        if self._badge.isVisible():
+            self._badge_an_den_ring()
 
     def _folgen(self) -> None:
         if self._verbraucht:             # unsichtbar, wartet auf das Loslassen
@@ -168,8 +204,24 @@ class CursorRing(QWidget):
         maler.setPen(QPen(QColor(0, 0, 0, 170), 7))
         maler.drawEllipse(mitte, radius, radius)
         maler.setBrush(Qt.BrushStyle.NoBrush)
-        maler.setPen(QPen(QColor(DASH_BAD if self._haelt_auf and not self._wartet else _FARBE), 3))
+        rot = (self._haelt_auf and not self._wartet) or self._gesperrt
+        maler.setPen(QPen(QColor(DASH_BAD if rot else _FARBE), 3))
         maler.drawEllipse(mitte, radius, radius)
+
+
+class SupplyBadge(QWidget):
+    """Das kleine Schild rechts neben dem Ring. Lässt jeden Klick durch."""
+
+    def __init__(self) -> None:
+        super().__init__(None, _ART | Qt.WindowType.WindowTransparentForInput)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.label = QLabel()
+        self.label.setTextFormat(Qt.TextFormat.RichText)
+        self.label.setStyleSheet("background: #14181d; color: #ffffff; padding: 3px 7px;"
+                                 " font-size: 12pt; border-radius: 4px;")
+        aufbau = QVBoxLayout(self)
+        aufbau.setContentsMargins(0, 0, 0, 0)
+        aufbau.addWidget(self.label)
 
 
 class Notice(QWidget):

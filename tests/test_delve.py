@@ -861,11 +861,14 @@ def _warten_bis(bedingung, hoechstens_ms: int) -> bool:
 
 
 def _abwarten(fenster) -> None:
-    """Gelesen wird im Hintergrund."""
+    """Gelesen wird im Hintergrund, eingetragen gleich nach dem Klick."""
     assert _warten_bis(lambda: fenster._in_arbeit == 0, 5000)
+    QTest.qWait(5)
 
 
-def test_the_first_click_reads_and_the_second_goes_to_the_game(qapp, monkeypatch) -> None:
+def test_the_key_takes_the_picture_and_the_click_records_it(qapp, monkeypatch) -> None:
+    """Peter, 2026-12-24: "ein Bild beim Hotkey" — der Klick nimmt keins
+    mehr; eingetragen wird erst mit ihm."""
     quelle = _Quelle(_daten())
     bilder, gelesen, threads = [], [], []
 
@@ -878,10 +881,11 @@ def test_the_first_click_reads_and_the_second_goes_to_the_game(qapp, monkeypatch
     monkeypatch.setattr(fenster._hotkey, "held", lambda: True)
     ring = fenster._ring
     ring.start()
-    QTest.qWait(50)
-    assert ring.isVisible() and bilder == []         # der Ring allein nimmt nichts auf
+    assert ring.isVisible() and bilder == [True]     # das eine Bild: beim Druck
+    _abwarten(fenster)
+    assert gelesen == [("Bild 1", True)] and quelle.data.readings == []    # noch nicht eingetragen
     QTest.mousePress(ring, Qt.MouseButton.LeftButton)
-    assert bilder == [True] and ring.isVisible()     # erst mit dem Loslassen weg
+    assert bilder == [True] and ring.isVisible()     # kein zweites Bild; erst mit dem Loslassen weg
     QTest.mouseRelease(ring, Qt.MouseButton.LeftButton)
     assert not ring.isVisible()
     QTest.qWait(50)
@@ -1420,7 +1424,9 @@ def test_a_picture_is_kept_when_something_was_missing(qapp, gelesen, heim, karte
         grab=lambda ganz: "Bild", maps=karten(), read=lambda bild, ganz: gelesen,
         leads_home=lambda bild: gefragt.append(bild) or heim,
         keep=lambda bild, was: aufgehoben.append((bild, was)))
-    fenster._ring_geklickt()                # voller Vorrat: Der Heimweg wird trotzdem erkannt
+    fenster._taste_gedrueckt()              # voller Vorrat: Der Heimweg wird trotzdem erkannt
+    fenster._ring_geklickt()
+    fenster._nach_dem_klick()               # losgelassen
     _abwarten(fenster)
     _warten_bis(lambda: aufgehoben, 300 if fehlt else 0)
     assert gefragt == ["Bild"]
@@ -1508,9 +1514,11 @@ def test_the_allowance_follows_peter_s_steps() -> None:
     große voll. Unter 250 Sulphite 2, unter 400 einer, sonst keiner."""
     from poe_view.ui import delve_window as dw
     assert [dw.allowed_missing(k) for k in (None, 100, 249, 250, 399, 400, 482)] == [0, 2, 2, 1, 1, 0, 0]
-    v = Supplies(500, (10, 11), (2, 3))
+    v = Supplies(500, (10, 11), (3, 3))
     assert dw.too_short(v, 1) == ""
-    assert dw.too_short(v, 0) == "flares 10/11, dynamite 2/3"
+    assert dw.too_short(v, 0) == "flares 10/11"
+    # Dynamit muss immer voll sein (Peter: "Dynamit immer voll").
+    assert dw.too_short(Supplies(500, (11, 11), (3, 4)), 2) == "dynamite 3/4"
 
 
 def _strecke(vorrat: Supplies, kosten: int | None, fehler: bool = False):
@@ -1579,10 +1587,258 @@ def test_much_missing_warns_at_once_without_waiting(qapp) -> None:
     ring.stop()
 
 
-def test_a_second_click_while_waiting_goes_and_no_warning_follows(qapp) -> None:
+def test_a_second_click_while_waiting_was_held_back_and_says_so_in_red(qapp) -> None:
+    """Peter, 2026-12-24: grün angezeigt, "obwohl der Start durch fehlen von
+    Explosives verhindert wurde". Der Ring nahm beide Klicks, das Spiel
+    keinen: Der Hinweis ist rot und sagt, was fehlt."""
     fenster, ring = _strecke(Supplies(500, (10, 11), (3, 3)), 482)
     QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
     assert not ring.isVisible()
     _abwarten(fenster)
+    assert "Not restocked: flares 10/11 for a 482 Sulphite trip" in fenster._notice.text
+    assert "NOT RESTOCKED" in fenster._notice.label.text()
+    ring.stop()
+
+
+def test_a_second_click_while_waiting_on_enough_supplies_asks_to_click_again(qapp) -> None:
+    fenster, ring = _strecke(Supplies(500, (10, 11), (3, 3)), 217)
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
+    _abwarten(fenster)
     assert "Not restocked" not in fenster._notice.text
+    assert "click the node again to start" in fenster._notice.text
+    assert "#c05b4d" in fenster._notice.label.styleSheet()      # roter Rahmen
+    ring.stop()
+
+
+# --- Das Bild beim Hotkey, das Schild neben dem Ring ------------------------ #
+
+def _druck(vorrat: Supplies, kosten: int | None = 217, heim: bool = False):
+    quelle = _Quelle(_daten())
+    bilder = []
+    fenster = quelle.fenster(grab=lambda ganz: bilder.append(ganz) or "Bild",
+                             read=lambda bild, ganz: BILD._replace(node_cost=kosten),
+                             read_supplies=lambda bild: vorrat,
+                             leads_home=lambda bild: heim)
+    fenster._hotkey.held = lambda: True
+    fenster._ring.start()
+    return quelle, fenster, fenster._ring, bilder
+
+
+def _schild(ring) -> str:
+    return ring._badge.label.text() if ring._badge.isVisible() else ""
+
+
+def test_the_badge_shows_the_supplies_right_after_the_key(qapp) -> None:
+    """Peter: "rechts neben dem Ring das Ergebnis anzeigen: Haken/Kreuz bei
+    Flare/Dynamite"."""
+    from poe_view.ui import delve_window as dw
+    quelle, fenster, ring, bilder = _druck(Supplies(500, (11, 11), (3, 3)))
+    assert bilder == [True]
+    assert _schild(ring).count("✓") == 2 and "🔥" in _schild(ring) and "🧨" in _schild(ring)
+    # Untereinander, Flares oben (Peter).
+    assert _schild(ring).index("🔥") < _schild(ring).index("<br>") < _schild(ring).index("🧨")
+    assert not ring._gesperrt
+    _abwarten(fenster)
+    ring.stop()
+    assert not ring._badge.isVisible()                  # geht mit dem Ring
+    assert dw.supply_badge_html(Supplies(1, (8, 11), (3, 3)), None, True).count("✗") == 1
+
+
+def test_a_long_trip_turns_the_ring_red_before_the_click(qapp) -> None:
+    quelle, fenster, ring, _ = _druck(Supplies(500, (10, 11), (3, 3)), kosten=482)
+    assert "…" in _schild(ring) and not ring._gesperrt   # wartet auf die Kosten
+    _abwarten(fenster)
+    assert "✗" in _schild(ring) and ring._gesperrt       # vor dem Klick schon rot
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
+    assert ring.holding() and not ring._wartet           # hält sofort, ohne zu warten
+    QTest.qWait(5)
+    assert "for a 482 Sulphite trip" in fenster._notice.text
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)    # trotzdem los
+    assert not ring.isVisible()
+    ring.stop()
+
+
+def test_a_short_trip_known_before_the_click_lets_you_go_at_once(qapp) -> None:
+    quelle, fenster, ring, _ = _druck(Supplies(500, (10, 11), (3, 3)), kosten=217)
+    _abwarten(fenster)
+    assert "…" not in _schild(ring) and "✗" not in _schild(ring) and not ring._gesperrt
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
+    assert not ring.isVisible()                          # keine Sekunde mehr warten
+    QTest.qWait(5)
+    assert any(r.is_node for r in quelle.data.readings)
+    ring.stop()
+
+
+def test_letting_go_without_a_click_records_nothing(qapp) -> None:
+    """Wer die Taste ohne Klick loslässt, hat keinen Knoten gewählt."""
+    quelle, fenster, ring, bilder = _druck(Supplies(500, (11, 11), (3, 3)))
+    _abwarten(fenster)
+    ring.stop()
+    assert quelle.data.readings == []
+    ring.start()                                         # der nächste Druck: neues Bild
+    assert bilder == [True, True]
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
+    _abwarten(fenster)
+    assert len([r for r in quelle.data.readings if r.is_node]) == 1
+    ring.stop()
+
+
+def test_a_picture_of_an_old_press_is_thrown_away(qapp) -> None:
+    quelle, fenster, ring, _ = _druck(Supplies(500, (11, 11), (3, 3)))
+    alt = fenster._druck
+    ring.stop()
+    ring.start()                                         # neuer Druck, bevor das alte Bild fertig ist
+    assert fenster._druck is not alt
+    _abwarten(fenster)
+    assert quelle.data.readings == []
+    ring.stop()
+
+
+def test_no_badge_on_the_way_home(qapp) -> None:
+    quelle, fenster, ring, _ = _druck(Supplies(500, (2, 11), (0, 3)), heim=True)
+    assert _schild(ring) == "" and not ring._gesperrt
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
+    assert not ring.isVisible()
+    _abwarten(fenster)
+    ring.stop()
+
+
+def test_a_clicked_node_is_recorded_even_if_the_key_comes_again_before_it_is_read(qapp) -> None:
+    """Geklickt, solange das Bild noch gelesen wurde, und gleich wieder die
+    Taste: Der angeklickte Knoten gehört eingetragen, mit SEINEM Vorrat."""
+    quelle = _Quelle(_daten())
+    halt = threading.Event()
+    vorraete = [Supplies(500, (11, 11), (3, 3)), Supplies(400, (7, 11), (3, 3))]
+
+    def lesen(bild, ganz):
+        if bild == "Bild 1":
+            halt.wait(2)
+        return BILD
+    bilder = []
+    fenster = quelle.fenster(grab=lambda ganz: bilder.append(ganz) or f"Bild {len(bilder)}",
+                             read=lesen, read_supplies=lambda bild: vorraete.pop(0))
+    fenster._hotkey.held = lambda: True
+    ring = fenster._ring
+    ring.start()
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)     # Bild 1 noch nicht gelesen
+    ring.stop()
+    ring.start()                                          # der nächste Druck
+    halt.set()
+    _abwarten(fenster)
+    knoten = [r for r in quelle.data.readings if r.is_node]
+    assert len(knoten) == 1
+    stand = [r for r in quelle.data.readings if not r.is_node]
+    assert stand and "flares 11/11" in stand[0].note
+    ring.stop()
+
+
+def test_an_old_press_does_not_decide_for_the_current_one(qapp) -> None:
+    """Druck 1 (kurze Strecke) ohne Klick, Druck 2 (lange Strecke): Das
+    späte Ergebnis von Druck 1 darf Druck 2 nicht freigeben."""
+    quelle = _Quelle(_daten())
+    halt = threading.Event()
+
+    def lesen(bild, ganz):
+        if bild == "Bild 1":
+            halt.wait(2)
+            return BILD._replace(node_cost=100)
+        return BILD._replace(node_cost=482)
+    bilder = []
+    fenster = quelle.fenster(grab=lambda ganz: bilder.append(ganz) or f"Bild {len(bilder)}",
+                             read=lesen, read_supplies=lambda bild: Supplies(500, (10, 11), (3, 3)))
+    fenster._hotkey.held = lambda: True
+    ring = fenster._ring
+    ring.start()
+    ring.stop()                                           # losgelassen, ohne Klick
+    ring.start()
+    halt.set()
+    _abwarten(fenster)
+    assert ring._gesperrt and "✗" in ring._badge.label.text()
+    assert quelle.data.readings == []
+    ring.stop()
+
+
+
+def test_the_click_lets_the_ring_go_before_anything_is_recorded(qapp) -> None:
+    """Peter, 2026-12-24: "Der Doppelklick funktioniert nicht mehr" — das
+    Eintragen baute mitten im ersten Klick das Fenster neu, der Ring ging
+    zu spät weg, und der zweite Klick traf ihn statt das Spiel."""
+    quelle, fenster, ring, _ = _druck(Supplies(500, (11, 11), (3, 3)))
+    _abwarten(fenster)                          # das Bild ist vor dem Klick gelesen
+    beim_eintragen = []
+    eintragen = fenster._add
+    fenster._add = lambda ablesung: beim_eintragen.append(ring.isVisible()) or eintragen(ablesung)
+    QTest.mousePress(ring, Qt.MouseButton.LeftButton)
+    assert beim_eintragen == []                 # nicht im Klick selbst
+    QTest.mouseRelease(ring, Qt.MouseButton.LeftButton)
+    assert not ring.isVisible() and beim_eintragen == []
+    QTest.qWait(5)
+    assert beim_eintragen and not any(beim_eintragen)
+    ring.stop()
+
+
+
+def test_a_picture_read_between_press_and_release_waits_for_the_release(qapp) -> None:
+    """Sonst trüge es mitten im Klick ein — derselbe späte Ring."""
+    quelle = _Quelle(_daten())
+    halt = threading.Event()
+
+    def lesen(bild, ganz):
+        halt.wait(2)
+        return BILD
+    fenster = quelle.fenster(grab=lambda ganz: "Bild", read=lesen,
+                             read_supplies=lambda bild: Supplies(500, (11, 11), (3, 3)))
+    fenster._hotkey.held = lambda: True
+    ring = fenster._ring
+    ring.start()
+    beim_eintragen = []
+    eintragen = fenster._add
+    fenster._add = lambda ablesung: beim_eintragen.append(ring.isVisible()) or eintragen(ablesung)
+    QTest.mousePress(ring, Qt.MouseButton.LeftButton)
+    halt.set()
+    _abwarten(fenster)                          # das Bild kommt, der Klick ist noch unten
+    assert beim_eintragen == []
+    QTest.mouseRelease(ring, Qt.MouseButton.LeftButton)
+    QTest.qWait(5)
+    assert beim_eintragen and not any(beim_eintragen)
+    assert len([r for r in quelle.data.readings if r.is_node]) == 1      # genau einmal
+    ring.stop()
+
+
+
+def test_an_unread_dynamite_shows_a_question_mark_and_keeps_the_picture(qapp) -> None:
+    """Peter, 2026-12-24, mit 4/4 Dynamit: "eine Anzeige neben dem Ring gibt
+    es nicht mehr für Dynamite"."""
+    aufgehoben = []
+    quelle = _Quelle(_daten())
+    fenster = quelle.fenster(grab=lambda ganz: "Bild", read=lambda bild, ganz: BILD,
+                             read_supplies=lambda bild: Supplies(500, (12, 12), None),
+                             keep=lambda bild, was: aufgehoben.append(was))
+    fenster._hotkey.held = lambda: True
+    ring = fenster._ring
+    ring.start()
+    schild = ring._badge.label.text()
+    assert "🧨" in schild and "?" in schild.split("🧨")[1]
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
+    _abwarten(fenster)
+    _warten_bis(lambda: aufgehoben, 300)
+    assert aufgehoben and "dynamite" in aufgehoben[0]
+    ring.stop()
+
+
+
+def test_missing_dynamite_is_never_allowed_and_warns_at_once(qapp) -> None:
+    """Peter, 2026-12-24: "Dynamit immer voll" — auch auf kurzer Strecke,
+    und ohne erst auf die Kosten zu warten."""
+    from poe_view.ui import delve_window as dw
+    quelle, fenster, ring, _ = _druck(Supplies(500, (12, 12), (3, 4)), kosten=100)
+    assert ring._gesperrt and "…" not in _schild(ring)
+    assert "✗" in _schild(ring).split("🧨")[1]
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
+    assert ring.holding() and not ring._wartet
+    QTest.qWait(5)
+    _abwarten(fenster)
+    assert "Not restocked: dynamite 3/4" in fenster._notice.text
+    assert "Dynamite must always be full" in fenster._notice.label.text()
+    assert dw.supply_badge_html(Supplies(1, (11, 11), (3, 4)), 100, False).count("✗") == 1
     ring.stop()

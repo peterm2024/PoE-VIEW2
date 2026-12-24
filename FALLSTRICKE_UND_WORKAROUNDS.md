@@ -2941,3 +2941,52 @@ das Modul starten, 25 s warten, `signed_in()` muss False sein, und
 `--disable-extensions` wieder weg (ARCHITEKTUR §4.78). Ohne
 Synchronisierung kam trotzdem kein Add-on aus dem Konto (Wegwerf-Profil,
 45 s); Add-ons installiert man über *Set up add-ons…* selbst.
+
+## 125. Bild beim Hotkey: der zweite Klick landete auf dem Ring statt im Spiel
+
+**Symptom:** Nach dem Umbau "ein Bild beim Hotkey" (ARCHITEKTUR §Delve, Das
+Bild beim Drücken der Taste) startete der Doppelklick keine Delve mehr.
+Peter: "Der Doppelklick funktioniert nicht mehr". Im Delve-Speicher stand
+um 15:06:53 der Knoten richtig (Tiefe 95, Kosten 358, Vorrat voll), in der
+Client.txt danach aber kein neues `Delve_Main`-Gebiet: Der zweite Klick
+kam im Spiel nicht an.
+
+**Ursache:** Vorher war das Bild beim Doppelklick noch nicht gelesen und
+wurde erst danach eingetragen. Jetzt war es schon fertig, und der erste
+Klick trug es in `mousePressEvent` sofort ein — samt `refresh()` des
+ganzen Delve-Fensters (Tabelle, Graphen, Karte). Solange das lief, kam das
+Loslassen nicht dran, der Ring blieb sichtbar, und der schnelle zweite
+Klick traf ihn statt das Spiel. Die Tests sahen es nicht: Offscreen ist
+`refresh()` schnell, und `QTest.mouseClick` wartet ohnehin aufeinander.
+
+**Behoben:** Eingetragen wird nur noch nach dem Loslassen
+(`_nach_dem_klick`, per `QTimer.singleShot(0)`), wenn der Ring schon weg
+ist. Kommt das Bild erst zwischen Drücken und Loslassen an, wartet es
+ebenfalls aufs Loslassen (`_Druck.losgelassen`). Test: Beim Eintragen muss
+der Ring unsichtbar sein, und im Klick selbst darf nichts eingetragen
+werden.
+
+**Lehre:** In einem Maus-Ereignis, das ein Fenster verschwinden lassen
+soll, nichts Teures tun. Alles Weitere nach dem Loslassen.
+
+## 126. Flares und Dynamit blieben ungelesen, weil die Zahl am Bildrand stand
+
+**Symptom:** Nach dem Kauf eines vierten Dynamit-Platzes zeigte das Schild
+neben dem Ring kein Dynamit mehr (Peter, 2026-12-24: "Habe jetzt 4/4, aber
+eine Anzeige neben dem Ring gibt es nicht mehr für Dynamite"). Auf dem
+Bild stand "4/4" gut lesbar.
+
+**Ursache:** Die Windows-Texterkennung lieferte für den Ausschnitt in
+sieben von acht Versuchen gar nichts, einmal "414". Für die Abstimmung
+(zwei Stimmen) reichte das nicht. Die Zahl steht ganz rechts im
+70-px-Ausschnitt; Schrift am Bildrand erkennt Windows schlecht (dasselbe
+wie bei der Sulphite-Säule, `_mit_rand`). Bei "3/3" ging es knapp gut. An
+allen 20 aufgehobenen Bildern nachgezählt: Ohne Rand blieben dort auch
+viermal die Flares ungelesen — unbemerkt, weil dann eben keine Warnung
+kam.
+
+**Behoben:** `read_supplies` gibt jedem Versuch einen dunklen Rand
+(`_mit_rand`). Danach 20 von 20 Bildern vollständig, gleiche Werte, 63 ms
+statt 54. Seither hebt der Ring ein Bild auch dann auf, wenn nur eins von
+Flares und Dynamit gelesen wurde, und das Schild zeigt "?" statt die
+Zeile wegzulassen.

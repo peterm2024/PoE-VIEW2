@@ -10881,9 +10881,12 @@ Grün #86d67a 10,1, Grau #aab3bd 8,4 : 1 (DASH_BAD als Schrift nur 4,1).
 **Wie voll der Vorrat sein muss, nach der Strecke** (Peter, 2026-12-24:
 "je mehr Sulphite verbraucht wird, desto mehr Abzweigungen sind
 unterwegs, desto mehr Flares benötigen wir. Bei kleinen Strecken ist es
-ja OK wenn ich 10/11 Flares habe"). Stufen von Peter bestätigt, Dynamit
-gleich (`_RESTOCK_STUFEN`): unter 250 Sulphite dürfen 2 fehlen, unter
-400 einer, sonst keiner; nicht gelesene Kosten heißen voll. Gemessen
+ja OK wenn ich 10/11 Flares habe"). Stufen von Peter bestätigt
+(`_RESTOCK_STUFEN`): unter 250 Sulphite dürfen 2 Flares fehlen, unter
+400 einer, sonst keiner; nicht gelesene Kosten heißen voll. Dynamit
+zuerst nach denselben Stufen, dann "Dynamit immer voll" (Peter): Bei drei
+oder vier Plätzen waren "2 fehlen" mehr als die Hälfte. Fehlt Dynamit,
+warnt der Ring deshalb sofort, ohne auf die Kosten zu warten. Gemessen
 bisher nur 3 und 4 Flares für einen Knoten zu 323 (Tiefe 78) — der
 Vorrat steht seit dem 2026-12-24 bei jeder Ablesung im Delve-Speicher,
 die Stufen lassen sich also später nachrechnen. Den Vorrat liest
@@ -10893,7 +10896,11 @@ irgendeine Strecke erlaubt, warnt der Ring sofort; fehlt wenig, hält er
 in seiner normalen Farbe (`CursorRing.wait`), und `_kosten_entscheiden`
 lässt ihn nach dem Lesen los (`release`) oder färbt ihn rot
 (`confirm_hold`). Hat der Nutzer inzwischen ein zweites Mal geklickt,
-ist es entschieden, und es kommt keine Warnung mehr hinterher.
+hat der Ring BEIDE Klicks genommen und das Spiel keinen; der Hinweis ist
+dann rot — mit der Warnung, wenn es nicht reicht, sonst mit "click the
+node again to start" (Peter, 2026-12-24: grün angezeigt, "obwohl der
+Start durch fehlen von Explosives verhindert wurde"; zuerst war es hier
+still geblieben).
 
 **Graph** ohne Zeitachse: Zwischen Ausflügen liegen Tage, auf einer echten
 Achse wäre jeder ein Strich. Ausflüge unter zwei Minuten bekommen keinen
@@ -10991,11 +10998,48 @@ weiter nur beim Laden und werden auf die Knoten verteilt (oben).
   wichtig sonst kapiert das niemand"). Farbe je Helligkeit, gegen den
   gemalten Fenstergrund gemessen: dunkel 4,6 : 1, hell 4,9 : 1.
 
+**Das Bild beim Drücken der Taste** (2026-12-24, Peter: "Wir könnten den
+Sulphite Check ausführen, sobald ich den Hotkey drücke und rechts neben
+dem Ring das Ergebnis anzeigen ... Dadurch müssen wir nicht 1s nach dem
+ersten Klick warten"). Zwei Wege standen zur Wahl: ein Bild beim Hotkey
+und keins mehr beim Klick, oder je eins für Taste und Klick. Peter nahm
+den ersten — er bleibt bei GGGs "only once per manual key press" ohne
+Auslegung —, und er räumte den Einwand aus, die Maus könne nach dem
+Drücken noch zu einem anderen Knoten wandern: "Sobald ich die Maus
+bewege muss ich den Hotkey eh loslassen, da kein Tooltip erscheint, wenn
+er gedrückt ist."
+
+- `CursorRing.start` ruft `started` → `_taste_gedrueckt`: ein `_Druck`
+  mit dem Bild (`read_from_game(whole=True)`), der Vorrat sofort, Knoten
+  und Kosten im Hintergrund. Rechts neben dem Ring `SupplyBadge`
+  (`supply_badge_html`): 🔥/🧨 mit ✓, ✗ oder … (Kosten noch offen).
+  Reicht der Vorrat nicht, ist der Ring schon vor dem Klick rot
+  (`set_blocked`).
+- Der Klick (`_ring_geklickt`) nimmt kein Bild mehr und entscheidet mit
+  dem des Drucks; nur wenn die Kosten noch nicht gelesen sind, wartet er
+  wie zuvor (`wait`/`release`/`confirm_hold`).
+- **Eingetragen wird erst mit dem Klick** (`_druck_eintragen`): Ein Knoten
+  dauert von einem Klick bis zum nächsten, und wer die Taste ohne Klick
+  loslässt, hat keinen gewählt. Jedes Bild trägt seinen Druck
+  (`_Klick.druck`); kommt das Ergebnis eines älteren Drucks, wird es nur
+  eingetragen, wenn er angeklickt wurde — mit seinem eigenen Vorrat —
+  und fasst den laufenden Druck nicht an. Ein Bild ohne Druck (direkter
+  Aufruf) wird wie bisher sofort eingetragen.
+- **Eintragen erst nach dem Loslassen des ersten Klicks**
+  (`_nach_dem_klick`, FALLSTRICKE #125): Mitten im Klick baute das
+  Eintragen das ganze Fenster neu, der Ring verschwand zu spät, und der
+  zweite Klick traf ihn statt das Spiel ("Der Doppelklick funktioniert
+  nicht mehr").
+
 **Flares und Dynamit** (`read_supplies`, Peter: "können wir den Button
 blockieren und eine Meldung anzeigen, wenn man sich versucht in die Mine zu
 porten ohne aufgefüllte Flares und Explosives"). Der Vorrat und das Azurite
 stehen auf der Karte, gelesen wird beim DRÜCKEN des ersten Klicks, rund
-50 ms, fertig vor dem Loslassen.
+50 ms, fertig vor dem Loslassen. (Seit 2026-12-24 beim Drücken der
+Taste, siehe unten, und jeder Versuch mit dunklem Rand: Ohne ihn blieben
+auf Peters Bildern viermal die Flares und sein 4/4 Dynamit ungelesen,
+FALLSTRICKE #126; 63 ms.) Ist nur eins von beiden gelesen, hebt der Ring
+das Bild auf, und das Schild zeigt "?".
 
 - Fehlt etwas, bleibt der Ring rot stehen und fängt auch den zweiten Klick
   ab; der nächste geht wieder ans Spiel. Weiterhin nur das eigene Fenster,

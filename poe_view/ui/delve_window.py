@@ -78,12 +78,15 @@ RING_HELP = """How to use the ring
 3. Move the mouse onto the next node and wait until the game shows
    its tooltip (depth, monster level, cost). Without the tooltip on the
    picture, the node's depth and cost are missing.
-4. Only then hold the ring key. A ring appears around the mouse.
-5. Double-click the node. The first click takes one picture and reads
-   your Sulphite, Azurite, flares and dynamite, the node from its
-   tooltip and the paths on the chart; the game does not get it. With
-   "Also send /kills" it also sends /kills once. The second click goes
-   to the game and starts the delve.
+4. Only then hold the ring key. A ring appears around the mouse, and the
+   key takes one picture: your Sulphite, Azurite, flares and dynamite,
+   the node from its tooltip and the paths on the chart. Right of the
+   ring, a tick or a cross shows whether your flares and dynamite are
+   enough for this node ("…" while its cost is still being read).
+5. Double-click the node. The first click goes to the ring, not to the
+   game, and records the node. With "Also send /kills" it also sends
+   /kills once. The second click goes to the game and starts the delve.
+   Letting go of the key without a click records nothing.
 6. Let go of the key.
 7. Going back to the camp works the same way: point at "Visit: Mine
    Encampment", hold the ring key and double-click. A node lasts from one
@@ -92,8 +95,8 @@ RING_HELP = """How to use the ring
 
 If the ring turns red, your flares or dynamite are short for this trip
 and the second click is held back. How much may be missing depends on
-what the node costs: below 250 Sulphite two flares and two dynamite,
-below 400 one, from 400 on nothing. If something is missing, the ring
+what the node costs: below 250 Sulphite two flares, below 400 one, from
+400 on none. Dynamite must always be full. If something is missing, the ring
 waits a moment for the cost to be read before it decides. Click once
 more to go anyway, or let go and restock first. On "Visit: Mine
 Encampment" it never turns red.
@@ -114,26 +117,29 @@ _VORRAT_ZEILEN = (("🔥", "Flares", "flares"), ("🧨", "Dynamite", "dynamite")
 # Wie viel fehlen darf, nach den Kosten der Strecke (Peter, 2026-12-24: "je
 # mehr Sulphite verbraucht wird, desto mehr Abzweigungen sind unterwegs,
 # desto mehr Flares benötigen wir. Bei kleinen Strecken ist es ja OK wenn
-# ich 10/11 Flares habe" — Stufen von ihm bestätigt, Dynamit gleich).
-# Unter 250 Sulphite dürfen 2 fehlen, unter 400 einer, sonst nichts.
+# ich 10/11 Flares habe" — Stufen von ihm bestätigt). Unter 250 Sulphite
+# dürfen 2 Flares fehlen, unter 400 einer, sonst keiner. Dynamit muss immer
+# voll sein (Peter, 2026-12-24: "Dynamit immer voll" — bei nur drei oder
+# vier Plätzen waren "2 fehlen" mehr als die Hälfte).
 # Gemessen bisher nur: 3 und 4 Flares für einen Knoten zu 323 (Tiefe 78).
 _RESTOCK_STUFEN = ((250, 2), (400, 1))
 _MAX_FEHLEND = max(erlaubt for _, erlaubt in _RESTOCK_STUFEN)
 
 
 def allowed_missing(cost: int | None) -> int:
-    """Wie viele Flares bzw. Dynamit fehlen dürfen; ohne gelesene Kosten
-    keine."""
+    """Wie viele Flares fehlen dürfen; ohne gelesene Kosten keine. Für
+    Dynamit gilt immer null (``too_short``)."""
     if cost is None:
         return 0
     return next((erlaubt for grenze, erlaubt in _RESTOCK_STUFEN if cost < grenze), 0)
 
 
 def too_short(vorrat: Supplies, erlaubt: int) -> str:
-    """Was mehr fehlt, als erlaubt ist: "flares 7/11"."""
-    return ", ".join(f"{name} {wert[0]}/{wert[1]}" for name, wert in
-                     (("flares", vorrat.flares), ("dynamite", vorrat.dynamite))
-                     if wert is not None and wert[1] - wert[0] > erlaubt)
+    """Was mehr fehlt, als erlaubt ist: "flares 7/11". ``erlaubt`` gilt für
+    die Flares; beim Dynamit fehlt nie etwas ungestraft."""
+    return ", ".join(f"{name} {wert[0]}/{wert[1]}" for name, wert, frei in
+                     (("flares", vorrat.flares, erlaubt), ("dynamite", vorrat.dynamite, 0))
+                     if wert is not None and wert[1] - wert[0] > frei)
 
 
 def _farbige_zeile(zeile: str) -> str:
@@ -143,6 +149,32 @@ def _farbige_zeile(zeile: str) -> str:
         if zeile.startswith(zeichen):
             return f'<span style="color:{farbe}; font-weight:700">{zeichen}</span>{zeile[1:]}'
     return zeile
+
+
+def supply_badge_html(vorrat: Supplies, cost: int | None, offen: bool) -> str:
+    """Das Schild neben dem Ring (Peter, 2026-12-24: "rechts neben dem Ring
+    das Ergebnis anzeigen: Haken/Kreuz bei Flare/Dynamite"). ✓ reicht, ✗
+    reicht nicht für diese Strecke, … wartet noch auf ihre Kosten."""
+    erlaubt = allowed_missing(cost)
+    teile = []
+    for symbol, _name, feld in _VORRAT_ZEILEN:
+        wert = getattr(vorrat, feld)
+        if wert is None:
+            # Nicht gelesen — sichtbar machen statt die Zeile wegzulassen.
+            teile.append(f'{symbol}&nbsp;<span style="color:{_GELB}; font-weight:700">?</span>')
+            continue
+        fehlt = wert[1] - wert[0]
+        frei = erlaubt if feld == "flares" else 0
+        if fehlt <= 0 or fehlt <= frei:
+            zeichen, farbe = "✓", _GRUEN
+        elif offen and fehlt <= _MAX_FEHLEND:
+            zeichen, farbe = "…", _GELB
+        else:
+            zeichen, farbe = "✗", _ROT
+        teile.append(f'{symbol}&nbsp;<span style="color:{farbe}; font-weight:700">{zeichen}</span>')
+    # Untereinander (Peter, 2026-12-24: "Bitte Flares und Dynamite
+    # untereinander").
+    return "<br>".join(teile)
 
 
 def restock_html(vorrat: Supplies, rest: str, cost: int | None = None) -> str:
@@ -166,7 +198,9 @@ def restock_html(vorrat: Supplies, rest: str, cost: int | None = None) -> str:
             f'<td style="color:{farbe}; font-weight:700; padding-left:6px">{zeichen}</td></tr>')
     gelesen = "<br>".join(_farbige_zeile(z) for z in rest.splitlines() if z.strip())
     erlaubt = allowed_missing(cost)
-    if too_short(vorrat, _MAX_FEHLEND):
+    if vorrat.dynamite is not None and vorrat.dynamite[0] < vorrat.dynamite[1]:
+        regel = "Dynamite must always be full"
+    elif too_short(vorrat, _MAX_FEHLEND):
         regel = "More missing than any trip allows"
     elif cost is None:
         regel = "Trip length not read — needs full supplies"
@@ -817,12 +851,27 @@ class ReadingDialog(QDialog):
             self.accept()
 
 
+class _Druck:
+    """Ein Druck der Ring-Taste: sein Bild, was davon gelesen ist, und ob
+    schon geklickt wurde. Eingetragen wird erst mit dem Klick — wer die
+    Taste ohne Klick loslässt, hat keinen Knoten gewählt."""
+
+    def __init__(self, stelle: QPoint) -> None:
+        self.stelle = stelle
+        self.klick: _Klick | None = None
+        self.ergebnis: ScreenReading | Exception | None = None
+        self.geklickt: datetime | None = None
+        self.vorrat = Supplies()
+        self.losgelassen = False        # der erste Klick ist vorbei
+
+
 class _Klick(NamedTuple):
     """Was zum Bild eines Drucks gehört, bis es gelesen ist."""
 
     image: object                   # QImage, in Tests auch ein Platzhalter
     whole: bool                     # vom Ring: das ganze Fenster mit Knoten
     home: bool = False              # der Klick führte zurück ins Lager
+    druck: object = None            # der Tastendruck, zu dem das Bild gehört
 
 
 class DelveWindow(QDialog):
@@ -879,9 +928,11 @@ class DelveWindow(QDialog):
             self._leser = ThreadPoolExecutor(1, thread_name_prefix="delve-read")
             self._fertig.connect(self._bild_fertig)
             self._notice = Notice()
+            self._druck: _Druck | None = None
             self._ring = CursorRing(lambda: self._hotkey.held(),
                                     self._ring_geklickt,
-                                    self._kills_schicken)
+                                    self._nach_dem_klick,
+                                    self._taste_gedrueckt)
             self._antwort_fehlt = QTimer(self)
             self._antwort_fehlt.setSingleShot(True)
             self._antwort_fehlt.setInterval(KILLS_ANSWER_MS)
@@ -1004,8 +1055,8 @@ class DelveWindow(QDialog):
         self._vorige_taste = self.hotkey_combo.currentIndex()
         self.hotkey_combo.setToolTip(
             "Point at a node until the game shows its tooltip, then hold this key\n"
-            "and double-click the node: the first click reads the chart, the second\n"
-            "starts the delve. ? explains it step by step. Any key can be chosen;\n"
+            "(it takes one picture) and double-click the node: the first click records\n"
+            "the node, the second starts the delve. ? explains it step by step. Any key can be chosen;\n"
             "the game does not see it while the Delve window is open and Path of Exile\n"
             "is in front.")
         self.hotkey_combo.currentIndexChanged.connect(self._taste_gewaehlt)
@@ -1058,27 +1109,72 @@ class DelveWindow(QDialog):
         self._ring_hilfe.show()
         self._ring_hilfe.raise_()
 
+    def _taste_gedrueckt(self) -> None:
+        """Die Ring-Taste ist unten: das EINE Bild dieses Drucks (Peter,
+        2026-12-24: "ein Bild beim Hotkey"; GGG: "only once per manual key
+        press"). Der Tooltip des Knotens steht schon, gedrückt erscheint
+        keiner mehr — die Maus wandert also nicht. Den Vorrat gibt es
+        sofort, die Kosten der Strecke nach 0,7–0,9 s, meist vor dem Klick."""
+        self._warnung, self._kosten_offen = "", False
+        self._vorrat, self._heimweg = Supplies(), False
+        self._druck = _Druck(QCursor.pos())
+        self.read_from_game(whole=True)
+        v = self._druck.vorrat = self._vorrat
+        if self._heimweg or (v.flares is None and v.dynamite is None):
+            self._ring.set_badge(None)
+            return
+        if v.short and too_short(v, _MAX_FEHLEND):
+            self._warnen(v, None)
+            self._ring.set_blocked(True)
+        elif v.short:
+            # Fehlt nur wenig: Ob das reicht, entscheiden die Kosten.
+            self._kosten_offen = True
+        self._ring.set_badge(supply_badge_html(v, None, self._kosten_offen))
+
     def _ring_geklickt(self) -> bool:
-        """Der erste Klick. Wahr hält auf: Der Vorrat ist nicht aufgefüllt.
+        """Der erste Klick nimmt kein Bild mehr, er entscheidet mit dem vom
+        Druck. Wahr hält auf: Der Vorrat reicht nicht für diese Strecke.
         Auch unterwegs (Peter, 2026-12-20: "Ich bin mit fast leeren Flares
         losgerannt") — auffüllen geht nur in der Basis, aber umkehren eben
         auch noch. Genau dieser Klick, "Visit: Mine Encampment", ist frei."""
-        self._warnung, self._kosten_offen = "", False
-        self._vorrat, self._heimweg = Supplies(), False
-        self.read_from_game(whole=True)
-        v = self._vorrat
-        if not v.short or self._heimweg:
+        druck = self._druck
+        if druck is None or druck.klick is None:
             return False
-        if not too_short(v, _MAX_FEHLEND):
-            # Fehlt nur wenig: Ob das reicht, hängen die Kosten der Strecke
-            # ab, und die liest der Hintergrund erst (gemessen 0,7–0,9 s).
-            # Bis dahin hält der Ring, ohne rot zu werden.
-            self._kosten_offen = True
-            self._ring.wait()
-            return True
-        self._warnen(v, None)
-        self._melden("", False, QCursor.pos())
-        return True
+        druck.geklickt = datetime.now().replace(microsecond=0)
+        halten = False
+        if self._vorrat.short and not self._heimweg:
+            if self._kosten_offen:
+                # Die Kosten sind noch nicht gelesen: halten, ohne rot zu
+                # werden, bis ``_kosten_entscheiden`` loslässt oder warnt.
+                self._ring.wait()
+                halten = True
+            elif self._warnung:
+                halten = True
+        if halten and self._warnung and druck.ergebnis is None:
+            self._melden("", False, druck.stelle)
+        # Eingetragen wird erst nach dem Loslassen (``_nach_dem_klick``): Das
+        # baut das ganze Fenster neu, und mitten im Klick dauerte das so
+        # lange, dass der Ring zu spät verschwand und der zweite Klick auf
+        # ihm statt im Spiel landete (Peter, 2026-12-24: "Der Doppelklick
+        # funktioniert nicht mehr").
+        return halten
+
+    def _nach_dem_klick(self) -> None:
+        """Der erste Klick ist losgelassen, der Ring weg (oder rot stehen
+        geblieben): /kills schicken, dann eintragen — außerhalb des
+        Maus-Ereignisses, damit nichts den zweiten Klick aufhält."""
+        self._kills_schicken()
+        druck = self._druck
+        if druck is None or druck.geklickt is None:
+            return
+        druck.losgelassen = True
+        if druck.ergebnis is not None:
+            QTimer.singleShot(0, self, lambda d=druck: self._druck_eintragen(d))
+
+    def _druck_eintragen(self, druck: "_Druck") -> None:
+        if druck is self._druck:
+            self._druck = None
+        self._bild_gelesen(druck.geklickt, druck.stelle, druck.ergebnis, druck.klick, druck.vorrat)
 
     def _warnen(self, vorrat: Supplies, kosten: int | None) -> None:
         fehlt = too_short(vorrat, allowed_missing(kosten))
@@ -1087,15 +1183,31 @@ class DelveWindow(QDialog):
         self._warnung_vorrat, self._warnung_kosten = vorrat, kosten
 
     def _kosten_entscheiden(self, kosten: int | None) -> None:
-        """Die Kosten sind gelesen (oder nicht): durchlassen oder warnen.
+        """Die Kosten sind gelesen (oder nicht): vor dem Klick das Schild und
+        die Farbe des Rings setzen, nach dem Klick durchlassen oder warnen.
         Hat der Nutzer schon ein zweites Mal geklickt, ist es entschieden."""
+        if self._vorrat.short and not self._heimweg:
+            self._ring.set_badge(supply_badge_html(self._vorrat, kosten, False))
         if not self._kosten_offen:
             return
         self._kosten_offen = False
-        if not self._ring.holding():
-            return
-        if too_short(self._vorrat, allowed_missing(kosten)):
+        zu_wenig = bool(too_short(self._vorrat, allowed_missing(kosten)))
+        if zu_wenig:
             self._warnen(self._vorrat, kosten)
+        geklickt = self._druck is not None and self._druck.geklickt is not None
+        if not geklickt:
+            self._ring.set_blocked(zu_wenig)
+            return
+        if not self._ring.holding():
+            # Schon ein zweites Mal geklickt, solange der Ring noch las: Er
+            # hat beide Klicks genommen, das Spiel keinen. Der Hinweis muss
+            # das zeigen, rot (Peter, 2026-12-24: "Die Delve-Info wurde
+            # gerade mit grünem Rahmen angezeigt, obwohl der Start durch
+            # fehlen von Explosives verhindert wurde").
+            if not zu_wenig:
+                self._hinweis = "The ring was still reading — click the node again to start."
+            return
+        if zu_wenig:
             self._ring.confirm_hold()
         else:
             self._ring.release()
@@ -1135,7 +1247,10 @@ class DelveWindow(QDialog):
             return
         if whole:
             self._vorrat_lesen(bild)
-        klick = _Klick(bild, whole, whole and self._heimweg)
+        druck = self._druck if whole else None
+        klick = _Klick(bild, whole, whole and self._heimweg, druck)
+        if druck is not None:
+            druck.klick = klick
         self._in_arbeit += 1
         self._leser.submit(self._im_hintergrund, jetzt, stelle, klick)
 
@@ -1149,12 +1264,27 @@ class DelveWindow(QDialog):
     def _bild_fertig(self, jetzt: datetime, stelle: QPoint | None, ergebnis,
                      klick: "_Klick") -> None:
         self._in_arbeit -= 1
-        self._bild_gelesen(jetzt, stelle, ergebnis, klick)
+        druck = klick.druck
+        if druck is None:
+            self._bild_gelesen(jetzt, stelle, ergebnis, klick)
+            return
+        if druck is not self._druck:
+            # Ein älterer Druck. Angeklickt: eintragen, ohne den laufenden
+            # anzufassen; sonst war es keiner — verworfen.
+            druck.ergebnis = ergebnis
+            if druck.losgelassen:
+                self._druck_eintragen(druck)
+            return
+        druck.ergebnis = ergebnis
+        self._kosten_entscheiden(None if isinstance(ergebnis, Exception) else ergebnis.node_cost)
+        # Erst nach dem Loslassen des Klicks — kommt das Bild dazwischen,
+        # trägt ``_nach_dem_klick`` es ein.
+        if druck.losgelassen:
+            self._druck_eintragen(druck)
 
     def _bild_gelesen(self, jetzt: datetime, stelle: QPoint | None,
-                      ergebnis: ScreenReading | Exception, klick: "_Klick | None" = None) -> None:
-        if klick is not None and klick.whole:
-            self._kosten_entscheiden(None if isinstance(ergebnis, Exception) else ergebnis.node_cost)
+                      ergebnis: ScreenReading | Exception, klick: "_Klick | None" = None,
+                      vorrat: Supplies | None = None) -> None:
         if isinstance(ergebnis, Exception):
             log.error("Delve: Lesen vom Bildschirm fehlgeschlagen", exc_info=ergebnis)
             self._melden("Text recognition failed, please type the numbers in.", False, stelle)
@@ -1167,7 +1297,8 @@ class DelveWindow(QDialog):
                 karte_fehlt = True
         if klick is not None:
             self._aufheben(ergebnis, klick, karte_fehlt)
-        vorrat = self._vorrat if stelle is not None else Supplies()
+        if vorrat is None:
+            vorrat = self._vorrat if stelle is not None else Supplies()
         ablesungen = readings_from_screen(ergebnis, jetzt, vorrat)
         if not ablesungen:
             self._melden(f"{jetzt:%H:%M:%S}: no numbers found. Are you in the mine, "
@@ -1194,6 +1325,13 @@ class DelveWindow(QDialog):
         elif (klick.whole and self._maps is not None and ergebnis.node_depth is not None
               and (karte_fehlt or ergebnis.chart is None)):
             fehlt.append("map")
+        # Nur eins von Flares und Dynamit gelesen: Die Karte war offen, das
+        # andere ging verloren (Peter, 2026-12-24, nach dem Kauf eines
+        # vierten Dynamit-Platzes: "eine Anzeige neben dem Ring gibt es nicht
+        # mehr für Dynamite"). Mit dem Bild lässt sich der Grund finden.
+        vorrat = klick.druck.vorrat if isinstance(klick.druck, _Druck) else None
+        if vorrat is not None and (vorrat.flares is None) != (vorrat.dynamite is None):
+            fehlt.append("flares" if vorrat.flares is None else "dynamite")
         if fehlt:
             self._leser.submit(self._keep, klick.image, fehlt)
 
@@ -1292,6 +1430,7 @@ class DelveWindow(QDialog):
             self._wache.stop()
             self._hotkey.unregister()
             self._ring.stop()
+            self._druck = None
             self._antwort_fehlt.stop()
             self._notice.hide()
         super().hideEvent(event)

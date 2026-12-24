@@ -710,13 +710,15 @@ they read Path of Exile's own `Client.txt`.
   from your own nodes, and more: XP per hour, XP per Sulphite, kills and
   minutes per node, areas per hour, depth per hour. CSV export included.
   **The ring** (experimental): hold a key of your choice over a node on
-  the Subterranean Chart and double-click it. The first click takes one
+  the Subterranean Chart and double-click it. Pressing the key takes one
   picture of the game and reads your Sulphite, Azurite, flares, dynamite,
-  the node's name, depth and cost and the paths you have walked; the
-  second starts the delve. With flares or dynamite short for the trip the
+  the node's name, depth and cost and the paths you have walked; a tick
+  or a cross right of the ring shows at once whether your flares and
+  dynamite are enough for that node. The first click records the node,
+  the second starts the delve. With flares or dynamite short for the trip the
   ring turns red and holds the second click back — how much may be
-  missing depends on the node's cost (below 250 Sulphite two of each,
-  below 400 one, from 400 on nothing). One key press is one picture, as
+  missing depends on the node's cost (below 250 Sulphite two flares,
+  below 400 one, from 400 on none; dynamite must always be full). One key press is one picture, as
   GGG's rules allow; the picture never leaves your computer. So far tried
   at 2560×1440 with the English game client only.
   **Mini map** at the right edge: your own mine, grown from the ring's

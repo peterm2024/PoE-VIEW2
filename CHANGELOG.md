@@ -112,11 +112,32 @@ nach [SemVer](https://semver.org/lang/de/).
 - **Delve: wie voll der Vorrat sein muss, hängt von der Strecke ab**
   (Peter: "Bei kleinen Strecken ist es ja OK wenn ich 10/11 Flares habe,
   aber wenn ich was größeres laufen will, will ich die voll haben"). Nach
-  den Kosten des Knotens dürfen unter 250 Sulphite zwei Flares und zwei
-  Dynamit fehlen, unter 400 eines, ab 400 nichts. Fehlt etwas, wartet der
+  den Kosten des Knotens dürfen unter 250 Sulphite zwei Flares fehlen,
+  unter 400 einer, ab 400 keiner; Dynamit muss immer voll sein (Peter:
+  "Dynamit immer voll"). Fehlt etwas, wartet der
   Ring knapp eine Sekunde, bis die Kosten gelesen sind; nicht gelesene
   Kosten heißen voll. Der Hinweis nennt die Strecke („482 Sulphite trip —
   needs full supplies“).
+
+- **Delve: das Bild entsteht beim Drücken der Ring-Taste, rechts neben dem
+  Ring steht der Vorrat** (Peter: "Wir könnten den Sulphite Check
+  ausführen, sobald ich den Hotkey drücke und rechts neben dem Ring das
+  Ergebnis anzeigen ... Dadurch müssen wir nicht 1s nach dem ersten Klick
+  warten"). Das eine Bild je Tastendruck kommt jetzt beim Drücken, der
+  Klick nimmt keins mehr. Neben dem Ring steht 🔥 und 🧨 mit ✓ oder ✗
+  (… solange die Kosten noch gelesen werden); reicht es nicht, ist der
+  Ring schon vor dem Klick rot. Eingetragen wird erst mit dem Klick;
+  Taste ohne Klick losgelassen heißt kein Knoten. Hat der Ring einen
+  Doppelklick genommen, während er noch las, ist der Hinweis rot und sagt,
+  was fehlt oder dass noch einmal geklickt werden muss.
+
+- **Delve: Flares und Dynamit werden zuverlässiger gelesen** (Peter, mit
+  einem vierten Dynamit-Platz: "eine Anzeige neben dem Ring gibt es nicht
+  mehr für Dynamite"). Die Zahl stand am Rand des Ausschnitts, und die
+  Windows-Erkennung lieferte für "4/4" fast nie etwas; an seinen 20
+  aufgehobenen Bildern blieben ohne Rand auch viermal die Flares
+  ungelesen. Mit Rand: 20 von 20. Fehlt doch eins, steht neben dem Ring
+  ein "?", und das Bild wird zur Prüfung aufgehoben.
 
 - **Gute Funde: das Item-Bild kommt nach** (Peter: "Hatten wir hier nicht
   mal ein Item-Bild drin?"). Das Fund-Fenster nahm nur schon geladene

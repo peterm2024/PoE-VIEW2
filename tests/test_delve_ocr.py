@@ -402,3 +402,20 @@ def test_the_digits_on_screen_rescue_a_number_windows_missed(qapp) -> None:
                w("COST:", 1354, 552, 56, 18), w("547", 1418, 552, 36), w("SULPHITE", 1490, 552, 98)]
     gelesen = o.read_node(bild, tooltip, lambda b: woerter)
     assert (gelesen["node_depth"], gelesen["node_level"], gelesen["node_cost"]) == (74, 77, 547)
+
+
+def test_the_supplies_are_read_with_a_dark_margin(qapp) -> None:
+    """Die Zahl steht ganz rechts im Ausschnitt; ohne Rand blieb Peters
+    neues 4/4 Dynamit ungelesen (2026-12-24: sieben von acht Versuchen
+    leer), mit Rand nicht — gemessen an seinen 20 aufgehobenen Bildern."""
+    groessen = []
+
+    def erkennen(bild: QImage) -> list[Word]:
+        groessen.append((bild.width(), bild.height(), bild.pixelColor(2, 2).name()))
+        return [w("4/4", 0, 0)]
+    vorrat = o.read_supplies(_bild(), erkennen)
+    assert vorrat.dynamite == (4, 4)
+    for skala, _ in o._VERSUCHE:
+        breite = round(o._VORRAT_B * skala) + 2 * o._RAND
+        assert any(abs(b - breite) <= 2 for b, _h, _f in groessen), skala
+    assert all(farbe == "#101010" for _b, _h, farbe in groessen)
