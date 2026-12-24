@@ -710,7 +710,8 @@ def test_level_one_shows_the_first_point_and_the_end_says_complete(qapp, baum) -
     assert "First point (level 2): Strength (towards Iron Heart)" in dialog.plan_label.text()
     assert dialog.graph.markers[10] == "1" and dialog.graph.marker_now == 10
     dialog.set_level(30)                                          # 29 Punkte, 7 Schritte
-    assert "plan complete (7 points)" in dialog.plan_label.text()
+    assert dialog.plan_label.text().endswith(
+        "plan complete (7 points) · your tree differs from the goal: 7 to take (see Respec)")
     assert dialog.graph.markers == {} and dialog.graph.marker_now is None
     dialog.close()
 

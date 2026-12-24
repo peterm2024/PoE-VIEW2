@@ -44,6 +44,10 @@ class Progress:
     level: int
     quest: int                      # wirksame Quest-Punkte (``seen_quest`` oder von Hand)
     quest_seen: int = 0             # die der echte Baum belegt — darunter geht es nicht
+    # Echter Baum gegen das Ziel: (dazu, zurück, Mastery anders); None ohne
+    # echten Baum. Zählt nur am Ende des Plans (Peter, 2026-12-24, Level 91
+    # mit fertigem Plan und rot-grünem Bild: "das passt doch nicht, oder?").
+    differs: tuple[int, int, int] | None = None
 
     @property
     def points(self) -> int:
@@ -68,10 +72,26 @@ class Progress:
         return (f"level {self.level}{quest} = {self.points} "
                 f"{'point' if self.points == 1 else 'points'}")
 
+    def complete_text(self) -> str:
+        """Am Ende des Plans: ob der echte Baum das Ziel schon ist. Der Plan
+        zählt nur Punkte vom Klassenstart (§4.60.14) — wer anders vergeben
+        hat, ist mit genug Punkten "fertig" und trotzdem nicht am Ziel."""
+        if self.differs is None:
+            return ""
+        dazu, zurueck, masteries = self.differs
+        if not (dazu or zurueck or masteries):
+            return "your tree matches the goal"
+        teile = [f"{dazu} to take" if dazu else "", f"{zurueck} to refund" if zurueck else "",
+                 (f"{masteries} {'mastery' if masteries == 1 else 'masteries'} to change"
+                  if masteries else "")]
+        return ("your tree differs from the goal: "
+                + ", ".join(x for x in teile if x) + " (see Respec)")
+
     def now_text(self, tree: Tree) -> str:
         """"Point 12/96: Strength (towards Arsonist)"."""
         if self.now is None:
-            return f"plan complete ({len(self.steps)} points)"
+            rest = self.complete_text()
+            return f"plan complete ({len(self.steps)} points)" + (f" · {rest}" if rest else "")
         nummer = f"Point {self.index + 1}/{len(self.steps)}"
         if self.points == 0:
             nummer = "First point (level 2)"
@@ -92,8 +112,16 @@ def progress(tree: Tree, characters: dict, name: str, class_name: str,
     gesehen = seen_quest(tree, echt, level)
     # Beide schon höchstens 24 (``seen_quest``, ``change_quest``).
     quest = max(tree_history.quest_points(characters, name), gesehen)
+    ziel = tree_history.configs(characters, name).get(roh.get("target", "")) or {}
+    differs = None
+    if tree_history.current(characters, name) is not None:
+        # Dieselbe Rechnung wie der Respec-Reiter. Nur der Hauptbaum, wie der
+        # Plan selbst: die Aszendenz kommt aus dem Labyrinth (§4.60.8).
+        umbau = passive_tree.compare(tree, echt, ziel.get("passives") or {})
+        differs = (sum(1 for n in umbau.allocate if not n.ascendancy), umbau.points,
+                   len(umbau.masteries))
     return Progress(roh.get("target", ""), leveling.sequence(tree, plan, class_name), level,
-                    quest, gesehen)
+                    quest, gesehen, differs)
 
 
 def seen_quest(tree: Tree, passives: dict, level: int) -> int:
@@ -133,7 +161,8 @@ def status_text(tree: Tree, stand: Progress | None) -> str:
     if stand is None:
         return ""
     if stand.now is None:
-        return f"Leveling “{stand.title}”: plan complete"
+        rest = stand.complete_text()
+        return f"Leveling “{stand.title}”: plan complete" + (f" · {rest}" if rest else "")
     return f"Leveling: {stand.now_text(tree)}"
 
 
@@ -172,6 +201,9 @@ class LevelingWindow(QWidget):
         self.body = QLabel()
         self.body.setWordWrap(True)
         self.body.setTextFormat(Qt.TextFormat.RichText)
+        # Oben anliegen: mittig stand "Plan complete." allein in der Mitte,
+        # mit einer Lücke darüber (Peter, 2026-12-24, Bildschirmfoto).
+        self.body.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         self._on_quest = on_quest
         self.quest_plus, self.quest_minus = quest_buttons(
             lambda d: self._on_quest and self._on_quest(self.character, d))
@@ -203,5 +235,8 @@ class LevelingWindow(QWidget):
             zeilen.append(f"<b>▶ {nummer}. {text}</b>" if i == 0 else f"{nummer}. {text}")
         if not zeilen:
             zeilen.append("Plan complete.")
+            rest = stand.complete_text()
+            if rest:
+                zeilen.append(html.escape(rest[0].upper() + rest[1:] + "."))
         self.body.setText("<br>".join(zeilen))
         update_quest_buttons(self.quest_plus, self.quest_minus, stand)

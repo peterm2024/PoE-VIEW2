@@ -248,7 +248,9 @@ ring has seen it, greener where the depth pays more.
   *+1 quest* / *−1 quest*. The tree numbers the next ten points, and on
   every level-up the status bar and a small always-on-top window name the
   point to take now; a slider lets you watch the tree grow from 0 points
-  to the goal. When GGG ships a new tree, trees and configurations from
+  to the goal. The plan counts points, not what you actually took: once
+  you have enough, it is complete and says whether your tree already is
+  the goal or how many nodes still differ (listed under *Respec*). When GGG ships a new tree, trees and configurations from
   the old one stay viewable on the tree they were made on (read-only,
   marked e.g. "· 3.29.1").
   For each configuration you get the

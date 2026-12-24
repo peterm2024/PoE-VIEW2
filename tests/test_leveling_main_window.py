@@ -125,3 +125,39 @@ def test_a_character_without_a_plan_does_not_take_over(fenster) -> None:
     win._on_level_up("PeterM", 51)
     assert win._leveling_char == "WitchOfPeter" and win._plan_status.isVisibleTo(win)
     assert win._plan_status.text() == "Leveling: Point 3/7: Iron Heart"
+
+
+def test_a_complete_plan_says_whether_the_tree_is_the_goal(fenster) -> None:
+    """Peter, 2026-12-24, Level 91 mit fertigem Plan und rot-grünem Bild:
+    "das passt doch nicht, oder?" Der Plan zählt nur Punkte vom
+    Klassenstart; am Ende sagt er, was der echte Baum noch vom Ziel trennt
+    — dieselben Zahlen wie der Respec-Reiter, nur der Hauptbaum."""
+    from PySide6.QtCore import Qt
+    win, baeume, _ = fenster
+    # 13 (Iron Will) ist zu viel; die Aszendenz (50, 51) zählt nicht mit.
+    th.record(baeume, "WitchOfPeter", {"hashes": [10, 13, 50, 51]}, level=30, ruthless=True)
+    win._show_leveling_window("WitchOfPeter")
+    win._on_level_up("WitchOfPeter", 30)                          # 29 Punkte, 7 Schritte
+    rest = "your tree differs from the goal: 6 to take, 1 to refund (see Respec)"
+    assert win._plan_status.text() == f"Leveling “Build”: plan complete · {rest}"
+    w = win._leveling_window
+    assert w.body.text().split("<br>") == ["Plan complete.", "Y" + rest[1:] + "."]
+    # Oben anliegend statt mittig mit einer Lücke darüber (Bildschirmfoto).
+    assert w.body.alignment() & Qt.AlignmentFlag.AlignTop
+    # Am Ziel angekommen.
+    th.record(baeume, "WitchOfPeter", {"hashes": [10, 11, 12, 14, 15, 20, 21]}, level=30,
+              ruthless=True)
+    win._update_leveling("WitchOfPeter")
+    assert win._plan_status.text() == "Leveling “Build”: plan complete · your tree matches the goal"
+    assert w.body.text().split("<br>") == ["Plan complete.", "Your tree matches the goal."]
+
+
+def test_the_goal_difference_counts_masteries_and_says_nothing_without_a_tree() -> None:
+    from poe_view.ui.leveling_view import Progress
+    assert Progress("Build", [], 30, 0, differs=(0, 0, 1)).complete_text() == (
+        "your tree differs from the goal: 1 mastery to change (see Respec)")
+    assert Progress("Build", [], 30, 0, differs=(2, 0, 3)).complete_text() == (
+        "your tree differs from the goal: 2 to take, 3 masteries to change (see Respec)")
+    stand = Progress("Build", [], 30, 0)
+    assert stand.complete_text() == ""
+    assert stand.now_text(None) == "plan complete (0 points)"

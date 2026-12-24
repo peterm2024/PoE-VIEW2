@@ -566,6 +566,9 @@ damage by turns, masteries as soon as they open up. <i>Set order</i> lets
 you click your own order instead. The tree numbers the next ten points,
 and on every level-up (read live from Client.txt) the status bar and a
 small always-on-top window (<i>Mini window</i>) name the point to take.
+The plan counts points, not what you actually took: once you have enough,
+it is complete and says whether your tree already is the goal, or how many
+nodes still differ (the <i>Respec</i> tab lists them).
 Quest points are added with <i>+1 quest</i> / <i>−1 quest</i>; the slider
 lets you watch the tree grow from 0 points to the goal. <i>Stop plan</i>
 ends it.</p>

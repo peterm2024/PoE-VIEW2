@@ -9642,6 +9642,19 @@ Charakter: "level 81 + 23 quest = 103 points", Regler 103/103.
   die Quest-Knöpfe. Gehört dem Hauptfenster, lebt also weiter, wenn das
   Baum-Fenster zu ist.
 
+**Am Ende des Plans** (`Progress.differs`, `complete_text`; Peter,
+2026-12-24, Level 91, Plan "complete (110 points)" neben einem rot-grünen
+Bild: "das passt doch nicht, oder?"): Weil nur Punkte zählen, ist ein
+Charakter mit eigenem Baum "fertig", ohne am Ziel zu sein. `progress`
+rechnet deshalb den echten Baum gegen das Ziel mit `passive_tree.compare`
+— dieselbe Rechnung wie der Respec-Reiter — und zählt nur den Hauptbaum
+(dazu, zurück = `Respec.points`, Masteries), wie der Plan selbst; die
+Aszendenz kommt aus dem Labyrinth. Ohne echten Baum `None`, dann kein
+Zusatz. Alle drei Anzeigen hängen den Satz an "plan complete" an; das
+Mini-Fenster als zweite Zeile, sein Text liegt oben an (`AlignTop`),
+vorher stand "Plan complete." mittig mit einer Lücke darüber. Die Meldung
+beim Aufstieg bleibt am Ende stumm wie bisher. Gegenproben 7, alle fallen.
+
 Statusleiste und Mini-Fenster folgen dem Charakter, der zuletzt mit Plan
 aufgestiegen ist oder dessen Mini-Fenster geöffnet wurde
 (`_leveling_char`); ein Aufstieg ohne Plan (Mitspieler im Log, ein

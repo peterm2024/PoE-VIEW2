@@ -6,6 +6,18 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Verbessert
+
+- **Leveling-Plan: "complete" sagt, ob der Baum das Ziel ist** (Peter, mit
+  Level 91, fertigem Plan und rot-grünem Bild: "das passt doch nicht,
+  oder?"). Der Plan zählt nur Punkte vom Klassenstart; wer genug hat, ist
+  "fertig", auch wenn der echte Baum anders vergeben ist. Jetzt nennen
+  Mini-Fenster, Statusleiste und Baum-Fenster am Ende, was den Baum noch
+  vom Ziel trennt („your tree differs from the goal: 6 to take, 1 to
+  refund (see Respec)“), oder „your tree matches the goal“. Gezählt wird
+  wie im Respec-Reiter, nur der Hauptbaum. Im Mini-Fenster steht der Text
+  oben unter dem Kopf statt mittig mit einer Lücke darüber.
+
 ## [0.35.0] - 2026-12-24
 
 ### Neu
