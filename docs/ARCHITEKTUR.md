@@ -10135,6 +10135,14 @@ Lebenskugel und oberhalb der Flaschen“.
   gibt es in `good_finds` nicht. Höchstens fünf Karten und nur so viele,
   wie rechts der Kugel ins Spielfenster passen; der Rest steht als
   „+N more“-Zeile da.
+- **Bild nachgeliefert** (Peter, 2026-12-24: "Hatten wir hier nicht mal
+  ein Item-Bild drin?"): Die Karte nahm nur `table_model.pixmap_for`, und
+  die Tabelle lädt Bilder erst für sichtbare Zeilen — für frische Funde
+  war fast nie eins da. `_show_good_find_overlay` fordert fehlende jetzt
+  per `FetchIconJob` an (`missing_icons`), `_on_icon` reicht sie an
+  `GoodFindOverlay.set_icon` weiter. Die Karte wird dadurch höher; weil das
+  Fenster unten über den Flaschen hängt, wird es neu platziert, statt
+  nach unten über sie zu wachsen.
 - **Rahmen:** `theme.ROW_FIND_COLOR` (#d04090), dieselbe Farbe wie die
   Fund-Zeilen; gegen den dunklen Fenstergrund #1e1e1e (nativ gemalt)
   3,82:1, gegen den hellen 3,82:1 — über 3:1 für Bedienelemente.
@@ -10859,6 +10867,33 @@ fehlt, rot unter der Hälfte; Tode rot ab einem. Die Schrift der Stufen ist
 je Helligkeit gewählt und am gemalten Pixel gegen den Grund der Kachel
 gemessen: dunkel 6,0 und 8,1 : 1, hell 6,5 und 6,4 : 1. Die Vorratskacheln
 gibt es nur mit Lese-Knopf, ohne ihn liest niemand den Vorrat.
+
+**Hinweis "nicht aufgefüllt" unter dem Ring** (`restock_html`, Peter,
+2026-12-24: "nicht schnell erfassbar ... bring evtl etwas Farbe da
+rein"). Vorher fünf gleich aussehende weiße Zeilen mit rotem Rahmen.
+Jetzt gegliedert: groß und rot "NOT RESTOCKED", je Vorrat eine Zeile
+(Symbol, Name, Zahl, ✓/✗) in den Stufen der Kacheln, klein und grau der
+Ausweg, darunter das Gelesene mit farbigem ✓/✗. Nur dieser Hinweis ist
+Rich Text; `Notice.text` behält die schlichte Fassung (Tests). Farben
+gegen den Grund #14181d gerechnet: Rot #ff7b6b 7,0, Gelb #ffd166 12,4,
+Grün #86d67a 10,1, Grau #aab3bd 8,4 : 1 (DASH_BAD als Schrift nur 4,1).
+
+**Wie voll der Vorrat sein muss, nach der Strecke** (Peter, 2026-12-24:
+"je mehr Sulphite verbraucht wird, desto mehr Abzweigungen sind
+unterwegs, desto mehr Flares benötigen wir. Bei kleinen Strecken ist es
+ja OK wenn ich 10/11 Flares habe"). Stufen von Peter bestätigt, Dynamit
+gleich (`_RESTOCK_STUFEN`): unter 250 Sulphite dürfen 2 fehlen, unter
+400 einer, sonst keiner; nicht gelesene Kosten heißen voll. Gemessen
+bisher nur 3 und 4 Flares für einen Knoten zu 323 (Tiefe 78) — der
+Vorrat steht seit dem 2026-12-24 bei jeder Ablesung im Delve-Speicher,
+die Stufen lassen sich also später nachrechnen. Den Vorrat liest
+`_ring_geklickt` sofort, die Kosten erst der Hintergrund (0,7–0,9 s nach
+dem Klick, an den Log-Zeitstempeln gemessen). Daher: Fehlt mehr, als
+irgendeine Strecke erlaubt, warnt der Ring sofort; fehlt wenig, hält er
+in seiner normalen Farbe (`CursorRing.wait`), und `_kosten_entscheiden`
+lässt ihn nach dem Lesen los (`release`) oder färbt ihn rot
+(`confirm_hold`). Hat der Nutzer inzwischen ein zweites Mal geklickt,
+ist es entschieden, und es kommt keine Warnung mehr hinterher.
 
 **Graph** ohne Zeitachse: Zwischen Ausflügen liegen Tage, auf einer echten
 Achse wäre jeder ein Strich. Ausflüge unter zwei Minuten bekommen keinen

@@ -889,7 +889,7 @@ def test_the_first_click_reads_and_the_second_goes_to_the_game(qapp, monkeypatch
     _abwarten(fenster)
     assert gelesen == [("Bild 1", True)] and threads[0] is not threading.main_thread()
     assert fenster._notice.isVisible()
-    assert fenster._notice.label.text() == (
+    assert fenster._notice.text == (
         "✓ 118 Sulphite\nAzurite Cavity, Fungal Caverns\n✓ depth 62 · costs 217")
     stand, knoten = quelle.data.readings
     assert (stand.sulphite, stand.depth, stand.level, stand.is_node) == (118, 0, 34, False)
@@ -1027,13 +1027,13 @@ def test_the_ring_holds_back_without_full_supplies(qapp, vorrat, fehlt) -> None:
     QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
     assert ring.isVisible() is haelt_auf and gesendet == [1]
     if haelt_auf:
-        text = fenster._notice.label.text()
+        text = fenster._notice.text
         assert f"Not restocked: {fehlt}\n" in text
         QTest.mouseClick(ring, Qt.MouseButton.LeftButton)        # der zweite Klick: abgefangen
         assert not ring.isVisible() and gesendet == [1]
     _abwarten(fenster)
-    assert ("Not restocked" in fenster._notice.label.text()) is haelt_auf
-    assert "118 Sulphite" in fenster._notice.label.text()
+    assert ("Not restocked" in fenster._notice.text) is haelt_auf
+    assert "118 Sulphite" in fenster._notice.text
     stand = next(r for r in quelle.data.readings if not r.is_node)
     assert stand.note == vorrat.text
     ring.stop()
@@ -1073,7 +1073,7 @@ def test_the_way_home_is_never_held_back(qapp) -> None:
     QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
     assert not ring.isVisible()
     _abwarten(fenster)
-    assert "Not restocked" not in fenster._notice.label.text()
+    assert "Not restocked" not in fenster._notice.text
     assert any(r.note == KNAPP.text for r in quelle.data.readings)      # gelesen wird trotzdem
     ring.stop()
     heim[0] = False             # nicht erkannt: Der vorige Klick zählt nicht mehr
@@ -1219,15 +1219,15 @@ def test_kills_is_off_unless_chosen(qapp) -> None:
 def test_the_notice_says_when_kills_was_not_sent_or_not_answered(qapp) -> None:
     fenster, _ablauf = _kills_fenster("Alt is held down")
     _ring_klick(fenster)
-    text = fenster._notice.label.text()
+    text = fenster._notice.text
     assert "118 Sulphite" in text and "/kills was not sent: Alt is held down." in text
     assert not fenster._antwort_fehlt.isActive()
     fenster._ring.stop()
     fenster._send_kills = lambda: ""
     fenster._antwort_fehlt.setInterval(300)
     _ring_klick(fenster)
-    assert "not sent" not in fenster._notice.label.text()
-    assert _warten_bis(lambda: "No answer" in fenster._notice.label.text(), 2000)
+    assert "not sent" not in fenster._notice.text
+    assert _warten_bis(lambda: "No answer" in fenster._notice.text, 2000)
 
 
 def test_kills_show_the_difference_within_a_trip() -> None:
@@ -1462,3 +1462,127 @@ def test_the_notice_says_when_a_node_is_already_visited() -> None:
 
 def test_without_the_ring_there_is_no_map(qapp) -> None:
     assert _Quelle(_daten()).fenster(maps=_Karten()).minimap is None
+
+
+def test_the_restock_warning_is_coloured_and_easy_to_scan() -> None:
+    """Peter, 2026-12-24: das Restock-Fenster sei "nicht schnell erfassbar
+    ... bring evtl etwas Farbe da rein". Was fehlt rot mit ✗, was voll ist
+    grün mit ✓, die Überschrift groß."""
+    from poe_view.ui import delve_window as dw
+    html = dw.restock_html(Supplies(1108, (3, 9), (3, 3)), "✓ 118 Sulphite\nA <b> & C")
+    assert "NOT RESTOCKED" in html
+    flares, dynamite = html.split("Flares")[1], html.split("Dynamite")[1]
+    assert f"color:{dw._ROT}" in flares.split("</tr>")[0] and "3 / 9" in flares and "✗" in flares.split("</tr>")[0]
+    assert f"color:{dw._GRUEN}" in dynamite.split("</tr>")[0] and "3 / 3" in dynamite
+    assert "Click the node again to go anyway" in html
+    # Wie die Vorratskacheln: fehlt nur ein wenig, gelb.
+    knapp = dw.restock_html(Supplies(1108, (6, 9), (3, 3)), "")
+    assert f"color:{dw._GELB}" in knapp.split("Flares")[1].split("</tr>")[0]
+    # Das Gelesene darunter, maskiert; das Häkchen grün.
+    assert "A &lt;b&gt; &amp; C" in html
+    assert f'<span style="color:{dw._GRUEN}; font-weight:700">✓</span> 118 Sulphite' in html
+
+
+def test_the_notice_shows_the_coloured_form_only_when_held_back(qapp) -> None:
+    quelle, fenster = _vorrat_fenster(KNAPP)
+    ring = fenster._ring
+    ring.start()
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
+    assert fenster._notice.label.textFormat() == Qt.TextFormat.RichText
+    assert "NOT RESTOCKED" in fenster._notice.label.text()
+    assert "Not restocked: flares 1/9, dynamite 2/3" in fenster._notice.text
+    ring.stop()
+    voll, fenster2 = _vorrat_fenster(Supplies(414, (9, 9), (3, 3)))
+    ring2 = fenster2._ring
+    ring2.start()
+    QTest.mouseClick(ring2, Qt.MouseButton.LeftButton)
+    _abwarten(fenster2)
+    assert fenster2._notice.label.textFormat() == Qt.TextFormat.PlainText
+    ring2.stop()
+
+
+# --- Wie viel fehlen darf, nach den Kosten der Strecke ---------------------- #
+
+def test_the_allowance_follows_peter_s_steps() -> None:
+    """Peter, 2026-12-24: kleine Strecken mit 10/11 Flares sind in Ordnung,
+    große voll. Unter 250 Sulphite 2, unter 400 einer, sonst keiner."""
+    from poe_view.ui import delve_window as dw
+    assert [dw.allowed_missing(k) for k in (None, 100, 249, 250, 399, 400, 482)] == [0, 2, 2, 1, 1, 0, 0]
+    v = Supplies(500, (10, 11), (2, 3))
+    assert dw.too_short(v, 1) == ""
+    assert dw.too_short(v, 0) == "flares 10/11, dynamite 2/3"
+
+
+def _strecke(vorrat: Supplies, kosten: int | None, fehler: bool = False):
+    quelle = _Quelle(_daten())
+
+    def lesen(bild, ganz):
+        if fehler:
+            raise RuntimeError("OCR kaputt")
+        return BILD._replace(node_cost=kosten)
+
+    fenster = quelle.fenster(grab=lambda ganz: "Bild", read=lesen,
+                             read_supplies=lambda bild: vorrat)
+    fenster._hotkey.held = lambda: True
+    ring = fenster._ring
+    ring.start()
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
+    return fenster, ring
+
+
+def test_a_short_trip_with_one_flare_missing_lets_you_go(qapp) -> None:
+    fenster, ring = _strecke(Supplies(500, (10, 11), (3, 3)), 217)
+    # Bis die Kosten gelesen sind, hält der Ring — aber nicht rot.
+    assert ring.isVisible() and ring._wartet
+    _abwarten(fenster)
+    assert not ring.isVisible()
+    assert "Not restocked" not in fenster._notice.text
+    ring.stop()
+
+
+def test_a_long_trip_with_one_flare_missing_warns(qapp) -> None:
+    fenster, ring = _strecke(Supplies(500, (10, 11), (3, 3)), 482)
+    _abwarten(fenster)
+    assert ring.holding() and not ring._wartet
+    assert "Not restocked: flares 10/11 for a 482 Sulphite trip" in fenster._notice.text
+    assert "482 Sulphite trip — needs full supplies" in fenster._notice.label.text()
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)          # trotzdem los
+    assert not ring.isVisible()
+    ring.stop()
+
+
+def test_a_middle_trip_allows_exactly_one(qapp) -> None:
+    eins, ring1 = _strecke(Supplies(500, (10, 11), (3, 3)), 323)
+    _abwarten(eins)
+    assert not ring1.isVisible()
+    ring1.stop()
+    zwei, ring2 = _strecke(Supplies(500, (9, 11), (3, 3)), 323)
+    _abwarten(zwei)
+    assert ring2.holding() and "up to 1 may be missing" in zwei._notice.label.text()
+    ring2.stop()
+
+
+def test_unread_trip_costs_mean_full_supplies(qapp) -> None:
+    for kosten, fehler in ((None, False), (217, True)):
+        fenster, ring = _strecke(Supplies(500, (10, 11), (3, 3)), kosten, fehler)
+        _abwarten(fenster)
+        assert ring.holding(), (kosten, fehler)
+        assert "Not restocked: flares 10/11" in fenster._notice.text
+        ring.stop()
+
+
+def test_much_missing_warns_at_once_without_waiting(qapp) -> None:
+    fenster, ring = _strecke(Supplies(500, (8, 11), (3, 3)), 100)
+    assert ring.holding() and not ring._wartet
+    assert "More missing than any trip allows" in fenster._notice.label.text()
+    _abwarten(fenster)
+    ring.stop()
+
+
+def test_a_second_click_while_waiting_goes_and_no_warning_follows(qapp) -> None:
+    fenster, ring = _strecke(Supplies(500, (10, 11), (3, 3)), 482)
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
+    assert not ring.isVisible()
+    _abwarten(fenster)
+    assert "Not restocked" not in fenster._notice.text
+    ring.stop()

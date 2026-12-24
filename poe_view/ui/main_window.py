@@ -6541,6 +6541,9 @@ class MainWindow(QMainWindow):
                                     markierung(item, name), self._mod_tail_for(item))
              for item, urteil in funde],
             spiel, bildschirm.availableGeometry() if bildschirm is not None else None)
+        # Fehlende Bilder anfordern; ``_on_icon`` setzt sie nachträglich ein.
+        for url in self._find_overlay.missing_icons():
+            self.worker.submit(FetchIconJob(url))
 
     def _hide_good_find_overlay(self) -> None:
         if self._find_overlay is not None:
@@ -7218,6 +7221,8 @@ class MainWindow(QMainWindow):
             return
         self.table_model.set_icon(url, pixmap)
         self.history_model.set_icon(url, pixmap)
+        if self._find_overlay is not None and self._find_overlay.isVisible():
+            self._find_overlay.set_icon(url, pixmap)
         if self._pending_card_art and self._pending_card_art[0] == url:
             _, dialog = self._pending_card_art
             self._pending_card_art = None

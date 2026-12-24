@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import csv
 import logging
+from html import escape as html_escape
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -89,13 +90,94 @@ RING_HELP = """How to use the ring
    click on the ring to the next, so this click ends or pauses the delve;
    without it the last node has no end.
 
-If the ring turns red, your flares or dynamite are not full and the
-second click is held back. Click once more to go anyway, or let go and
-restock first. On "Visit: Mine Encampment" it never turns red.
+If the ring turns red, your flares or dynamite are short for this trip
+and the second click is held back. How much may be missing depends on
+what the node costs: below 250 Sulphite two flares and two dynamite,
+below 400 one, from 400 on nothing. If something is missing, the ring
+waits a moment for the cost to be read before it decides. Click once
+more to go anyway, or let go and restock first. On "Visit: Mine
+Encampment" it never turns red.
 
 The picture never leaves this PC. Only if something on it could not be
 read is it kept, in the log folder (the last 20)."""
 WARNING_MS = 6000
+
+# Farben im Hinweis unter dem Ring, gerechnet gegen seinen Grund #14181d
+# (``Notice``): Rot 7,0:1, Gelb 12,4:1, Grün 10,1:1, Grau 8,4:1 — DASH_BAD
+# selbst käme als Schrift nur auf 4,1:1. Peter, 2026-12-24: das
+# Restock-Fenster sei "nicht schnell erfassbar ... bring evtl etwas Farbe
+# da rein". Stufen wie bei den Vorratskacheln (``delve_tiles``): voll grün,
+# fehlt etwas gelb, unter der Hälfte rot.
+_ROT, _GELB, _GRUEN, _GRAU = "#ff7b6b", "#ffd166", "#86d67a", "#aab3bd"
+_VORRAT_ZEILEN = (("🔥", "Flares", "flares"), ("🧨", "Dynamite", "dynamite"))
+
+# Wie viel fehlen darf, nach den Kosten der Strecke (Peter, 2026-12-24: "je
+# mehr Sulphite verbraucht wird, desto mehr Abzweigungen sind unterwegs,
+# desto mehr Flares benötigen wir. Bei kleinen Strecken ist es ja OK wenn
+# ich 10/11 Flares habe" — Stufen von ihm bestätigt, Dynamit gleich).
+# Unter 250 Sulphite dürfen 2 fehlen, unter 400 einer, sonst nichts.
+# Gemessen bisher nur: 3 und 4 Flares für einen Knoten zu 323 (Tiefe 78).
+_RESTOCK_STUFEN = ((250, 2), (400, 1))
+_MAX_FEHLEND = max(erlaubt for _, erlaubt in _RESTOCK_STUFEN)
+
+
+def allowed_missing(cost: int | None) -> int:
+    """Wie viele Flares bzw. Dynamit fehlen dürfen; ohne gelesene Kosten
+    keine."""
+    if cost is None:
+        return 0
+    return next((erlaubt for grenze, erlaubt in _RESTOCK_STUFEN if cost < grenze), 0)
+
+
+def too_short(vorrat: Supplies, erlaubt: int) -> str:
+    """Was mehr fehlt, als erlaubt ist: "flares 7/11"."""
+    return ", ".join(f"{name} {wert[0]}/{wert[1]}" for name, wert in
+                     (("flares", vorrat.flares), ("dynamite", vorrat.dynamite))
+                     if wert is not None and wert[1] - wert[0] > erlaubt)
+
+
+def _farbige_zeile(zeile: str) -> str:
+    """Eine Zeile des Gelesenen; ✓ grün, ✗ rot, der Rest weiß."""
+    zeile = html_escape(zeile)
+    for zeichen, farbe in (("✓", _GRUEN), ("✗", _ROT)):
+        if zeile.startswith(zeichen):
+            return f'<span style="color:{farbe}; font-weight:700">{zeichen}</span>{zeile[1:]}'
+    return zeile
+
+
+def restock_html(vorrat: Supplies, rest: str, cost: int | None = None) -> str:
+    """Der Hinweis "nicht aufgefüllt", gegliedert: groß und rot die
+    Überschrift, je Vorrat eine Zeile mit Zahl (rot, was fehlt, grün, was
+    voll ist), klein und grau, wie es trotzdem weitergeht, darunter das
+    Gelesene."""
+    zeilen = []
+    for symbol, name, feld in _VORRAT_ZEILEN:
+        wert = getattr(vorrat, feld)
+        if wert is None:
+            continue
+        voll = wert[0] >= wert[1]
+        farbe = _GRUEN if voll else _ROT if wert[0] * 2 < wert[1] else _GELB
+        zeichen = "✓" if voll else "✗"
+        zeilen.append(
+            f'<tr><td style="padding-right:6px">{symbol}</td>'
+            f'<td style="padding-right:12px">{name}</td>'
+            f'<td style="color:{farbe}; font-weight:700; font-size:14pt" align="right">'
+            f'{wert[0]} / {wert[1]}</td>'
+            f'<td style="color:{farbe}; font-weight:700; padding-left:6px">{zeichen}</td></tr>')
+    gelesen = "<br>".join(_farbige_zeile(z) for z in rest.splitlines() if z.strip())
+    erlaubt = allowed_missing(cost)
+    if too_short(vorrat, _MAX_FEHLEND):
+        regel = "More missing than any trip allows"
+    elif cost is None:
+        regel = "Trip length not read — needs full supplies"
+    else:
+        regel = f"{cost} Sulphite trip — " + (f"up to {erlaubt} may be missing" if erlaubt
+                                               else "needs full supplies")
+    return (f'<div style="color:{_ROT}; font-size:15pt; font-weight:700">⚠ NOT RESTOCKED</div>'
+            f'<div style="color:{_GRAU}; font-size:10pt">{regel}</div>'
+            f'<table cellspacing="0" cellpadding="1">{"".join(zeilen)}</table>'
+            f'<div style="color:{_GRAU}; font-size:10pt">Click the node again to go anyway</div>'
+            + (f'<hr style="border:0">{gelesen}' if gelesen else ""))
 
 
 # --- Graph --------------------------------------------------------------- #
@@ -791,6 +873,9 @@ class DelveWindow(QDialog):
             self._in_arbeit = 0
             self._hinweis = ""              # wartet auf die Rückmeldung zum Bild
             self._warnung = ""
+            self._warnung_vorrat = Supplies()
+            self._warnung_kosten: int | None = None
+            self._kosten_offen = False       # wartet auf die Kosten der Strecke
             self._leser = ThreadPoolExecutor(1, thread_name_prefix="delve-read")
             self._fertig.connect(self._bild_fertig)
             self._notice = Notice()
@@ -978,15 +1063,42 @@ class DelveWindow(QDialog):
         Auch unterwegs (Peter, 2026-12-20: "Ich bin mit fast leeren Flares
         losgerannt") — auffüllen geht nur in der Basis, aber umkehren eben
         auch noch. Genau dieser Klick, "Visit: Mine Encampment", ist frei."""
-        self._warnung = ""
+        self._warnung, self._kosten_offen = "", False
         self._vorrat, self._heimweg = Supplies(), False
         self.read_from_game(whole=True)
         v = self._vorrat
         if not v.short or self._heimweg:
             return False
-        self._warnung = f"✗ Not restocked: {v.short}\nClick the node again to go anyway"
+        if not too_short(v, _MAX_FEHLEND):
+            # Fehlt nur wenig: Ob das reicht, hängen die Kosten der Strecke
+            # ab, und die liest der Hintergrund erst (gemessen 0,7–0,9 s).
+            # Bis dahin hält der Ring, ohne rot zu werden.
+            self._kosten_offen = True
+            self._ring.wait()
+            return True
+        self._warnen(v, None)
         self._melden("", False, QCursor.pos())
         return True
+
+    def _warnen(self, vorrat: Supplies, kosten: int | None) -> None:
+        fehlt = too_short(vorrat, allowed_missing(kosten))
+        strecke = f" for a {kosten} Sulphite trip" if kosten is not None else ""
+        self._warnung = f"✗ Not restocked: {fehlt}{strecke}\nClick the node again to go anyway"
+        self._warnung_vorrat, self._warnung_kosten = vorrat, kosten
+
+    def _kosten_entscheiden(self, kosten: int | None) -> None:
+        """Die Kosten sind gelesen (oder nicht): durchlassen oder warnen.
+        Hat der Nutzer schon ein zweites Mal geklickt, ist es entschieden."""
+        if not self._kosten_offen:
+            return
+        self._kosten_offen = False
+        if not self._ring.holding():
+            return
+        if too_short(self._vorrat, allowed_missing(kosten)):
+            self._warnen(self._vorrat, kosten)
+            self._ring.confirm_hold()
+        else:
+            self._ring.release()
 
     def _vorrat_lesen(self, bild: QImage) -> None:
         """Ein Fehler hier darf die Ablesung nicht kosten. Ob der Klick heim
@@ -1041,6 +1153,8 @@ class DelveWindow(QDialog):
 
     def _bild_gelesen(self, jetzt: datetime, stelle: QPoint | None,
                       ergebnis: ScreenReading | Exception, klick: "_Klick | None" = None) -> None:
+        if klick is not None and klick.whole:
+            self._kosten_entscheiden(None if isinstance(ergebnis, Exception) else ergebnis.node_cost)
         if isinstance(ergebnis, Exception):
             log.error("Delve: Lesen vom Bildschirm fehlgeschlagen", exc_info=ergebnis)
             self._melden("Text recognition failed, please type the numbers in.", False, stelle)
@@ -1088,13 +1202,16 @@ class DelveWindow(QDialog):
         if self._hinweis:
             text, kurz = (f"{t}\n{self._hinweis}".strip() for t in (text, kurz or text))
             self._hinweis, gut = "", False
+        html = None
         if self._warnung:
             # Bleibt oben stehen, auch wenn gleich das Gelesene dazukommt.
-            kurz, gut = f"{self._warnung}\n{kurz or text}".strip(), False
+            rest = (kurz or text).strip()
+            html = restock_html(self._warnung_vorrat, rest, self._warnung_kosten)
+            kurz, gut = f"{self._warnung}\n{rest}".strip(), False
         self.read_status.setText(text)
         if stelle is not None:
             self._notice.pop(kurz or text, gut, stelle,
-                             WARNING_MS if self._warnung else NOTICE_MS)
+                             WARNING_MS if self._warnung else NOTICE_MS, html)
 
     def _kills_schicken(self) -> None:
         """Nach dem ersten Klick auf den Ring, nie von selbst: Die Aufnahme

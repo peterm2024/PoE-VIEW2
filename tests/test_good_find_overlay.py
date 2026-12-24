@@ -156,3 +156,65 @@ def test_a_long_mod_line_fits_on_one_line() -> None:
     brach bei Peters erstem Fund um."""
     zeile = "37% increased Critical Strike Chance with Bows  T2"
     assert len(zeile) <= good_find_overlay.KARTEN_ZEICHEN
+
+
+def _bild() -> QPixmap:
+    bild = QPixmap(78, 78)
+    bild.fill(Qt.GlobalColor.darkCyan)
+    return bild
+
+
+def test_a_picture_that_arrives_later_is_filled_in(fenster) -> None:
+    """Peter, 2026-12-24: "Hatten wir hier nicht mal ein Item-Bild drin?" —
+    für frische Funde war das Bild beim Öffnen fast nie geladen."""
+    ring = _rare("A")
+    ring.icon = "https://web.poecdn.com/demo/ring.png"
+    fenster.show_finds("Demo Ranger", [Find(ring, good_finds.Verdict(good_finds.GOOD, ["x"]))],
+                       QRect(0, 0, 2560, 1440), QRect(0, 0, 2560, 1440))
+    karte = fenster.cards[0]
+    assert karte.icon.isHidden()
+    assert fenster.missing_icons() == {"https://web.poecdn.com/demo/ring.png"}
+    fenster.set_icon("https://web.poecdn.com/other.png", _bild())       # fremdes Bild
+    assert karte.icon.isHidden()
+    fenster.set_icon("https://web.poecdn.com/demo/ring.png", _bild())
+    assert not karte.icon.isHidden() and karte.icon.pixmap().width() == good_find_overlay.ICON_PX
+    assert fenster.missing_icons() == set()
+    # Größer geworden (das Bild ist höher als Name und Grund): Das Fenster
+    # hängt unten über den Flaschen und muss nach oben wandern, nicht
+    # über sie hinaus wachsen.
+    assert fenster.pos() == position_in(QRect(0, 0, 2560, 1440), fenster.size(),
+                                        QRect(0, 0, 2560, 1440))
+
+
+def test_a_picture_already_loaded_is_there_at_once(fenster) -> None:
+    ring = _rare("B")
+    ring.icon = "https://web.poecdn.com/demo/ring.png"
+    fenster.show_finds("Demo Ranger", [Find(ring, good_finds.Verdict(good_finds.GOOD, ["x"]), _bild())],
+                       None, None)
+    assert not fenster.cards[0].icon.isHidden()
+    assert fenster.missing_icons() == set()
+
+
+def test_the_main_window_asks_for_missing_pictures_and_passes_them_on(qapp, monkeypatch) -> None:
+    from poe_view.services.api_worker import FetchIconJob
+    from poe_view.ui.main_window import MainWindow
+    win = MainWindow()
+    try:
+        auftraege = []
+        monkeypatch.setattr(win.worker, "submit", lambda job: auftraege.append(job))
+        monkeypatch.setattr("poe_view.ui.main_window.kills_reminder.game_window_rect",
+                            lambda: QRect(0, 0, 2560, 1440))
+        ring = _rare("C")
+        ring.icon = "https://web.poecdn.com/demo/ring.png"
+        win._show_good_find_overlay("Demo Ranger", [(ring, good_finds.Verdict(good_finds.GOOD, ["x"]))])
+        assert FetchIconJob("https://web.poecdn.com/demo/ring.png") in auftraege
+        from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+        daten = QByteArray(); puffer = QBuffer(daten); puffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        _bild().save(puffer, "PNG")
+        win._on_icon("https://web.poecdn.com/demo/ring.png", bytes(daten))
+        assert not win._find_overlay.cards[0].icon.isHidden()
+    finally:
+        if win._find_overlay is not None:
+            win._find_overlay.close()
+        win.worker.stop()
+        win.worker.wait(5000)

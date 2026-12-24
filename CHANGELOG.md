@@ -102,6 +102,28 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Verbessert
 
+- **Delve: der Hinweis "nicht aufgefüllt" auf einen Blick** (Peter: "nicht
+  schnell erfassbar ... bring evtl etwas Farbe da rein"). Groß und rot
+  „NOT RESTOCKED“, darunter Flares und Dynamit je in einer Zeile mit
+  Symbol und Zahl, gefärbt wie die Vorratskacheln (voll grün, fehlt etwas
+  gelb, unter der Hälfte rot), klein und grau „Click the node again to go
+  anyway“, darunter das Gelesene mit grünem ✓ und rotem ✗.
+
+- **Delve: wie voll der Vorrat sein muss, hängt von der Strecke ab**
+  (Peter: "Bei kleinen Strecken ist es ja OK wenn ich 10/11 Flares habe,
+  aber wenn ich was größeres laufen will, will ich die voll haben"). Nach
+  den Kosten des Knotens dürfen unter 250 Sulphite zwei Flares und zwei
+  Dynamit fehlen, unter 400 eines, ab 400 nichts. Fehlt etwas, wartet der
+  Ring knapp eine Sekunde, bis die Kosten gelesen sind; nicht gelesene
+  Kosten heißen voll. Der Hinweis nennt die Strecke („482 Sulphite trip —
+  needs full supplies“).
+
+- **Gute Funde: das Item-Bild kommt nach** (Peter: "Hatten wir hier nicht
+  mal ein Item-Bild drin?"). Das Fund-Fenster nahm nur schon geladene
+  Bilder, und für frische Funde war fast nie eins geladen. Jetzt fordert
+  es fehlende an und setzt sie ein, sobald sie da sind; das Fenster
+  wandert dabei nach oben, nicht über die Flaschen.
+
 - **XP/h in der Zonen-Tabelle öfter und verlässlicher** (Peter: "Warum
   fehlen eigentlich in der Tabelle XP/h-Werte?"). Ein kurzer Abstecher
   in eine andere Karte (zusammen unter 30 Sekunden) verdirbt die Messung

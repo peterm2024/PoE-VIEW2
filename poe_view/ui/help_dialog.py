@@ -400,9 +400,11 @@ ring appears around the mouse. <b>Double-click the node</b>: the first
 click takes one picture and reads your Sulphite, Azurite, flares and
 dynamite, the node and the paths for the mini map (the game does not get
 it), the second starts the delve. Then let go of the key. A red ring
-means your flares or dynamite are not full and the second click is held
-back: click once more to go anyway, or restock first (never on <i>Visit:
-Mine Encampment</i>). <b>Going back to the camp works the same way</b>:
+means your flares or dynamite are short for this trip and the second
+click is held back: click once more to go anyway, or restock first
+(never on <i>Visit: Mine Encampment</i>). How much may be missing depends
+on the node's cost: below 250 Sulphite two of each, below 400 one, from
+400 on nothing. <b>Going back to the camp works the same way</b>:
 point at <i>Visit: Mine Encampment</i>, hold the ring key and
 double-click. That click ends or pauses the delve; without it the last
 node has no end. The <b>?</b> next to the key explains it step by step.</p>

@@ -82,6 +82,7 @@ class CursorRing(QWidget):
         self._gedrueckt = False
         self._verbraucht = False
         self._haelt_auf = False
+        self._wartet = False             # hält, aber die Entscheidung steht noch aus
         self._takt = QTimer(self)
         self._takt.setTimerType(Qt.TimerType.PreciseTimer)
         self._takt.setInterval(8)
@@ -90,7 +91,7 @@ class CursorRing(QWidget):
     def start(self) -> None:
         if self.isVisible() or self._verbraucht:
             return
-        self._gedrueckt = self._haelt_auf = False
+        self._gedrueckt = self._haelt_auf = self._wartet = False
         self._an_den_zeiger()
         self.show()
         hide_from_capture(self)
@@ -100,6 +101,26 @@ class CursorRing(QWidget):
         self._takt.stop()
         self._verbraucht = False
         self.hide()
+
+    def wait(self) -> None:
+        """Hält fest, ohne rot zu werden: Die Entscheidung kommt gleich
+        (``confirm_hold`` oder ``release``)."""
+        self._wartet = True
+        self.update()
+
+    def confirm_hold(self) -> None:
+        self._wartet = False
+        self.update()
+
+    def release(self) -> None:
+        """Doch nicht aufhalten: weg, als wäre der Klick durchgegangen."""
+        if self._haelt_auf and not self._gedrueckt:
+            self._haelt_auf = self._wartet = False
+            self._verbraucht = True
+            self.hide()
+
+    def holding(self) -> bool:
+        return self.isVisible() and self._haelt_auf
 
     def _an_den_zeiger(self) -> None:
         self.move(QCursor.pos() - QPoint(RING_PX // 2, RING_PX // 2))
@@ -119,7 +140,7 @@ class CursorRing(QWidget):
         if event.button() == Qt.MouseButton.LeftButton:
             self._gedrueckt = True
             if self._haelt_auf:
-                self._haelt_auf = False
+                self._haelt_auf = self._wartet = False
                 self._gemeldet = True
             else:
                 self._gemeldet = False
@@ -147,7 +168,7 @@ class CursorRing(QWidget):
         maler.setPen(QPen(QColor(0, 0, 0, 170), 7))
         maler.drawEllipse(mitte, radius, radius)
         maler.setBrush(Qt.BrushStyle.NoBrush)
-        maler.setPen(QPen(QColor(DASH_BAD if self._haelt_auf else _FARBE), 3))
+        maler.setPen(QPen(QColor(DASH_BAD if self._haelt_auf and not self._wartet else _FARBE), 3))
         maler.drawEllipse(mitte, radius, radius)
 
 
@@ -160,6 +181,7 @@ class Notice(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.label = QLabel()
         self.label.setTextFormat(Qt.TextFormat.PlainText)
+        self.text = ""
         aufbau = QVBoxLayout(self)
         aufbau.setContentsMargins(0, 0, 0, 0)
         aufbau.addWidget(self.label)
@@ -168,8 +190,13 @@ class Notice(QWidget):
         self._ende.setInterval(NOTICE_MS)
         self._ende.timeout.connect(self.hide)
 
-    def pop(self, text: str, ok: bool, stelle: QPoint, ms: int = NOTICE_MS) -> None:
-        self.label.setText(text)
+    def pop(self, text: str, ok: bool, stelle: QPoint, ms: int = NOTICE_MS,
+            html: str | None = None) -> None:
+        """``text`` ist die schlichte Fassung (Tests, Log); ``html`` zeigt
+        dasselbe gegliedert und farbig, wenn es eine gibt."""
+        self.text = text
+        self.label.setTextFormat(Qt.TextFormat.RichText if html else Qt.TextFormat.PlainText)
+        self.label.setText(html or text)
         self.label.setStyleSheet(
             "background: #14181d; color: #ffffff; padding: 6px 10px; font-size: 11pt;"
             f"border: 2px solid {DASH_OK if ok else DASH_BAD};")

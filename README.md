@@ -713,8 +713,10 @@ they read Path of Exile's own `Client.txt`.
   the Subterranean Chart and double-click it. The first click takes one
   picture of the game and reads your Sulphite, Azurite, flares, dynamite,
   the node's name, depth and cost and the paths you have walked; the
-  second starts the delve. With flares or dynamite not full the ring turns
-  red and holds the second click back. One key press is one picture, as
+  second starts the delve. With flares or dynamite short for the trip the
+  ring turns red and holds the second click back — how much may be
+  missing depends on the node's cost (below 250 Sulphite two of each,
+  below 400 one, from 400 on nothing). One key press is one picture, as
   GGG's rules allow; the picture never leaves your computer. So far tried
   at 2560×1440 with the English game client only.
   **Mini map** at the right edge: your own mine, grown from the ring's

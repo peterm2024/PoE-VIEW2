@@ -97,15 +97,13 @@ class FindCard(QFrame):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.setStyleSheet("#findCard { border: 1px solid palette(mid); border-radius: 6px; }")
         item = find.item
+        self.icon_url = item.icon
         self.icon = QLabel()
         self.icon.setFixedSize(ICON_PX, ICON_PX)
         self.icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        if find.pixmap is not None and not find.pixmap.isNull():
-            self.icon.setPixmap(find.pixmap.scaled(
-                ICON_PX, ICON_PX, Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation))
-        else:
-            # Noch kein Bild geladen: keine leere Fläche vor dem Namen.
+        if not self.set_icon(find.pixmap):
+            # Noch kein Bild geladen: keine leere Fläche vor dem Namen. Es
+            # kommt meist kurz danach (``GoodFindOverlay.set_icon``).
             self.icon.hide()
         fett = QFont(schrift)
         fett.setBold(True)
@@ -139,6 +137,16 @@ class FindCard(QFrame):
         aufbau.addLayout(kopf)
         aufbau.addWidget(self.text)
         aufbau.addStretch(1)
+
+    def set_icon(self, pixmap: QPixmap | None) -> bool:
+        """Das Bild einsetzen, sobald es da ist; False ohne Bild."""
+        if pixmap is None or pixmap.isNull():
+            return False
+        self.icon.setPixmap(pixmap.scaled(
+            ICON_PX, ICON_PX, Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation))
+        self.icon.show()
+        return True
 
 
 def _keine(kind: str, line: str) -> str:
@@ -222,11 +230,32 @@ class GoodFindOverlay(QWidget):
         self._mehr.setVisible(bool(rest))
         anzahl = len(reihe)
         self._titel.setText(f"★ {anzahl} good find{'s' if anzahl != 1 else ''} — {character}")
-        self.adjustSize()
-        if spiel is not None:
-            self.move(position_in(spiel, self.size(), flaeche or spiel))
+        self._ort = (spiel, flaeche)
+        self._platzieren()
         self.show()
         self.raise_()
+
+    def _platzieren(self) -> None:
+        self.adjustSize()
+        spiel, flaeche = getattr(self, "_ort", (None, None))
+        if spiel is not None:
+            self.move(position_in(spiel, self.size(), flaeche or spiel))
+
+    def missing_icons(self) -> set[str]:
+        """Bild-Adressen der Karten, deren Bild noch fehlt."""
+        return {k.icon_url for k in self.cards if k.icon_url and k.icon.isHidden()}
+
+    def set_icon(self, url: str, pixmap: QPixmap) -> None:
+        """Ein nachgeladenes Bild in die Karten setzen, die es brauchen.
+        Peter, 2026-12-24: "Hatten wir hier nicht mal ein Item-Bild drin?" —
+        für frische Funde war das Bild beim Öffnen fast nie geladen, die
+        Tabelle lädt Bilder erst für sichtbare Zeilen."""
+        geaendert = False
+        for karte in self.cards:
+            if karte.icon_url == url and karte.icon.isHidden():
+                geaendert |= karte.set_icon(pixmap)
+        if geaendert:
+            self._platzieren()
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt-API)
         self.hide()
