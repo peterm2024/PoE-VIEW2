@@ -32,10 +32,16 @@ Ruthless-Ligen nennt ``tier_of`` deshalb keine.
 
 from __future__ import annotations
 
+import json
 import logging
+import re
 from collections.abc import Callable
 from datetime import datetime
+from pathlib import Path
+from typing import NamedTuple
 
+from poe_view import config
+from poe_view.services.atomic_json import write_json
 from poe_view.services.league_log import UNKNOWN
 from poe_view.services.passive_tree import is_ruthless
 from poe_view.services.zone_catalog import MAP, LeagueStats, ZoneRecord
@@ -152,3 +158,74 @@ def progress(records: list[ZoneRecord], league: str | None) -> tuple[int, int] |
     if not staende:
         return None
     return sum(1 for s in staende if s == DONE), len(staende)
+
+
+# --- Aufheben (§4.80): Atlas-Punkte je Liga ------------------------------- #
+#
+# Peter, 2026-12-25: "Merken wir uns eigentlich die ganzen
+# seasons-spezifischen Sachen, so dass man sie sich von früher auch
+# anschauen kann?" — "Ja, Seasons aufheben". Bis dahin kamen die Punkte bei
+# jedem Öffnen frisch aus der Client.txt; kürzt das Spiel sie, waren sie
+# weg. Und die Liga eines Punkts lässt sich nur während seiner Season
+# bestimmen (§MainWindow._league_lookup: davor sind die Charaktere längst
+# in die permanente Liga gewandert). Deshalb wird jeder Punkt beim ersten
+# Sehen mit seiner Liga festgehalten.
+
+
+class AtlasPoint(NamedTuple):
+    at: datetime
+    zone: str
+    league: str
+
+
+def store_path(account_name: str) -> Path:
+    """Funktion statt Konstante (CLAUDE.md, "Tests")."""
+    sicher = re.sub(r"[^A-Za-z0-9#_-]", "_", account_name or "unknown")
+    return config.APP_DATA_DIR / f"atlas-{sicher}.json"
+
+
+def load_points(path: Path) -> dict[tuple[str, str], str]:
+    """(Zeit, Zone) → Liga. Ein kaputter Eintrag kostet nur sich selbst."""
+    try:
+        roh = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    punkte: dict[tuple[str, str], str] = {}
+    liste = roh.get("points") if isinstance(roh, dict) else None
+    for eintrag in liste if isinstance(liste, list) else []:
+        try:
+            zeit, zone, liga = eintrag
+            datetime.fromisoformat(zeit)
+            punkte[(str(zeit), str(zone))] = str(liga)
+        except (TypeError, ValueError):
+            continue
+    return punkte
+
+
+def remembered_points(fresh: list[tuple[datetime, str]], account_name: str,
+                      league_of: Callable[[datetime], str] | None) -> list[AtlasPoint]:
+    """Gespeicherte und frische Punkte zusammen, nach Zeit. Ein neuer Punkt
+    bekommt seine Liga von ``league_of``; ein gespeicherter mit unbekannter
+    Liga, sobald sie bekannt ist. Gespeichert wird nur, wenn sich etwas
+    geändert hat."""
+    pfad = store_path(account_name)
+    punkte = load_points(pfad)
+    geaendert = False
+    for zeit, zone in fresh:
+        schluessel = (zeit.isoformat(timespec="seconds"), zone)
+        alt = punkte.get(schluessel)
+        if alt is not None and alt != UNKNOWN:
+            continue
+        liga = (league_of(zeit) if league_of else UNKNOWN) or UNKNOWN
+        if alt is None or liga != UNKNOWN:
+            geaendert = geaendert or liga != alt
+            punkte[schluessel] = liga
+    if geaendert:
+        try:
+            pfad.parent.mkdir(parents=True, exist_ok=True)
+            write_json(pfad, {"version": 1, "points": [[z, n, l] for (z, n), l
+                                                       in sorted(punkte.items())]})
+        except OSError as fehler:
+            log.warning("Atlas-Punkte nicht speicherbar (%s): %s", pfad, fehler)
+    return [AtlasPoint(datetime.fromisoformat(z), n, l) for (z, n), l in sorted(punkte.items())]
+

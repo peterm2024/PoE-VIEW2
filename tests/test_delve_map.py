@@ -290,6 +290,12 @@ def test_every_league_has_its_own_mine(qapp) -> None:
     assert karten.load().empty
     liga[0] = "Covens"
     assert karten.load() == voll
+    # Eine frühere Liga ansehen und leeren, ohne in sie zu wechseln (Peter,
+    # 2026-12-25: "Bitte auch die Delve-Daten aufheben").
+    liga[0] = "Keepers"
+    assert karten.load("Covens") == voll and karten.load().empty
+    karten.clear("Covens")
+    assert karten.load("Covens").empty
 
 
 @pytest.mark.parametrize("inhalt", ["kaputt", "[]", '{"leagues": 3}', '{"leagues": {"A": 5}}',

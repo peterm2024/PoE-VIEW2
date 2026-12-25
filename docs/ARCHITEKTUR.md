@@ -11676,6 +11676,130 @@ Seite gesucht hat. Kein extra Aufruf."
   (Highlight/HighlightedText). Mit Links im normalen Browser gibt es nur
   den Buchstaben.
 
+### 4.80 Atlas als Bild (`poe_view/extras/atlas`) und aufgehobene Seasons
+
+Peter, 2026-12-23: "danach als neues Modul den Atlas in einem eigenen
+Release"; am 2026-12-25 zum Entwurf mit seinem echten Stand: "Entwurf
+passt", die Sonderknoten "auch mitnhemen", "Ja, Seasons aufheben" und
+"Bitte auch die Delve-Daten aufheben, die Delve-Grafik/Mine per
+Rechtsklick als Grafik speicherbar machen". Das zweite Modul unter
+`poe_view/extras` (§4.76).
+
+**Die Lage** kommt aus der Atlas-Grafik von poedb.tw, derselben Seite wie
+`atlas.MAPS`/`TIERS` (§4.75). Die Seite zeichnet den Atlas als SVG: je
+Knoten ein `<text x= y=>` mit Namen und einer Klasse, je Verbindung ein
+`<line>` (doppelt, einmal mit `class='green'`). `tools/make_atlas_layout.py`
+liest das und schreibt je Season ein Modul `layout_<season>.py` (Name, x,
+y, Art; Kanten als Namenspaare). Für Covens (3.30): 185 Knoten — die 100
+Karten, 23 Unique-Karten, 12 Sonderkarten (Guardians, Citadels, Vaal
+Temple …), 25 Bosse/Begegnungen, 21 Liga-Gebiete ohne Linien, 4
+Watchstone-Plätze — und 226 Verbindungen, 150 davon zwischen den 100
+Karten; jede Karte hat mindestens eine. Das Werkzeug bricht ab, wenn eine
+Karte aus `MAPS` fehlt oder ohne Linie bleibt. Die Klasse an der Schrift
+ist bei poedb nur die Farbstufe, nicht die Kartenstufe (Cage steht als
+`tier1`, ist aber Stufe 5) — die Stufe kommt weiter aus `TIERS`. Das
+Hintergrundbild der Seite ist GGGs Grafik und wird nicht übernommen.
+Zwei Namen kommen mehrfach vor (Forgotten Shrine ×3, Syndicate Hideout
+×4), beide ohne Linien, also unschädlich.
+
+**`layouts.LAYOUTS`** hält jede Season mit Lage, eine alte bleibt
+stehen: Frühere Ligen zeichnen ihren eigenen Atlas. Schlüssel ist die
+Season-Kennung aus `season_log` ("Coven"). Für die Seasons davor gibt es
+keine Lage — poedb zeigt nur den laufenden Atlas —, sie tauchen in der
+Auswahl nicht auf.
+
+**Stand je Knoten** (`model.states`, ohne Qt):
+
+- Karte: `done` mit Atlas-Punkt in dieser Liga und Season, `entered`
+  betreten ohne Punkt, sonst `open`.
+- Sonderknoten: `entered` oder `open`; sie geben keinen Punkt. Erkannt am
+  Zonennamen in der Client.txt — an Peters Log am 2026-12-25 nicht
+  nachprüfbar, er hatte noch keinen betreten (80 Namen, 0 Treffer).
+  Heißt eine Zone im Spiel anders als bei poedb, bleibt ihr Knoten hohl.
+- Watchstone-Plätze: kein Stand, nur Wegpunkt der Linien.
+
+"Betreten" heißt in DIESER Season: `last_seen` der Zonen-Zeile zwischen
+Beginn dieser und der nächsten Season. Die permanenten Ligen laufen über
+Seasons hinweg; eine Grotte der Vorsaison ist im neuen Atlas nicht
+betreten. Platzhalter-Zeilen der Zonen-Tabelle zählen nie.
+
+**Aufheben der Punkte** (`services/atlas.remembered_points`,
+`atlas-<Konto>.json`): Bis dahin kamen die Punkte bei jedem Öffnen frisch
+aus der Client.txt — kürzt das Spiel sie, waren sie weg. Und die Liga
+eines Punkts lässt sich nur während seiner Season bestimmen
+(`_league_lookup`: davor heißt sie "… (earlier)", weil die Charaktere
+in die permanente Liga gewandert sind). Deshalb hält jeder Punkt beim
+ersten Sehen seine Liga fest; eine gespeicherte bleibt, eine unbekannte
+wird nachgetragen, sobald sie bekannt ist. Geschrieben wird nur bei
+Neuem. Die Zonen-Tabelle liest seither dieselben Punkte (ein
+gespeicherter gilt mit seiner Liga, Rest wie bisher), damit beide nie
+Verschiedenes sagen. Bei Peter am 2026-12-25 gespeichert: 65 Punkte in
+Covens, die übrigen 199 aus Allflame und davor mit "(earlier)"-Namen —
+ohne Lage nur aufgehoben, nicht gezeigt.
+
+**Das Fenster** (`window.AtlasWindow`): Liga-Auswahl (laufende Liga
+oben, dann jede mit Punkten, jüngste zuerst, "Covens — 3.30"), Zähler
+"Atlas 64/100 · 15 entered without a point", Legende, ⟳ Refresh. Das Bild
+(`AtlasView`) zeichnet in den Koordinaten der Lage mal 1,6 und passt sie
+ins Fenster ein; Mausrad zoomt um die Maus (1- bis 8-fach), Ziehen
+verschiebt, Doppelklick zeigt alles. Ohne Zoom waren die Namen der
+Sonderknoten im Gedränge oben rechts unlesbar; die vier "Distant
+Memory" liegen schon bei poedb fast aufeinander, ihre Namen nennt der
+Tooltip. Tooltip: Stufe, Stand mit Zeit des Punkts, Besuche, Tode,
+Durchschnittszeit, XP/h (`zone_table.xp_per_hour_text`, dieselbe Rechnung
+wie die Spalte) und letzter Besuch. Rechtsklick speichert das Bild
+(§ui/image_export).
+
+Farben gerechnet gegen den Grund #1b1f24: Schrift 13,3:1, erledigte
+Namen 6,5:1, Sonderknoten 7,1–12,1:1. Offene Karten sind hohl mit grauem
+Rand und heller Stufe: gefüllt grau hatte die dunkle Zahl nur 3,5:1.
+
+**Was das Modul bekommt:** `ExtraContext` wuchs um `account_name`,
+`current_league`, `character_level`, `zone_records`, `atlas_points` und
+`client_log_problem` — alle als Funktionen, mit Vorgaben für "weiß das
+Hauptfenster nicht", damit der Client.txt-Viewer unverändert bleibt.
+Beim Öffnen erst die Zonen-Zeilen (`_load_zone_records` frischt dabei die
+gespeicherten Punkte auf), dann die Punkte.
+
+**Hinweis ohne Client.txt** (`_client_log_problem`): Zones, Lab, Delve,
+Client log und Atlas sagten "the zone watcher is currently off", auch
+wenn sie an war und nur der Pfad nicht stimmte. Jetzt je nach Fall "…
+and the zone watcher is currently off. Turn it on …" oder "… but there
+is no Client.txt at the path set under Settings > Zone Refresh. Point it
+at your Path of Exile folder there".
+
+**Delve: frühere Ligen und Bilder.** Gespeichert war schon alles
+(`delve-<Konto>.json`, `delve-map-<Konto>.json`), das Fenster zeigte aber
+nur die Liga, in der gespielt wird. Jetzt steht links eine Liga-Auswahl
+(laufende oben, folgt ihr; dann jede frühere mit Ausflügen, jüngste
+zuerst; versteckt bei nur einer; unbekannte als "Unknown league"). Die
+Mini-Karte zeigt die Mine der gewählten Liga (`MapStore.load(league)`),
+"Clear this map" leert sie; der Ring schreibt weiter in die laufende.
+Damit das über das Season-Ende hält, hat jeder Ausflug ein Feld `league`:
+`delve_log.refresh(…, league_at)` trägt es beim ersten Sehen ein, nur
+echte Namen (nicht `unknown`, nicht "… (earlier)"), und ein Ausflug, den
+die Client.txt neu liefert, behält es. Ohne das hieße "Covens" nach dem
+Ende "Standard (earlier)", und die Mine, gespeichert unter "Covens",
+fände sich nicht mehr. Bei Peter am 2026-12-25: 23 Ausflüge in Covens,
+16 als "SSF Ruthless (earlier)", dazu "Standard (earlier)" und
+unbekannte — die älteren lassen sich nicht mehr genauer benennen. Graph und Mini-Karte speichern
+per Rechtsklick ein PNG (`ui/image_export.save_widget_image`): Dateiname
+mit Art, Liga und Datum, der Dialog beginnt in Dokumente\PoE-VIEW2 wie
+bei den Prioritätenlisten, danach im zuletzt benutzten Ordner.
+
+Getestet: Lage (alle Karten, alle verbunden, Arten), Werkzeug (Namen,
+doppelte Linien, Slot-Namen, Abbruch bei fehlender/unverbundener Karte,
+erzeugtes Modul), Stand (done/entered/open, andere Liga, andere Season,
+permanente Liga, Platzhalter, Slot), Auswahl (laufende oben, ohne Lage
+weg, unbekannte Liga weg), Aufheben (Liga fest, unbekannt nachgetragen,
+kein Schreiben ohne Neues, kaputte Datei), Fenster (Zähler, Wechsel,
+Wahl bleibt beim Neuladen, Tooltips, Zoom um die Maus und Grenzen),
+Modul (Reihenfolge des Ladens, Hinweis), Hauptfenster (Punkt übersteht
+gekürzte Client.txt, Hinweis je Fall); Delve (Liga-Auswahl, Karte und
+Leeren je Liga, Dateiname, Ordner, Endung). Gegenproben 16 + 10, alle
+fallen. Nativ angesehen mit Peters echtem Stand (auf einer Kopie des
+Datenordners): 64/100, 15 gelb, wie im Spiel.
+
 ## 5. UI-Konzept (Hauptfenster)
 
 Ein Hauptfenster: Navigation links (Charaktere + Stash getrennt), Items

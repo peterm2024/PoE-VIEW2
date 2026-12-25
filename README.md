@@ -696,7 +696,8 @@ they read Path of Exile's own `Client.txt`.
   that pays best for your character: easy enough to clear without dying,
   deep enough for good experience.
   **One line per node** of your trips into the Azurite Mine in the league
-  you are playing (every league has its own mine): depth, monster level,
+  you are playing (every league has its own mine; earlier leagues stay
+  selectable under *League*, mini map included): depth, monster level,
   time, kills, the Azurite it brought, XP, XP per hour and Sulphite. A
   symbol in front of a node says what its name gives away: ♛ city boss,
   ⚔ boss, ◆ Azurite, ✦ fossils; hover for the boss. "All events" shows the
@@ -730,11 +731,26 @@ they read Path of Exile's own `Client.txt`.
   experience that depth promises at your level.
   Without the ring, type your Sulphite and depth under **Add reading…**:
   two readings in one trip show how much XP each Sulphite brought.
+  Right-click the graph or the mini map to **save it as a picture** (PNG,
+  in Documents\PoE-VIEW2 unless you pick another folder).
 
 Below a line in the same menu sit the **optional extras**. Each can be
 switched off under **Settings → Extras**; it then disappears from the
 menu and stops running.
 
+- **Atlas** (🧰 Extras → 🧭 Atlas): your atlas as a picture — every map
+  at its place with the lines between them and its tier, green when it
+  gave you an atlas point, yellow when you entered it without one, hollow
+  when it is still open, with the count above ("Atlas 64/100"). The
+  unique maps, guardians, bosses and league areas are drawn too, as
+  diamonds, filled once you entered them this season. Hover a map for
+  its visits, deaths, average time and XP per hour; mouse wheel zooms,
+  dragging moves, right-click saves the picture. Every league keeps its
+  own atlas, earlier ones included: each atlas point is stored with the
+  league it came in, so it survives the game truncating `Client.txt` and
+  the end of the season. Map positions and lines come from the atlas
+  page of [poedb.tw](https://poedb.tw/us/Atlas_of_Worlds), written into
+  PoE-VIEW2 once per season (the picture there is not used).
 - **Client log** (🧰 Extras → 📜 Client log): Path of Exile's
   `Client.txt` as one table, newest line first — zone changes, deaths,
   level-ups, /kills, atlas points, trades, whispers, NPC lines and
@@ -782,9 +798,10 @@ PoE-VIEW2 contacts these hosts, and no others:
   read the Path of Building code behind it.
 
 The list of this season's atlas maps and their tiers (the *Atlas* column
-of the zone table) is not downloaded: its 100 names and tiers are written
-into PoE-VIEW2, taken from the atlas page of
-[poedb.tw](https://poedb.tw/us/Atlas_of_Worlds).
+of the zone table), and the positions and lines of the atlas picture, are
+not downloaded: they are written into PoE-VIEW2, taken from the atlas
+page of [poedb.tw](https://poedb.tw/us/Atlas_of_Worlds), one set per
+season.
 
 Beyond that, the item lookups in the right-click menu are **empty out of
 the box**. PoE-VIEW2 deliberately ships without any preconfigured
@@ -912,8 +929,8 @@ the worker, and the UI logic. It requires no network access.
 PoE-VIEW2 is in daily use. Login, stash and character views, search,
 filters, CSV export, refresh modes, price display, levelling display,
 the mod collection with its album, the zone table, the passive tree
-window, priorities per slot, the Labyrinth and Delve windows and offline
-mode all work; the Delve ring is still experimental. The project is
+window, priorities per slot, the Labyrinth and Delve windows, the atlas
+picture and offline mode all work; the Delve ring is still experimental. The project is
 developed by a single person
 and makes no claim to completeness compared to the official PoE website.
 Bug reports and pull requests are welcome. If the program ever closes on

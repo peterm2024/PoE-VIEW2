@@ -366,7 +366,8 @@ edge of the screen shows the running time of the current run; both are
 switched on and off on the same tab of the Settings.</p>
 <p><b>Delve:</b> <b>Extras → ⛏ Delve</b> in the toolbar opens your trips
 into the Azurite Mine in the league you are playing, newest first (every
-league has its own mine): one line per node with its depth, monster level,
+league has its own mine; earlier leagues stay selectable under
+<i>League</i>): one line per node with its depth, monster level,
 time, kills, the Azurite it brought, XP and Sulphite, the node you are in
 marked "running". A symbol in front of a node says what its name gives
 away: ♛ city boss, ⚔ boss, ◆ Azurite node, ✦ fossil node; hover over it for
@@ -386,7 +387,8 @@ can show the depth of each node together with the range that paid best at
 your level back then (XP per monster after the level penalty, against its life; it
 does not know your build), XP per hour by depth, XP per hour, XP per Sulphite, kills and minutes between two
 readings, areas per hour, minutes per area and depth per hour; hover over a
-bar for the details.</p>
+bar for the details. Right-click the graph or the mini map to save it as a
+picture.</p>
 <p><b>The ring</b> (experimental) reads the game's screen once per click,
 as GGG's rules allow, with the text recognition built into Windows. The
 picture never leaves your computer. So far it has been tried at 2560×1440
@@ -411,6 +413,15 @@ medium ones a flare and a dynamite, long ones nothing. <b>Going back to the camp
 point at <i>Visit: Mine Encampment</i>, hold the ring key and
 double-click. That click ends or pauses the delve; without it the last
 node has no end. The <b>?</b> next to the key explains it step by step.</p>
+<p><b>Extras → 🧭 Atlas</b> draws your atlas: every map at its place with
+its tier and the lines between them — green with an atlas point, yellow
+entered without one, hollow still open — and the count on top. Unique maps,
+guardians, bosses and league areas are diamonds, filled once entered this
+season. Hover a map for visits, deaths, average time and XP per hour; the
+mouse wheel zooms, dragging moves, a double-click shows the whole atlas,
+right-click saves the picture. Pick an earlier league under
+<i>League</i>: every atlas point is kept with the league it came in, also
+after the game truncates its log.</p>
 <p><b>Extras → 📜 Client log</b> shows Path of Exile's <code>Client.txt</code>
 as one table, newest line first: zone changes, deaths, level-ups,
 <code>/kills</code>, atlas points, trades, whispers, NPC lines and system

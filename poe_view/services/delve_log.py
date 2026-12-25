@@ -48,6 +48,7 @@ from poe_view.services.delve_bosses import boss_of
 from poe_view.services.delve_depth import depth_range, monster_level
 from poe_view.services.kills_log import parse_kills
 from poe_view.services.lab_runs import format_duration
+from poe_view.services.league_log import EARLIER_SUFFIX, UNKNOWN
 from poe_view.services.zone_watcher import (_AREA_LINE, _DEATH_LINE, _LOGIN_MARK, _ZONE_LINE,
                                             _line_time, is_rest_area)
 
@@ -94,6 +95,9 @@ class Trip:
     deaths: list[datetime] = field(default_factory=list)
     vendor: list[tuple[datetime, str]] = field(default_factory=list)
     kills: list[tuple[datetime, int]] = field(default_factory=list)
+    # Die Liga, festgehalten beim ersten Sehen in ihrer Season (§refresh):
+    # danach heißt sie nur noch "… (earlier)". Leer = noch nicht bekannt.
+    league: str = ""
 
     @property
     def delved(self) -> list[Area]:
@@ -593,7 +597,12 @@ def of_league(data: DelveData, league: str, league_at: Callable[[datetime], str]
     if not league:
         return data
     return only_trips(data, [t for t in data.trips
-                             if t.ended is None or league_at(t.started) == league])
+                             if t.ended is None or league_of_trip(t, league_at) == league])
+
+
+def league_of_trip(trip: Trip, league_at: Callable[[datetime], str]) -> str:
+    """Die festgehaltene Liga, sonst die aus ``league_at``."""
+    return trip.league or league_at(trip.started)
 
 
 # --- Ablage -------------------------------------------------------------- #
@@ -633,7 +642,8 @@ def load(path: Path) -> DelveData:
             areas=[Area(lesen(a), lesen(b), int(lv)) for a, b, lv in e["areas"]],
             deaths=[lesen(z) for z in e.get("deaths") or []],
             vendor=[(lesen(z), str(was)) for z, was in e.get("vendor") or []],
-            kills=[(lesen(z), int(n)) for z, n in e.get("kills") or []])),
+            kills=[(lesen(z), int(n)) for z, n in e.get("kills") or []],
+            league=str(e.get("league") or ""))),
         xp=alle("xp", lambda e: XpGain(lesen(e[0]), float(e[1]), float(e[2]), int(e[3]),
                                        int(e[4]), str(e[5]) if len(e) > 5 else "")),
         # Die ersten drei Felder sind Pflicht, der Rest kam mit dem Lesen vom
@@ -655,7 +665,8 @@ def save(path: Path, data: DelveData) -> None:
                    "areas": [[_zeit(a.entered), _zeit(a.left), a.level] for a in t.areas],
                    "deaths": [_zeit(z) for z in t.deaths],
                    "vendor": [[_zeit(z), was] for z, was in t.vendor],
-                   "kills": [[_zeit(z), n] for z, n in t.kills]}
+                   "kills": [[_zeit(z), n] for z, n in t.kills],
+                   **({"league": t.league} if t.league else {})}
                   for t in data.trips if t.ended],
         "xp": [[_zeit(x.at), round(x.gain), round(x.seconds, 1), x.level, x.character_level,
                 x.character] for x in data.xp],
@@ -663,18 +674,35 @@ def save(path: Path, data: DelveData) -> None:
                      for r in data.readings]})
 
 
-def refresh(log_path: Path | None, account_name: str) -> DelveData:
+def refresh(log_path: Path | None, account_name: str,
+            league_at: Callable[[datetime], str] | None = None) -> DelveData:
     """Gespeichertes und die Client.txt zusammen. Beendete Ausflüge werden
     aufgehoben, damit eine geleerte Client.txt sie nicht mitnimmt; was der
-    Log jetzt hat, gewinnt."""
+    Log jetzt hat, gewinnt — bis auf die festgehaltene Liga.
+
+    Mit ``league_at`` bekommt jeder beendete Ausflug ohne Liga die, die
+    jetzt bekannt ist (Peter, 2026-12-25: "Bitte auch die Delve-Daten
+    aufheben"): Nach dem Ende der Season hieße sie nur noch "… (earlier)",
+    und die Mini-Karte, gespeichert unter dem echten Namen, wäre nicht mehr
+    zu finden. Unbekannte und "(earlier)"-Namen werden nicht festgehalten."""
     pfad = data_path(account_name)
     data = load(pfad)
     bekannt = {t.started: t for t in data.trips}
     frisch = trips(log_path) if log_path is not None else []
     neu = any(t.ended and (t.started not in bekannt or bekannt[t.started].ended != t.ended)
               for t in frisch)
-    bekannt.update({t.started: t for t in frisch})
+    for t in frisch:
+        alt = bekannt.get(t.started)
+        if alt is not None and alt.league and not t.league:
+            t.league = alt.league
+        bekannt[t.started] = t
     data.trips = [bekannt[k] for k in sorted(bekannt)]
+    if league_at is not None:
+        for t in data.trips:
+            if t.ended and not t.league:
+                liga = league_at(t.started)
+                if liga and liga != UNKNOWN and not liga.endswith(EARLIER_SUFFIX):
+                    t.league, neu = liga, True
     if neu:
         _speichern(pfad, data)
     return data

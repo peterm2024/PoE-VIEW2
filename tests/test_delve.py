@@ -648,6 +648,39 @@ def test_trips_stay_when_the_game_log_is_emptied(tmp_path) -> None:
     assert dl.refresh(logdatei, "TestAccount#1234").readings == []
 
 
+
+def test_a_trip_keeps_the_league_it_had_in_its_season(tmp_path) -> None:
+    """Peter, 2026-12-25: "Bitte auch die Delve-Daten aufheben". Nach dem
+    Season-Ende hieße die Liga nur noch "… (earlier)", und die unter dem
+    echten Namen gespeicherte Mine wäre nicht mehr zu finden."""
+    from poe_view.services.league_log import UNKNOWN
+    logdatei = tmp_path / "Client.txt"
+    logdatei.write_text("\n".join(_mine(0, 70) + _zone(60, *HIDEOUT)), encoding="utf-8")
+    konto = "TestAccount#1234"
+    # Unbekannt oder "(earlier)": nichts festhalten.
+    assert dl.refresh(logdatei, konto, lambda z: UNKNOWN).trips[0].league == ""
+    assert dl.refresh(logdatei, konto, lambda z: "Standard (earlier)").trips[0].league == ""
+    assert dl.refresh(logdatei, konto, lambda z: "Covens").trips[0].league == "Covens"
+    # Später: die Liga bleibt, auch wenn der Log den Ausflug noch hat.
+    spaeter = dl.refresh(logdatei, konto, lambda z: "Standard (earlier)")
+    assert spaeter.trips[0].league == "Covens"
+    assert dl.of_league(spaeter, "Covens", lambda z: "Standard (earlier)").trips == spaeter.trips
+    logdatei.write_text("", encoding="utf-8")                   # vom Spiel gekürzt
+    assert dl.refresh(logdatei, konto).trips[0].league == "Covens"
+    assert dl.load(dl.data_path(konto)).trips[0].league == "Covens"
+
+
+def test_the_league_list_uses_the_kept_league(qapp) -> None:
+    from poe_view.services.league_log import UNKNOWN
+    quelle = _Quelle(_daten())
+    quelle.data.trips[0].league = "Covens"
+    fenster = quelle.fenster(league=lambda: "Keepers",
+                             league_lookup=lambda: lambda zeit: UNKNOWN)
+    assert [fenster.league_combo.itemText(i) for i in range(fenster.league_combo.count())] == [
+        "Keepers", "Unknown league", "Covens"]
+    assert fenster.league_combo.itemData(1) == UNKNOWN
+
+
 # --- Fenster ------------------------------------------------------------- #
 
 class _Quelle:
@@ -1368,7 +1401,7 @@ class _Karten:
     def __init__(self) -> None:
         self.mine, self.dazu = MineMap(), []
 
-    def load(self) -> MineMap:
+    def load(self, league=None) -> MineMap:
         return self.mine
 
     def add(self, section) -> bool:
@@ -1376,7 +1409,7 @@ class _Karten:
         self.mine = MineMap({(0, 620)}, {(0, 620)}, (10, 620))
         return True
 
-    def clear(self) -> None:
+    def clear(self, league=None) -> None:
         self.mine = MineMap()
 
 
@@ -1854,3 +1887,31 @@ def test_one_dynamite_may_be_missing_except_on_a_long_trip(qapp) -> None:
     assert "Not restocked: dynamite 2/4" in f3._notice.text
     assert "More missing than any trip allows" in f3._notice.label.text()
     ring3.stop()
+
+def test_earlier_leagues_stay_viewable(qapp) -> None:
+    """Peter, 2026-12-25: "Bitte auch die Delve-Daten aufheben". Gespeichert
+    war alles, das Fenster zeigte aber nur die Liga, in der gespielt wird."""
+    quelle = _Quelle(_daten())          # zwei Ausflüge
+    liga = {quelle.data.trips[1].started: "Covens"}
+    karten = _Karten()
+    gezeigt = []
+    karten.load = lambda league=None: gezeigt.append(league) or MineMap()
+    fenster = quelle.fenster(league=lambda: "Keepers", maps=karten, grab=lambda ganz: None,
+                             league_lookup=lambda: lambda zeit: liga.get(zeit, "Standard"))
+    assert [fenster.league_combo.itemText(i) for i in range(fenster.league_combo.count())] == [
+        "Keepers", "Covens", "Standard"]            # die laufende oben, dann jüngste zuerst
+    assert fenster.league_combo.isVisibleTo(fenster) and fenster._data.trips == []
+    assert gezeigt[-1] == "Keepers"
+    fenster.league_combo.setCurrentIndex(2)
+    assert fenster.shown_league() == "Standard"
+    assert fenster._data.trips == [quelle.data.trips[0]]
+    assert fenster.trip_combo.itemText(1) == "All 1 trip in Standard"
+    assert gezeigt[-1] == "Standard" and fenster.minimap.image_league == "Standard"
+    assert fenster.chart.image_parts[-1] == "Standard"
+    # Ein Neuladen behält die Wahl.
+    fenster.refresh()
+    assert fenster.shown_league() == "Standard"
+    # Nur eine Liga: keine Auswahl.
+    allein = quelle.fenster(league=lambda: "Covens",
+                            league_lookup=lambda: lambda zeit: "Covens")
+    assert allein.league_combo.count() == 1 and not allein.league_combo.isVisibleTo(allein)

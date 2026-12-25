@@ -2990,3 +2990,20 @@ kam.
 statt 54. Seither hebt der Ring ein Bild auch dann auf, wenn nur eins von
 Flares und Dynamit gelesen wurde, und das Schild zeigt "?" statt die
 Zeile wegzulassen.
+
+## 127. Liga-Auswahl im Atlas sprang nach "Refresh" auf die erste zurück
+
+**Symptom:** Im neuen Atlas-Fenster (§4.80) eine frühere Liga gewählt,
+⟳ Refresh gedrückt — die Auswahl stand wieder auf der laufenden Liga.
+Gefunden vom Test, bevor Peter es sah.
+
+**Ursache:** Die Einträge trugen als Daten ein Tupel `(season, liga)`.
+PySide6 gibt ein Tupel aus `currentData()` als **Liste** zurück, und
+`findData(liste)` findet den Eintrag nicht wieder: `-1`, also Index 0.
+
+**Behoben:** Die Daten sind ein Text `"season\tliga"`, aufgetrennt beim
+Zeigen.
+
+**Lehre:** In `QComboBox`-Daten nur einfache Werte (Text, Zahl) ablegen,
+wenn man sie mit `findData` wiederfinden will.
+

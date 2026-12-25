@@ -7026,8 +7026,8 @@ class MainWindow(QMainWindow):
             QMessageBox.information(
                 self, "Delve",
                 "Your Delve trips are read from Path of Exile's Client.txt, "
-                "and the zone watcher is currently off.\n\n"
-                "Turn it on under Settings > Zone Refresh; the window then "
+                f"{self._client_log_problem()}; "
+                "the window then "
                 "fills itself from your game log, including every trip you "
                 "made before.")
             return
@@ -7093,7 +7093,11 @@ class MainWindow(QMainWindow):
         return self._league_lookup(pfad) if pfad is not None else (lambda zeit: "")
 
     def _load_delve_data(self) -> delve_log.DelveData:
-        return delve_log.refresh(self._client_log_path, self._account_name or "")
+        # Mit Liga-Lookup: Jeder beendete Ausflug hält seine Liga fest
+        # (§delve_log.refresh), damit frühere Ligen ansehbar bleiben.
+        return delve_log.refresh(self._client_log_path, self._account_name or "",
+                                 self._delve_league_lookup()
+                                 if self._client_log_path is not None else None)
 
     def _refresh_open_delve_window(self) -> None:
         """Bei jedem Zonenwechsel und jedem Delve-Zuwachs. Ein Fehler hier
@@ -7133,8 +7137,8 @@ class MainWindow(QMainWindow):
             QMessageBox.information(
                 self, "Labyrinth Best Times",
                 "The best times are read from Path of Exile's Client.txt, "
-                "and the zone watcher is currently off.\n\n"
-                "Turn it on under Settings > Zone Refresh; the list then "
+                f"{self._client_log_problem()}; "
+                "the list then "
                 "fills itself from your game log, including every run you "
                 "played before.")
             return
@@ -7567,6 +7571,16 @@ class MainWindow(QMainWindow):
     def _save_tool_entries(self, entries: list[external_tools.ToolEntry]) -> None:
         self._settings().setValue("external_tools/entries", external_tools.tools_to_json(entries))
 
+    def _client_log_problem(self) -> str:
+        """Warum es keine Client.txt gibt, als Satzende für die Hinweise der
+        Fenster, die sie brauchen. Vorher hieß es immer "currently off",
+        auch wenn nur der Pfad nicht stimmte (gefunden 2026-12-24)."""
+        if self._load_zone_watcher_config()[0]:
+            return ("but there is no Client.txt at the path set under Settings > "
+                    "Zone Refresh.\n\nPoint it at your Path of Exile folder there")
+        return ("and the zone watcher is currently off.\n\nTurn it on under "
+                "Settings > Zone Refresh")
+
     def _load_zone_watcher_config(self) -> tuple[bool, str]:
         settings = self._settings()
         enabled = str(settings.value("zone_watcher/enabled", "")).lower() in ("true", "1")
@@ -7820,8 +7834,8 @@ class MainWindow(QMainWindow):
             QMessageBox.information(
                 self, "Zones",
                 "The zone table is built from Path of Exile's Client.txt, "
-                "and the zone watcher is currently off.\n\n"
-                "Turn it on under Settings > Zone Refresh; the table then "
+                f"{self._client_log_problem()}; "
+                "the table then "
                 "fills itself from your game log, including everything you "
                 "played before.")
             return
@@ -7862,10 +7876,25 @@ class MainWindow(QMainWindow):
         liste = sorted(records.values(), key=lambda r: (r.category, r.name))
         try:
             beginn = max((s.start for s in season_log.load()), default=None)
-            liste = atlas.annotate(liste, atlas_points(pfad, beginn), liga_von)
+            punkte = self._atlas_points(liga_von)
+            liga_je = {p.at: p.league for p in punkte}
+            liste = atlas.annotate(
+                liste, [(p.at, p.zone) for p in punkte if beginn is None or p.at >= beginn],
+                lambda zeit: liga_je.get(zeit) or liga_von(zeit))
         except Exception:  # noqa: BLE001 — der Atlas darf die Tabelle nicht verhindern
             log.exception("Atlas-Stand nicht ermittelbar")
         return liste
+
+    def _atlas_points(self, liga_von=None) -> list[atlas.AtlasPoint]:
+        """Alle Atlas-Punkte mit Liga, gespeicherte und frische aus der
+        Client.txt (§atlas.remembered_points) — für die Zonen-Tabelle und
+        das Atlas-Fenster."""
+        pfad = self._client_log_path
+        if pfad is None:
+            return []
+        if liga_von is None:
+            liga_von = self._league_lookup(pfad)
+        return atlas.remembered_points(atlas_points(pfad), self._account_name or "", liga_von)
 
     def _refresh_open_zone_table(self) -> None:
         """Die Zonen-Tabelle nachziehen, wenn sie offen ist (Peter,
@@ -7989,7 +8018,14 @@ class MainWindow(QMainWindow):
             self._apply_extras_enabled(dialog.result_extras_enabled())
 
     def _extra_context(self) -> extras.ExtraContext:
-        return extras.ExtraContext(parent=self, client_log_path=lambda: self._client_log_path)
+        return extras.ExtraContext(
+            parent=self, client_log_path=lambda: self._client_log_path,
+            client_log_problem=self._client_log_problem,
+            account_name=lambda: self._account_name or "",
+            current_league=self._active_league,
+            character_level=self._active_character_level,
+            zone_records=self._load_zone_records,
+            atlas_points=self._atlas_points)
 
     def _apply_extras_enabled(self, enabled: dict[str, bool]) -> None:
         """Häkchen aus Settings > Extras: merken, Menüeintrag zeigen oder

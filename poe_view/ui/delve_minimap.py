@@ -19,6 +19,7 @@ from PySide6.QtWidgets import QMenu, QMessageBox, QToolTip, QWidget
 
 from poe_view.services.delve_depth import best_range, depth_range, monster_level, shares
 from poe_view.services.delve_map import STEP, MineMap
+from poe_view.ui.image_export import file_name, save_widget_image
 
 GROUND = "#15130f"
 PATH = "#e0b93a"
@@ -48,6 +49,7 @@ class MineMapView(QWidget):
         self.setMouseTracking(True)
         self._clear = clear
         self._mine = MineMap()
+        self.image_league = ""              # für den Dateinamen beim Speichern
         self._level = 0
         self._links = self._rechts = self._unten = 0
 
@@ -200,6 +202,11 @@ class MineMapView(QWidget):
         if self._mine.empty:
             return
         menue = QMenu(self)
+        # Peter, 2026-12-25: "die Delve-Grafik/Mine per Rechtsklick als
+        # Grafik speicherbar machen".
+        menue.addAction("🖼 Save as image…").triggered.connect(
+            lambda: save_widget_image(self, file_name("delve-mine", self.image_league)))
+        menue.addSeparator()
         menue.addAction("✕ Clear this map").triggered.connect(self._fragen)
         menue.exec(event.globalPos())
 

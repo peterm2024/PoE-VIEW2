@@ -282,7 +282,7 @@ def test_an_extra_is_on_until_switched_off(qapp) -> None:
     assert extras.is_enabled("client_log")
     extras.set_enabled("client_log", False)
     assert not extras.is_enabled("client_log")
-    assert [e.key for e in extras.all_extras()] == ["client_log"]
+    assert [e.key for e in extras.all_extras()] == ["atlas", "client_log"]
 
 
 def _kontext(parent, pfad):

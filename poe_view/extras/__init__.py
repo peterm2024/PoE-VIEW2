@@ -38,6 +38,18 @@ class ExtraContext:
     # Eine Funktion statt eines Werts: Der Pfad kann sich in den
     # Einstellungen ändern, während ein Fenster des Moduls offen ist.
     client_log_path: Callable[[], Path | None]
+    # Dazu gekommen mit dem Atlas (§4.80), alle als Funktionen aus demselben
+    # Grund; die Vorgaben stehen für "weiß das Hauptfenster nicht".
+    # Satzende "…, and the zone watcher is currently off. Turn it on …" oder
+    # "…, but there is no Client.txt at the path …" (§MainWindow._client_log_problem).
+    client_log_problem: Callable[[], str] = (
+        lambda: "and the zone watcher is currently off.\n\nTurn it on under "
+                "Settings > Zone Refresh")
+    account_name: Callable[[], str] = lambda: ""
+    current_league: Callable[[], str] = lambda: ""
+    character_level: Callable[[], int] = lambda: 0
+    zone_records: Callable[[], list | None] = lambda: None   # §zone_catalog, samt Atlas-Spalte
+    atlas_points: Callable[[], list] = lambda: []            # §atlas.remembered_points
 
 
 @dataclass(frozen=True)
@@ -55,8 +67,8 @@ class Extra:
 def all_extras() -> list[Extra]:
     """Alle Module, in der Reihenfolge des Menüs. Ausdrücklich importiert,
     damit PyInstaller sie in die .exe packt (kein Suchen im Ordner)."""
-    from poe_view.extras import client_log
-    return [client_log.EXTRA]
+    from poe_view.extras import atlas, client_log
+    return [atlas.EXTRA, client_log.EXTRA]
 
 
 def settings() -> QSettings:

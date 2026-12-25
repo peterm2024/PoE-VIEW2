@@ -6,6 +6,41 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Neu
+
+- **Atlas als Bild** (Peter, 2026-12-23: "danach als neues Modul den
+  Atlas in einem eigenen Release"; zum Entwurf: "Entwurf passt"). Unter
+  Extras → 🧭 Atlas jede Karte an ihrer Stelle, mit Linien und Stufe:
+  grün mit Atlas-Punkt, gelb betreten ohne Punkt, hohl offen, oben der
+  Stand („Atlas 64/100 · 15 entered without a point“). Dazu die
+  Sonderknoten (Peter: "auch mitnhemen") — Unique-Karten, Guardians,
+  Bosse, Liga-Gebiete — als Rauten, gefüllt, wenn in dieser Season
+  betreten. Tooltip mit Besuchen, Toden, Durchschnittszeit und XP/h;
+  Mausrad zoomt, Ziehen verschiebt, Rechtsklick speichert das Bild. Lage
+  und Linien stammen von poedb.tw, fest im Programm, je Season eine.
+  Abschaltbar unter Settings → Extras.
+
+- **Seasons werden aufgehoben** (Peter: "Ja, Seasons aufheben"). Jeder
+  Atlas-Punkt wird mit seiner Liga gespeichert und übersteht so das
+  Kürzen der Client.txt und das Ende der Season; im Atlas ist jede
+  frühere Liga wählbar. Die Atlas-Spalte der Zonen-Tabelle liest
+  dieselben Punkte.
+
+- **Delve: frühere Ligen und Bilder** (Peter: "Bitte auch die
+  Delve-Daten aufheben, die Delve-Grafik/Mine per Rechtsklick als Grafik
+  speicherbar machen"). Das Delve-Fenster hat eine Liga-Auswahl — die
+  Daten waren immer gespeichert, gezeigt wurde nur die laufende Liga —,
+  die Mini-Karte folgt ihr. Jeder Ausflug hält seine Liga fest, damit
+  er nach dem Season-Ende nicht unter „Standard (earlier)“ verschwindet. Graph und Mini-Karte speichern per
+  Rechtsklick ein PNG, vorgeschlagen in Dokumente\PoE-VIEW2.
+
+### Behoben
+
+- **Hinweis ohne Client.txt nannte den falschen Grund.** Zones, Lab,
+  Delve und Client log sagten „the zone watcher is currently off“, auch
+  wenn er an war und nur der Pfad nicht stimmte. Jetzt steht dort, dass
+  unter dem eingestellten Pfad keine Client.txt liegt.
+
 ### Verbessert
 
 - **Leveling-Plan: "complete" sagt, ob der Baum das Ziel ist** (Peter, mit

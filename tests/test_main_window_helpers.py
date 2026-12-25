@@ -11473,6 +11473,51 @@ def test_the_zone_table_marks_atlas_maps_done_and_adds_the_missing_ones(qapp, tm
         win.worker.wait(5000)
 
 
+def test_an_atlas_point_survives_a_truncated_client_log(qapp, tmp_path) -> None:
+    """Peter, 2026-12-25: "Ja, Seasons aufheben". Kürzt das Spiel die
+    Client.txt, bleibt der Punkt — mit der Liga von damals."""
+    from poe_view.services import atlas
+    log = tmp_path / "Client.txt"
+    _zonen_log(log, [("20:00:00", 70, "MapWorldsPort", "Port", "77"),
+                     ("20:05:00", 60, "HideoutSlum", "Hideout", "1")])
+    zeilen = log.read_text(encoding="utf-8").splitlines()
+    zeilen.insert(3, "2026/09/30 20:04:00 1 abc [INFO Client 1] : "
+                     "You have received an Atlas Skill Point.")
+    log.write_text("\n".join(zeilen) + "\n", encoding="utf-8")
+    win = MainWindow()
+    try:
+        win._client_log_path = log
+        win._account_name = "TestAccount#1234"
+        vorher = win._atlas_points()
+        assert [p.zone for p in vorher] == ["Port"]
+        log.write_text("", encoding="utf-8")                  # vom Spiel gekürzt
+        assert win._atlas_points() == vorher
+        records = win._load_zone_records()
+        port = next(r for r in records if r.name == "Port")
+        assert set(port.atlas.values()) == {atlas.DONE}
+        # Das Atlas-Fenster bekommt dieselben Punkte über den Kontext.
+        assert win._extra_context().atlas_points() == vorher
+    finally:
+        win.worker.stop()
+        win.worker.wait(5000)
+
+
+def test_the_hint_says_why_there_is_no_client_log(qapp, tmp_path) -> None:
+    """Vorher hieß es immer "currently off", auch bei eingeschalteter
+    Beobachtung und falschem Pfad (gefunden 2026-12-24)."""
+    win = MainWindow()
+    try:
+        win._save_zone_watcher_config(False, "")
+        assert win._client_log_problem().startswith("and the zone watcher is currently off")
+        win._save_zone_watcher_config(True, str(tmp_path / "nirgends"))
+        assert win._client_log_problem().startswith(
+            "but there is no Client.txt at the path set under Settings > Zone Refresh")
+        assert win._extra_context().client_log_problem() == win._client_log_problem()
+    finally:
+        win.worker.stop()
+        win.worker.wait(5000)
+
+
 def test_a_broken_atlas_does_not_keep_the_zone_table_from_loading(
         qapp, tmp_path, monkeypatch) -> None:
     """Der Atlas ist eine Zugabe: Geht er schief, kommt die Tabelle
@@ -13064,6 +13109,25 @@ def test_an_album_with_term_links_is_copied_before_the_cleanup_at_covens_start(q
         assert len(json.loads(kopie.read_text(encoding="utf-8"))["mods"]) == 2
         win._save_mod_collection(force=True)
         assert len(json.loads(pfad.read_text(encoding="utf-8"))["mods"]) == 1
+    finally:
+        win.worker.stop()
+        win.worker.wait(5000)
+
+
+def test_delve_data_is_loaded_with_the_league_lookup(qapp, tmp_path, monkeypatch) -> None:
+    """Jeder beendete Ausflug hält so seine Liga fest (§delve_log.refresh)."""
+    from poe_view.services import delve_log
+    gerufen = []
+    monkeypatch.setattr(delve_log, "refresh",
+                        lambda pfad, konto, liga=None: gerufen.append((pfad, liga)) or None)
+    win = MainWindow()
+    try:
+        win._load_delve_data()
+        assert gerufen[-1] == (None, None)                 # ohne Client.txt kein Lookup
+        win._client_log_path = tmp_path / "Client.txt"
+        win._client_log_path.write_text("", encoding="utf-8")
+        win._load_delve_data()
+        assert gerufen[-1][0] == win._client_log_path and callable(gerufen[-1][1])
     finally:
         win.worker.stop()
         win.worker.wait(5000)

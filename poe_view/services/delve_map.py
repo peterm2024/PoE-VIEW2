@@ -469,9 +469,11 @@ class MapStore:
         karten = roh.get("leagues") if isinstance(roh, dict) else None
         return karten if isinstance(karten, dict) else {}
 
-    def load(self) -> MineMap:
+    def load(self, league: str | None = None) -> MineMap:
+        """Die Mine der laufenden Liga, mit ``league`` die einer früheren
+        (Peter, 2026-12-25: "Bitte auch die Delve-Daten aufheben")."""
         try:
-            roh = self._alle().get(self._league()) or {}
+            roh = self._alle().get(self._league() if league is None else league) or {}
             hier = roh.get("here")
             return MineMap({(int(x), int(y)) for y, *xs in roh.get("rows") or [] for x in xs},
                            {(int(x), int(y)) for x, y in roh.get("nodes") or []},
@@ -480,12 +482,12 @@ class MapStore:
             log.warning("Delve-Karte unlesbar, beginnt von vorn")
             return MineMap()
 
-    def _save(self, mine: MineMap) -> None:
+    def _save(self, mine: MineMap, league: str | None = None) -> None:
         zeilen: dict[int, list[int]] = {}
         for x, y in sorted(mine.cells):
             zeilen.setdefault(y, []).append(x)
         karten = self._alle()
-        karten[self._league()] = {"rows": [[y, *xs] for y, xs in sorted(zeilen.items())],
+        karten[self._league() if league is None else league] = {"rows": [[y, *xs] for y, xs in sorted(zeilen.items())],
                                   "nodes": sorted(mine.nodes), "here": mine.here}
         pfad = map_path(self._account())
         try:
@@ -501,5 +503,5 @@ class MapStore:
         self._save(mine)
         return True
 
-    def clear(self) -> None:
-        self._save(MineMap())
+    def clear(self, league: str | None = None) -> None:
+        self._save(MineMap(), league)

@@ -42,9 +42,11 @@ from poe_view.services.delve_depth import (base_cost, best_range, depth_range, m
 from poe_view.services.delve_map import MapStore
 from poe_view.services.delve_ocr import ScreenReading, Supplies
 from poe_view.services.lab_runs import format_duration
+from poe_view.services.league_log import UNKNOWN
 from poe_view.ui.delve_minimap import MineMapView
 from poe_view.ui.delve_ring import NOTICE_MS, CursorRing, Notice
 from poe_view.ui.delve_tiles import TileRow, supply_tiles, trip_tiles
+from poe_view.ui.image_export import file_name, save_widget_image
 from poe_view.ui.game_capture import (LEFT_OF_ONE, GlobalHotkey, KeyDialog, game_is_foreground,
                                       key_label)
 from poe_view.ui.taskbar import show_in_taskbar
@@ -62,6 +64,7 @@ NODE_COLUMNS = ("Time", "Node", "Depth", "Level", "Duration", "Kills", "Azurite"
                 "Sulphite")
 _NODE_NUMBERS = range(2, 10)
 _LATEST, _ALL = "latest", "all"
+_PLAYING = "playing"               # Liga-Auswahl: die, in der gespielt wird
 # Die Antwort steht nach 0,1 s im Log, das im Takt von zwei Sekunden gelesen wird.
 KILLS_ANSWER_MS = 5000
 # Rahmen um Taste, "?" und /kills, je (dunkles Windows?). Peter, 2026-12-20:
@@ -440,6 +443,17 @@ class BarChart(QWidget):
         self._best: tuple[int, int] | None = None
         self._zeichnen = self._tiefe = False
         self._level = 0
+        self.image_parts: tuple[str, ...] = ("delve-graph",)   # Dateiname beim Speichern
+
+    def contextMenuEvent(self, event) -> None:  # noqa: N802 — Qt-Name
+        """Peter, 2026-12-25: "die Delve-Grafik/Mine per Rechtsklick als
+        Grafik speicherbar machen"."""
+        if not self._bars:
+            return
+        menue = QMenu(self)
+        menue.addAction("🖼 Save as image…").triggered.connect(
+            lambda: save_widget_image(self, file_name(*self.image_parts)))
+        menue.exec(event.globalPos())
 
     def set_bars(self, bars: list[Bar], fmt: Callable[[float], str], empty: str,
                  best: tuple[int, int] | None = None, is_depth: bool = False,
@@ -979,6 +993,12 @@ class DelveWindow(QDialog):
 
         self.trip_combo = QComboBox()
         self.trip_combo.currentIndexChanged.connect(self._zeigen)
+        # Frühere Ligen bleiben ansehbar (Peter, 2026-12-25: "Bitte auch die
+        # Delve-Daten aufheben"). Gespeichert war schon alles, nur zeigte
+        # das Fenster allein die laufende Liga.
+        self.league_combo = QComboBox()
+        self.league_combo.setToolTip("Every league has its own mine. Earlier leagues stay here.")
+        self.league_combo.currentIndexChanged.connect(lambda _i: self.refresh())
         self.reading_dialog = ReadingDialog(self, self._ablesung_eintragen)
         self.sulphite_edit = self.reading_dialog.sulphite_edit
         self.depth_edit = self.reading_dialog.depth_edit
@@ -996,6 +1016,9 @@ class DelveWindow(QDialog):
             "XP, /kills, readings. Off: one line per node.")
         self.all_events_check.toggled.connect(lambda _an: self._zeigen())
         kopf = QHBoxLayout()
+        self.league_label = QLabel("League:")
+        kopf.addWidget(self.league_label)
+        kopf.addWidget(self.league_combo)
         kopf.addWidget(QLabel("Show:"))
         kopf.addWidget(self.trip_combo, stretch=1)
         kopf.addWidget(self.all_events_check)
@@ -1484,7 +1507,7 @@ class DelveWindow(QDialog):
         self._data = self._load()
         if self._level_lookup is not None:
             self._data.level_at = self._level_lookup()
-        liga = self._league()
+        liga = self._ligen_fuellen()
         if liga and self._league_lookup is not None:
             self._data = dl.of_league(self._data, liga, self._league_lookup())
         gewaehlt = self.trip_combo.currentData() or _LATEST
@@ -1504,6 +1527,36 @@ class DelveWindow(QDialog):
         self.supply_tiles.show_tiles(supply_tiles(self._data.readings, datetime.now())
                                      if self._grab is not None else [])
         self._zeigen()
+
+    def _ligen_fuellen(self) -> str:
+        """Die Liga-Auswahl neu füllen: oben die, in der gespielt wird
+        (folgt ihr), darunter jede frühere mit Ausflügen, jüngste zuerst.
+        Gibt die gezeigte Liga zurück."""
+        jetzt = self._league()
+        frueher: list[str] = []
+        if self._league_lookup is not None:
+            liga_von = self._league_lookup()
+            for trip in sorted(self._data.trips, key=lambda t: t.started, reverse=True):
+                name = dl.league_of_trip(trip, liga_von) if trip.ended else ""
+                if name and name != jetzt and name not in frueher:
+                    frueher.append(name)
+        gewaehlt = self.league_combo.currentData() or _PLAYING
+        self.league_combo.blockSignals(True)
+        self.league_combo.clear()
+        self.league_combo.addItem(jetzt or "All leagues", _PLAYING)
+        for name in frueher:
+            self.league_combo.addItem("Unknown league" if name == UNKNOWN else name, name)
+        self.league_combo.setCurrentIndex(max(0, self.league_combo.findData(gewaehlt)))
+        self.league_combo.blockSignals(False)
+        mehrere = self.league_combo.count() > 1
+        self.league_combo.setVisible(mehrere)
+        self.league_label.setVisible(mehrere)
+        return self.shown_league()
+
+    def shown_league(self) -> str:
+        """Die gezeigte Liga; leer, wenn alle gezeigt werden."""
+        wahl = self.league_combo.currentData()
+        return self._league() if wahl in (None, _PLAYING) else wahl
 
     def _auswahl(self) -> dl.DelveData:
         """Die Daten der Auswahl — alle oder ein Ausflug."""
@@ -1579,10 +1632,12 @@ class DelveWindow(QDialog):
 
     def _karte_zeigen(self) -> None:
         if self.minimap is not None:
-            self.minimap.set_map(self._maps.load(), self._stufe())
+            liga = self.shown_league()
+            self.minimap.image_league = liga
+            self.minimap.set_map(self._maps.load(liga), self._stufe())
 
     def _karte_leeren(self) -> None:
-        self._maps.clear()
+        self._maps.clear(self.shown_league())
         self._karte_zeigen()
 
     def resizeEvent(self, event) -> None:  # noqa: N802 — Qt-Name
@@ -1610,6 +1665,7 @@ class DelveWindow(QDialog):
 
     def _graph_zeigen(self) -> None:
         m = METRICS[max(0, self.metric_combo.currentIndex())]
+        self.chart.image_parts = ("delve", m.name, self.shown_league())
         self.chart.set_bars(m.build(self._data if m.all_trips else self._auswahl()), m.fmt,
                             m.empty, best_range(self._stufe()), m.is_depth, self._stufe())
 

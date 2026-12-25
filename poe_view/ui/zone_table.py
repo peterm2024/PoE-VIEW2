@@ -196,6 +196,12 @@ def _xp_shown(by_level: dict, character_level: int,
     return rate, sekunden
 
 
+def xp_per_hour_text(zahlen, character_level: int) -> str:
+    """"12.3 M" wie in der Spalte XP/h — für Tooltips anderswo (Atlas,
+    §4.80); leer, solange zu wenig gemessen ist."""
+    return _xp_text(*_xp_shown(zahlen.by_level, character_level, zahlen.seconds))
+
+
 def _share_text(anteil: float | None) -> str:
     return "" if anteil is None else "100%" if anteil >= 0.9995 else f"{anteil:.1%}"
 

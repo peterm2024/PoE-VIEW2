@@ -24,9 +24,8 @@ def open_window(context: ExtraContext) -> None:
     if pfad is None:
         QMessageBox.information(
             context.parent, "Client log",
-            "The client log viewer shows Path of Exile's Client.txt, and the "
-            "zone watcher is currently off.\n\nTurn it on under Settings > "
-            "Zone Refresh and point it at your Path of Exile folder.")
+            f"The client log viewer shows Path of Exile's Client.txt, "
+            f"{context.client_log_problem()}.")
         return
     from poe_view.extras.client_log.window import ClientLogWindow
     if _alive() and _window.isVisible() and _window.path == pfad:
