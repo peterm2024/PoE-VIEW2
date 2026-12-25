@@ -76,22 +76,21 @@ def enabled() -> bool:
     jedem Charakter-Abruf mehrere Dutzend Zeilen, in einer Spielstunde
     rund 1,8 MB, die nur jemand auswertet, der die Fragen dahinter kennt.
 
-    Deshalb an der Auslieferungsform festgemacht statt an einer Einstellung
-    (``config.RUNNING_AS_EXE``): Aus dem Quellcode heraus — also bei uns —
-    läuft sie von selbst mit, in der gepackten .exe bleibt sie still.
-    Niemand muss daran denken, sie vor einem Release abzuschalten, und
-    beim Weiterentwickeln ist sie ohne Zutun da.
-
-    ``POEVIEW_GEM_XP_LOG`` überstimmt beides. Der Fall, für den das da ist:
-    eine fertig gebaute .exe vor dem Release noch einmal mit Mitschrift
-    durchspielen, ohne dafür extra aus dem Quellcode starten zu müssen."""
+    Bis 2026-12-25 lief sie deshalb beim Start aus dem Quellcode von
+    selbst mit und nur in der .exe nicht. Seither ist sie überall aus,
+    bis ``POEVIEW_GEM_XP_LOG=1`` sie einschaltet. Peter, 2026-12-25, nach
+    der Frage nach den Dateigrößen: Sie war mit gut 76 MB der einzige
+    Posten im Datenordner ohne Obergrenze, und ausgewertet wurde sie
+    nicht mehr — die Erfahrungs-Strafe ist bestätigt (2026-10-03), das
+    Gem-XP-Meter zurückgestellt. Wer wieder messen will, setzt die
+    Variable, in der .exe wie im Quellcode."""
     override = os.environ.get(_ENABLE_ENV)
-    if override is not None:
-        return override.strip().lower() not in _OFF_VALUES
-    return not config.RUNNING_AS_EXE
+    if override is None:
+        return False
+    return override.strip().lower() not in _OFF_VALUES
 
 # ``character_level``/``character_experience`` kamen 2026-09-26 dazu und
-# sind der Grund, warum die Mitschrift ueberhaupt noch laeuft: Das
+# waren bis zur Abschaltung (2026-12-25) der Grund, warum sie noch lief: Das
 # Verhaeltnis aus Gem-Zuwachs (10 % der Monster-XP, OHNE Strafe) und
 # Charakter-Zuwachs (nach Strafe) misst die Erfahrungs-Strafe direkt
 # (poe-verhalten.md §4). Bis hierher stand die Charakter-Erfahrung

@@ -9458,11 +9458,12 @@ def test_character_status_bar_shows_the_xp_rate_once_it_exists(
 
 
 def test_character_refresh_writes_to_the_gem_xp_log(qapp, monkeypatch, tmp_path) -> None:
-    """Ende-zu-Ende: Peter, 2026-08-10, soll beim Spielen automatisch
-    mitgeschrieben werden, ohne dass er selbst etwas dafuer tun muss."""
+    """Ende-zu-Ende: Ist die Mitschrift eingeschaltet (seit 2026-12-25 nur
+    noch per ``POEVIEW_GEM_XP_LOG=1``), schreibt jeder Charakter-Abruf mit."""
     from poe_view.services import gem_xp_log
 
     monkeypatch.setattr(gem_xp_log.config, "LOG_DIR", tmp_path)
+    monkeypatch.setenv("POEVIEW_GEM_XP_LOG", "1")
     win = MainWindow()
     helm = Item.model_validate({
         "id": "helm-1", "typeLine": "Rat's Nest", "inventoryId": "Helm",

@@ -4050,6 +4050,15 @@ da. `POEVIEW_GEM_XP_LOG=1` überstimmt das für den einen absehbaren Fall,
 der sonst durchs Raster fiele: eine fertig gebaute .exe vor dem Release
 noch einmal mit Mitschrift durchspielen.
 
+**Seit 2026-12-25 auch aus dem Quellcode aus.** Peter fragte nach den
+Dateigrößen: Die Mitschrift war mit gut 76 MB (sechs Dateien) der
+einzige Posten im Datenordner ohne Obergrenze, und ausgewertet wurde sie
+nicht mehr — die Erfahrungs-Strafe ist bestätigt, das Gem-XP-Meter
+zurückgestellt. `enabled()` hängt deshalb nur noch an
+`POEVIEW_GEM_XP_LOG=1`, in der .exe wie im Quellcode; die Kopplung an
+`config.RUNNING_AS_EXE` ist für sie entfallen (die Beute-Mitschrift
+behält sie, die hat eine Obergrenze von 5 MB).
+
 Die Prüfung sitzt in `append()` selbst, nicht an der Aufrufstelle in
 `_on_character_items` — wer die Mitschrift abschalten will, soll das an
 EINER Stelle finden, und ein künftiger zweiter Aufrufer erbt die

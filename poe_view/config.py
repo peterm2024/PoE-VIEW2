@@ -22,7 +22,7 @@ if sys.platform == "win32":
 # oder aus dem Quellcode (Entwicklung)? PyInstaller setzt dafür
 # ``sys.frozen``. Zwei Dinge hängen daran, die nichts miteinander zu tun
 # haben: die Pfad-Auflösung direkt darunter — und reine Diagnose-Funktionen
-# wie die Gem-XP-Mitschrift (§services/gem_xp_log), die im fertigen
+# wie die Beute-Mitschrift (§services/zone_loot_log), die im fertigen
 # Programm niemandem nützen und deshalb dort still bleiben.
 RUNNING_AS_EXE = bool(getattr(sys, "frozen", False))
 

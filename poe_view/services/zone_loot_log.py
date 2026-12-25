@@ -141,8 +141,8 @@ def enabled() -> bool:
     Peter, 2026-09-27: "Die Beute-Mitschrift wäre ja im Release mit
     dabei, obwohl das rein für das Development ist." Richtig — solange
     keine Anzeige daraus geworden ist, schreibt sie eine Datei, mit der
-    niemand außer uns etwas anfangen kann. Deshalb dieselbe Regel wie
-    bei der Gem-Mitschrift (§``gem_xp_log.enabled``): Aus dem Quellcode
+    niemand außer uns etwas anfangen kann. Deshalb dieselbe Regel, die
+    bis 2026-12-25 auch für die Gem-Mitschrift galt: Aus dem Quellcode
     heraus läuft sie von selbst mit, in der gepackten .exe bleibt sie
     still, niemand muss vor einem Release daran denken.
 

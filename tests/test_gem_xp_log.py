@@ -20,6 +20,9 @@ def log_dir(tmp_path, monkeypatch):
     das ist ``cache_backup`` schon einmal passiert (sechs Fremdkörper in
     seinem echten ``backups``-Verzeichnis), siehe ``gem_xp_log.log_path``."""
     monkeypatch.setattr(gem_xp_log.config, "LOG_DIR", tmp_path)
+    # Seit 2026-12-25 ist die Mitschrift ohne Schalter aus; die Tests zum
+    # Inhalt schalten sie ein, die zum Schalter nehmen ihn wieder weg.
+    monkeypatch.setenv("POEVIEW_GEM_XP_LOG", "1")
     return tmp_path
 
 
@@ -232,22 +235,23 @@ def test_the_character_column_distinguishes_multiple_characters(log_dir) -> None
 
 def test_the_log_stays_silent_in_a_packaged_release(log_dir, monkeypatch) -> None:
     monkeypatch.setattr(gem_xp_log.config, "RUNNING_AS_EXE", True)
+    monkeypatch.delenv("POEVIEW_GEM_XP_LOG")
 
     gem_xp_log.append("WitchOfPeter", [_helm(_LEVELING_GEM)])
 
     assert not gem_xp_log.log_path().exists()
 
 
-def test_the_log_runs_by_itself_when_started_from_source(log_dir, monkeypatch) -> None:
-    """Die Kehrseite, und der Grund fuer die Kopplung an die
-    Auslieferungsform statt an eine Einstellung: Beim Weiterentwickeln ist
-    die Mitschrift ohne Zutun da, und niemand muss daran denken, sie vor
-    einem Release abzuschalten."""
+def test_the_log_also_stays_silent_when_started_from_source(log_dir, monkeypatch) -> None:
+    """Peter, 2026-12-25: Bis dahin lief sie aus dem Quellcode von selbst
+    mit und wuchs ohne Obergrenze (gut 76 MB), ohne noch ausgewertet zu
+    werden. Seither nur noch mit ``POEVIEW_GEM_XP_LOG=1``."""
     monkeypatch.setattr(gem_xp_log.config, "RUNNING_AS_EXE", False)
+    monkeypatch.delenv("POEVIEW_GEM_XP_LOG")
 
     gem_xp_log.append("WitchOfPeter", [_helm(_LEVELING_GEM)])
 
-    assert gem_xp_log.log_path().exists()
+    assert not gem_xp_log.log_path().exists()
 
 
 def test_the_environment_variable_switches_the_log_on_in_a_release(
@@ -279,6 +283,7 @@ def test_a_disabled_log_does_not_touch_an_existing_file(log_dir, monkeypatch) ->
     einer aelteren Mitschrift mit anderen Spalten darf dann nicht laufen,
     sonst benennt ein ausgeliefertes Programm ungefragt Dateien um."""
     monkeypatch.setattr(gem_xp_log.config, "RUNNING_AS_EXE", True)
+    monkeypatch.delenv("POEVIEW_GEM_XP_LOG")
     vorhanden = gem_xp_log.log_path()
     vorhanden.write_text("timestamp,character,capped_by_requirement\n", encoding="utf-8")
 
@@ -289,7 +294,7 @@ def test_a_disabled_log_does_not_touch_an_existing_file(log_dir, monkeypatch) ->
 
 
 def test_the_log_carries_the_character_level_and_experience(log_dir) -> None:
-    """Der Grund, warum die Mitschrift ueberhaupt noch laeuft: Gem-Zuwachs
+    """Der Grund, warum die Mitschrift bis 2026-12-25 noch lief: Gem-Zuwachs
     (10 % der Monster-XP, OHNE Strafe) neben Charakter-Zuwachs (nach
     Strafe) misst die Erfahrungs-Strafe direkt. Ohne diese beiden Spalten
     stand die Charakter-Erfahrung nirgends neben den Gem-Werten."""
