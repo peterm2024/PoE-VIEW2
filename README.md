@@ -728,7 +728,9 @@ they read Path of Exile's own `Client.txt`.
   at 2560×1440 with the English game client only.
   **Mini map** at the right edge: your own mine, grown from the ring's
   pictures, with depth and monster level; the greener the ground, the more
-  experience that depth promises at your level.
+  experience that depth promises at your level. Each league's mine is
+  its own file; to start one over, close PoE-VIEW2 and delete
+  `delve-map-<account>-<league>.json` in the data folder.
   Without the ring, type your Sulphite and depth under **Add reading…**:
   two readings in one trip show how much XP each Sulphite brought.
   Right-click the graph or the mini map to **save it as a picture** (PNG,

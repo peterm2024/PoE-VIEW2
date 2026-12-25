@@ -53,6 +53,16 @@ nach [SemVer](https://semver.org/lang/de/).
   wie im Respec-Reiter, nur der Hauptbaum. Im Mini-Fenster steht der Text
   oben unter dem Kopf statt mittig mit einer Lücke darüber.
 
+### Geändert
+
+- **Delve: Mini-Karte je Liga in einer eigenen Datei, kein „Clear this
+  map“ mehr** (Peter: "Ich bin kein Fan davon sowas direkt per Klick
+  löschen zu können"). Wer eine Mine neu anfangen will, schließt
+  PoE-VIEW2 und löscht `delve-map-<Konto>-<Liga>.json` im Datenordner;
+  andere Ligen bleiben unberührt. Die bisherige gemeinsame Datei wird
+  beim ersten Start einmal aufgeteilt und danach unter `backups`
+  aufgehoben.
+
 ## [0.35.0] - 2026-12-24
 
 ### Neu

@@ -11783,7 +11783,28 @@ nur die Liga, in der gespielt wird. Jetzt steht links eine Liga-Auswahl
 (laufende oben, folgt ihr; dann jede frühere mit Ausflügen, jüngste
 zuerst; versteckt bei nur einer; unbekannte als "Unknown league"). Die
 Mini-Karte zeigt die Mine der gewählten Liga (`MapStore.load(league)`),
-"Clear this map" leert sie; der Ring schreibt weiter in die laufende.
+der Ring schreibt weiter in die laufende.
+
+**Mini-Karte: eine Datei je Liga, Leeren nur von Hand.** Bis 2026-12-25
+standen alle Minen eines Kontos in `delve-map-<Konto>.json` (eine Zeile,
+ein Abschnitt je Liga), und der Rechtsklick bot "Clear this map". Peter:
+"Wir sollten das explizit über eine manuelle Handlung auslösen … Ich bin
+kein Fan davon sowas direkt per Klick löschen zu können." Den Abschnitt
+einer Liga aus einer einzeiligen JSON-Datei zu schneiden, geht leicht
+schief (ein Komma, und alle Minen sind unlesbar); eine Datei zu löschen
+nicht. Deshalb `delve_map.map_path(konto, liga)` →
+`delve-map-<Konto>-<Liga>.json` (Liga wie das Konto auf `[A-Za-z0-9#_-]`
+gebracht, der echte Name steht zusätzlich als `league` in der Datei), und
+`MapStore.clear` gibt es nicht mehr. `split_shared_file` teilt die alte
+Datei bei jedem Zugriff, solange sie noch da ist, auf: Eine schon
+vorhandene Liga-Datei gewinnt, danach wandert die alte nach `backups`
+(`…vor-aufteilung-<Datum>.json`, wie beim Zonen-Katalog vor den
+Lab-Läufen); scheitert das Schreiben, bleibt sie liegen und der nächste
+Zugriff versucht es neu. Eine unlesbare alte Datei wird ebenfalls
+beiseitegelegt. Die Mine liest `load()` bei jedem Zeigen neu von der
+Platte, und `add()` auch — wer die Datei bei laufendem Programm löscht,
+sieht die alte Karte bis zum nächsten Auffrischen, der nächste Ring-Klick
+beginnt aber schon eine neue.
 Damit das über das Season-Ende hält, hat jeder Ausflug ein Feld `league`:
 `delve_log.refresh(…, league_at)` trägt es beim ersten Sehen ein, nur
 echte Namen (nicht `unknown`, nicht "… (earlier)"), und ein Ausflug, den

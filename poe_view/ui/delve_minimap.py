@@ -11,11 +11,9 @@ einem hellen Windows: Das Gelb der Wege wäre auf Weiß nicht zu sehen."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import QMenu, QMessageBox, QToolTip, QWidget
+from PySide6.QtWidgets import QMenu, QToolTip, QWidget
 
 from poe_view.services.delve_depth import best_range, depth_range, monster_level, shares
 from poe_view.services.delve_map import STEP, MineMap
@@ -41,13 +39,14 @@ _STUFEN = (5, 10, 25, 50, 100, 250, 500, 1000, 2500)
 
 
 class MineMapView(QWidget):
-    """``clear`` verwirft die Karte dieser Liga (Rechtsklick)."""
+    """Leeren lässt sich die Karte bewusst nicht per Klick (Peter,
+    2026-12-25: "Ich bin kein Fan davon sowas direkt per Klick löschen zu
+    können"), sondern nur, indem man ihre Datei löscht (§delve_map.map_path)."""
 
-    def __init__(self, clear: Callable[[], None]) -> None:
+    def __init__(self) -> None:
         super().__init__()
         self.setFixedWidth(WIDTH)
         self.setMouseTracking(True)
-        self._clear = clear
         self._mine = MineMap()
         self.image_league = ""              # für den Dateinamen beim Speichern
         self._level = 0
@@ -199,20 +198,16 @@ class MineMapView(QWidget):
                        "Left: the monster level at that depth.")
 
     def contextMenuEvent(self, event) -> None:  # noqa: N802 — Qt-Name
+        menue = self.context_menu()
+        if menue is not None:
+            menue.exec(event.globalPos())
+
+    def context_menu(self) -> QMenu | None:
+        """Nur "Save as image…" (Peter, 2026-12-25: "die Delve-Grafik/Mine
+        per Rechtsklick als Grafik speicherbar machen") — kein Leeren."""
         if self._mine.empty:
-            return
+            return None
         menue = QMenu(self)
-        # Peter, 2026-12-25: "die Delve-Grafik/Mine per Rechtsklick als
-        # Grafik speicherbar machen".
         menue.addAction("🖼 Save as image…").triggered.connect(
             lambda: save_widget_image(self, file_name("delve-mine", self.image_league)))
-        menue.addSeparator()
-        menue.addAction("✕ Clear this map").triggered.connect(self._fragen)
-        menue.exec(event.globalPos())
-
-    def _fragen(self) -> None:
-        if QMessageBox.question(
-                self, "Clear this map",
-                "Clear the map of this league's mine?\n\nIt fills again with your next "
-                "clicks on the ring. Your readings stay.") == QMessageBox.StandardButton.Yes:
-            self._clear()
+        return menue

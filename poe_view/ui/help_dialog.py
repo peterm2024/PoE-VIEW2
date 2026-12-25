@@ -388,7 +388,8 @@ your level back then (XP per monster after the level penalty, against its life; 
 does not know your build), XP per hour by depth, XP per hour, XP per Sulphite, kills and minutes between two
 readings, areas per hour, minutes per area and depth per hour; hover over a
 bar for the details. Right-click the graph or the mini map to save it as a
-picture.</p>
+picture. To start a league's mini map over, close PoE-VIEW2 and delete
+<i>delve-map-&lt;account&gt;-&lt;league&gt;.json</i> in the data folder.</p>
 <p><b>The ring</b> (experimental) reads the game's screen once per click,
 as GGG's rules allow, with the text recognition built into Windows. The
 picture never leaves your computer. So far it has been tried at 2560×1440

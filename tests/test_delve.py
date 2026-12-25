@@ -1409,9 +1409,6 @@ class _Karten:
         self.mine = MineMap({(0, 620)}, {(0, 620)}, (10, 620))
         return True
 
-    def clear(self, league=None) -> None:
-        self.mine = MineMap()
-
 
 def test_a_click_on_the_ring_adds_to_the_map(qapp) -> None:
     karten, quelle = _Karten(), _Quelle(_daten())
@@ -1425,8 +1422,6 @@ def test_a_click_on_the_ring_adds_to_the_map(qapp) -> None:
     _abwarten(fenster)
     assert karten.dazu == [teil]
     assert fenster.minimap._mine.here == (10, 620)
-    fenster._karte_leeren()
-    assert fenster.minimap._mine.empty
 
 
 class _Unplatzierbar(_Karten):

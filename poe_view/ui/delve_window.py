@@ -1069,7 +1069,7 @@ class DelveWindow(QDialog):
         ganz.addLayout(aufbau, stretch=1)
         self.minimap = None
         if self._maps is not None:
-            self.minimap = MineMapView(self._karte_leeren)
+            self.minimap = MineMapView()
             ganz.addWidget(self.minimap)
         self._inhalt = aufbau
         aufbau.addLayout(kopf)
@@ -1635,10 +1635,6 @@ class DelveWindow(QDialog):
             liga = self.shown_league()
             self.minimap.image_league = liga
             self.minimap.set_map(self._maps.load(liga), self._stufe())
-
-    def _karte_leeren(self) -> None:
-        self._maps.clear(self.shown_league())
-        self._karte_zeigen()
 
     def resizeEvent(self, event) -> None:  # noqa: N802 — Qt-Name
         """Im schmalen Fenster geht die Tabelle vor."""

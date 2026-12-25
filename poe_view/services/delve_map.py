@@ -30,6 +30,7 @@ import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from statistics import median
 from typing import NamedTuple
@@ -447,52 +448,95 @@ def merge(mine: MineMap, section: Section | Fragment) -> bool:
 
 # --- Ablage --------------------------------------------------------------- #
 
-def map_path(account_name: str) -> Path:
+def _sicher(name: str) -> str:
+    return re.sub(r"[^A-Za-z0-9#_-]", "_", name or "unknown")
+
+
+def map_path(account_name: str, league: str) -> Path:
     """Funktion statt Konstante (CLAUDE.md, "Tests"). Eigene Datei neben den
-    Ablesungen: Die werden bei jedem XP-Zuwachs neu geschrieben."""
-    sicher = re.sub(r"[^A-Za-z0-9#_-]", "_", account_name or "unknown")
-    return config.APP_DATA_DIR / f"delve-map-{sicher}.json"
+    Ablesungen (die werden bei jedem XP-Zuwachs neu geschrieben), und eine
+    je Liga: Peter, 2026-12-25, will eine Mine nicht per Klick verwerfen
+    können, sondern nur durch eine bewusste Handlung — PoE-VIEW2 schließen
+    und genau diese Datei löschen. Andere Ligen bleiben dabei unberührt."""
+    return config.APP_DATA_DIR / f"delve-map-{_sicher(account_name)}-{_sicher(league)}.json"
+
+
+def _shared_path(account_name: str) -> Path:
+    """Bis 2026-12-25 standen alle Ligen eines Kontos in dieser einen Datei
+    (eine Zeile ohne Umbrüche — darin einen Abschnitt von Hand zu löschen,
+    ging leicht schief)."""
+    return config.APP_DATA_DIR / f"delve-map-{_sicher(account_name)}.json"
+
+
+def split_shared_file(account_name: str) -> None:
+    """Die alte gemeinsame Datei einmal in eine Datei je Liga aufteilen und
+    danach nach ``backups`` legen (wie beim Zonen-Katalog vor den Lab-Läufen).
+    Eine schon vorhandene Liga-Datei gewinnt. Klappt das Schreiben nicht,
+    bleibt die alte Datei liegen und der nächste Zugriff versucht es neu."""
+    alt = _shared_path(account_name)
+    if not alt.exists():
+        return
+    try:
+        roh = json.loads(alt.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        roh = None
+        log.warning("Delve-Karte: alte Datei unlesbar, wird beiseitegelegt (%s)", alt)
+    karten = roh.get("leagues") if isinstance(roh, dict) else None
+    try:
+        for liga, inhalt in (karten.items() if isinstance(karten, dict) else ()):
+            neu = map_path(account_name, liga)
+            if isinstance(inhalt, dict) and not neu.exists():
+                write_json(neu, {"version": 2, "league": liga, **inhalt})
+        ablage = config.APP_DATA_DIR / "backups"
+        ablage.mkdir(parents=True, exist_ok=True)
+        alt.replace(ablage / f"{alt.stem}.vor-aufteilung-{date.today():%Y-%m-%d}.json")
+    except OSError as fehler:
+        log.warning("Delve-Karte: Aufteilen je Liga gescheitert (%s): %s", alt, fehler)
 
 
 class MapStore:
-    """Die Karten eines Kontos, eine je Liga: Jede Liga hat ihre eigene Mine,
-    und alle Charaktere darin graben an derselben."""
+    """Die Karten eines Kontos, eine je Liga und Datei: Jede Liga hat ihre
+    eigene Mine, und alle Charaktere darin graben an derselben."""
 
     def __init__(self, account: Callable[[], str], league: Callable[[], str]) -> None:
         self._account, self._league = account, league
 
-    def _alle(self) -> dict:
-        try:
-            roh = json.loads(map_path(self._account()).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        karten = roh.get("leagues") if isinstance(roh, dict) else None
-        return karten if isinstance(karten, dict) else {}
+    def _pfad(self, league: str | None) -> Path:
+        konto = self._account()
+        split_shared_file(konto)
+        return map_path(konto, self._league() if league is None else league)
 
     def load(self, league: str | None = None) -> MineMap:
         """Die Mine der laufenden Liga, mit ``league`` die einer früheren
         (Peter, 2026-12-25: "Bitte auch die Delve-Daten aufheben")."""
+        pfad = self._pfad(league)
         try:
-            roh = self._alle().get(self._league() if league is None else league) or {}
+            roh = json.loads(pfad.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return MineMap()
+        except (OSError, ValueError):
+            log.warning("Delve-Karte unlesbar, beginnt von vorn (%s)", pfad)
+            return MineMap()
+        try:
             hier = roh.get("here")
             return MineMap({(int(x), int(y)) for y, *xs in roh.get("rows") or [] for x in xs},
                            {(int(x), int(y)) for x, y in roh.get("nodes") or []},
                            (int(hier[0]), int(hier[1])) if hier else None)
         except (AttributeError, TypeError, ValueError, IndexError):
-            log.warning("Delve-Karte unlesbar, beginnt von vorn")
+            log.warning("Delve-Karte unlesbar, beginnt von vorn (%s)", pfad)
             return MineMap()
 
-    def _save(self, mine: MineMap, league: str | None = None) -> None:
+    def _save(self, mine: MineMap) -> None:
         zeilen: dict[int, list[int]] = {}
         for x, y in sorted(mine.cells):
             zeilen.setdefault(y, []).append(x)
-        karten = self._alle()
-        karten[self._league() if league is None else league] = {"rows": [[y, *xs] for y, xs in sorted(zeilen.items())],
-                                  "nodes": sorted(mine.nodes), "here": mine.here}
-        pfad = map_path(self._account())
+        liga = self._league()
+        pfad = self._pfad(liga)
         try:
             pfad.parent.mkdir(parents=True, exist_ok=True)
-            write_json(pfad, {"version": 1, "leagues": karten})
+            write_json(pfad, {"version": 2, "league": liga,
+                              "rows": [[y, *xs] for y, xs in sorted(zeilen.items())],
+                              "nodes": sorted(mine.nodes), "here": mine.here})
         except OSError as fehler:
             log.warning("Delve-Karte nicht speicherbar (%s): %s", pfad, fehler)
 
@@ -502,6 +546,3 @@ class MapStore:
             return False
         self._save(mine)
         return True
-
-    def clear(self, league: str | None = None) -> None:
-        self._save(MineMap(), league)

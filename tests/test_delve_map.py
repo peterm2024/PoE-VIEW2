@@ -3,12 +3,15 @@
 Die Karte ist gemalt, mit den an echten Bildern gemessenen Maßen und Farben
 (2026-12-20); die Bilder selbst zeigen den Chat und liegen nicht im Repo."""
 
+import json
 import math
+from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QPointF, QRectF
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
 
+from poe_view import config
 from poe_view.services import delve_map as dm
 from poe_view.ui import delve_minimap as mm
 
@@ -275,45 +278,107 @@ def test_a_known_path_missing_in_the_picture_speaks_against_it() -> None:
 
 # --- Ablage --------------------------------------------------------------- #
 
-def test_every_league_has_its_own_mine(qapp) -> None:
+def test_every_league_has_its_own_mine_in_its_own_file(qapp) -> None:
     liga = ["Covens"]
     karten = dm.MapStore(lambda: "TestAccount#1234", lambda: liga[0])
     assert karten.load().empty
-    assert karten.add(lies()) is False and not dm.map_path("TestAccount#1234").exists()
+    assert karten.add(lies()) is False
+    assert not dm.map_path("TestAccount#1234", "Covens").exists()
     assert karten.add(_mit_tooltip())
     voll = karten.load()
     assert voll.cells and voll.nodes and round(voll.here[1] / 10) == 62
-    liga[0] = "Standard"
+    liga[0] = "SSF Covens HC"
     assert karten.load().empty
     karten.add(_mit_tooltip())
-    karten.clear()
-    assert karten.load().empty
-    liga[0] = "Covens"
-    assert karten.load() == voll
-    # Eine frühere Liga ansehen und leeren, ohne in sie zu wechseln (Peter,
-    # 2026-12-25: "Bitte auch die Delve-Daten aufheben").
+    # Je Liga eine Datei, der Name liest sich (Peter, 2026-12-25: "eine
+    # Datei je Liga").
+    namen = sorted(p.name for p in config.APP_DATA_DIR.glob("delve-map-*.json"))
+    assert namen == ["delve-map-TestAccount#1234-Covens.json",
+                     "delve-map-TestAccount#1234-SSF_Covens_HC.json"]
+    # Eine frühere Liga ansehen, ohne in sie zu wechseln (Peter, 2026-12-25:
+    # "Bitte auch die Delve-Daten aufheben").
     liga[0] = "Keepers"
     assert karten.load("Covens") == voll and karten.load().empty
-    karten.clear("Covens")
-    assert karten.load("Covens").empty
 
 
-@pytest.mark.parametrize("inhalt", ["kaputt", "[]", '{"leagues": 3}', '{"leagues": {"A": 5}}',
-                                    '{"leagues": {"A": {"rows": [["x", 1]]}}}'])
+def test_deleting_a_leagues_file_starts_only_that_mine_over(qapp) -> None:
+    """Der einzige Weg, eine Mine zu verwerfen (Peter, 2026-12-25: "Ich bin
+    kein Fan davon sowas direkt per Klick löschen zu können")."""
+    liga = ["Covens"]
+    karten = dm.MapStore(lambda: "TestAccount#1234", lambda: liga[0])
+    karten.add(_mit_tooltip())
+    liga[0] = "Standard"
+    karten.add(_mit_tooltip())
+    dm.map_path("TestAccount#1234", "Covens").unlink()
+    assert karten.load("Covens").empty and not karten.load("Standard").empty
+    assert not hasattr(karten, "clear")
+
+
+@pytest.mark.parametrize("inhalt", ["kaputt", "[]", '{"rows": 3}', '{"rows": [["x", 1]]}',
+                                    '{"nodes": [[1]]}', '{"here": 5}'])
 def test_a_broken_file_starts_over(inhalt) -> None:
-    pfad = dm.map_path("TestAccount#1234")
+    pfad = dm.map_path("TestAccount#1234", "A")
     pfad.parent.mkdir(parents=True, exist_ok=True)
     pfad.write_text(inhalt, encoding="utf-8")
     assert dm.MapStore(lambda: "TestAccount#1234", lambda: "A").load().empty
 
 
+def _alte_datei(inhalt) -> Path:
+    alt = config.APP_DATA_DIR / "delve-map-TestAccount#1234.json"
+    alt.parent.mkdir(parents=True, exist_ok=True)
+    alt.write_text(inhalt if isinstance(inhalt, str) else json.dumps(inhalt), encoding="utf-8")
+    return alt
+
+
+def test_the_old_shared_file_is_split_once_per_league(qapp) -> None:
+    covens = {"rows": [[5, 0, 1], [6, 0]], "nodes": [[0, 6]], "here": [1, 5]}
+    standard = {"rows": [[9, 3]], "nodes": [], "here": None}
+    alt = _alte_datei({"version": 1, "leagues": {"Covens": covens, "Standard": standard}})
+    karten = dm.MapStore(lambda: "TestAccount#1234", lambda: "Covens")
+    mine = karten.load()
+    assert mine.cells == {(0, 5), (1, 5), (0, 6)} and mine.nodes == {(0, 6)}
+    assert mine.here == (1, 5)
+    assert karten.load("Standard").cells == {(3, 9)}
+    # Die alte Datei liegt danach in backups, nicht mehr daneben.
+    assert not alt.exists()
+    beiseite = list((config.APP_DATA_DIR / "backups").glob("delve-map-TestAccount#1234.vor-aufteilung-*.json"))
+    assert len(beiseite) == 1
+    assert json.loads(beiseite[0].read_text(encoding="utf-8"))["leagues"]["Covens"] == covens
+    gespeichert = json.loads(dm.map_path("TestAccount#1234", "Covens").read_text(encoding="utf-8"))
+    assert gespeichert["league"] == "Covens"
+
+
+def test_splitting_keeps_an_existing_league_file(qapp) -> None:
+    karten = dm.MapStore(lambda: "TestAccount#1234", lambda: "Covens")
+    karten.add(_mit_tooltip())
+    jetzt = karten.load()
+    _alte_datei({"version": 1, "leagues": {"Covens": {"rows": [[9, 3]]}}})
+    assert karten.load() == jetzt
+
+
+def test_a_broken_old_file_is_put_aside_without_a_crash() -> None:
+    alt = _alte_datei("kaputt")
+    assert dm.MapStore(lambda: "TestAccount#1234", lambda: "Covens").load().empty
+    assert not alt.exists()
+    assert list((config.APP_DATA_DIR / "backups").glob("delve-map-*.vor-aufteilung-*.json"))
+
+
 # --- Die Leiste ----------------------------------------------------------- #
 
 def _leiste(mine: dm.MineMap, level=86, hoehe=500) -> mm.MineMapView:
-    leiste = mm.MineMapView(lambda: None)
+    leiste = mm.MineMapView()
     leiste.resize(mm.WIDTH, hoehe)
     leiste.set_map(mine, level)
     return leiste
+
+
+def test_the_right_click_menu_only_saves_a_picture(qapp) -> None:
+    """Kein "Clear this map" mehr (Peter, 2026-12-25: "Ich bin kein Fan
+    davon sowas direkt per Klick löschen zu können")."""
+    leiste = _leiste(dm.MineMap({(0, y) for y in range(600, 750)}))
+    texte = [a.text() for a in leiste.context_menu().actions() if not a.isSeparator()]
+    assert texte == ["🖼 Save as image…"]
+    assert _leiste(dm.MineMap()).context_menu() is None
 
 
 def test_the_strip_is_to_scale_and_shows_the_best_range(qapp) -> None:
