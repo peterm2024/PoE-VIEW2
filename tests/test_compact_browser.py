@@ -62,7 +62,7 @@ def test_the_launch_uses_an_own_profile_under_the_app_data_dir() -> None:
     assert args[0] == str(Path("C:/Edge/msedge.exe"))
     assert "--app=https://example.test/a" in args
     assert "--window-position=10,20" in args and "--window-size=480,900" in args
-    assert f"--user-data-dir={config.APP_DATA_DIR / 'edge-window'}" in args
+    assert f"--user-data-dir={config.cache_dir() / 'edge-window'}" in args
     # Die Test-Fixture biegt APP_DATA_DIR um — der Pfad muss ihr folgen.
     assert "appdata" in str(compact_browser.profile_dir())
 

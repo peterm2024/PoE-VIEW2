@@ -64,7 +64,7 @@ _SPANNE = re.compile(r"\((-?[\d.]+)-(-?[\d.]+)\)")
 
 def _cache_dir() -> Path:
     """Als Funktion (CLAUDE.md, Tests)."""
-    return config.APP_DATA_DIR / _DIR_NAME
+    return config.cache_dir() / _DIR_NAME
 
 
 def _manifest_path() -> Path:

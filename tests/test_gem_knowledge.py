@@ -177,7 +177,7 @@ def test_fetch_stores_the_slim_data_and_load_reads_it(monkeypatch) -> None:
     assert gk.load() is None and not gk.is_fresh()
     assert gk.fetch(_client(httpx.Response(200, json={"a": _FROSTBLINK}))) is True
     assert gk.is_fresh()
-    assert gk._cache_dir().parent == config.APP_DATA_DIR        # umgebogen, nicht echt
+    assert gk._cache_dir().parent == config.cache_dir()        # umgebogen, nicht echt
     wissen = gk.load()
     assert wissen is not None and len(wissen) == 1
     assert gk.plain(wissen.next_step("Frostblink", 2)[0]) == "Mana cost 13 (+1)"

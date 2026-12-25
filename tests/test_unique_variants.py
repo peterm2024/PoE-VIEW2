@@ -205,9 +205,9 @@ def test_a_missing_file_keeps_the_old_state() -> None:
         encoding="utf-8") == vorher
 
 
-def test_the_cache_lives_in_the_app_data_dir() -> None:
+def test_the_data_lives_in_the_cache_folder() -> None:
     from poe_view import config
-    assert unique_variants._cache_dir().parent == config.APP_DATA_DIR
+    assert unique_variants._cache_dir().parent == config.cache_dir()
 
 
 def test_an_old_cache_version_is_not_fresh() -> None:

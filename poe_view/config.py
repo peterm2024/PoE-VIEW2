@@ -72,7 +72,6 @@ API_BASE = "https://api.pathofexile.com"
 
 # --- Pfade (Caches/Logs liegen im Profil, nicht im Projekt) ---
 APP_DATA_DIR = Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "PoE-VIEW2"
-ICON_CACHE_DIR = APP_DATA_DIR / "icon-cache"
 LOG_DIR = APP_DATA_DIR / "logs"
 
 DISCLAIMER = "This product isn't affiliated with or endorsed by Grinding Gear Games in any way."
@@ -90,8 +89,15 @@ def user_agent() -> str:
     return f"OAuth {CLIENT_ID}/{__version__} (contact: {CONTACT_EMAIL})"
 
 
+def cache_dir() -> Path:
+    """Alles, was sich neu holen lässt (§services/cache_folder) — der einzige
+    Ordner, den man gefahrlos löschen darf. Funktion statt Konstante, damit
+    ein umgebogenes ``APP_DATA_DIR`` greift (CLAUDE.md, "Tests")."""
+    return APP_DATA_DIR / "cache"
+
+
 def ensure_dirs() -> None:
-    for d in (APP_DATA_DIR, ICON_CACHE_DIR, LOG_DIR):
+    for d in (APP_DATA_DIR, LOG_DIR):
         d.mkdir(parents=True, exist_ok=True)
 
 

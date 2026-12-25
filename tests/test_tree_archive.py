@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import json
+import shutil
 from datetime import datetime
 
 import httpx
@@ -70,6 +71,11 @@ def test_a_new_tree_moves_the_old_one_to_the_archive(zwei) -> None:
     assert pt.fetch(httpx.Client(transport=httpx.MockTransport(handler)))
     assert pt.archived_ids() == [alt_id] and pt.tree_label(neu_id) == "3.30.0 preview"
     assert pt.load(True, "000000000000") is None                  # unbekannt
+    # Vom neuen liegt schon jetzt eine Kopie im Archiv: Der ``cache``, in dem
+    # er selbst liegt, darf gelöscht werden (§cache_folder).
+    shutil.rmtree(pt.tree_dir())
+    assert pt.archived_ids() == [alt_id, neu_id] and pt.tree_label(neu_id) == "3.30.0 preview"
+    assert pt.load(True, neu_id).nodes[12].name == "Iron Heart Reworked"
 
 
 def test_a_tree_from_before_this_version_gets_an_id_and_its_name(monkeypatch) -> None:

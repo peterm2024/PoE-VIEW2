@@ -64,7 +64,7 @@ REACH_POINTS = 4
 
 def tree_dir() -> Path:
     """Funktion statt Konstante (CLAUDE.md, "Tests")."""
-    return config.APP_DATA_DIR / _DIR_NAME
+    return config.cache_dir() / _DIR_NAME
 
 
 def _manifest_path() -> Path:
@@ -107,14 +107,21 @@ def current_id() -> str | None:
     return manifest["id"]
 
 
+def _archive_root() -> Path:
+    """Nicht im ``cache``: Einen alten Baum liefert der Export nicht mehr."""
+    return config.APP_DATA_DIR / _DIR_NAME / _ARCHIVE
+
+
 def _archive_dir(tree_id: str) -> Path:
-    return tree_dir() / _ARCHIVE / tree_id
+    return _archive_root() / tree_id
 
 
 def archived_ids() -> list[str]:
-    """Die archivierten Bäume, ältester zuerst."""
+    """Die Bäume vor dem aktuellen, ältester zuerst. Vom aktuellen liegt
+    dort auch schon eine Kopie (§_keep_copy); die zählt hier nicht."""
+    aktuell = current_id()
     try:
-        ordner = [p for p in (tree_dir() / _ARCHIVE).iterdir() if p.is_dir()]
+        ordner = [p for p in _archive_root().iterdir() if p.is_dir() and p.name != aktuell]
     except OSError:
         return []
     return [p.name for p in sorted(ordner, key=lambda p: _read_manifest(p).get("fetched_at", 0))]
@@ -177,6 +184,47 @@ def _archive_current(client: httpx.Client, alt_id: str) -> None:
     log.info("Passiv-Baum: bisheriger Baum %s (%s) archiviert", alt_id, manifest.get("label"))
 
 
+def _keep_copy(ordner: Path, tree_id: str) -> None:
+    """Eine Kopie des aktuellen Baums ins Archiv, sobald er da ist und nicht
+    erst beim nächsten: Er selbst liegt im ``cache``, und den darf man
+    löschen. Hat GGG bis dahin einen neuen Baum veröffentlicht, wäre der alte
+    sonst verloren, samt der Ansicht aller Stände darauf."""
+    ziel = _archive_dir(tree_id)
+    if (ziel / "manifest.json").is_file():
+        return
+    ziel.mkdir(parents=True, exist_ok=True)
+    # Das Manifest zuletzt: Es sagt oben, dass die Kopie vollständig ist.
+    for name in (*_FILE.values(), "manifest.json"):
+        shutil.copy2(ordner / name, ziel / name)
+
+
+def move_to_cache() -> None:
+    """Den aktuellen Baum einmal vom alten Ort (neben dem Archiv) in den
+    ``cache`` (§cache_folder). Gelöscht wird der alte Ort erst, wenn die
+    neue Ablage und die Kopie im Archiv stehen."""
+    alt, neu = config.APP_DATA_DIR / _DIR_NAME, tree_dir()
+    namen = (*_FILE.values(), "manifest.json")
+    if neu.exists() or not all((alt / name).is_file() for name in namen):
+        return
+    zwischen = neu.with_name(f"{neu.name}.tmp")
+    try:
+        shutil.rmtree(zwischen, ignore_errors=True)
+        zwischen.mkdir(parents=True)
+        for name in namen:
+            shutil.copy2(alt / name, zwischen / name)
+        zwischen.rename(neu)
+        # Trägt die Kennung nach, falls das Manifest noch keine hat.
+        kennung = current_id()
+        if kennung is None:
+            return
+        _keep_copy(neu, kennung)
+        for name in namen:
+            (alt / name).unlink()
+        log.info("Cache-Umzug: aktueller Passiv-Baum → %s", neu)
+    except OSError as fehler:
+        log.warning("Cache-Umzug: Passiv-Baum blieb liegen (%s)", fehler)
+
+
 def is_fresh() -> bool:
     manifest = _read_manifest(tree_dir())
     if manifest.get("version") != CACHE_VERSION:
@@ -220,6 +268,10 @@ def fetch(http: httpx.Client | None = None) -> bool:
             "version": CACHE_VERSION, "fetched_at": time.time(), "id": neu_id,
             "label": label}), encoding="utf-8")
         _LOADED.clear()
+        try:
+            _keep_copy(ziel, neu_id)
+        except OSError:
+            log.exception("Passiv-Baum: Kopie fürs Archiv gescheitert")
         log.info("Passiv-Baum: Daten neu geladen (%s, %s).", neu_id, label)
         return True
     except (httpx.HTTPError, OSError):

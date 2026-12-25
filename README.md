@@ -852,6 +852,14 @@ your profile, your leagues, your characters including their inventories
 and passive trees, and your stashes. The API offers this tool no way to
 change anything on your account.
 
+Everything the program stores lives in `%LOCALAPPDATA%\PoE-VIEW2`. Its
+`cache` folder holds only what can be downloaded again: item pictures, mod
+and gem data, the current passive tree, prices, and the browser profile of
+the lookup window. With PoE-VIEW2 closed you can delete `cache` at any
+time or leave it out of a backup; the only things lost are sign-ins and
+add-ons you set up in the lookup window. Everything next to it is your own
+data and does not come back.
+
 ## Tech stack
 
 - Python 3.12+, [PySide6](https://doc.qt.io/qtforpython/) (GUI),

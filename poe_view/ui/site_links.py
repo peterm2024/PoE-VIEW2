@@ -109,7 +109,7 @@ def sites(entries: list[ToolEntry], visited: set[str]) -> list[Site]:
 
 def icon_dir() -> Path:
     """Als Funktion — die Test-Fixture biegt ``APP_DATA_DIR`` um."""
-    return config.APP_DATA_DIR / "site-icons"
+    return config.cache_dir() / "site-icons"
 
 
 def icon_path(host: str) -> Path:

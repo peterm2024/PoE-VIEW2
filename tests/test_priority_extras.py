@@ -122,7 +122,7 @@ def test_flask_mods_get_their_own_category(tmp_path, monkeypatch) -> None:
     """Flaschen-Mods stehen in RePoE in der Domain "flask", die Basen in
     vier Klassen (LifeFlask, …, UtilityFlask). Bis 2026-12-21 kannte die
     Datenbank sie gar nicht; ``item_category`` sagt für alle "Flask"."""
-    cache = tmp_path / "mod-knowledge"
+    cache = tmp_path / "cache" / "mod-knowledge"
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
     _write_fixture(cache)
     basen = json.loads((cache / "base_items.min.json").read_text(encoding="utf-8"))

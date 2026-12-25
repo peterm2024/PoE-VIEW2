@@ -26,7 +26,7 @@ def _cache_file() -> Path:
     eingefroren, und das Umbiegen von ``config.APP_DATA_DIR`` in der
     Testsuite griffe nicht — so stand am 2026-12-19 ein Test-Preis in Peters
     echtem Cache (FALLSTRICKE #118)."""
-    return config.APP_DATA_DIR / "price-cache.json"
+    return config.cache_dir() / "price-cache.json"
 
 
 # Preise bewegen sich über Stunden, nicht Minuten — 6h hält die Anzeige
@@ -98,7 +98,7 @@ def save(league: str, index: PriceIndex) -> None:
                            "empty": index.is_empty,
                            "prices": _index_to_payload(index)}
     try:
-        config.ensure_dirs()
+        _cache_file().parent.mkdir(parents=True, exist_ok=True)
         # Wie beim Daten-Cache vollständig oder gar nicht (§atomic_json).
         # Kleiner als der Daten-Cache und damit weniger gefährdet, aber
         # dieselbe Bauart — eine halb geschriebene Datei kostet hier alle

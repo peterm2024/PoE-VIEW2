@@ -111,6 +111,7 @@ PoE-VIEW2/
 │   │   ├── data_cache.py       # Charaktere/Stash/Items überleben einen Neustart (§4.7)
 │   │   ├── cache_writer.py     # schreibt ihn im Hintergrund (§4.37)
 │   │   ├── cache_backup.py     # zeitgestempelte Sicherungen des Caches
+│   │   ├── cache_folder.py     # Umzug des Wiederherstellbaren nach cache/ (§4.81)
 │   │   ├── instance_lock.py    # nur eine Instanz je Konto
 │   │   ├── crash_log.py        # crash.log nur für Sitzungen ohne sauberes Ende
 │   │   ├── token_store.py      # keyring-Wrapper
@@ -539,7 +540,7 @@ nicht die der umgebenden Funktionsaufrufe.
 
 ### 4.6 Icon-Cache (`services/icon_cache.py`)
 
-- Cache-Ordner: `%LOCALAPPDATA%/PoE-VIEW2/icon-cache/`
+- Cache-Ordner: `%LOCALAPPDATA%/PoE-VIEW2/cache/icon-cache/` (§4.81)
 - Dateiname = Hash der URL (URLs enthalten Query-Parameter/Sonderzeichen).
 - Ablauf: Cache-Hit → sofort `QPixmap`; Miss → `FetchIcon`-Job → Signal → Anzeige.
 - Icon-CDN-Downloads laufen ebenfalls über den Rate-Limiter (eigene, milde Policy).
@@ -6827,7 +6828,7 @@ CODE ist MIT, die generierten DATEN gehören laut dessen eigenem
 `LICENSE.md` GGG. Genau wie der poe.ninja-Preis-Cache (`price_cache.py`)
 lädt `mod_knowledge.py` die drei Dateien deshalb zur Laufzeit
 (`fetch()`, TTL 7 Tage — RePoE ändert sich mit Spiel-Patches, nicht mit
-Sitzungen) und hält sie unter `%LOCALAPPDATA%/PoE-VIEW2/mod-knowledge/`
+Sitzungen) und hält sie unter `%LOCALAPPDATA%/PoE-VIEW2/cache/mod-knowledge/`
 vor, statt sie mitzuliefern. Ein Teil-Download (Abbruch nach der ersten
 von drei Dateien) darf keinen inkonsistenten Stand hinterlassen — erst
 wenn alle drei da sind, schreibt `fetch()` sie und den Manifest.
@@ -9714,7 +9715,9 @@ nicht.
 
 **Archiv.** Bringt `fetch` einen anderen Baum, wandert der bisherige
 nach `passive-tree/archive/<kennung>/` (beide Dateien, Manifest mit
-Name). Derselbe Baum noch einmal legt nichts ab. `load(ruthless,
+Name). Eine Kopie liegt dort seit 2026-12-25 schon ab dem Download, weil
+der aktuelle Baum selbst im löschbaren `cache` steht (§4.81);
+`archived_ids()` lässt ihn aus, solange er der aktuelle ist. Derselbe Baum noch einmal legt nichts ab. `load(ruthless,
 tree_id)` lädt einen archivierten.
 
 **Wem ein Eintrag gehört.** `record` und `save_config` schreiben die
@@ -11596,7 +11599,7 @@ vorhandenen Nachschlage-Einträge (§4.15).
 **Wie Edge sich verhält** (gemessen an Peters Rechner, Edge 159, 100 %
 Skalierung, FALLSTRICKE #123): Läuft Edge schon, ignoriert ein neuer
 Aufruf `--window-size`/`--window-position`. Mit eigenem
-`--user-data-dir` (`APP_DATA_DIR/edge-window`, als Funktion) startet ein
+`--user-data-dir` (`cache/edge-window`, als Funktion, §4.81) startet ein
 eigener Prozess, der beides einhält — aber nur für sein ERSTES Fenster.
 Deshalb schließt `CompactBrowser.open` ein offenes Fenster (`WM_CLOSE`
 an die Fenster des Prozesses, den wir selbst gestartet haben), wartet
@@ -11676,7 +11679,7 @@ Seite gesucht hat. Kein extra Aufruf."
   PNG je Größe; gesehen bei Edge 159). Gelesen wird eine Kopie, weil Edge
   das Original sperrt; die Kopie wird gleich wieder gelöscht. Genommen
   wird das Bild, das 32 px am nächsten kommt, abgelegt unter
-  `APP_DATA_DIR/site-icons/<host>.png` und danach nie überschrieben.
+  `cache/site-icons/<host>.png` (§4.81) und danach nie überschrieben.
   Gemessen: Edge schreibt das Symbol einer neu besuchten Seite nach
   etwa 13 s in die Ablage; deshalb wird 20 s und 60 s nach einem Besuch
   nachgesehen, solange es fehlt, und 2 s nach jedem Start. Ist die
@@ -11829,6 +11832,50 @@ gekürzte Client.txt, Hinweis je Fall); Delve (Liga-Auswahl, Karte und
 Leeren je Liga, Dateiname, Ordner, Endung). Gegenproben 16 + 10, alle
 fallen. Nativ angesehen mit Peters echtem Stand (auf einer Kopie des
 Datenordners): 64/100, 15 gelb, wie im Spiel.
+
+### 4.81 Der Ordner `cache` (`services/cache_folder.py`)
+
+Peter, 2026-12-25: "Gibt es sinnvolle Möglichkeiten die temporären
+Dateien vom PoE-VIEW-Ordner zu trennen? Ich meine insbesondere die
+jederzeit wieder herstellbaren Cache-Dateien?" Die Zusage des Ordners:
+Bei geschlossenem Programm gelöscht, fehlt nichts, was sich nicht neu
+holen ließe. `config.cache_dir()` nennt ihn, jedes Modul hängt seinen
+Namen an.
+
+| In `cache` | Außerhalb, weil unwiederbringlich |
+|---|---|
+| `edge-window`, `icon-cache`, `site-icons` | `data-cache-<Konto>.json`: hält trotz des Namens auch, was die API nicht mehr liefert |
+| `mod-knowledge`, `gem-knowledge`, `unique-variants` | `passive-tree/archive`: ältere Bäume |
+| `passive-tree` (nur der aktuelle) | Mod-Album, Zonen, Delve, Lab, Atlas, Baum-Verläufe |
+| `price-cache.json`, `update-check.json` | `backups`, `logs`, `ui-settings.ini` |
+
+**Einschränkung beim Edge-Profil:** Anmeldungen und Add-ons, die jemand
+im Nachschlage-Fenster eingerichtet hat, sind mit weg. README und Hilfe
+sagen das. Bei Peter sind die Add-ons 427 von 624 MB (2026-12-25; am
+selben Tag waren es vorher 1,1 GB, Edge räumt seinen Teil selbst auf).
+
+**Der aktuelle Baum brauchte eine Absicherung.** Ins Archiv kam er bisher
+erst, wenn `fetch` einen anderen brachte. Löscht jemand `cache` und hat
+GGG inzwischen einen neuen Baum veröffentlicht, wäre der alte weg, samt
+der Ansicht aller Stände darauf. Deshalb legt `_keep_copy` sofort nach
+dem Download eine Kopie ins Archiv (13 MB).
+
+**Umzug** (`move_old_caches`, aus `main()` vor dem Hauptfenster):
+umbenennen statt kopieren (0,03 s für Peters Bestand). Ein vorhandenes
+Ziel gewinnt, das Alte bleibt liegen und steht im Log — so sieht es aus,
+wenn danach noch einmal v0.35.0 oder älter lief. Scheitert ein Umbenennen,
+versucht es der nächste Start wieder. Für das Edge-Profil ist das der
+absehbare Fall (ein Edge-Fenster, das PoE-VIEW2 überlebt hat); bis dahin
+liefert `profile_dir()` den alten Ort, sonst entstünde am neuen ein leeres
+Profil und der Umzug käme nie mehr zustande. Der Baum wird kopiert und
+erst gelöscht, wenn neue Ablage und Archiv-Kopie stehen.
+
+**Verworfen:** `%TEMP%` (Windows räumt auf, dann fehlen Mod-Daten ohne
+Netz) und `%ProgramData%` (gilt für alle Benutzer des Rechners; das
+Edge-Profil enthält Anmeldungen, und ein zweites Windows-Konto könnte die
+Dateien nicht ändern).
+
+Getestet in `tests/test_cache_folder.py`; 14 Gegenproben, alle fallen.
 
 ## 5. UI-Konzept (Hauptfenster)
 

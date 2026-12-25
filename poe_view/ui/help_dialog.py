@@ -899,6 +899,12 @@ during a long "Load All Tabs" run.</p>
 data, the icon cache, prices, the experience graph's history, your
 settings and the log file. Nothing is sent anywhere except to the
 servers listed in the README.</p>
+<p><b>The <code>cache</code> sub-folder can be deleted</b> at any time while
+PoE-VIEW2 is closed. It holds only what can be downloaded again: item
+pictures, mod and gem data, the current passive tree, prices, and the
+browser profile of the lookup window (sign-ins and add-ons you set up
+there are lost with it). Everything next to it is your own data and does
+not come back.</p>
 <p><b>Each account keeps its own data file</b>, so switching accounts
 never mixes them up, and switching back brings your previous state with
 it.</p>
@@ -919,7 +925,7 @@ the original size. Backups are kept for 24 hours; the most recent one is
 never removed, however old it is. Nothing is written when the data has
 not changed since the last backup.</p>
 <p>To go back to an earlier state: close PoE-VIEW2, unpack the backup you
-want with any archive program, rename the result to match the cache file
+want with any archive program, rename the result to match the data file
 next to the <code>backups</code> folder, and replace it.</p>
 <p>There is deliberately no delete or restore function inside the
 program. Both are one click away from destroying data that took hours of

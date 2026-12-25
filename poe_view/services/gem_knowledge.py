@@ -57,7 +57,7 @@ _KEEP = ("cooldown", "costs", "cost_multiplier", "damage_effectiveness",
 def _cache_dir() -> Path:
     """Als Funktion, nicht als Modul-Konstante — sonst sähe die Testsuite
     ihr umgebogenes ``config.APP_DATA_DIR`` nicht (CLAUDE.md, Tests)."""
-    return config.APP_DATA_DIR / _DIR_NAME
+    return config.cache_dir() / _DIR_NAME
 
 
 def _manifest_path() -> Path:

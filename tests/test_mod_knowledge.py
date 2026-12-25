@@ -75,9 +75,9 @@ def test_fetch_survives_a_network_error(tmp_path, monkeypatch) -> None:
 
 
 def test_an_entry_from_an_older_cache_version_counts_as_stale(tmp_path, monkeypatch) -> None:
-    cache_dir = tmp_path / "mod-knowledge"
+    cache_dir = tmp_path / "cache" / "mod-knowledge"
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
-    cache_dir.mkdir()
+    cache_dir.mkdir(parents=True)
     for name in mk._FILES:
         (cache_dir / name).write_text("{}", encoding="utf-8")
     (cache_dir / "manifest.json").write_text(
@@ -86,9 +86,9 @@ def test_an_entry_from_an_older_cache_version_counts_as_stale(tmp_path, monkeypa
 
 
 def test_an_entry_older_than_the_ttl_counts_as_stale(tmp_path, monkeypatch) -> None:
-    cache_dir = tmp_path / "mod-knowledge"
+    cache_dir = tmp_path / "cache" / "mod-knowledge"
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
-    cache_dir.mkdir()
+    cache_dir.mkdir(parents=True)
     for name in mk._FILES:
         (cache_dir / name).write_text("{}", encoding="utf-8")
     (cache_dir / "manifest.json").write_text(
@@ -305,7 +305,7 @@ def test_build_returns_none_without_a_cache(tmp_path, monkeypatch) -> None:
 
 
 def test_build_produces_a_ladder_sorted_by_required_level(tmp_path, monkeypatch) -> None:
-    cache_dir = tmp_path / "mod-knowledge"
+    cache_dir = tmp_path / "cache" / "mod-knowledge"
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
     _write_fixture(cache_dir)
 
@@ -321,7 +321,7 @@ def test_build_converts_values_to_what_the_item_shows(tmp_path, monkeypatch) -> 
     """Peter, 2026-12-13, Handschuhe mit "Regenerate 1.8 Life per second":
     keine Stufe gefunden, weil die Leiter in Life pro MINUTE stand. Und
     "reduced"-Mods stehen in den Spieldaten negativ, auf dem Item positiv."""
-    cache_dir = tmp_path / "mod-knowledge"
+    cache_dir = tmp_path / "cache" / "mod-knowledge"
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
     _write_fixture(cache_dir)
     knowledge = mk.build()
@@ -355,7 +355,7 @@ def test_display_value_applies_the_games_conversions() -> None:
 def test_build_uses_the_misc_domain_for_jewels(tmp_path, monkeypatch) -> None:
     """Die Sackgasse, die die Trefferquote von 42% auf 63,3% hob:
     normale Jewels laufen unter domain 'misc', nicht 'item'."""
-    cache_dir = tmp_path / "mod-knowledge"
+    cache_dir = tmp_path / "cache" / "mod-knowledge"
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
     _write_fixture(cache_dir)
     knowledge = mk.build()
@@ -368,7 +368,7 @@ def test_build_knows_the_new_jewel_domain_name(tmp_path, monkeypatch) -> None:
     "7% increased maximum Life" ließ sich deshalb nicht in die Liste
     nehmen — die Datenbank kannte für Juwelen nur noch Abyss-Mods.
     'affliction_jewel' (Cluster) bleibt draußen."""
-    cache_dir = tmp_path / "mod-knowledge"
+    cache_dir = tmp_path / "cache" / "mod-knowledge"
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
     _write_fixture(cache_dir)
     mods = json.loads((cache_dir / "mods.min.json").read_text(encoding="utf-8"))
@@ -390,7 +390,7 @@ def test_build_knows_the_new_jewel_domain_name(tmp_path, monkeypatch) -> None:
 
 
 def test_build_skips_unreleased_bases(tmp_path, monkeypatch) -> None:
-    cache_dir = tmp_path / "mod-knowledge"
+    cache_dir = tmp_path / "cache" / "mod-knowledge"
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
     _write_fixture(cache_dir)
     knowledge = mk.build()
@@ -402,7 +402,7 @@ def test_build_skips_unreleased_bases(tmp_path, monkeypatch) -> None:
 
 
 def test_build_skips_essence_only_mods(tmp_path, monkeypatch) -> None:
-    cache_dir = tmp_path / "mod-knowledge"
+    cache_dir = tmp_path / "cache" / "mod-knowledge"
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
     _write_fixture(cache_dir)
     knowledge = mk.build()
@@ -411,7 +411,7 @@ def test_build_skips_essence_only_mods(tmp_path, monkeypatch) -> None:
 
 
 def test_build_skips_multi_stat_mods(tmp_path, monkeypatch) -> None:
-    cache_dir = tmp_path / "mod-knowledge"
+    cache_dir = tmp_path / "cache" / "mod-knowledge"
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
     _write_fixture(cache_dir)
     knowledge = mk.build()
@@ -426,7 +426,7 @@ def test_build_skips_multi_stat_mods(tmp_path, monkeypatch) -> None:
 def test_build_a_mod_ineligible_everywhere_produces_no_ladder(tmp_path, monkeypatch) -> None:
     """NotEligibleForAnything hat ueberall Gewicht 0 (weder 'amulet' noch
     'default') und darf deshalb in KEINER Leiter auftauchen."""
-    cache_dir = tmp_path / "mod-knowledge"
+    cache_dir = tmp_path / "cache" / "mod-knowledge"
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
     _write_fixture(cache_dir)
     knowledge = mk.build()
@@ -435,7 +435,7 @@ def test_build_a_mod_ineligible_everywhere_produces_no_ladder(tmp_path, monkeypa
 
 
 def test_build_a_mod_without_a_translation_is_skipped_without_crashing(tmp_path, monkeypatch) -> None:
-    cache_dir = tmp_path / "mod-knowledge"
+    cache_dir = tmp_path / "cache" / "mod-knowledge"
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
     _write_fixture(cache_dir)
     knowledge = mk.build()  # darf nicht an UnknownTranslationMod scheitern
@@ -445,7 +445,7 @@ def test_build_a_mod_without_a_translation_is_skipped_without_crashing(tmp_path,
 
 
 def test_get_caches_the_built_knowledge(tmp_path, monkeypatch) -> None:
-    cache_dir = tmp_path / "mod-knowledge"
+    cache_dir = tmp_path / "cache" / "mod-knowledge"
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
     monkeypatch.setattr(mk, "_cached", None)
     _write_fixture(cache_dir)
@@ -492,7 +492,7 @@ def test_a_ladder_collects_mods_from_every_base_of_its_category(
     echten Daten trifft das 781 (Mod, Kategorie)-Paare, allesamt lokale
     Verteidigungs-Mods, die ihre fremden Ruestungstypen genau so
     ausschliessen."""
-    cache_dir = tmp_path / "mod-knowledge"
+    cache_dir = tmp_path / "cache" / "mod-knowledge"
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
     _write_fixture(cache_dir)
 
@@ -508,7 +508,7 @@ def test_a_jewel_mod_with_a_positive_default_stays_out_of_other_categories(
     `not_int` noch sonst einen passenden Tag - `default` griff, der
     Jewel-Mod stand in JEDER Kategorie. Gegen Peters
     CraftOfExile-Screenshot war das genau eine Sprosse zu viel."""
-    cache_dir = tmp_path / "mod-knowledge"
+    cache_dir = tmp_path / "cache" / "mod-knowledge"
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
     _write_fixture(cache_dir)
 
@@ -524,7 +524,7 @@ def test_abyss_jewels_land_in_the_same_category_as_ordinary_jewels(
     "Searching Eye Jewel" endet auf "Jewel" wie jedes andere - RePoEs
     eigene Klasse "AbyssJewel" muss deshalb dorthin abgebildet werden,
     sonst haette die Kategorie gar keine Leiter."""
-    cache_dir = tmp_path / "mod-knowledge"
+    cache_dir = tmp_path / "cache" / "mod-knowledge"
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
     _write_fixture(cache_dir)
 
@@ -539,7 +539,7 @@ def test_two_steps_with_the_same_span_are_merged_keeping_the_earliest(
     """Der gewoehnliche und der Abyss-Jewel-Mod tragen beide 5-5. Zwei
     Stufen, die sich um nichts unterscheiden, waeren im Album zwei
     Zeilen ohne Unterschied; behalten wird die frueher freigeschaltete."""
-    cache_dir = tmp_path / "mod-knowledge"
+    cache_dir = tmp_path / "cache" / "mod-knowledge"
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
     _write_fixture(cache_dir)
 
@@ -565,7 +565,7 @@ def test_best_value_follows_the_level(tmp_path, monkeypatch) -> None:
     """Der höchste Wert, den der Mod bei diesem Level erreichen kann — ohne
     erreichbare Sprosse der der untersten."""
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
-    _write_fixture(tmp_path / "mod-knowledge")
+    _write_fixture(tmp_path / "cache" / "mod-knowledge")
     k = mk.build()
     assert k.best_value("# to Intelligence", "Amulet", 10) == 12
     assert k.best_value("# to Intelligence", "Amulet", 30) == 20
@@ -578,7 +578,7 @@ def test_best_value_falls_back_to_another_category(tmp_path, monkeypatch) -> Non
     besten Leiter anderswo — nicht an einem Einfluss-Mod (99) und nicht
     an der Essenz (1)."""
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
-    _write_fixture(tmp_path / "mod-knowledge")
+    _write_fixture(tmp_path / "cache" / "mod-knowledge")
     k = mk.build()
     assert k.best_value("# to Intelligence", "Ring", 90) == 35
 
@@ -587,7 +587,7 @@ def test_bench_only_mods_get_a_reference_but_no_ladder(tmp_path, monkeypatch) ->
     """"+#% to Fire and Chaos Resistances" rollt nie natürlich: Bezugswert
     ja, Tier-Leiter nein — die guten Funde und das Album bleiben unberührt."""
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
-    _write_fixture(tmp_path / "mod-knowledge")
+    _write_fixture(tmp_path / "cache" / "mod-knowledge")
     k = mk.build()
     ident = "#% to Fire and Chaos Resistances"
     assert k.best_value(ident, "Amulet", 50) == 9
@@ -601,7 +601,7 @@ def test_each_value_of_a_two_value_mod_gets_its_own_reference(tmp_path, monkeypa
     die Bedingung des Eldritch-Implicits ("requires unique monster
     presence") hat keine Übersetzung und fällt heraus."""
     monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
-    _write_fixture(tmp_path / "mod-knowledge")
+    _write_fixture(tmp_path / "cache" / "mod-knowledge")
     k = mk.build()
     assert k.best_value("#% increased Area of Effect", "Helmet", 90) == 12
     assert k.best_value("# to Level of Socketed AoE Gems", "Helmet", 90) == 2

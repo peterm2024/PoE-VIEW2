@@ -68,7 +68,7 @@ def _cache_dir() -> Path:
     Eine bei Modul-Import eingefrorene Konstante hätte `config.APP_DATA_DIR`
     NICHT mehr gesehen, sobald Tests es umbiegen (dieselbe wiederkehrende
     Falle wie einst bei `cache_backup.BACKUP_DIR`/`config.LOG_DIR`)."""
-    return config.APP_DATA_DIR / _DIR_NAME
+    return config.cache_dir() / _DIR_NAME
 
 
 # RePoE ändert sich mit Spiel-Patches, nicht mit Sitzungen — eine Woche

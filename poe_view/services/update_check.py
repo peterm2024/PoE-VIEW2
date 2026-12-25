@@ -56,7 +56,7 @@ def _cache_path() -> Path:
     """Als Funktion statt Modul-Konstante — die Test-Fixture biegt
     ``config.APP_DATA_DIR`` erst nach dem Import um (FALLSTRICKE, dieselbe
     Falle wie bei ``cache_backup.BACKUP_DIR``)."""
-    return config.APP_DATA_DIR / "update-check.json"
+    return config.cache_dir() / "update-check.json"
 
 
 @dataclass(frozen=True)

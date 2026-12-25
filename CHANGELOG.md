@@ -63,6 +63,16 @@ nach [SemVer](https://semver.org/lang/de/).
   beim ersten Start einmal aufgeteilt und danach unter `backups`
   aufgehoben.
 
+- **Alles Wiederherstellbare liegt im Unterordner `cache`** (Peter: "Gibt
+  es sinnvolle Möglichkeiten die temporären Dateien vom PoE-VIEW-Ordner
+  zu trennen?"). Item-Bilder, Mod-, Gem- und Unique-Daten, der aktuelle
+  Passiv-Baum, Preise und das Edge-Profil der Nachschlage-Links lassen
+  sich so gemeinsam löschen oder aus einer Sicherung auslassen. Beim
+  ersten Start ziehen die vorhandenen Ordner einmal um. Mit dem
+  Edge-Profil gehen beim Löschen auch dessen Anmeldungen und Add-ons.
+  Ältere Passiv-Bäume bleiben außerhalb; vom aktuellen liegt dort jetzt
+  sofort eine Kopie statt erst beim nächsten Baum.
+
 ## [0.35.0] - 2026-12-24
 
 ### Neu

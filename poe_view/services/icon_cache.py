@@ -17,7 +17,7 @@ log = logging.getLogger(__name__)
 
 def _path_for(url: str) -> Path:
     digest = hashlib.sha1(url.encode("utf-8")).hexdigest()
-    return config.ICON_CACHE_DIR / f"{digest}.png"
+    return config.cache_dir() / "icon-cache" / f"{digest}.png"
 
 
 def load(url: str) -> bytes | None:
@@ -28,7 +28,9 @@ def load(url: str) -> bytes | None:
 
 
 def save(url: str, data: bytes) -> None:
+    pfad = _path_for(url)
     try:
-        _path_for(url).write_bytes(data)
+        pfad.parent.mkdir(parents=True, exist_ok=True)
+        pfad.write_bytes(data)
     except OSError:
         log.exception("Icon-Cache: Schreiben fehlgeschlagen")

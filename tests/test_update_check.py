@@ -137,7 +137,7 @@ def test_the_cache_lives_in_the_redirected_data_folder() -> None:
     """Die Autouse-Fixture biegt ``APP_DATA_DIR`` um; der Pfad muss das
     sehen, sonst schriebe dieser Test in Peters echten Datenordner."""
     update_check.check(_client(), current="0.17.0", now=1000.0)
-    pfad = config.APP_DATA_DIR / "update-check.json"
+    pfad = config.cache_dir() / "update-check.json"
     assert pfad.exists()
     assert json.loads(pfad.read_text(encoding="utf-8"))["version"] == "v0.18.0"
 

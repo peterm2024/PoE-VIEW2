@@ -146,8 +146,11 @@ def test_main_shows_the_splash_until_the_window_stands(monkeypatch) -> None:
     monkeypatch.setattr(main, "QApplication", App)
     monkeypatch.setattr(main, "StartupSplash", Splash)
     monkeypatch.setattr(mw, "MainWindow", Fenster)
+    # Der Umzug in ``cache`` kommt zuerst: Das Fenster liest beim Aufbau
+    # schon daraus (§cache_folder).
+    monkeypatch.setattr(main.cache_folder, "move_old_caches", lambda: ablauf.append("umzug"))
     assert main.main() == 0
-    assert ablauf == ["splash", "step:Loading saved data…", "fraction:0.5",
+    assert ablauf == ["umzug", "splash", "step:Loading saved data…", "fraction:0.5",
                       "show", "finish"]
 
 

@@ -14,7 +14,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from poe_view import __version__, config
-from poe_view.services import crash_log
+from poe_view.services import cache_folder, crash_log
 from poe_view.ui.startup_splash import StartupSplash
 
 log = logging.getLogger("poe_view.main")
@@ -96,6 +96,7 @@ def main() -> int:
     # Start und Ende im Log: Fehlt die Ende-Zeile, ist das Programm
     # abgestürzt, nicht geschlossen worden (vorher sahen beide gleich aus).
     log.info("PoE-VIEW2 %s gestartet", __version__)
+    cache_folder.move_old_caches()
     app = QApplication(sys.argv)
     app.setApplicationName("PoE-VIEW2")
     # Ohne das trägt das Fenster beim Start aus der Quelle heraus das

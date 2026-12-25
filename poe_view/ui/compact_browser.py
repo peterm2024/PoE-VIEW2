@@ -99,8 +99,14 @@ _WATCH_MS = 2000
 
 def profile_dir() -> Path:
     """Eigenes Edge-Profil — als Funktion, damit die Test-Fixture
-    ``APP_DATA_DIR`` umbiegen kann (CLAUDE.md, Tests)."""
-    return config.APP_DATA_DIR / "edge-window"
+    ``APP_DATA_DIR`` umbiegen kann (CLAUDE.md, Tests).
+
+    Bis 2026-12-25 lag es neben ``cache``. Ließ es sich beim Start nicht
+    umziehen, weil noch ein Edge-Fenster daran hing, gilt der alte Ort
+    weiter: Ein neues, leeres Profil hätte weder Anmeldungen noch Add-ons,
+    und der Umzug käme danach nie mehr zustande (§cache_folder)."""
+    neu, alt = config.cache_dir() / "edge-window", config.APP_DATA_DIR / "edge-window"
+    return alt if alt.is_dir() and not neu.exists() else neu
 
 
 def _registry_edge() -> Path | None:
