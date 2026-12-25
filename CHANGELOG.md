@@ -16,7 +16,10 @@ nach [SemVer](https://semver.org/lang/de/).
   Sonderknoten (Peter: "auch mitnhemen") — Unique-Karten, Guardians,
   Bosse, Liga-Gebiete — als Rauten, gefüllt, wenn in dieser Season
   betreten. Tooltip mit Besuchen, Toden, Durchschnittszeit und XP/h;
-  Mausrad zoomt, Ziehen verschiebt, Rechtsklick speichert das Bild. Lage
+  Mausrad zoomt, Ziehen verschiebt, Rechtsklick speichert das Bild
+  (immer der ganze Atlas, 4000 Pixel breit). Kein Name überdeckt einen
+  anderen oder einen Knoten (Peter: "Teilweise ist die Beschriftung auch
+  überlappend"); gleichnamige Nachbarn teilen sich einen. Lage
   und Linien stammen von poedb.tw, fest im Programm, je Season eine.
   Abschaltbar unter Settings → Extras.
 
@@ -32,7 +35,9 @@ nach [SemVer](https://semver.org/lang/de/).
   Daten waren immer gespeichert, gezeigt wurde nur die laufende Liga —,
   die Mini-Karte folgt ihr. Jeder Ausflug hält seine Liga fest, damit
   er nach dem Season-Ende nicht unter „Standard (earlier)“ verschwindet. Graph und Mini-Karte speichern per
-  Rechtsklick ein PNG, vorgeschlagen in Dokumente\PoE-VIEW2.
+  Rechtsklick ein PNG, vorgeschlagen in Dokumente\PoE-VIEW2 — neu
+  gezeichnet mit 4000 Pixeln an der langen Seite statt als Abzug des
+  Fensters (Peter: "in optimaler Auflösung").
 
 ### Behoben
 

@@ -420,7 +420,7 @@ entered without one, hollow still open — and the count on top. Unique maps,
 guardians, bosses and league areas are diamonds, filled once entered this
 season. Hover a map for visits, deaths, average time and XP per hour; the
 mouse wheel zooms, dragging moves, a double-click shows the whole atlas,
-right-click saves the picture. Pick an earlier league under
+right-click saves the whole atlas as a large picture. Pick an earlier league under
 <i>League</i>: every atlas point is kept with the league it came in, also
 after the game truncates its log.</p>
 <p><b>Extras → 📜 Client log</b> shows Path of Exile's <code>Client.txt</code>

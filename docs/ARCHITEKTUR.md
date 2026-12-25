@@ -11754,13 +11754,35 @@ oben, dann jede mit Punkten, jüngste zuerst, "Covens — 3.30"), Zähler
 "Atlas 64/100 · 15 entered without a point", Legende, ⟳ Refresh. Das Bild
 (`AtlasView`) zeichnet in den Koordinaten der Lage mal 1,6 und passt sie
 ins Fenster ein; Mausrad zoomt um die Maus (1- bis 8-fach), Ziehen
-verschiebt, Doppelklick zeigt alles. Ohne Zoom waren die Namen der
-Sonderknoten im Gedränge oben rechts unlesbar; die vier "Distant
-Memory" liegen schon bei poedb fast aufeinander, ihre Namen nennt der
-Tooltip. Tooltip: Stufe, Stand mit Zeit des Punkts, Besuche, Tode,
+verschiebt, Doppelklick zeigt alles. Tooltip: Stufe, Stand mit Zeit des Punkts, Besuche, Tode,
 Durchschnittszeit, XP/h (`zone_table.xp_per_hour_text`, dieselbe Rechnung
 wie die Spalte) und letzter Besuch. Rechtsklick speichert das Bild
 (§ui/image_export).
+
+**Die Namen** (`labels.place`, ohne Qt; Peter, 2026-12-25: "Teilweise ist
+die Beschriftung auch überlappend"). Zuerst stand jeder Name stur unter
+seinem Knoten in einem 120 breiten Kasten: Nachbarn überdeckten sich,
+"Absence of Patience and Wisdom" war an beiden Enden abgeschnitten. Jetzt
+hat jeder Name 12 Plätze am Knoten und 36 abseits mit Strich, ein- oder
+zweizeilig, und nimmt den billigsten: fremde Namen und Knoten sind teuer
+(1000/600), Linien billig (0,25 je Pixel), unter dem Knoten kostet
+nichts. Danach zieht reihum jeder um, bis keiner mehr gewinnt. Ein Strich
+darf durch keinen fremden Knoten laufen — im ersten Versuch zeigte der von
+"Twisted Distant Memory" auf "Augmented". Nebeneinander halten zwei Namen
+9 Abstand, sonst lasen sich "Dungeon" und "Sepulchre" als einer.
+Gleichnamige Nachbarn teilen sich einen ("Syndicate Hideout ×4"). Gemessen
+mit Segoe UI: keine Überdeckung, ein Strich, 0,2 s, und das nur beim ersten
+Zeigen einer Lage (die Plätze hängen nicht am Stand). Der Rahmen des Bilds
+schließt die Namen ein. Schrift ohne Hinting: Es rundet jeden Buchstaben
+vor dem Skalieren auf ganze Pixel, die Abstände wurden ungleich.
+
+**Die Auflösung gespeicherter Bilder** (Peter: "Bitte die exportierten
+Images in optimaler Auflösung exportieren"). `QWidget.grab` lieferte die
+Größe des Fensters, die Mini-Karte also 164 Pixel breit. Jetzt zeichnet
+`image_export.render_widget` neu mit `LONG_SIDE` = 4000 Pixeln an der
+langen Seite; der Atlas (`AtlasView.image`) dabei immer ganz, gleich wohin
+gezoomt ist — ein Ausschnitt lässt sich aus 4000 Pixeln schneiden. Größe
+der Dateien: Atlas 1,2 MB, Mini-Karte 85 KB, Graph 31 KB.
 
 Farben gerechnet gegen den Grund #1b1f24: Schrift 13,3:1, erledigte
 Namen 6,5:1, Sonderknoten 7,1–12,1:1. Offene Karten sind hohl mit grauem

@@ -11,21 +11,22 @@ from collections.abc import Callable
 from datetime import datetime
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF, QTransform
+from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QPainter, QPen, QPolygonF,
+                           QTransform)
 from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QLabel, QMenu, QPushButton,
                                QToolTip, QVBoxLayout, QWidget)
 
-from poe_view.extras.atlas import model
+from poe_view.extras.atlas import labels, model
 from poe_view.extras.atlas.layouts import (KIND_LABELS, LAYOUTS, MAP, SLOT, UNIQUE, ENCOUNTER,
                                            LEAGUE, Layout)
 from poe_view.services import season_log
 from poe_view.services.lab_runs import format_duration
-from poe_view.ui.image_export import file_name, save_widget_image
+from poe_view.ui.image_export import LONG_SIDE, file_name, save_widget_image
 from poe_view.ui.taskbar import show_in_taskbar
 from poe_view.ui.zone_table import xp_per_hour_text
 
 _SKALA = 1.6
-_RAND_X, _RAND_OBEN, _RAND_UNTEN = 80, 40, 40
+_RAND = 20                      # um alles, Namen eingeschlossen
 
 GRUND = QColor("#1b1f24")
 FERTIG, BETRETEN, OFFEN = QColor("#86d67a"), QColor("#ffd166"), QColor("#6b7580")
@@ -35,7 +36,22 @@ SCHRIFT, SCHRIFT_FERTIG = QColor("#e6e6e6"), QColor("#9aa3ad")
 ART_FARBE = {UNIQUE: QColor("#e0a060"), ENCOUNTER: QColor("#c39bd3"),
              LEAGUE: QColor("#6cc4c4")}
 SONDER = QColor("#d8dde3")
-_R_KARTE, _R_SONDER = 11, 6
+_R_KARTE, _R_SONDER, _R_SLOT = 11, 6, 4
+
+
+def _schrift(art: str, fett: bool = False) -> QFont:
+    """In Pixeln, damit Fenster und Bilddatei gleich aussehen, und ohne
+    Hinting: Es rundet jeden Buchstaben auf ganze Pixel VOR dem Skalieren,
+    dann stehen sie im Bild ungleich weit auseinander."""
+    f = QFont("Segoe UI")
+    f.setPixelSize(11 if art == MAP else 10)
+    f.setBold(fett)
+    f.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
+    return f
+
+
+def _radius(art: str) -> int:
+    return {MAP: _R_KARTE, SLOT: _R_SLOT}.get(art, _R_SONDER)
 
 
 class AtlasView(QWidget):
@@ -48,6 +64,7 @@ class AtlasView(QWidget):
         self._layout: Layout | None = None
         self._states: list[model.NodeState] = []
         self._kanten: list[tuple[QPointF, QPointF, bool]] = []
+        self._namen: list[labels.Label] = []
         self._rahmen = QRectF()
         self.image_parts: tuple[str, ...] = ("atlas",)
         # Zoom und Verschiebung über dem eingepassten Bild: Mausrad zoomt um
@@ -58,20 +75,35 @@ class AtlasView(QWidget):
         self._zieh_start: QPointF | None = None
 
     def set_states(self, layout: Layout | None, states: list[model.NodeState]) -> None:
+        # Wo die Namen stehen, hängt nur an der Lage, nicht am Stand.
+        neue_lage = layout is not self._layout
         self._layout, self._states = layout, states
         self._kanten = []
-        if layout is not None:
+        if layout is None:
+            self._namen = []
+        else:
             lage = {s.node.name: s for s in states}
             for a, b in layout.edges:
                 if a in lage and b in lage:
                     fertig = lage[a].status == model.DONE and lage[b].status == model.DONE
                     self._kanten.append((self._punkt(lage[a]), self._punkt(lage[b]), fertig))
-            xs = [s.node.x for s in states] or [0]
-            ys = [s.node.y for s in states] or [0]
-            self._rahmen = QRectF(QPointF(min(xs) * _SKALA - _RAND_X, min(ys) * _SKALA - _RAND_OBEN),
-                                  QPointF(max(xs) * _SKALA + _RAND_X,
-                                          max(ys) * _SKALA + _RAND_UNTEN))
+            if neue_lage:
+                self._namen_setzen()
         self.update()
+
+    def _namen_setzen(self) -> None:
+        masse = {art: QFontMetricsF(_schrift(art)) for art in KIND_LABELS}
+        knoten = [labels.Mark(s.node.x * _SKALA, s.node.y * _SKALA, _radius(s.node.kind),
+                              "" if s.node.kind == SLOT else s.node.name, s.node.kind)
+                  for s in self._states]
+        self._namen = labels.place(
+            knoten, [((a.x(), a.y()), (b.x(), b.y())) for a, b, _f in self._kanten],
+            lambda text, art: (masse[art].horizontalAdvance(text), masse[art].height()))
+        alles = [(k.x - k.radius, k.y - k.radius, k.x + k.radius, k.y + k.radius)
+                 for k in knoten] + [n.box for n in self._namen]
+        self._rahmen = QRectF(
+            QPointF(min(b[0] for b in alles) - _RAND, min(b[1] for b in alles) - _RAND),
+            QPointF(max(b[2] for b in alles) + _RAND, max(b[3] for b in alles) + _RAND))
 
     @staticmethod
     def _punkt(state: model.NodeState) -> QPointF:
@@ -131,8 +163,27 @@ class AtlasView(QWidget):
             p.setPen(SCHRIFT)
             p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "No atlas for this league")
             return
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setTransform(self.transform())
+        self._zeichnen(p)
+
+    def image(self) -> QImage:
+        """Der ganze Atlas in voller Auflösung, gleich wie groß das Fenster
+        ist und wohin gezoomt (Peter, 2026-12-25: "Bitte die exportierten
+        Images in optimaler Auflösung exportieren")."""
+        f = LONG_SIDE / max(self._rahmen.width(), self._rahmen.height())
+        bild = QImage(round(self._rahmen.width() * f), round(self._rahmen.height() * f),
+                      QImage.Format.Format_RGB32)
+        bild.fill(GRUND)
+        p = QPainter(bild)
+        p.scale(f, f)
+        p.translate(-self._rahmen.topLeft())
+        self._zeichnen(p)
+        p.end()
+        return bild
+
+    def _zeichnen(self, p: QPainter) -> None:
+        """In den Koordinaten der Lage; für das Fenster und die Bilddatei."""
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
         for a, b, fertig in self._kanten:
             p.setPen(QPen(LINIE_FERTIG if fertig else LINIE, 2))
             p.drawLine(a, b)
@@ -142,6 +193,29 @@ class AtlasView(QWidget):
                 self._karte(p, s)
             else:
                 self._sonder(p, s)
+        for name in self._namen:
+            self._name(p, name)
+
+    def _name(self, p: QPainter, name: labels.Label) -> None:
+        s = self._states[name.marks[0]]
+        if s.node.kind == MAP:
+            farbe = SCHRIFT_FERTIG if s.status == model.DONE else SCHRIFT
+        else:
+            farbe = ART_FARBE.get(s.node.kind, SONDER)
+        links, oben, rechts, unten = name.box
+        kasten = QRectF(QPointF(links, oben), QPointF(rechts, unten))
+        if name.leader is not None:
+            strich = QColor(farbe)
+            strich.setAlpha(150)
+            p.setPen(QPen(strich, 0.8))
+            p.drawLine(*(QPointF(*ende) for ende in name.leader))
+        p.setPen(farbe)
+        p.setFont(_schrift(s.node.kind))
+        hoch = kasten.height() / len(name.lines)
+        for i, zeile in enumerate(name.lines):
+            # DontClip: Das Maß ohne Hinting darf um Bruchteile abweichen.
+            p.drawText(QRectF(links, oben + i * hoch, kasten.width(), hoch),
+                       Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextDontClip, zeile)
 
     def _karte(self, p: QPainter, s: model.NodeState) -> None:
         c = self._punkt(s)
@@ -153,20 +227,16 @@ class AtlasView(QWidget):
         p.drawEllipse(c, _R_KARTE, _R_KARTE)
         if s.tier is not None:
             p.setPen(GRUND if farbe else SCHRIFT)
-            p.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
+            p.setFont(_schrift(MAP, fett=True))
             p.drawText(QRectF(c.x() - _R_KARTE, c.y() - _R_KARTE, 2 * _R_KARTE, 2 * _R_KARTE),
                        Qt.AlignmentFlag.AlignCenter, str(s.tier))
-        p.setPen(SCHRIFT_FERTIG if s.status == model.DONE else SCHRIFT)
-        p.setFont(QFont("Segoe UI", 8))
-        p.drawText(QRectF(c.x() - 60, c.y() + _R_KARTE, 120, 16),
-                   Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, s.node.name)
 
     def _sonder(self, p: QPainter, s: model.NodeState) -> None:
         c = self._punkt(s)
         if s.node.kind == SLOT:
             p.setPen(QPen(OFFEN, 1.5))
             p.setBrush(GRUND)
-            p.drawRect(QRectF(c.x() - 4, c.y() - 4, 8, 8))
+            p.drawRect(QRectF(c.x() - _R_SLOT, c.y() - _R_SLOT, 2 * _R_SLOT, 2 * _R_SLOT))
             return
         farbe = ART_FARBE.get(s.node.kind, SONDER)
         raute = QPolygonF([QPointF(c.x(), c.y() - _R_SONDER), QPointF(c.x() + _R_SONDER, c.y()),
@@ -174,10 +244,6 @@ class AtlasView(QWidget):
         p.setPen(QPen(farbe, 1.5))
         p.setBrush(farbe if s.status == model.ENTERED else GRUND)
         p.drawPolygon(raute)
-        p.setPen(farbe)
-        p.setFont(QFont("Segoe UI", 7))
-        p.drawText(QRectF(c.x() - 60, c.y() + _R_SONDER, 120, 14),
-                   Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, s.node.name)
 
     # --- Maus ------------------------------------------------------------ #
 
@@ -211,9 +277,11 @@ class AtlasView(QWidget):
         if not self._states:
             return
         menue = QMenu(self)
-        menue.addAction("🖼 Save as image…").triggered.connect(
-            lambda: save_widget_image(self, file_name(*self.image_parts)))
+        menue.addAction("🖼 Save as image…").triggered.connect(self.save_image)
         menue.exec(event.globalPos())
+
+    def save_image(self) -> None:
+        save_widget_image(self, file_name(*self.image_parts), self.image)
 
 
 def _zeit(wert: datetime | str) -> str:

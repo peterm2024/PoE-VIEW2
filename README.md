@@ -747,7 +747,8 @@ menu and stops running.
   unique maps, guardians, bosses and league areas are drawn too, as
   diamonds, filled once you entered them this season. Hover a map for
   its visits, deaths, average time and XP per hour; mouse wheel zooms,
-  dragging moves, right-click saves the picture. Every league keeps its
+  dragging moves, right-click saves the whole atlas as a picture 4000
+  pixels wide, whatever the window shows. Every league keeps its
   own atlas, earlier ones included: each atlas point is stored with the
   league it came in, so it survives the game truncating `Client.txt` and
   the end of the season. Map positions and lines come from the atlas

@@ -1,7 +1,11 @@
 """Ein Widget als Bild speichern (Peter, 2026-12-25: "die Delve-Grafik/Mine
 per Rechtsklick als Grafik speicherbar machen").
 
-Gespeichert wird, was das Widget gerade zeigt (``QWidget.grab``), als PNG.
+Gespeichert wird als PNG, was das Widget gerade zeigt, aber nicht als
+Abzug des Bildschirms, sondern neu gezeichnet mit ``LONG_SIDE`` Pixeln an der
+langen Seite (Peter, 2026-12-25: "Bitte die exportierten Images in
+optimaler Auflösung exportieren") — die Mini-Karte ist im Fenster nur 164
+Pixel breit.
 Der Dialog beginnt in Dokumente\\PoE-VIEW2 wie bei den Prioritätenlisten
 (§slot_priorities.list_folder), danach im zuletzt benutzten Ordner — nie im
 Arbeitsordner des Programms, der bei der Quellfassung der Projektordner ist.
@@ -16,6 +20,7 @@ from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import QSettings
+from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QWidget
 
 from poe_view import config
@@ -24,6 +29,10 @@ from poe_view.ui import slot_priorities
 log = logging.getLogger(__name__)
 
 _FOLDER_KEY = "images/folder"
+
+# Die lange Seite eines gespeicherten Bilds. Der kleinste Name im Atlas ist
+# damit rund 25 Pixel hoch, also ohne Vergrößern lesbar.
+LONG_SIDE = 4000
 
 
 def _settings() -> QSettings:
@@ -46,10 +55,23 @@ def file_name(*parts: str) -> str:
     return "-".join([*sauber, date.today().isoformat()]) + ".png"
 
 
-def save_widget_image(widget: QWidget, name: str,
+def render_widget(widget: QWidget) -> QImage:
+    """Das Widget, größer gezeichnet: gleicher Aufbau wie im Fenster, Linien
+    und Schrift in der vollen Auflösung."""
+    faktor = max(1.0, LONG_SIDE / max(widget.width(), widget.height(), 1))
+    bild = QImage(round(widget.width() * faktor), round(widget.height() * faktor),
+                  QImage.Format.Format_ARGB32_Premultiplied)
+    bild.setDevicePixelRatio(faktor)
+    bild.fill(widget.palette().window().color())
+    widget.render(bild)
+    return bild
+
+
+def save_widget_image(widget: QWidget, name: str, render: Callable[[], QImage] | None = None,
                       ask: Callable = QFileDialog.getSaveFileName) -> Path | None:
-    """Fragt nach dem Ziel und speichert das Bild. ``None``, wenn abgebrochen
-    oder nicht schreibbar (dann mit Meldung)."""
+    """Fragt nach dem Ziel und speichert das Bild — ``render()``, wenn das
+    Widget selbst besser weiß, wie. ``None``, wenn abgebrochen oder nicht
+    schreibbar (dann mit Meldung)."""
     ordner = image_folder()
     try:
         ordner.mkdir(parents=True, exist_ok=True)
@@ -61,7 +83,8 @@ def save_widget_image(widget: QWidget, name: str,
     pfad = Path(ziel)
     if pfad.suffix.lower() != ".png":
         pfad = pfad.with_name(pfad.name + ".png")
-    if not widget.grab().save(str(pfad), "PNG"):
+    bild = render() if render is not None else render_widget(widget)
+    if not bild.save(str(pfad), "PNG"):
         log.warning("Bild nicht speicherbar: %s", pfad)
         QMessageBox.warning(widget, "Save as image", f"Could not write\n{pfad}")
         return None
