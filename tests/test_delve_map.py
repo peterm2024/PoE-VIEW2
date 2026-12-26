@@ -221,11 +221,13 @@ def test_the_tooltip_says_how_deep_the_picture_is(qapp, hoehe) -> None:
 
 # --- Besucht oder nicht zu erreichen --------------------------------------- #
 
-def _zeigen(knoten, wege, ziel, z: float = 1.0, hoehe: int = 1440, abdecken: bool = True):
-    """Die Karte mit der Maus auf ``ziel`` und dem Tooltip darüber."""
+def _zeigen(knoten, wege, ziel, z: float = 1.0, hoehe: int = 1440, abdecken: bool = True,
+            hoeher: int = 0):
+    """Die Karte mit der Maus auf ``ziel`` und dem Tooltip darüber, um
+    ``hoeher`` Pixel nach oben verschoben."""
     bild = male(knoten, wege, z=z, hoehe=hoehe)
     x, y, f = 1100 + ziel[0] * 130 * z, 500 + ziel[1] * 130 * z, hoehe / 1440
-    letzte = y - 38 - 51 * z
+    letzte = y - 38 - 51 * z - hoeher
     if abdecken:
         maler = QPainter(bild)
         maler.fillRect(QRectF((x - 213) * f, (letzte - 250) * f, 426 * f, 285 * f), QColor("#0a0a0a"))
@@ -259,10 +261,33 @@ def test_a_dead_end_from_above_is_known_by_its_spiral(qapp) -> None:
     assert _zeigen(knoten, wege, (2, 1)).linked is True
 
 
-def test_without_a_ring_under_the_tooltip_nothing_is_claimed(qapp) -> None:
-    """Am Rand der Karte schiebt das Spiel den Tooltip woandershin."""
-    assert _zeigen(SCHACHT | SEITE, WEGE, (3, 1)).linked is None
+@pytest.mark.parametrize("mehr", [{}, {"z": 0.5}, {"hoehe": 1080}])
+def test_a_node_without_a_ring_is_out_of_reach(qapp, mehr) -> None:
+    """Um einen Knoten, zu dem kein Weg führt, legt das Spiel beim Zeigen
+    keinen Ring (fünf Bilder von Peter, 2026-12-26, 17:42)."""
+    s = _zeigen(SCHACHT | SEITE, WEGE, (3, 1), **mehr)
+    assert s.target is None and s.linked is False
+
+
+def test_a_tooltip_out_of_its_place_claims_nothing(qapp) -> None:
+    """Am Rand des Fensters schiebt das Spiel den Tooltip woandershin, der
+    Knoten kann dann auch besucht sein."""
+    assert _zeigen(SCHACHT | SEITE, WEGE, (3, 0)).linked is False
+    # Dieselbe Stelle, nur stößt der Tooltip oben, links oder rechts an.
+    assert _zeigen(SCHACHT | SEITE, WEGE, (3, 0), hoeher=155).linked is None
+    bild = male(SCHACHT | SEITE, WEGE)
+    for x in (10, 2560 - 420):
+        assert dm.read_chart(bild, (x, 700), 830, 62).linked is None, x
     assert lies().linked is None
+
+
+def test_a_tooltip_below_a_visited_node_claims_nothing(qapp) -> None:
+    """Oben ist kein Platz, also könnte er zu dem Knoten darüber gehören."""
+    knoten = SCHACHT | {(3, 0): True}
+    x, y = 1100 + 3 * 130, 500
+    bild = male(knoten, WEGE)
+    assert dm.read_chart(bild, (x - 199, y + 45 + 125), y + 300, 62).linked is None
+    assert dm.read_chart(bild, (x - 199, y + 145 + 125), y + 400, 62).linked is False
 
 
 def test_a_chart_without_shaft_knows_it_too(qapp) -> None:

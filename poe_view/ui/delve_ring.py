@@ -60,6 +60,19 @@ def hide_from_capture(fenster: QWidget) -> bool:
     return bool(setzen(int(fenster.winId()), _WDA_EXCLUDEFROMCAPTURE))
 
 
+def paint_now(fenster: QWidget) -> None:
+    """Ein eben gezeigtes Fenster sofort malen, nicht erst, wenn die
+    Ereignisschleife dazu kommt. ``repaint`` allein tut nach ``show`` noch
+    nichts: Für Qt ist das Fenster erst nach Windows' WM_PAINT zu sehen."""
+    if sys.platform == "win32" and QGuiApplication.platformName() == "windows":
+        import ctypes
+        from ctypes import wintypes
+        malen = ctypes.windll.user32.UpdateWindow
+        malen.argtypes = [wintypes.HWND]
+        malen(int(fenster.winId()))
+    fenster.repaint()
+
+
 _ART = (Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
         | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowDoesNotAcceptFocus)
 
@@ -245,7 +258,13 @@ class Notice(QWidget):
     def pop(self, text: str, ok: bool, stelle: QPoint, ms: int = NOTICE_MS,
             html: str | None = None) -> None:
         """``text`` ist die schlichte Fassung (Tests, Log); ``html`` zeigt
-        dasselbe gegliedert und farbig, wenn es eine gibt."""
+        dasselbe gegliedert und farbig, wenn es eine gibt.
+
+        Zu sehen ist das Fenster erst, wenn der neue Text darauf steht: Nach
+        dem Hinweis baut sich das Delve-Fenster neu auf, und so lange stand
+        an der neuen Stelle noch der alte (Peter, 2026-12-26: "zuerst noch
+        der alte dargestellt und dann sichtbar durch den neuen ersetzt")."""
+        self.setWindowOpacity(0)
         self.text = text
         self.label.setTextFormat(Qt.TextFormat.RichText if html else Qt.TextFormat.PlainText)
         self.label.setText(html or text)
@@ -262,4 +281,6 @@ class Notice(QWidget):
         self.move(ziel)
         self.show()
         hide_from_capture(self)
+        paint_now(self)
+        self.setWindowOpacity(1)
         self._ende.start(ms)

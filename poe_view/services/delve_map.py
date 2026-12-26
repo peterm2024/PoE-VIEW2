@@ -236,11 +236,12 @@ def _knoten(ringe: bytes, w: int, h: int, z: float) -> list[tuple[float, float, 
 
 
 def _verbunden(m: bytes, ringe: bytes, w: int, h: int, z: float,
-               ort: tuple[float, float], ring: bool, kante: float) -> bool | None:
+               ort: tuple[float, float], sicher: bool, kante: float) -> bool | None:
     """Ob ein gelber Weg zum Knoten in ``ort`` führt, er also besucht ist.
     ``None``: nicht zu entscheiden. Gezählt wird links, rechts und unter ihm;
     über ihm liegt der Tooltip (bis ``kante``). Führt der einzige Weg von
-    oben hin, entscheidet die goldene Spirale."""
+    oben hin, entscheidet die goldene Spirale. ``sicher``: Dort liegt der
+    Knoten wirklich."""
     x, y = ort
 
     def zahl(maske: bytes, links: float, oben: float, rechts: float, unten: float) -> int:
@@ -251,8 +252,8 @@ def _verbunden(m: bytes, ringe: bytes, w: int, h: int, z: float,
     weg = (zahl(m, -55, -20, -26, 18) + zahl(m, 26, -20, 55, 18) + zahl(m, -9, 19, 9, 60)) / z ** 2
     if weg >= _WEG_DA:
         return True
-    if not ring:
-        return None                 # vielleicht steht der Tooltip woanders
+    if not sicher:
+        return None
     spirale = zahl(ringe, -12, -34, 12, -9) / z ** 2
     return True if spirale >= _BESUCHT else False if spirale < _KEINE_SPIRALE else None
 
@@ -298,6 +299,9 @@ def read_chart(bild: QImage, depth_word: tuple[float, float] | None = None,
     x0, y0 = mitte + _KARTE[0] * f, _KARTE[1] * f
     teil = bild.copy(QRect(round(x0), round(y0), round(_KARTE[2] * f), round(_KARTE[3] * f)))
     m, w, h = _maske(teil)
+    # Berührt der Tooltip den Rand des Fensters, hat das Spiel ihn verschoben.
+    frei = (depth_word is not None and depth_word[1] - 125 * f > 10 * f
+            and 24 * f < depth_word[0] < bild.width() - 425 * f)
     fest = [(round(mitte + a * f) - round(x0), round(b * f) - round(y0),
              round(mitte + c * f) - round(x0), round(d * f) - round(y0))
             for a, b, c, d in _BEDIENUNG]
@@ -327,8 +331,13 @@ def read_chart(bild: QImage, depth_word: tuple[float, float] | None = None,
             nah = [(abs(x - mitte) + abs(y - soll), x, y) for x, y, _besucht in alle
                    if abs(x - mitte) < 10 * f and abs(y - soll) < 25 * f]
             ziel = min(nah)[1:] if nah else None
+            # Um einen Knoten ohne Weg dorthin legt das Spiel keinen Ring. Dann
+            # muss der Tooltip an seinem Platz stehen, darf also auch nicht
+            # unter einem besuchten Knoten hängen.
+            haengt = any(besucht and abs(x - mitte) < 25 * f
+                         and 0 < depth_word[1] - 125 * f - y < 90 * f for x, y, besucht in alle)
             verbunden = _verbunden(m, ringe, w, h, z, ziel or (mitte, soll + _RING_TIEFER * f),
-                                   ziel is not None, last_line + 35 * f)
+                                   ziel is not None or (frei and not haengt), last_line + 35 * f)
         return _Ansicht(abstand, [(x, y) for x, y, besucht in alle if besucht], ziel, verbunden)
 
     if schacht is not None:

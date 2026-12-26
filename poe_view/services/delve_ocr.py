@@ -353,7 +353,11 @@ def parse_tooltip(woerter: list[Word]) -> dict[str, int | None]:
 def _name_im_tooltip(woerter: list[Word]) -> str:
     """Die zwei Namenszeilen über "Depth:" — "Azurite Cavity, Fungal Caverns"."""
     woerter = _ganze_woerter(woerter)
-    tiefe = next((w for w in woerter if w.text.lower().startswith("dept")), None)
+    # "Depth:" beginnt seine Zeile. Das Biom "Abyssal Depths" tut das nicht;
+    # damit verwechselt, blieb von "Haunted Remains, Abyssal Depths" nur
+    # "Remains" (2026-12-24 bis 2026-12-26, jedes Mal).
+    tiefe = next((w for w in woerter if w.text.lower().startswith("dept")
+                  and not any(v.x < w.x and abs(v.y - w.y) < w.h * 0.6 for v in woerter)), None)
     if tiefe is None:
         return ""
     oben = sorted((w for w in woerter if w.y + w.h < tiefe.y and w.x >= tiefe.x - tiefe.h),
@@ -364,8 +368,11 @@ def _name_im_tooltip(woerter: list[Word]) -> str:
             zeilen[-1].append(w)
         else:
             zeilen.append([w])
-    texte = [" ".join(w.text for w in sorted(z, key=lambda w: w.x)) for z in zeilen[-2:]]
-    return ", ".join(t.title() for t in texte if re.fullmatch(r"[A-Za-z' \-]{4,}", t))
+    texte = [" ".join(w.text for w in sorted(z, key=lambda w: w.x)) for z in zeilen]
+    # Erst aussortieren, dann die letzten zwei: Zwischen Biom und "Depth:"
+    # kam auch einmal eine einzelne "1" an.
+    texte = [t.title() for t in texte if re.fullmatch(r"[A-Za-z' \-]{4,}", t)]
+    return ", ".join(texte[-2:])
 
 
 def vote(lesungen: list[dict[str, int | None]]) -> dict[str, int | None]:
@@ -609,7 +616,9 @@ def read_node(bild: QImage, tooltip: Tooltip | None,
         return {}
     ausschnitt = bild.copy(tooltip.rect.intersected(bild.rect()))
     lesungen = [erkennen(_skaliert(ausschnitt, s)) for s in _SKALEN_TOOLTIP]
-    namen = Counter(n for n in map(_name_im_tooltip, lesungen) if n)
+    namen = [n for n in map(_name_im_tooltip, lesungen) if n]
+    # Vollständige zuerst: Knoten und Biom.
+    namen = Counter([n for n in namen if "," in n] or namen)
     werte = [parse_tooltip(w) for w in lesungen]
     tiefe = vote(werte)["node_depth"]
     level = vote(werte)["node_level"]

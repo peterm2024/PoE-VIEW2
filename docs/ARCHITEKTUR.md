@@ -10899,7 +10899,8 @@ rein"). Vorher fünf gleich aussehende weiße Zeilen mit rotem Rahmen.
 Jetzt gegliedert: groß und rot "NOT RESTOCKED", je Vorrat eine Zeile
 (Symbol, Name, Zahl, ✓/✗) in den Stufen der Kacheln, klein und grau der
 Ausweg, darunter das Gelesene mit farbigem ✓/✗. Nur dieser Hinweis ist
-Rich Text; `Notice.text` behält die schlichte Fassung (Tests). Farben
+Rich Text; `Notice.text` behält die schlichte Fassung (Tests). Gemalt wird
+sofort (`paint_now`), bis dahin ist er durchsichtig (FALLSTRICKE #132). Farben
 gegen den Grund #14181d gerechnet: Rot #ff7b6b 7,0, Gelb #ffd166 12,4,
 Grün #86d67a 10,1, Grau #aab3bd 8,4 : 1 (DASH_BAD als Schrift nur 4,1).
 
@@ -11137,7 +11138,9 @@ Zusammensetzen heißt Vereinigen.
   Was von beidem, sagt die Karte (`_verbunden`, FALLSTRICKE #130): Zum
   besuchten führt ein gelber Weg, oder er zeigt die goldene Spirale; ein
   Ring allein beweist nichts, den bekommt beim Zeigen jeder erreichbare.
-  Nur ein besuchter wird zum Standort, zum anderen führt der Klick nicht. Ohne Tooltip entscheiden die bekannten Seitenwege:
+  Um einen unerreichbaren liegt keiner; das zählt nur, wenn der Tooltip
+  nicht verschoben sein kann. Nur ein besuchter wird zum Standort, zum
+  anderen führt der Klick nicht. Ohne Tooltip entscheiden die bekannten Seitenwege:
   der größere Teil muss passen, und zwar nur an einer Stelle. Ein bekannter
   Weg, der im Bild fehlt, spricht dagegen, außer Tooltip oder Bedienung
   verdecken ihn. Widersprechen sich beide, wird das Bild verworfen.

@@ -3072,8 +3072,54 @@ kein Weg führt. Nebenbei wanderte der Standort auf der Mini-Karte dorthin.
 **Behoben:** Es zählt der gelbe Weg am Knoten (`delve_map._verbunden`). An
 29 Bildern: alle 16 besuchten erkannt, von 13 unbesuchten 11 als solche,
 zwei unklar, keiner falsch. Bei "unklar" nennt der Hinweis beide
-Möglichkeiten, und das Bild wird aufgehoben. Ein Bild eines wirklich
-unerreichbaren Knotens lag nicht vor; geprüft ist an erreichbaren.
+Möglichkeiten, und das Bild wird aufgehoben.
+
+**Nachtrag, selber Tag:** Geprüft war das nur an erreichbaren Knoten; von
+einem unerreichbaren gab es kein Bild. Peters fünf Klicks darauf kamen alle
+als "unklar" heraus: Um einen unerreichbaren Knoten legt das Spiel beim
+Zeigen gar keinen Ring, und ohne Ring hatte ich nichts behauptet. Jetzt
+genügt es, wenn der Tooltip an seinem Platz steht (nicht am Rand des
+Fensters, nicht unter einem besuchten Knoten). Alle fünf richtig, die 16
+besuchten unverändert.
 
 **Lehre:** Fehlt ein Merkmal, beweist das nur, was fehlt, nicht den ersten
 Grund, der einem dazu einfällt.
+
+## 131. "Haunted Remains, Abyssal Depths" kam als "Remains" in die Delve-Liste
+
+**Symptom (2026-12-24 bis 2026-12-26):** Im Biom Abyssal Depths fehlte
+immer das Biom und das erste Wort des Knotens: "Remains", "Vault",
+"Cavity". Damit fehlten auch Azurite-Symbol und Boss, und jeder Klick
+hob ein Bild von 5 MB auf.
+
+**Ursache:** Der Name steht über "Depth:", gesucht als erstes Wort, das
+mit "dept" beginnt. Das war "DEPTHS" im Biom; was links davon oder auf
+derselben Höhe steht, zählt nicht zum Namen. Zweiter Fall: Zwischen Biom
+und "Depth:" kam eine einzelne "1" an, galt als letzte Zeile und
+verdrängte den Knoten ("Fungal Caverns").
+
+**Behoben:** "Depth:" muss seine Zeile beginnen. Zeilen, die kein Name
+sein können, fallen weg, bevor die letzten zwei gezählt werden, und ein
+vollständiger Name schlägt einen halben. An allen 29 Bildern mit Tooltip
+stimmt der Name.
+
+**Lehre:** Ein Suchwort gegen alle Werte prüfen, die daneben stehen
+können. Die Biome waren bekannt.
+
+## 132. Hinweis am Delve-Ring zeigte erst den vorigen Text
+
+**Symptom (Peter, 2026-12-26):** "wird zuerst noch der alte dargestellt und
+dann sichtbar durch den neuen ersetzt".
+
+**Ursache:** Qt malt ein Fenster erst, wenn die Ereignisschleife wieder
+läuft. Nach dem Hinweis baut sich aber das Delve-Fenster neu auf. Stand der
+vorige Hinweis noch, sprang er mit altem Text an die neue Stelle und blieb
+so lange stehen (gemessen: auch 200 ms später noch das alte Bild).
+
+**Behoben:** Durchsichtig stellen, Text setzen, zeigen, sofort malen
+(`delve_ring.paint_now`), dann sichtbar machen; zusammen rund 6 ms.
+`repaint()` allein genügt nicht: Nach `show()` malt Qt erst, wenn Windows
+WM_PAINT geschickt hat, und das erzwingt `UpdateWindow`.
+
+**Falle beim Messen:** `PrintWindow` stößt selbst ein WM_PAINT an, und das
+alte Verhalten sah damit richtig aus. `BitBlt` vom Fenster tut das nicht.

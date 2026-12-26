@@ -61,6 +61,48 @@ BESUCHT = [w("AZURITE", 945, 591), w("VAULT", 1041, 591), w("ABYSSAL", 945, 630)
            w("CONTAINS", 945, 757, 100), w("AZURITE", 1058, 757)]
 
 
+def _tooltip(*zeilen: str) -> list[o.Word]:
+    """Zeilen untereinander, jedes Wort einzeln, wie die Erkennung sie liefert."""
+    worte = []
+    for i, zeile in enumerate(zeilen):
+        x = 18
+        for wort in zeile.split():
+            worte.append(o.Word(wort, x, 30 + 38 * i, 12 * len(wort), 18))
+            x += 12 * len(wort) + 8
+    return worte
+
+
+UNTEN = ("Depth: 92", "Monster Level: 79", "Cost: 358 Sulphite")
+
+
+def test_the_biome_abyssal_depths_is_not_the_depth_line() -> None:
+    """Aus "Haunted Remains, Abyssal Depths" wurde "Remains"."""
+    woerter = _tooltip("HAUNTED REMAINS", "ABYSSAL DEPTHS", *UNTEN)
+    for reihe in (woerter, woerter[::-1]):
+        assert o._name_im_tooltip(reihe) == "Haunted Remains, Abyssal Depths"
+    # Auch wenn "Depth:" selbst nicht ankam: kein halber Name.
+    assert o._name_im_tooltip([w for w in woerter if w.text != "Depth:"]) == ""
+
+
+def test_a_stray_mark_is_not_a_name() -> None:
+    """Zwischen Biom und "Depth:" kam eine "1" an, der Knoten fiel weg."""
+    woerter = _tooltip("AZURITE CAVITY", "FUNGAL CAVERNS", "1", *UNTEN)
+    assert o._name_im_tooltip(woerter) == "Azurite Cavity, Fungal Caverns"
+
+
+def test_a_complete_name_beats_a_partial_one(qapp) -> None:
+    """Real las eine von vier Größen "REN/IAINS" statt "REMAINS". Auch wenn
+    es die Mehrheit ist: Der ganze Name gilt."""
+    ganz = _tooltip("HAUNTED REMAINS", "ABYSSAL DEPTHS", *UNTEN)
+    halb = _tooltip("HAUNTED REN/IAINS", "ABYSSAL DEPTHS", *UNTEN)
+    lesungen = iter([halb, ganz, halb, halb])
+    bild = QImage(600, 400, QImage.Format.Format_RGB32)
+    bild.fill(0)
+    tooltip = o.find_tooltip(ganz)
+    assert o.read_node(bild, tooltip, lambda _b: next(lesungen))["node_name"] == \
+        "Haunted Remains, Abyssal Depths"
+
+
 def test_a_visited_node_names_no_cost() -> None:
     tooltip = o.find_tooltip(BESUCHT)
     assert tooltip.no_cost and (tooltip.depth.y, tooltip.last.y) == (679, 757)

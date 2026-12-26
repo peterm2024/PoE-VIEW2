@@ -6,7 +6,7 @@ import time
 from datetime import datetime, timedelta
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -17,7 +17,8 @@ from poe_view.services.delve_map import MineMap, Section
 from poe_view.services.delve_ocr import ScreenReading, Supplies
 from poe_view.ui import delve_tiles as dt
 from poe_view.ui import delve_window as dw
-from poe_view.ui.delve_ring import CursorRing
+from poe_view.ui import delve_ring
+from poe_view.ui.delve_ring import CursorRing, Notice
 
 T0 = datetime(2026, 12, 18, 15, 40, 0)
 
@@ -1519,6 +1520,48 @@ def test_the_restock_warning_is_coloured_and_easy_to_scan() -> None:
     # Das Gelesene darunter, maskiert; das Häkchen grün.
     assert "A &lt;b&gt; &amp; C" in html
     assert f'<span style="color:{dw._GRUEN}; font-weight:700">✓</span> 118 Sulphite' in html
+
+
+@pytest.mark.parametrize("noch_da", [False, True])
+def test_the_notice_never_shows_the_previous_text(qapp, monkeypatch, noch_da) -> None:
+    """Gemalt wird sofort, und zu sehen ist er erst danach (Peter,
+    2026-12-26: "zuerst noch der alte dargestellt"). Ohne Ereignisschleife
+    dazwischen: Nach dem Hinweis baut sich erst das Delve-Fenster neu auf.
+
+    Ein eben erst gezeigtes Fenster malt offscreen nie sofort, unter Windows
+    durch ``UpdateWindow`` schon (nativ gemessen, FALLSTRICKE #132); hier
+    zählt dann nur, dass ``paint_now`` an der richtigen Stelle kommt."""
+    verlauf = []
+    echt = delve_ring.paint_now
+    monkeypatch.setattr(delve_ring, "paint_now",
+                        lambda f: (verlauf.append(("jetzt", f.text)), echt(f)))
+
+    class Mitschrift(Notice):
+        def paintEvent(self, ereignis) -> None:  # noqa: N802 — Qt-Name
+            verlauf.append(("gemalt", self.text))
+            super().paintEvent(ereignis)
+
+        def show(self) -> None:
+            verlauf.append(("gezeigt", self.text))
+            super().show()
+
+        def setWindowOpacity(self, wert: float) -> None:  # noqa: N802 — Qt-Name
+            verlauf.append(("Deckkraft", wert))
+            super().setWindowOpacity(wert)
+
+    hinweis = Mitschrift()
+    hinweis.pop("alt", False, QPoint(300, 300))
+    qapp.processEvents()
+    if not noch_da:
+        hinweis.hide()
+        qapp.processEvents()
+    verlauf.clear()
+    hinweis.pop("neu", True, QPoint(500, 300))
+    assert verlauf[0] == ("Deckkraft", 0) and verlauf[-1] == ("Deckkraft", 1)
+    assert verlauf.index(("gezeigt", "neu")) < verlauf.index(("jetzt", "neu"))
+    assert ("gemalt", "alt") not in verlauf
+    assert not noch_da or ("gemalt", "neu") in verlauf
+    assert hinweis.isVisible() and hinweis.windowOpacity() == 1
 
 
 def test_the_notice_shows_the_coloured_form_only_when_held_back(qapp) -> None:

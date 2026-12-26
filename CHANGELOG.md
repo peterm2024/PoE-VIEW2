@@ -55,6 +55,13 @@ nach [SemVer](https://semver.org/lang/de/).
   führt: "already visited" oder "no path to this node yet". Die Mini-Karte
   setzt den Standort nicht mehr auf einen unerreichbaren Knoten.
 
+- **Delve-Ring: Knotennamen im Biom "Abyssal Depths" vollständig.** Aus
+  "Haunted Remains, Abyssal Depths" wurde "Remains", und das
+  Azurite-Symbol fehlte. Ältere Einträge behalten den kurzen Namen.
+
+- **Delve-Ring: Der Hinweis zeigt sofort den neuen Text** (Peter: "wird
+  zuerst noch der alte dargestellt"). Vorher stand kurz der vorige da.
+
 - **Delve-Ring: "no node under the mouse" trotz Knoten.** Kam der Tooltip
   nur in Bruchstücken an, fehlte der Knoten in der Liste. Steht
   "Sulphite" im Bild, sieht der Ring jetzt noch einmal größer nach.
