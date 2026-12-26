@@ -762,6 +762,8 @@ def test_series_of_knows_the_lab_the_mine_and_their_start() -> None:
     assert zk.series_of(_KAMMER_A, 83) == zk.LABYRINTH
     assert zk.series_of("Delve_Main", 34) == zk.DELVE
     assert zk.series_of("Delve_Main", 65) == zk.DELVE
+    assert zk.series_of("2_9_1", 61) == zk.AQUEDUCT
+    assert not zk.is_series_start("2_9_1", 61)      # kämpfen kann man dort gleich
     assert zk.series_of("MapWorldsAtoll", 77) is None
     assert zk.series_of("HideoutSlum", 60) is None
     assert zk.is_series_start(_PLAZA, 83)
@@ -851,6 +853,19 @@ def test_delve_nodes_share_the_kills_evenly_at_their_depth() -> None:
     assert (tiefen[65].runs, tiefen[65].run_kills) == (2, 600)
     assert tiefen[34].runs == 0
     assert records["Delve_Main"].stats(UNKNOWN).monsters_estimate == 300
+
+
+def test_blood_aqueduct_runs_share_the_kills_evenly() -> None:
+    """Abgelesen im ersten Aqueduct und in der ersten Map danach."""
+    stays = [_ort("2_9_1", 0, 4, 61, "a"), _hideout(4, 5), _ort("2_9_1", 5, 8, 61, "b"),
+             _hideout(8, 9), _ort("2_9_1", 9, 12, 61, "c"),
+             _hideout(12, 13), _karte("MapWorldsAtoll", 13, 20, "222")]
+    records = _katalog(stays)
+    zk.attribute_kills(records, stays, [_ablesung(0, 0, sekunde=10),
+                                        _ablesung(13, 1500, sekunde=10)])
+    stufe = records["2_9_1"].stats(UNKNOWN).by_level[61]
+    assert (stufe.runs, stufe.run_kills, stufe.monsters_estimate) == (3, 1500, 500)
+    assert records["MapWorldsAtoll"].stats(UNKNOWN).kills == 0
 
 
 def test_lab_and_a_map_in_one_reading_still_count_for_nothing() -> None:

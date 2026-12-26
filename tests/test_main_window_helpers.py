@@ -12386,6 +12386,33 @@ def test_without_the_speedrun_tick_every_chamber_rings(qapp, monkeypatch) -> Non
         _schliessen(win)
 
 
+def test_farming_the_blood_aqueduct_rings_only_once(qapp, monkeypatch) -> None:
+    """Peter, 2026-12-26, beim Gem-Leveln mit dem Controller: "Momentan
+    erscheint jetzt immer das Kills-Fenster." Eine Ruhezone als Startpunkt
+    gibt es dort nicht, das Häkchen steht am ersten Aqueduct selbst."""
+    aqueduct = ("The Blood Aqueduct", "2_9_1", 61)
+    win, gongs = _kill_fenster(qapp, monkeypatch, erinnern=True)
+    try:
+        _betritt_mit_seed(win, *aqueduct, "a")
+        haken = win._kills_popup.speedrun_check
+        assert gongs == [1] and not haken.isHidden() and haken.isChecked()
+        assert "while I farm the Blood Aqueduct" in haken.text()
+        for seed in ("b", "c"):
+            _betritt_mit_seed(win, "Highgate", "2_9_town", 60, "1")
+            _betritt_mit_seed(win, *aqueduct, seed)
+        assert gongs == [1]
+        _betritt_mit_seed(win, "Atoll", "MapWorldsAtoll", 77, "222")
+        assert gongs == [1, 1] and haken.isHidden()
+        _betritt_mit_seed(win, *aqueduct, "d")
+        assert gongs == [1, 1, 1]
+        haken.setChecked(False)                   # doch jedes Mal erinnern
+        _betritt_mit_seed(win, *aqueduct, "e")
+        assert len(gongs) == 4 and not haken.isHidden() and not haken.isChecked()
+    finally:
+        win._kills_popup and win._kills_popup.close()
+        _schliessen(win)
+
+
 def test_delve_nodes_stay_quiet_after_the_mine_base(qapp, monkeypatch) -> None:
     win, gongs = _kill_fenster(qapp, monkeypatch, erinnern=True)
     try:
@@ -12821,6 +12848,18 @@ def test_already_in_a_map_at_start_rings_with_a_short_yellow_reminder(qapp, monk
         assert gongs == [1, 1]
         assert popup.border_color == kills_reminder.RAHMEN_FARBE
         assert popup._timer.interval() == kills_reminder.AUTO_HIDE_MS
+    finally:
+        win._kills_popup and win._kills_popup.close()
+        _schliessen(win)
+
+
+def test_a_start_in_the_blood_aqueduct_offers_the_tick_too(qapp, monkeypatch, tmp_path) -> None:
+    win, gongs = _start_in_map(qapp, monkeypatch, tmp_path, [
+        (1, "2_9_1", 61, "The Blood Aqueduct", "55")])
+    try:
+        assert gongs == [1] and not win._kills_popup.speedrun_check.isHidden()
+        _betritt_mit_seed(win, "The Blood Aqueduct", "2_9_1", 61, "66")
+        assert gongs == [1]
     finally:
         win._kills_popup and win._kills_popup.close()
         _schliessen(win)

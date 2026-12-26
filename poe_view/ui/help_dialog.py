@@ -355,7 +355,10 @@ in between over your Labyrinth runs (row <i>Labyrinth runs</i>, one
 line per Labyrinth difficulty) or
 over the Delve nodes (on each depth's row). A death in the Labyrinth
 counts as a run of its own. Untick it to be reminded in every chamber
-or node; the choice holds until you close PoE-VIEW2.</p>
+or node; the choice holds until you close PoE-VIEW2. Farming the
+<b>Blood Aqueduct</b> works the same way: the reminder with the tick comes
+in the first instance, then stays quiet until you enter another combat
+zone, and the kills are split over your runs.</p>
 <p><b>Labyrinth best times:</b> when Izaro falls, a window at the top
 left shows your time, your last 10 runs (fastest first) and your three
 fastest ever for that difficulty, with
@@ -618,7 +621,8 @@ rolls; one more plays a deep organ chord. For slots without a list
 PoE-VIEW2 works out what counts from what the character wears: life and
 resistances, the defence type of its armour, the damage type of its main
 skill and its weapon types. Links count too: 3-links up to level 20,
-4-links up to level 30, 5- and 6-links always.</p>
+4-links up to level 30, 5- and 6-links always. Gear you have worn since
+starting PoE-VIEW2 is never announced when you take it off.</p>
 <p>While the game runs, the new finds also appear <b>side by side in a
 window over the game</b>, right of the life globe and above the flasks,
 each with all its mods and tier bars — one glance tells you which items

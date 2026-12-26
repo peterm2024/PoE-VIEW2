@@ -44,7 +44,7 @@ from poe_view.ui.delve_ring import RING_PX
 
 # Das Blood Aqueduct: immer (Peter: "schöne Farm-Gegend"). Kennungen aus
 # Peters Client.txt (59 Besuche, Gebietsstufe 61).
-BLOOD_AQUEDUCT = "2_9_1"
+BLOOD_AQUEDUCT = zone_catalog.AQUEDUCT_ID
 # Die Karui Shores, Stadt des Epilogs — erst nach dem Ende der Kampagne
 # erreichbar (196 Besuche, Gebietsstufe 69).
 KARUI_SHORES = "2_11_endgame_town"

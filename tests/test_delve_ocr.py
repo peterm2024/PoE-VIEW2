@@ -3,6 +3,7 @@ was aus den Wörtern wird. Die Wortlagen stammen aus echten Lesungen von
 Peters Screenshots (2026-12-20), die Bilder selbst liegen nicht im Repo."""
 
 import sys
+from collections import Counter
 
 import pytest
 from PySide6.QtCore import QPoint
@@ -538,7 +539,7 @@ def test_with_the_inventory_open_everything_is_read_further_left(qapp) -> None:
 def test_the_corner_counts_only_while_the_chart_is_in_the_middle(qapp) -> None:
     # Unter dem Inventar ist eine Zahl oben rechts keine Säule.
     assert o.read_image(*_seitlich(ecke="777")).sulphite == 20376
-    assert o.read_image(*_seitlich(1117, ecke="777")).sulphite == 777
+    assert o.read_image(*_seitlich(1117, "", ecke="777")).sulphite == 777
     # Vor hellem Gestein ungelesen (2026-12-24, 15:15:30): die auf der Karte.
     assert o.read_image(*_seitlich(1117, "4.571")).sulphite == 4571
 
@@ -546,13 +547,67 @@ def test_the_corner_counts_only_while_the_chart_is_in_the_middle(qapp) -> None:
 def test_the_gauge_on_the_chart_gives_no_doubtful_number(qapp) -> None:
     bild, _ = _seitlich()
     tooltip = o.Tooltip(w("DEPTH:", 1200, 400), w("COST:", 1200, 530))
-    assert o._read_chart_gauge(bild, 837, tooltip, lambda _b: [w("376", 0, 0)]) is None
-    assert o._read_chart_gauge(bild, 837, None, lambda _b: [w("376", 0, 0)]) == 376
+    assert o._read_chart_gauge(bild, 837, tooltip, lambda _b: [w("376", 0, 0)])[0] is None
+    assert o._read_chart_gauge(bild, 837, None, lambda _b: [w("376", 0, 0)])[0] == 376
     # "I" und "II" sind Knoten; steht eins direkt vor der Zahl, ist sie strittig.
-    assert o._read_chart_gauge(bild, 837, None, lambda _b: [w("II", 0, 0), w("3.925", 50, 0)]) == 3925
-    assert o._read_chart_gauge(bild, 837, None, lambda _b: [w("II", 0, 0)]) is None
+    assert o._read_chart_gauge(bild, 837, None, lambda _b: [w("II", 0, 0), w("3.925", 50, 0)])[0] == 3925
+    assert o._read_chart_gauge(bild, 837, None, lambda _b: [w("II", 0, 0)])[0] is None
     wechselnd = iter(["3.925", "13.925", "13.925"] * 9)
-    assert o._read_chart_gauge(bild, 837, None, lambda _b: [w(next(wechselnd), 0, 0)]) is None
+    assert o._read_chart_gauge(bild, 837, None, lambda _b: [w(next(wechselnd), 0, 0)])[0] is None
+
+
+def test_both_gauges_check_each_other(qapp) -> None:
+    """9.702 am 2026-12-26 um 18:50:46: Der Kristall dahinter machte daraus
+    oben rechts dreimal 29.702, auf der Karte stand achtmal 9.702."""
+    ecke, karte = Counter({29702: 3, 9702: 1}), Counter({9702: 8})
+    assert o._beide_saeulen((29702, ecke), (9702, karte)) == 9702
+    # Von der Karte fehlte manchmal die führende 1: Dann hilft oben rechts,
+    # und steht es unentschieden, gilt keine.
+    assert o._beide_saeulen((17160, Counter({17160: 8})), (None, Counter({7160: 5}))) == 17160
+    assert o._beide_saeulen((17160, Counter({17160: 8})), (7160, Counter({7160: 8}))) is None
+    assert o._beide_saeulen((None, Counter()), (4571, Counter({4571: 8}))) == 4571
+    assert o._beide_saeulen((None, Counter()), (None, Counter())) is None
+    # Und im ganzen Bild: zwei gleich sichere Zahlen ergeben keine.
+    assert o.read_image(*_seitlich(1117, "9.702", ecke="9.702")).sulphite == 9702
+    assert o.read_image(*_seitlich(1117, "9.702", ecke="29.702")).sulphite is None
+
+
+def _leiste(davor: int | None, ziffer: str = "#fefefe", grund: int = 12) -> QImage:
+    """Eine Vorratszeile, 70x36: "I" in dieser Helligkeit, dann eine Ziffer."""
+    bild = QImage(70, 36, QImage.Format.Format_RGB32)
+    bild.fill(QColor(grund, grund, grund))
+    maler = QPainter(bild)
+    if davor is not None:
+        maler.fillRect(14, 8, 3, 18, QColor(davor, davor, davor))
+    maler.fillRect(24, 10, 3, 12, QColor(ziffer))
+    maler.end()
+    return bild
+
+
+@pytest.mark.parametrize("hell", [93, 157])
+def test_a_numeral_shining_through_is_covered(qapp, hell) -> None:
+    """Peter, 2026-12-26, drei Ausschnitte mit "I", "II" und "III" vor 2.504:
+    "Gerade gesehen, das kann auch schief gehen"."""
+    bild = o._ohne_durchschein(_leiste(hell), 1)
+    assert max(qGray(bild.pixel(x, y)) for x in range(22) for y in range(36)) < 20
+    assert [qGray(bild.pixel(x, 15)) for x in (24, 25, 26)] == [254] * 3
+
+
+def test_nothing_to_cover_leaves_the_picture_alone(qapp) -> None:
+    leer, rot = _leiste(None), _leiste(93, ziffer="#fe0000")
+    assert o._ohne_durchschein(leer, 1) is leer
+    # Eine rote Null hat keine weiße Ziffer, an der sich der Rand fände.
+    assert o._ohne_durchschein(rot, 1) is rot
+
+
+def test_a_covered_number_gets_a_second_look(qapp, monkeypatch) -> None:
+    """14:17:44 am 2026-12-24: heller Untergrund, kein "I", und abgedeckt
+    waren die 11/12 Flares weg."""
+    bild, erkennen = _seitlich()
+    leer = QImage(70, 36, QImage.Format.Format_RGB32)
+    leer.fill(QColor("black"))
+    monkeypatch.setattr(o, "_ohne_durchschein", lambda _b, _f: leer)
+    assert o.read_supplies(bild, erkennen) == o.Supplies(1105, (12, 12), (4, 4))
 
 
 def test_the_map_is_read_where_the_chart_is(qapp, monkeypatch) -> None:

@@ -3181,3 +3181,33 @@ Endzustand).
 im laufenden Programm aus. Damit ließ sich der hängende Zustand lesen,
 ohne ihn durch einen Neustart zu verlieren. Vorher an einem
 Wegwerf-Prozess testen, und das Skript nur lesen lassen.
+
+## 136. Aus 9.702 Sulphite wurden 29.702
+
+**Symptom (Peter, 2026-12-26):** In der Delve-Liste kosteten zwei Knoten
+20.000 und 20.323 Sulphite.
+
+**Ursache:** Hinter der Zahl oben rechts scheint die Spielwelt durch. Ein
+blauer Kristall links daneben kam als "2" an, dreimal von vier Lesungen
+mit Ergebnis. Mehrheit unter Lesungen DERSELBEN Stelle hilft dagegen
+nicht, der Untergrund täuscht alle gleich. Die Zahl auf der Karte war
+achtmal richtig, wurde aber nur gefragt, wenn oben rechts nichts ankam.
+
+**Behoben:** `delve_ocr._beide_saeulen` vergleicht beide Stellen bei jedem
+Bild. Bei Widerspruch gilt, was über beide mindestens doppelt so oft
+gelesen wurde, sonst nichts. Von 91 aufgehobenen Bildern änderte sich
+genau dieses eine, es kostet rund 50 ms je Bild im Hintergrund.
+
+**Nicht einfach der Karte glauben:** Bei 17.160 verlor sie in fünf von acht
+Lesungen die führende 1, und ein "I" eines Knotens davor machte aus 3.925
+schon 13.925.
+
+**Dasselbe beim Vorrat:** Hinter Azurite, Flares und Dynamit liegen Knoten
+mit "I", "II", "III"; vor 2.504 lasen vier von acht Versuchen 12.504. Eine
+zweite Stelle gibt es hier nicht, aber einen Helligkeitsunterschied: Ziffern
+254, Durchscheinendes 93 bis 157. `_ohne_durchschein` deckt alles vor der
+ersten weißen Ziffer ab. Bleibt die Zahl dann ungelesen, zählt das
+unveränderte Bild: Heller Untergrund ohne "I" (98) ist nicht dunkler als
+das schwächste "I". 528 nachgestellte Zahlen: vorher 5 falsch und 41
+ungelesen, jetzt keine falsch und eine ungelesen; an den 91 echten Bildern
+änderte sich nichts.

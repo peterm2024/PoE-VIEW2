@@ -704,6 +704,10 @@ class MainWindow(QMainWindow):
         # das Item im Inventar liegt. Nur im Speicher — nach einem
         # Neustart ist der Moment vorbei, in dem es zählte.
         self._good_finds: dict[str, dict[str, good_finds.Verdict]] = {}
+        # Kennungen, die in dieser Sitzung getragen bzw. schon als Fund
+        # gemeldet wurden (§_note_good_finds).
+        self._worn_ids: set[str] = set()
+        self._announced_ids: set[str] = set()
         # Prioritätenlisten je Platz (§4.69), je Konto beim ersten Bedarf.
         self._slot_priorities: dict[str, slot_priorities.SlotPriorities] = {}
         self._slot_priorities_account: str | None = None
@@ -6237,7 +6241,19 @@ class MainWindow(QMainWindow):
         (``stale_baseline``) — sonst schlüge das halbe Inventar an, das
         dort schon lag.
 
+        **Eigene Ausrüstung ist auch im Inventar kein Fund** (Peter,
+        2026-12-26: "wenn ich Gegenstände, die ich angezogen habe, ins
+        Inventar lege, der Good-Find-Event kommt"). Beim Umziehen fehlt ein
+        Teil leicht in einem Abruf — am Mauszeiger, in der Truhe, an der
+        Werkbank — und galt beim nächsten als neu. Was einmal getragen
+        wurde, wird deshalb nie gemeldet, und ein schon gemeldeter Fund
+        nicht noch einmal, wenn er nach einer Pause zurückkommt. Liegt er
+        dagegen durchgehend im Inventar und bekommt neue Mods, meldet er
+        sich wie bisher.
+
         Gibt alle neuen Funde zurück, in der Reihenfolge des Inventars."""
+        self._worn_ids |= {item.id for item in (*(previous_items or []), *items)
+                           if item.id and item.inventoryId in EQUIPPED_SLOTS}
         gefunden = self._good_finds.setdefault(name, {})
         vorhanden = {item.id for item in items if item.id}
         for kennung in [k for k in gefunden if k not in vorhanden]:
@@ -6248,13 +6264,18 @@ class MainWindow(QMainWindow):
         funde: list[tuple[Item, good_finds.Verdict]] = []
         wuensche = self._wishes_for(name, items)
         listen = self._priorities_for(name)
+        vorher = {item.id for item in previous_items or []}
         for item in mod_collection.fresh_items(items, previous_items or []):
-            if item.inventoryId != "MainInventory" or not item.id:
+            if (item.inventoryId != "MainInventory" or not item.id
+                    or item.id in self._worn_ids):
                 continue
             urteil = good_finds.evaluate(item, level, self._mod_knowledge, wuensche, listen)
             if urteil.worth == good_finds.NOTHING:
                 continue
-            gefunden[item.id] = urteil
+            gefunden[item.id] = urteil              # die Farbe in der Tabelle
+            if item.id in self._announced_ids and item.id not in vorher:
+                continue
+            self._announced_ids.add(item.id)
             log.info("Guter Fund (%s, Stufe %d): %s %s — %s", name, urteil.worth,
                      item.name, item.typeLine, "; ".join(urteil.reasons))
             funde.append((item, urteil))
@@ -6744,7 +6765,9 @@ class MainWindow(QMainWindow):
         Häkchen "Speedrun". Ist es gesetzt, bleibt es in den Kammern bzw.
         Knoten still, und erst die erste Kampfzone außerhalb der Serie
         gongt wieder. Die Ablesungen davor und danach verteilt der
-        Katalog auf die Runs (§zone_catalog._attribute_series)."""
+        Katalog auf die Runs (§zone_catalog._attribute_series). Das Blood
+        Aqueduct hat keinen Startpunkt: Dort trägt das Fenster der ersten
+        Instanz das Häkchen, ohne Häkchen das jeder weiteren."""
         beobachter = self._zone_watcher
         if beobachter is None:
             return
@@ -6769,8 +6792,15 @@ class MainWindow(QMainWindow):
             return
         kills_reminder.play_gong()
         self._kills_reminder_popup().pop(zone_name, kills_reminder.target_screen(self.screen()),
-                                         go=self._go_session)
+                                         go=self._go_session, **self._aqueduct_tick(serie))
         self._maybe_pop_go_button(area_id)
+
+    def _aqueduct_tick(self, serie: str | None) -> dict:
+        """Das Häkchen "Speedrun" für ``pop``, nur im Blood Aqueduct: Lab und
+        Delve haben es am Startpunkt, in Kammern und Knoten fehlt es."""
+        if serie != zone_catalog.AQUEDUCT:
+            return {}
+        return {"series": serie, "speedrun": self._speedrun_on(serie)}
 
     def _kills_reminder_wanted(self, serie: str | None) -> bool:
         """Eingeschaltet, und der Ring zählt nicht schon selbst. Peter,
@@ -6918,7 +6948,7 @@ class MainWindow(QMainWindow):
         kills_reminder.play_gong()
         self._kills_reminder_popup().pop(letzter.name,
                                          kills_reminder.target_screen(self.screen()),
-                                         late=True)
+                                         late=True, **self._aqueduct_tick(self._kills_series))
 
     # --- Labyrinth: Bestenliste und Stoppuhr (§lab_runs, §lab_board) ---- #
 

@@ -118,6 +118,14 @@ _VERSUCHE = ((1.5, None), (2, None), (3, None), (4, None),
 # Dasselbe für rote Schrift (§_nur_rot).
 _VERSUCHE_ROT = ((3, 80), (3, 100), (4, 80), (4, 120))
 _MAX_VORRAT = 30
+# Weiß genug für eine Ziffer, und so hoch ist sie mindestens (gemessen: 12
+# Pixel bei 1440 Zeilen; der Punkt hat 2).
+_WEISS = 180
+_ZIFFER_HOCH = 8
+# Ab hier scheint etwas durch: Das dunkelste "I" kam auf 93, die leere Leiste
+# auf höchstens 26. Heller Untergrund allein erreicht 98, trennen lässt sich
+# das also nicht.
+_SCHEIN = 60
 _RAND = 40
 
 
@@ -428,7 +436,7 @@ def read_image(bild: QImage, erkennen: Recognizer | None = None) -> ScreenReadin
     Spielfensters. ``erkennen`` ist für Tests austauschbar."""
     if bild.isNull():
         return ScreenReading()
-    ecke = read_corner(bild.copy(corner_rect(bild.width(), bild.height())), erkennen)
+    ecke, stimmen = _corner(bild.copy(corner_rect(bild.width(), bild.height())), erkennen)
     mitte = chart_middle(bild, erkennen)
     tooltip, kosten_da = None, False
     for skala in (*_SKALEN_GANZ, _SKALA_NACHSEHEN):
@@ -442,9 +450,9 @@ def read_image(bild: QImage, erkennen: Recognizer | None = None) -> ScreenReadin
         kosten_da |= any(re.match(r"s.lphite", w.text, re.IGNORECASE) for w in woerter)
     if mitte != bild.width() / 2:
         # Oben rechts liegt jetzt das Inventar oder die Karte, nicht die Säule.
-        ecke = ScreenReading()
-    if ecke.sulphite is None:
-        ecke = ecke._replace(sulphite=_read_chart_gauge(bild, mitte, tooltip, erkennen))
+        ecke, stimmen = ScreenReading(), Counter()
+    ecke = ecke._replace(sulphite=_beide_saeulen(
+        (ecke.sulphite, stimmen), _read_chart_gauge(bild, mitte, tooltip, erkennen)))
     knoten = read_node(bild, tooltip, erkennen)
     try:
         karte = read_chart(bild, tooltip and (tooltip.depth.x, tooltip.depth.y),
@@ -463,38 +471,62 @@ def read_image(bild: QImage, erkennen: Recognizer | None = None) -> ScreenReadin
 
 def read_corner(bild: QImage, erkennen: Recognizer | None = None) -> ScreenReading:
     """Sulphite, Tiefe und Monsterlevel aus dem Ausschnitt ``corner_rect``."""
+    return _corner(bild, erkennen)[0]
+
+
+def _corner(bild: QImage, erkennen: Recognizer | None) -> tuple[ScreenReading, Counter[int]]:
+    """``read_corner``, dazu wie oft jede Sulphite-Zahl gelesen wurde."""
     erkennen = erkennen or recognize
     if bild.isNull():
-        return ScreenReading()
+        return ScreenReading(), Counter()
     faktor = bild.height() / _SAEULE[2]
     abstand, breite, hoehe = (round(x * faktor) for x in _SAEULE)
     saeule = bild.copy(QRect(bild.width() - abstand, 0, breite, hoehe))
-    felder = _read_gauge(saeule, faktor, erkennen)
+    sulphite, stimmen = _read_gauge(saeule, faktor, erkennen)
     breite, hoehe = (round(x * faktor) for x in _KARTENTEXT)
     text = bild.copy(QRect(bild.width() - breite, 0, breite, hoehe))
-    felder |= vote([parse_overlay(erkennen(_skaliert(text, s))) for s in _SKALEN])
-    return ScreenReading(**felder)
+    felder = vote([parse_overlay(erkennen(_skaliert(text, s))) for s in _SKALEN])
+    return ScreenReading(sulphite=sulphite, **felder), stimmen
 
 
 def _read_gauge(saeule: QImage, faktor: float, erkennen: Recognizer,
                 deuten: Callable[[list[Word]], dict[str, int | None]] = parse_sulphite,
                 waehlen: Callable[[list[dict[str, int | None]]], dict[str, int | None]] = vote,
-                ) -> dict[str, int | None]:
-    """Die eine Zahl links neben einer Sulphite-Säule."""
+                ) -> tuple[int | None, Counter[int]]:
+    """Die eine Zahl links neben einer Sulphite-Säule, und wie oft welche
+    gelesen wurde (§_beide_saeulen)."""
     lesungen = [deuten(erkennen(_skaliert(b, s)))
                 for b in (saeule, _mit_rand(saeule)) for s in _SKALEN_ZAHL]
-    felder = waehlen(lesungen)
-    if felder["sulphite"] is None:
-        felder = waehlen(lesungen + [
-            deuten(erkennen(_schwarzweiss(_skaliert(saeule, s / faktor), t)))
-            for s, t in _ZAHL_SW])
-    return felder
+    wert = waehlen(lesungen)["sulphite"]
+    if wert is None:
+        lesungen += [deuten(erkennen(_schwarzweiss(_skaliert(saeule, s / faktor), t)))
+                     for s, t in _ZAHL_SW]
+        wert = waehlen(lesungen)["sulphite"]
+    return wert, Counter(x["sulphite"] for x in lesungen if x["sulphite"] is not None)
+
+
+def _beide_saeulen(ecke: tuple[int | None, Counter[int]],
+                   karte: tuple[int | None, Counter[int]]) -> int | None:
+    """Dieselbe Zahl steht zweimal im Bild: oben rechts und auf der Karte.
+    Oben rechts scheint die Spielwelt durch, und ein blauer Kristall machte
+    am 2026-12-26 aus 9.702 dreimal 29.702 — in der Liste standen danach
+    20.323 Sulphite für einen Knoten (Peter: "Kannst du auch mal nachkucken,
+    was es mit den 20.323 und 20,000 Sulphite auf sich hat?"). Widersprechen
+    sich beide, gilt die Zahl, die über alles mindestens doppelt so oft
+    gelesen wurde wie die andere, sonst keine."""
+    (a, stimmen_a), (b, stimmen_b) = ecke, karte
+    if a is None or b is None or a == b:
+        return b if a is None else a
+    alle = stimmen_a + stimmen_b
+    mehr, weniger = sorted((a, b), key=lambda n: -alle[n])
+    log.info("Delve: Sulphite widerspricht sich (oben rechts %s, Karte %s)", a, b)
+    return mehr if alle[mehr] >= 2 * alle[weniger] else None
 
 
 def _read_chart_gauge(bild: QImage, mitte: float, tooltip: Tooltip | None,
-                      erkennen: Recognizer | None = None) -> int | None:
+                      erkennen: Recognizer | None = None) -> tuple[int | None, Counter[int]]:
     """Das Sulphite an der Säule der Karte: die einzige bei offenem Inventar,
-    sonst die zweite Quelle. Oben rechts scheint die Spielwelt durch, und vor
+    sonst die Gegenprobe (§_beide_saeulen). Oben rechts scheint die Spielwelt durch, und vor
     hellem Gestein blieb 4.571 am 2026-12-24 ungelesen; hier ist der Grund
     dunkel. Liegt der Tooltip darüber, lieber nichts als eine halb verdeckte
     Zahl."""
@@ -503,7 +535,7 @@ def _read_chart_gauge(bild: QImage, mitte: float, tooltip: Tooltip | None,
     kasten = QRect(round(mitte + x * faktor), round(y * faktor),
                    round(b * faktor), round(h * faktor))
     if tooltip is not None and tooltip.rect.intersects(kasten):
-        return None
+        return None, Counter()
 
     def deuten(woerter: list[Word]) -> dict[str, int | None]:
         # Die Knoten daneben tragen "I" und "II": keine Zahlen.
@@ -515,7 +547,7 @@ def _read_chart_gauge(bild: QImage, mitte: float, tooltip: Tooltip | None,
         zaehler = Counter(x["sulphite"] for x in lesungen if x["sulphite"] is not None)
         return vote(lesungen) if sum(n >= 2 for n in zaehler.values()) == 1 else {"sulphite": None}
     return _read_gauge(bild.copy(kasten), faktor, erkennen or recognize, deuten,
-                       unstrittig)["sulphite"]
+                       unstrittig)
 
 
 def read_supplies(bild: QImage, erkennen: Recognizer | None = None) -> Supplies:
@@ -532,7 +564,16 @@ def read_supplies(bild: QImage, erkennen: Recognizer | None = None) -> Supplies:
                                round(b * faktor), round(h * faktor)))
 
     def lesen(y: int, deuten: Callable[[str], object]):
-        ausschnitt = stelle(_VORRAT_X, y, _VORRAT_B, _VORRAT_H)
+        roh = stelle(_VORRAT_X, y, _VORRAT_B, _VORRAT_H)
+        ausschnitt = _ohne_durchschein(roh, faktor)
+        wert = lesen_aus(ausschnitt, deuten)
+        if wert is None and ausschnitt is not roh:
+            # Nur heller Untergrund: Abgedeckt gingen in einem von 91 Bildern
+            # die Flares verloren (2026-12-24, 14:17:44).
+            wert = lesen_aus(roh, deuten)
+        return wert
+
+    def lesen_aus(ausschnitt: QImage, deuten: Callable[[str], object]):
         werte = []
         for skala, schwelle in _VERSUCHE:
             teil = _skaliert(ausschnitt, skala / faktor)
@@ -578,6 +619,37 @@ def leads_home(bild: QImage, maus: QPoint, erkennen: Recognizer | None = None) -
     text = "".join(w.text.lower() for s in (1, 2)
                    for w in erkennen(_skaliert(bild.copy(kasten(*_KACHEL_TEXT)), s / faktor)))
     return bool(text) and "the" not in text
+
+
+def _ohne_durchschein(bild: QImage, faktor: float) -> QImage:
+    """Deckt alles links von der ersten weißen Ziffer ab. Die Leiste ist halb
+    durchsichtig, und Knoten dahinter tragen "I", "II" oder "III" — direkt vor
+    2.504 lasen am 2026-12-26 vier von acht Versuchen 12.504 (Peter: "Gerade
+    gesehen, das kann auch schief gehen"). Die Ziffern sind weiß (254), was
+    durchscheint, kam auf höchstens 157. Eine rote Null bleibt, wie sie ist.
+    Gibt es nichts abzudecken, kommt ``bild`` selbst zurück."""
+    vorher = bild
+    bild = bild.convertToFormat(QImage.Format.Format_RGB32)     # im Speicher BGRX
+    roh, zeile = bytes(bild.constBits()), bild.bytesPerLine()
+    anfang, oben, unten = None, bild.height(), -1
+    for x in range(bild.width()):
+        weiss = [y for y in range(bild.height())
+                 if min(roh[y * zeile + 4 * x:y * zeile + 4 * x + 3]) > _WEISS]
+        if not weiss:
+            anfang, oben, unten = None, bild.height(), -1
+            continue
+        anfang = x if anfang is None else anfang
+        oben, unten = min(oben, weiss[0]), max(unten, weiss[-1])
+        if unten - oben + 1 >= _ZIFFER_HOCH * faktor:
+            links = anfang - round(2 * faktor)      # der weiche Rand der Ziffer
+            if any(min(roh[y * zeile + 4 * i:y * zeile + 4 * i + 3]) > _SCHEIN
+                   for y in range(bild.height()) for i in range(links)):
+                maler = QPainter(bild)
+                maler.fillRect(0, 0, links, bild.height(), bild.pixelColor(links, 0))
+                maler.end()
+                return bild
+            break
+    return vorher
 
 
 def _nur_rot(bild: QImage) -> QImage:

@@ -8372,6 +8372,11 @@ Start-Area erscheint."
   Ruhezone (Plaza, Basis auf Stufe 34). Heist bleibt außen vor: Ein
   Contract ist eine Instanz wie eine Map, und Peter hat noch keinen
   gespielt ("Um Heist kümmern wir uns, wenn ich das anfange zu laufen").
+- *Blood Aqueduct* (2026-12-26, dritte Serie `AQUEDUCT`): Peter levelt
+  dort Gems mit dem Controller und kommt weder an den GO-Knopf noch an
+  "Skip". Eine Ruhezone als Startpunkt fehlt, deshalb trägt das Fenster
+  der ersten Instanz selbst das Häkchen (`_aqueduct_tick`), ohne Häkchen
+  das jeder weiteren. Aufgeteilt wird wie bei Delve, je Instanz gleich.
 - *Erinnerung* (`MainWindow._maybe_remind_kills`): `_kills_series` hält
   die Serie der letzten Kampfzone bzw. des letzten Startpunkts. Am
   Startpunkt gongt es nur, wenn die Serie wechselt — zurück übers Hideout
@@ -10069,6 +10074,12 @@ Stufe 3 wären Preise.
   Nicht beim ersten Abruf der Sitzung (`stale_baseline`, sonst schlüge
   das halbe Inventar an) und nicht für angelegte Ausrüstung (die erste
   Probe meldete Peters eigenen 5-Link-Brustpanzer).
+- *Kein Fund* ist, was in dieser Sitzung getragen wurde (`_worn_ids`), und
+  ein schon gemeldeter Fund, der nach einer Lücke zurückkommt
+  (`_announced_ids`). Verglichen wird nur mit dem vorigen Abruf, und beim
+  Umziehen fehlt ein Teil leicht in einem: Peters Handschuhe waren am
+  2026-12-26 um 20:55:11 weg und 28 s später "neu". Die Kennung bleibt
+  dabei gleich.
 - **Bewertet** werden identifizierte Magic/Rare-Items, deren Anforderung
   höchstens Charakter-Level + 5 ist und deren Verteidigungs- bzw.
   Waffenart zum Charakter passt (§4.67). Gezählt werden Explicit-Mods (nicht
@@ -11082,8 +11093,9 @@ das Bild auf, und das Schild zeigt "?".
 Inventar schiebt das Spiel sie 443 Pixel nach links. Abgelesen wird das an
 ihrer Überschrift, 7 ms je Bild; Vorrat, Kachel und Wege zählen ab dort.
 Oben rechts liegt dann das Inventar, deshalb kommt das Sulphite von der
-Säule auf der Karte selbst (`_read_chart_gauge`). Sie ist auch sonst die
-zweite Quelle, wenn die Zahl oben rechts nicht zu lesen ist. Unter dem
+Säule auf der Karte selbst (`_read_chart_gauge`). Sie ist auch sonst bei
+jedem Bild die Gegenprobe zur Zahl oben rechts (`_beide_saeulen`,
+FALLSTRICKE #136). Unter dem
 Tooltip oder bei zwei verschiedenen Lesungen gilt keine Zahl.
 
 - Fehlt etwas, bleibt der Ring rot stehen und fängt auch den zweiten Klick

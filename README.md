@@ -583,7 +583,9 @@ ring has seen it, greener where the depth pays more.
   tick. Ticked, the chambers and nodes stay quiet until you leave; the
   kills in between are split over your Labyrinth runs (a row of their
   own, per difficulty) or Delve nodes in the Zones window. Untick it to
-  be reminded in every chamber or node.
+  be reminded in every chamber or node. Farming the **Blood Aqueduct**
+  works the same way: one window in the first instance, then quiet until
+  you enter another combat zone.
   **GO >> button** (per session): tick it in the gong window or in
   *Settings > Zone Refresh*, and from then on a green **GO >>** button
   appears under the mouse with each gong — one click sends `/kills` to

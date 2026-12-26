@@ -394,6 +394,39 @@ def test_a_sold_find_is_forgotten_and_a_known_one_does_not_ring_again(qapp, monk
         _zu(win)
 
 
+def test_taking_off_your_own_gear_is_no_find(qapp, monkeypatch) -> None:
+    """Peter, 2026-12-26: "wenn ich Gegenstände, die ich angezogen habe, ins
+    Inventar lege, der Good-Find-Event kommt". Im Log fehlten die Handschuhe
+    in einem Abruf, 28 Sekunden später waren sie "neu"."""
+    win, orgel = _fenster(monkeypatch)
+    try:
+        # Schon der gespeicherte Stand vom letzten Mal zählt als getragen.
+        win._character_items["WitchOfPeter"] = [_ring("r0", TOLL, inventory="Ring")]
+        win._on_character_items("WitchOfPeter", [_ring("r1", TOLL, inventory="Ring")], False)
+        win._on_character_items("WitchOfPeter", [], False)            # am Mauszeiger
+        # Unterwegs an der Werkbank gewesen: andere Mods, selbe Kennung.
+        zurueck = [_ring("r0", TOLL), _ring("r1", [*TOLL, "+20 to Dexterity"])]
+        win._on_character_items("WitchOfPeter", zurueck, False)
+        assert orgel == [] and not win._good_finds["WitchOfPeter"]
+    finally:
+        _zu(win)
+
+
+def test_a_find_coming_back_keeps_its_colour_but_does_not_ring_again(qapp, monkeypatch) -> None:
+    win, orgel = _fenster(monkeypatch)
+    try:
+        win._on_character_items("WitchOfPeter", [], False)
+        win._on_character_items("WitchOfPeter", [_ring("r1", TOLL)], False)
+        win._on_character_items("WitchOfPeter", [], False)            # in der Truhe
+        win._on_character_items("WitchOfPeter", [_ring("r1", TOLL)], False)
+        assert orgel == [True] and "r1" in win._good_finds["WitchOfPeter"]
+        # Bleibt er liegen und bekommt neue Mods, ist das eine neue Nachricht.
+        win._on_character_items("WitchOfPeter", [_ring("r1", [*TOLL, "+20 to Dexterity"])], False)
+        assert orgel == [True, True]
+    finally:
+        _zu(win)
+
+
 def test_the_character_level_decides(qapp, monkeypatch) -> None:
     win, orgel = _fenster(monkeypatch, level=20)
     try:

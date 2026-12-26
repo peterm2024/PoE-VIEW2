@@ -152,6 +152,14 @@ def categorise(area_id: str) -> str:
 # nur über die Karte in der Basis (§zone_watcher._DELVE_BASE_LEVEL).
 _LAB_START_ID = "labyrinth_airlock"
 
+# Die dritte Serie hat keine Ruhezone als Start: Wer das Blood Aqueduct
+# farmt, öffnet eine Instanz nach der anderen. Peter, 2026-12-26: "Ich level
+# gerne Gems am Anfang im Blood-Aqueduct mit dem Controller … Momentan
+# erscheint jetzt immer das Kills-Fenster. … Wir sollten die
+# Speedrun-Checkbox hier auch aktivieren".
+AQUEDUCT_ID = "2_9_1"
+AQUEDUCT = "Blood Aqueduct"
+
 # Wohin die Lab-Runs gehen: eine eigene Zeile, nicht die Plaza. Die Plaza
 # steht bei JEDER Lab-Stufe auf Gebietslevel 33 (an Peters Log: das
 # Eternal Lab vom April und das Merciless Lab vom Dezember beide 33) —
@@ -164,9 +172,11 @@ LAB_RUNS_NAME = "Labyrinth runs"
 
 
 def series_of(area_id: str, level: int = 0) -> str | None:
-    """``LABYRINTH`` oder ``DELVE`` für den Startpunkt UND die Kampfzonen
-    einer Serie, sonst ``None``."""
+    """``LABYRINTH``, ``DELVE`` oder ``AQUEDUCT`` für den Startpunkt UND
+    die Kampfzonen einer Serie, sonst ``None``."""
     kennung = (area_id or "").strip()
+    if kennung == AQUEDUCT_ID:
+        return AQUEDUCT
     if kennung.lower() == _LAB_START_ID:
         return LABYRINTH
     gruppe = categorise(kennung)
@@ -809,7 +819,7 @@ def _attribute_series(records: dict[str, ZoneRecord], stays, beginn: datetime,
       schickt zurück in die Plaza; der nächste Versuch ist dann ein
       eigener Run.
     - **Delve:** Jeder Knoten (Tiefe und Seed) bekommt den gleichen Anteil,
-      bei seiner Tiefe."""
+      bei seiner Tiefe. Das Blood Aqueduct ebenso, je Instanz."""
     arten = {series_of(area_id, level) for area_id, level, _seed in karten}
     if len(arten) != 1 or None in arten:
         return
@@ -818,7 +828,7 @@ def _attribute_series(records: dict[str, ZoneRecord], stays, beginn: datetime,
            and (stay.area_id, stay.level, getattr(stay, "seed", "")) in karten):
         return
     art = arten.pop()
-    if art == DELVE:
+    if art != LABYRINTH:
         anteil = unterschied / len(karten)
         for (area_id, level, _seed), (_sekunden, stay) in karten.items():
             eintrag = records.get(area_id)

@@ -74,7 +74,12 @@ _HINWEIS_DIM = 0.3
 # Start-Area erscheint. Dann kann man individuell entscheiden, ob man in
 # dieser Session gegongt werden will oder nicht."
 SERIEN_ORT = {"Labyrinth": "the Labyrinth", "Delve": "the Azurite Mine"}
-SERIEN_EINHEIT = {"Labyrinth": "Labyrinth runs", "Delve": "Delve nodes"}
+SERIEN_EINHEIT = {"Labyrinth": "Labyrinth runs", "Delve": "Delve nodes",
+                  "Blood Aqueduct": "Blood Aqueduct runs"}
+# Das Blood Aqueduct verlässt man nach jeder Runde: Still bleibt es bis zur
+# ersten ANDEREN Kampfzone, "until I leave" wäre falsch.
+SERIEN_BIS = {"Blood Aqueduct": "while I farm the Blood Aqueduct"}
+SERIEN_DANACH = {"Blood Aqueduct": "the first other combat zone"}
 
 # Abstand vom oberen Bildschirmrand als Anteil der Höhe (§KillsReminder.pop).
 _OBEN_ANTEIL = 0.12
@@ -285,8 +290,8 @@ class KillsReminder(QWidget):
         aber der Spieler steckt womöglich mitten im Kampf — also nur ein
         kurzer, gelber Hinweis statt der roten Aufforderung.
 
-        ``series``: Der Startpunkt eines Labyrinths oder des Bergwerks
-        (§zone_catalog.series_of). Dann steht das Häkchen "Speedrun" da,
+        ``series``: Der Startpunkt eines Labyrinths oder des Bergwerks,
+        oder das Blood Aqueduct selbst (§zone_catalog.series_of). Dann steht das Häkchen "Speedrun" da,
         vorbelegt mit ``speedrun``.
 
         ``go``: Stand des GO-Knopfs dieser Sitzung (§go_button); ``None``
@@ -295,11 +300,12 @@ class KillsReminder(QWidget):
         self._serie = None
         if series is not None:
             self.speedrun_check.setChecked(speedrun)
+            ort = SERIEN_ORT.get(series, series)
             self.speedrun_check.setText(
-                f"Speedrun: no reminders until I leave {SERIEN_ORT.get(series, series)}")
+                f"Speedrun: no reminders {SERIEN_BIS.get(series, f'until I leave {ort}')}")
             self.speedrun_check.setToolTip(
-                "Type /kills here and once more in the first zone after "
-                f"{SERIEN_ORT.get(series, series)}.\nThe kills in between are "
+                "Type /kills here and once more in "
+                f"{SERIEN_DANACH.get(series, f'the first zone after {ort}')}.\nThe kills in between are "
                 f"split over your {SERIEN_EINHEIT.get(series, 'runs')} "
                 "(Zones window, column Monsters).")
         self.speedrun_check.setVisible(series is not None)

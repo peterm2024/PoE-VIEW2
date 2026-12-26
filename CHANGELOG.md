@@ -56,6 +56,17 @@ nach [SemVer](https://semver.org/lang/de/).
   geschlossenem Inventar wurde das Sulphite vor hellem Gestein manchmal
   nicht gelesen; dann gilt jetzt die Zahl an der Säule auf der Karte.
 
+- **Delve: falsches Sulphite, 20.323 für einen Knoten** (Peter: "was es
+  mit den 20.323 und 20,000 Sulphite auf sich hat"). Oben rechts scheint
+  die Spielwelt durch die Zahl, ein blauer Kristall machte aus 9.702 die
+  Zahl 29.702. Jetzt wird immer auch dieselbe Zahl auf der Karte gelesen;
+  widersprechen sich beide, gilt die klar häufiger gelesene, sonst keine.
+
+- **Delve-Ring: "I" vor dem Vorrat** (Peter: "Gerade gesehen, das kann
+  auch schief gehen"). Durch die Leiste mit Azurite, Flares und Dynamit
+  scheinen Knoten mit "I", "II" oder "III", und aus 2.504 konnte 12.504
+  werden. Was vor der ersten weißen Ziffer steht, wird jetzt abgedeckt.
+
 - **Delve-Ring: Taste ohne Wirkung** (Peter: "gerade funktioniert der
   Hotkey nicht"). Kam der zweite Klick auf den roten Ring erst an, als
   die Taste schon losgelassen war, erschien der Ring nicht mehr, bis das
@@ -92,6 +103,19 @@ nach [SemVer](https://semver.org/lang/de/).
   unter dem eingestellten Pfad keine Client.txt liegt.
 
 ### Verbessert
+
+- **Gute Funde: eigene Ausrüstung meldet sich nicht mehr** (Peter: "wenn
+  ich Gegenstände, die ich angezogen habe, ins Inventar lege, der
+  Good-Find-Event kommt"). Was in dieser Sitzung getragen wurde, ist kein
+  Fund mehr, und ein schon gemeldeter Fund meldet sich nicht erneut, wenn
+  er aus der Truhe oder von der Werkbank zurückkommt.
+
+- **/kills: Häkchen "Speedrun" auch im Blood Aqueduct** (Peter: "Ich level
+  gerne Gems am Anfang im Blood-Aqueduct mit dem Controller … Momentan
+  erscheint jetzt immer das Kills-Fenster"). Das Fenster kommt nur noch in
+  der ersten Instanz, vorbelegt mit dem Häkchen; still bleibt es bis zur
+  ersten anderen Kampfzone. Die Kills dazwischen verteilt das
+  Zonen-Fenster gleichmäßig auf die Runden.
 
 - **Leveling-Plan: "complete" sagt, ob der Baum das Ziel ist** (Peter, mit
   Level 91, fertigem Plan und rot-grünem Bild: "das passt doch nicht,
