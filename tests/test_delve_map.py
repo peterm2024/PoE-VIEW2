@@ -69,6 +69,15 @@ def test_nodes_and_paths_land_on_the_grid(qapp) -> None:
     assert not any(x > 12 or x < -15 for x, _y in s.cells)
 
 
+def test_a_chart_pushed_aside_reads_the_same(qapp) -> None:
+    """Offenes Inventar (2026-12-26): dieselbe Karte 443 Pixel weiter links.
+    Auch Fenster und Verdecktes müssen mitwandern, sonst löscht ein solches
+    Bild Wege, die nur unter der Bedienung liegen."""
+    seitlich = male(SCHACHT | SEITE, WEGE, mitte=(1100 - 443, 500))
+    assert dm.read_chart(seitlich, middle=837) == lies()
+    assert dm.read_chart(seitlich) != lies()
+
+
 @pytest.mark.parametrize("mehr", [{"z": 0.5}, {"hoehe": 1080}, {"mitte": (1300, 560)},
                                   {"z": 0.75, "hoehe": 1080}])
 def test_zoom_window_size_and_position_do_not_matter(qapp, mehr) -> None:

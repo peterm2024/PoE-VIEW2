@@ -91,9 +91,21 @@ _SKALEN_TOOLTIP = (1, 2, 3, 4)
 # das Bild manchmal leicht und verlor ganze Wörter; bei 1,5 standen "Dept…"
 # und "Monst…" in allen 16 Bildern mit Tooltip (2026-12-20).
 _SKALEN_GANZ = (1.5, 1)
-# Auf der Karte, gemessen von der MITTE des Fensters, wieder bei 1440 Pixeln
-# Höhe: Azurite, Flares, Dynamit untereinander (ohne die Symbole daneben),
-# und oben links "Visit: …".
+# Nur wenn "Sulphite" dasteht, aber kein Tooltip zu finden war: "Depth:" kam
+# am 2026-12-26 in beiden Größen als "DE" und "TH:" an, hier ganz.
+_SKALA_NACHSEHEN = 2
+# Die Überschrift "Subterranean Chart" sagt, wo die Karte liegt: in der Mitte
+# des Fensters, bei offenem Inventar 443 Pixel weiter links. Der Streifen
+# (oben, Höhe), dann von der Kartenmitte aus der Anfang des ersten und das
+# Ende des zweiten Wortes.
+_TITEL = (40, 70)
+_TITEL_VON, _TITEL_BIS = -163, 162
+_MITTIG = 20                     # so genau ist die Überschrift nicht zu lesen
+# Die Säule auf der Karte selbst; die Zahl wandert mit dem Füllstand.
+_KARTENSAEULE = (450, 250, 116, 350)
+# Auf der Karte, gemessen von ihrer MITTE, wieder bei 1440 Pixeln Höhe:
+# Azurite, Flares, Dynamit untereinander (ohne die Symbole daneben), und oben
+# links "Visit: …".
 _VORRAT_X, _VORRAT_B, _VORRAT_H = 550, 70, 36
 _VORRAT_Y = (117, 163, 211)
 # Die Kachel oben links auf der Karte, "Visit: …", und darin ihr Text.
@@ -366,6 +378,30 @@ def vote(lesungen: list[dict[str, int | None]]) -> dict[str, int | None]:
 Recognizer = Callable[[QImage], list[Word]]
 
 
+def chart_middle(bild: QImage, erkennen: Recognizer | None = None) -> float:
+    """Wo die Mitte der Karte im Bild liegt, abgelesen an ihrer Überschrift.
+    Ohne lesbare Überschrift die Mitte des Fensters, dort hängt sie sonst.
+    Ein offenes Inventar schiebt sie zur Seite (Peter, 2026-12-26: roter
+    Rahmen trotz vollem Vorrat). Kostet 7 ms."""
+    erkennen = erkennen or recognize
+    fenstermitte = bild.width() / 2
+    if bild.isNull():
+        return fenstermitte
+    faktor = bild.height() / _HOEHE
+    streifen = bild.copy(QRect(0, round(_TITEL[0] * faktor), bild.width(),
+                               round(_TITEL[1] * faktor)))
+    for w in erkennen(_skaliert(streifen, 1 / faktor)):
+        text = w.text.lower()
+        if text.startswith("subterr"):
+            mitte = (w.x - _TITEL_VON) * faktor
+        elif text == "chart":
+            mitte = (w.x + w.w - _TITEL_BIS) * faktor
+        else:
+            continue
+        return fenstermitte if abs(mitte - fenstermitte) < _MITTIG * faktor else mitte
+    return fenstermitte
+
+
 def corner_rect(breite: int, hoehe: int) -> QRect:
     """Die Ecke oben rechts eines Spielfensters dieser Größe: Säule und
     Kartentext, mehr braucht ``read_corner`` nicht."""
@@ -380,17 +416,26 @@ def read_image(bild: QImage, erkennen: Recognizer | None = None) -> ScreenReadin
     if bild.isNull():
         return ScreenReading()
     ecke = read_corner(bild.copy(corner_rect(bild.width(), bild.height())), erkennen)
-    tooltip = None
-    for skala in _SKALEN_GANZ:
+    mitte = chart_middle(bild, erkennen)
+    tooltip, kosten_da = None, False
+    for skala in (*_SKALEN_GANZ, _SKALA_NACHSEHEN):
+        if skala == _SKALA_NACHSEHEN and not kosten_da:
+            break
         woerter = (erkennen or recognize)(_skaliert(bild, skala))
         tooltip = find_tooltip([Word(w.text, *(wert / skala for wert in w[1:]))
                                 for w in woerter])
         if tooltip is not None:
             break
+        kosten_da |= any(re.match(r"s.lphite", w.text, re.IGNORECASE) for w in woerter)
+    if mitte != bild.width() / 2:
+        # Oben rechts liegt jetzt das Inventar oder die Karte, nicht die Säule.
+        ecke = ScreenReading()
+    if ecke.sulphite is None:
+        ecke = ecke._replace(sulphite=_read_chart_gauge(bild, mitte, tooltip, erkennen))
     knoten = read_node(bild, tooltip, erkennen)
     try:
         karte = read_chart(bild, tooltip and (tooltip.depth.x, tooltip.depth.y),
-                           tooltip.last.y if tooltip else 0, knoten.get("node_depth"))
+                           tooltip.last.y if tooltip else 0, knoten.get("node_depth"), mitte)
     except Exception:  # noqa: BLE001 — Schmuck, darf die Zahlen nicht kosten
         log.exception("Delve: Karte nicht gelesen")
         karte = None
@@ -408,17 +453,53 @@ def read_corner(bild: QImage, erkennen: Recognizer | None = None) -> ScreenReadi
     faktor = bild.height() / _SAEULE[2]
     abstand, breite, hoehe = (round(x * faktor) for x in _SAEULE)
     saeule = bild.copy(QRect(bild.width() - abstand, 0, breite, hoehe))
-    lesungen = [parse_sulphite(erkennen(_skaliert(b, s)))
-                for b in (saeule, _mit_rand(saeule)) for s in _SKALEN_ZAHL]
-    felder = vote(lesungen)
-    if felder["sulphite"] is None:
-        felder = vote(lesungen + [
-            parse_sulphite(erkennen(_schwarzweiss(_skaliert(saeule, s / faktor), t)))
-            for s, t in _ZAHL_SW])
+    felder = _read_gauge(saeule, faktor, erkennen)
     breite, hoehe = (round(x * faktor) for x in _KARTENTEXT)
     text = bild.copy(QRect(bild.width() - breite, 0, breite, hoehe))
     felder |= vote([parse_overlay(erkennen(_skaliert(text, s))) for s in _SKALEN])
     return ScreenReading(**felder)
+
+
+def _read_gauge(saeule: QImage, faktor: float, erkennen: Recognizer,
+                deuten: Callable[[list[Word]], dict[str, int | None]] = parse_sulphite,
+                waehlen: Callable[[list[dict[str, int | None]]], dict[str, int | None]] = vote,
+                ) -> dict[str, int | None]:
+    """Die eine Zahl links neben einer Sulphite-Säule."""
+    lesungen = [deuten(erkennen(_skaliert(b, s)))
+                for b in (saeule, _mit_rand(saeule)) for s in _SKALEN_ZAHL]
+    felder = waehlen(lesungen)
+    if felder["sulphite"] is None:
+        felder = waehlen(lesungen + [
+            deuten(erkennen(_schwarzweiss(_skaliert(saeule, s / faktor), t)))
+            for s, t in _ZAHL_SW])
+    return felder
+
+
+def _read_chart_gauge(bild: QImage, mitte: float, tooltip: Tooltip | None,
+                      erkennen: Recognizer | None = None) -> int | None:
+    """Das Sulphite an der Säule der Karte: die einzige bei offenem Inventar,
+    sonst die zweite Quelle. Oben rechts scheint die Spielwelt durch, und vor
+    hellem Gestein blieb 4.571 am 2026-12-24 ungelesen; hier ist der Grund
+    dunkel. Liegt der Tooltip darüber, lieber nichts als eine halb verdeckte
+    Zahl."""
+    faktor = bild.height() / _HOEHE
+    x, y, b, h = _KARTENSAEULE
+    kasten = QRect(round(mitte + x * faktor), round(y * faktor),
+                   round(b * faktor), round(h * faktor))
+    if tooltip is not None and tooltip.rect.intersects(kasten):
+        return None
+
+    def deuten(woerter: list[Word]) -> dict[str, int | None]:
+        # Die Knoten daneben tragen "I" und "II": keine Zahlen.
+        return parse_sulphite([w for w in woerter if not re.fullmatch(r"[Il|1]{1,3}", w.text)])
+
+    def unstrittig(lesungen: list[dict[str, int | None]]) -> dict[str, int | None]:
+        # Steht ein "I" direkt vor der Zahl, wird aus 3.925 mal 3.925, mal
+        # 13.925 (Bild vom 2026-12-24, 15:21:19). Dann gilt keine.
+        zaehler = Counter(x["sulphite"] for x in lesungen if x["sulphite"] is not None)
+        return vote(lesungen) if sum(n >= 2 for n in zaehler.values()) == 1 else {"sulphite": None}
+    return _read_gauge(bild.copy(kasten), faktor, erkennen or recognize, deuten,
+                       unstrittig)["sulphite"]
 
 
 def read_supplies(bild: QImage, erkennen: Recognizer | None = None) -> Supplies:
@@ -428,7 +509,7 @@ def read_supplies(bild: QImage, erkennen: Recognizer | None = None) -> Supplies:
     if bild.isNull():
         return Supplies()
     faktor = bild.height() / _HOEHE
-    mitte = bild.width() / 2
+    mitte = chart_middle(bild, erkennen)
 
     def stelle(x: float, y: float, b: float, h: float) -> QImage:
         return bild.copy(QRect(round(mitte + x * faktor), round(y * faktor),
@@ -471,9 +552,10 @@ def leads_home(bild: QImage, maus: QPoint, erkennen: Recognizer | None = None) -
     if bild.isNull():
         return False
     faktor = bild.height() / _HOEHE
+    mitte = chart_middle(bild, erkennen)
 
     def kasten(x: float, y: float, b: float, h: float) -> QRect:
-        return QRect(round(bild.width() / 2 + x * faktor), round(y * faktor),
+        return QRect(round(mitte + x * faktor), round(y * faktor),
                      round(b * faktor), round(h * faktor))
     if not kasten(*_KACHEL).contains(maus):
         return False

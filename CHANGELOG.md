@@ -41,6 +41,18 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Behoben
 
+- **Delve-Ring: roter Rahmen trotz vollem Vorrat** (Peter: "kurz einen
+  roten Rahmen bekommen, obwohl ich restocked bin"). Bei offenem Inventar
+  liegt die Karte weiter links, und Sulphite, Flares und Dynamit blieben
+  ungelesen; der Ring hätte dann auch bei leerem Vorrat nicht gewarnt.
+  Jetzt richtet sich das Lesen nach der Überschrift der Karte. Auch bei
+  geschlossenem Inventar wurde das Sulphite vor hellem Gestein manchmal
+  nicht gelesen; dann gilt jetzt die Zahl an der Säule auf der Karte.
+
+- **Delve-Ring: "no node under the mouse" trotz Knoten.** Kam der Tooltip
+  nur in Bruchstücken an, fehlte der Knoten in der Liste. Steht
+  "Sulphite" im Bild, sieht der Ring jetzt noch einmal größer nach.
+
 - **Edge-Fenster merkt sich Größe und Zustand getrennt** (Peter: "Die
   Größe sollte natürlich die nicht maximierte Größe sein und der Zustand
   unabhängig davon"). War es maximiert, ging es beim nächsten Mal so groß

@@ -11077,6 +11077,14 @@ auf Peters Bildern viermal die Flares und sein 4/4 Dynamit ungelesen,
 FALLSTRICKE #126; 63 ms.) Ist nur eins von beiden gelesen, hebt der Ring
 das Bild auf, und das Schild zeigt "?".
 
+**Wo die Karte liegt** (`chart_middle`, FALLSTRICKE #129): Bei offenem
+Inventar schiebt das Spiel sie 443 Pixel nach links. Abgelesen wird das an
+ihrer Überschrift, 7 ms je Bild; Vorrat, Kachel und Wege zählen ab dort.
+Oben rechts liegt dann das Inventar, deshalb kommt das Sulphite von der
+Säule auf der Karte selbst (`_read_chart_gauge`). Sie ist auch sonst die
+zweite Quelle, wenn die Zahl oben rechts nicht zu lesen ist. Unter dem
+Tooltip oder bei zwei verschiedenen Lesungen gilt keine Zahl.
+
 - Fehlt etwas, bleibt der Ring rot stehen und fängt auch den zweiten Klick
   ab; der nächste geht wieder ans Spiel. Weiterhin nur das eigene Fenster,
   kein abgefangener Klick und keine Eingabe ans Spiel.

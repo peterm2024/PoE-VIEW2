@@ -48,7 +48,8 @@ Cell = tuple[int, int]          # (quer ab Schachtmitte, abwärts)
 
 # Alles Weitere bei 1440 Pixeln Fensterhöhe (§delve_ocr).
 _HOEHE = 1440
-# Die Karte, quer von der Fenstermitte aus. Das Fenster hängt in der Mitte.
+# Die Karte, quer von ihrer Mitte aus. Die ist die Mitte des Fensters, außer
+# ein offenes Inventar schiebt sie zur Seite (§delve_ocr.chart_middle).
 _KARTE = (-685, 92, 1370, 1073)
 _GELB = (225, 200, 110)         # Rot und Grün mindestens, Blau darunter
 _RING = (190, 130, 105)         # der Ring ist dunkler und geht ins Orange
@@ -63,7 +64,7 @@ _BESUCHT = 55
 # zum Ring des Knotens darunter: ein fester Teil und einer, der mitzoomt.
 _TOOLTIP_MITTE = 199
 _BIS_RING, _BIS_RING_Z = 30, 51
-# Was auf der Karte liegt, quer ab Fenstermitte: Info-Knopf, "Visit: …" mit
+# Was auf der Karte liegt, quer ab Kartenmitte: Info-Knopf, "Visit: …" mit
 # der Kerze, Vorrat, Sulphite-Säule, Biom und Überschrift. Das Gelb darauf
 # ist kein Weg, und ein Weg darunter fehlt zu Recht.
 _BEDIENUNG = ((-690, 85, -620, 150), (-690, 150, -365, 240), (510, 105, 690, 255),
@@ -245,19 +246,22 @@ def _ohne(m: bytes, w: int, kaesten) -> bytes:
 
 
 def read_chart(bild: QImage, depth_word: tuple[float, float] | None = None,
-               last_line: float = 0.0, depth: int | None = None) -> Section | Fragment | None:
+               last_line: float = 0.0, depth: int | None = None,
+               middle: float | None = None) -> Section | Fragment | None:
     """Die gelben Wege auf einem Bild des ganzen Spielfensters, ``None`` ohne
     Karte, ein ``Fragment`` ohne sichtbaren Schacht. ``depth_word`` ist die Stelle von
     "Depth" im Tooltip, ``last_line`` seine letzte Zeile, ``depth`` die
-    gelesene Tiefe (§delve_ocr)."""
+    gelesene Tiefe (§delve_ocr), ``middle`` die Mitte der Karte, sonst die
+    des Bildes."""
     if bild.isNull():
         return None
     f = bild.height() / _HOEHE
-    x0, y0 = bild.width() / 2 + _KARTE[0] * f, _KARTE[1] * f
+    mitte = bild.width() / 2 if middle is None else middle
+    x0, y0 = mitte + _KARTE[0] * f, _KARTE[1] * f
     teil = bild.copy(QRect(round(x0), round(y0), round(_KARTE[2] * f), round(_KARTE[3] * f)))
     m, w, h = _maske(teil)
-    fest = [(round(bild.width() / 2 + a * f) - round(x0), round(b * f) - round(y0),
-             round(bild.width() / 2 + c * f) - round(x0), round(d * f) - round(y0))
+    fest = [(round(mitte + a * f) - round(x0), round(b * f) - round(y0),
+             round(mitte + c * f) - round(x0), round(d * f) - round(y0))
             for a, b, c, d in _BEDIENUNG]
     m = _ohne(m, w, fest)
     schacht = _shaft(m, w, h, f)

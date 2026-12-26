@@ -3032,3 +3032,30 @@ Minimiert wäre es sogar -32000 gewesen.
 ein eigener Desktop (`CreateDesktopW`, `STARTUPINFO.lpDesktop`,
 `SetThreadDesktop`) zeigt nichts und nimmt keinen Fokus weg, hat aber
 dieselben Bildschirme.
+
+## 129. Roter Rahmen am Delve-Ring, obwohl alles aufgefüllt war
+
+**Symptom (Peter, 2026-12-26):** "kurz einen roten Rahmen bekommen, obwohl
+ich restocked bin, und konnte mich porten". Rot war der Hinweis ("your
+Sulphite was not read"), nicht die Sperre.
+
+**Ursache:** Drei verschiedene, gefunden an den aufgehobenen Bildern.
+
+- Bei offenem Inventar hängt die Karte nicht in der Mitte des Fensters,
+  sondern 443 Pixel weiter links. Alle festen Stellen gingen daneben. Der
+  schlimmere Teil fiel nicht auf: Ohne gelesenen Vorrat warnt der Ring
+  auch bei leeren Flares nicht.
+- Oben rechts scheint die Spielwelt durch. Vor hellem Gestein las Windows
+  das Sulphite nicht, auch bei geschlossenem Inventar (dreimal am
+  2026-12-24).
+- "Depth:" kam in beiden Größen als "DE" und "TH:" an. Der Hinweis war
+  grün und sagte "no node under the mouse", der Knoten fehlte.
+
+**Behoben:** Die Lage kommt aus der Überschrift (`chart_middle`), das
+Sulphite notfalls von der Säule auf der Karte, und steht "Sulphite" im
+Bild, folgt ein Blick in doppelter Größe. Danach an allen 20 Bildern das
+richtige Sulphite (vorher 16); kein vorher gelesener Wert hat sich geändert.
+
+**Lehre:** Ein Hinweis, der nur die Farbe wechselt, wird als Sperre
+gelesen. Und eine feste Stelle im Fenster braucht einen Beleg im Bild,
+dass dort wirklich das steht, was man erwartet.

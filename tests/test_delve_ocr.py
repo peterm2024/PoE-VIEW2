@@ -82,7 +82,7 @@ def test_a_visited_node_is_no_new_one_but_helps_the_map(qapp, monkeypatch) -> No
         return BESUCHT if bild.width() not in (400, 800, 1200, 2560) else []
     gelesen = o.read_image(_bild(), erkennen)
     assert gelesen == o.ScreenReading(sulphite=56, visited=True)
-    assert gefragt == [((945, 679), 757, 39)]
+    assert gefragt == [((945, 679), 757, 39, 1280)]
     assert gelesen.missing(True) == []              # also kein Bild im Log-Ordner
 
 
@@ -264,10 +264,13 @@ def test_a_slash_read_as_a_one_is_still_a_stock(text, vorrat) -> None:
 
 
 def _karten_leser(*felder: str):
-    """Die Zahlenfelder kommen in fester Reihenfolge, acht Versuche je Feld."""
+    """Die Zahlenfelder kommen in fester Reihenfolge, acht Versuche je Feld.
+    Der Streifen mit der Überschrift davor ist so breit wie das Fenster."""
     texte = iter([t for text in felder for t in [text] * len(o._VERSUCHE)])
 
-    def erkennen(_bild: QImage) -> list[Word]:
+    def erkennen(bild: QImage) -> list[Word]:
+        if bild.width() == 2560:
+            return []
         text = next(texte)
         return [w(text, 0, 0)] if text else []
     return erkennen
@@ -298,6 +301,8 @@ def test_the_tile_back_to_the_encampment(qapp, text, heim) -> None:
 def test_without_a_chart_there_are_no_supplies(qapp) -> None:
     """Irgendeine Zahl an der Stelle ist noch kein Azurite."""
     def nur_azurite(bild: QImage) -> list[Word]:
+        if bild.width() == 2560:            # die Überschrift
+            return []
         texte.append("77" if len(texte) < len(o._VERSUCHE) else "")
         return [w(texte[-1], 0, 0)] if texte[-1] else []
     texte: list[str] = []
@@ -306,7 +311,7 @@ def test_without_a_chart_there_are_no_supplies(qapp) -> None:
     # Azurite ist nie rot; ohne Karte kostet es keine weiteren Versuche.
     versuche: list[int] = []
     assert o.read_supplies(_bild(), lambda bild: versuche.append(1) or []) == o.Supplies()
-    assert len(versuche) == 3 * len(o._VERSUCHE) + 2 * len(o._VERSUCHE_ROT)
+    assert len(versuche) == 1 + 3 * len(o._VERSUCHE) + 2 * len(o._VERSUCHE_ROT)
     assert o.read_supplies(QImage(), lambda bild: []) == o.Supplies()
 
 
@@ -411,7 +416,8 @@ def test_the_supplies_are_read_with_a_dark_margin(qapp) -> None:
     groessen = []
 
     def erkennen(bild: QImage) -> list[Word]:
-        groessen.append((bild.width(), bild.height(), bild.pixelColor(2, 2).name()))
+        if bild.width() != 2560:            # nicht die Überschrift
+            groessen.append((bild.width(), bild.height(), bild.pixelColor(2, 2).name()))
         return [w("4/4", 0, 0)]
     vorrat = o.read_supplies(_bild(), erkennen)
     assert vorrat.dynamite == (4, 4)
@@ -419,3 +425,109 @@ def test_the_supplies_are_read_with_a_dark_margin(qapp) -> None:
         breite = round(o._VORRAT_B * skala) + 2 * o._RAND
         assert any(abs(b - breite) <= 2 for b, _h, _f in groessen), skala
     assert all(farbe == "#101010" for _b, _h, farbe in groessen)
+
+
+# --- Wo die Karte liegt (Peter, 2026-12-26: roter Rahmen trotz vollem Vorrat) #
+
+def _streifen(links: int):
+    """So kommt die Überschrift an, gemessen bei 2560×1440."""
+    return [w("SUBTERRANEAN", links, 20, 217), w("CHART", links + 225, 20, 100)]
+
+
+@pytest.mark.parametrize(("breite", "hoehe", "woerter", "mitte"), [
+    (2560, 1440, _streifen(1117), 1280), (2560, 1440, _streifen(674), 837),
+    (2560, 1440, _streifen(674)[1:], 837),              # ein Wort genügt
+    (2560, 1440, _streifen(1122), 1280),                # ungenau gelesen ist nicht verschoben
+    (2560, 1440, [], 1280), (2560, 1440, [w("INVENTORY", 2034, 30)], 1280),
+    (1920, 1080, _streifen(674), 837 * .75)])
+def test_the_title_tells_where_the_chart_is(qapp, breite, hoehe, woerter, mitte) -> None:
+    bild = QImage(breite, hoehe, QImage.Format.Format_ARGB32)
+    bild.fill(0)
+    assert o.chart_middle(bild, lambda _b: woerter) == pytest.approx(mitte, abs=1)
+    assert o.chart_middle(QImage(), lambda _b: 1 / 0) == 0
+
+
+def _seitlich(links: int = 674, saeule: str = "20.376", ecke: str = ""):
+    """Ein Bild mit hellen Stellen dort, wo die Zahlen stehen, und ein Leser,
+    der sie nur sieht, wenn der Ausschnitt sie trifft."""
+    mitte = links + 163
+    bild = _bild()
+    maler = QPainter(bild)
+    for x, y, farbe in ((mitte + 600, 125, "#0000f1"), (mitte + 600, 170, "#0000f2"),
+                        (mitte + 600, 220, "#0000f3"), (mitte + 540, 366, "#0000f4"),
+                        (mitte - 500, 200, "#0000f5"), (2060, 300, "#0000f6")):
+        maler.fillRect(x, y, 14, 14, QColor(farbe))
+    maler.end()
+    texte = {241: "1.105", 242: "12/12", 243: "4/4", 244: saeule, 245: "MINE", 246: ecke}
+
+    def erkennen(b: QImage) -> list[Word]:
+        if b.width() == 2560 and b.height() == 70:
+            return _streifen(links)
+        if b.width() >= 2560:
+            return []
+        # Farben überleben das Skalieren nur ungefähr; die Flächen sind einfarbig.
+        b = b.convertToFormat(QImage.Format.Format_RGB32)
+        roh = bytes(b.constBits())
+        da = {roh[i] for i in range(0, len(roh), 4) if roh[i] > 240 and roh[i + 1] < 6}
+        return [w(texte[n], 0, 0) for n in sorted(da & texte.keys()) if texte[n]]
+    return bild, erkennen
+
+
+def test_with_the_inventory_open_everything_is_read_further_left(qapp) -> None:
+    """Das Bild von 13:04:09: Vorrat voll, aber weder Flares noch Dynamit noch
+    Sulphite gelesen — der Hinweis rot, und gewarnt hätte der Ring nie."""
+    bild, erkennen = _seitlich()
+    assert o.read_supplies(bild, erkennen) == o.Supplies(1105, (12, 12), (4, 4))
+    assert o.read_image(bild, erkennen).sulphite == 20376
+    # Die Kachel wandert mit; wo sie sonst liegt, sind jetzt Knoten.
+    assert o.leads_home(bild, QPoint(337, 200), erkennen)
+    assert not o.leads_home(bild, QPoint(780, 200), erkennen)
+
+
+def test_the_corner_counts_only_while_the_chart_is_in_the_middle(qapp) -> None:
+    # Unter dem Inventar ist eine Zahl oben rechts keine Säule.
+    assert o.read_image(*_seitlich(ecke="777")).sulphite == 20376
+    assert o.read_image(*_seitlich(1117, ecke="777")).sulphite == 777
+    # Vor hellem Gestein ungelesen (2026-12-24, 15:15:30): die auf der Karte.
+    assert o.read_image(*_seitlich(1117, "4.571")).sulphite == 4571
+
+
+def test_the_gauge_on_the_chart_gives_no_doubtful_number(qapp) -> None:
+    bild, _ = _seitlich()
+    tooltip = o.Tooltip(w("DEPTH:", 1200, 400), w("COST:", 1200, 530))
+    assert o._read_chart_gauge(bild, 837, tooltip, lambda _b: [w("376", 0, 0)]) is None
+    assert o._read_chart_gauge(bild, 837, None, lambda _b: [w("376", 0, 0)]) == 376
+    # "I" und "II" sind Knoten; steht eins direkt vor der Zahl, ist sie strittig.
+    assert o._read_chart_gauge(bild, 837, None, lambda _b: [w("II", 0, 0), w("3.925", 50, 0)]) == 3925
+    assert o._read_chart_gauge(bild, 837, None, lambda _b: [w("II", 0, 0)]) is None
+    wechselnd = iter(["3.925", "13.925", "13.925"] * 9)
+    assert o._read_chart_gauge(bild, 837, None, lambda _b: [w(next(wechselnd), 0, 0)]) is None
+
+
+def test_the_map_is_read_where_the_chart_is(qapp, monkeypatch) -> None:
+    gefragt = []
+    monkeypatch.setattr(o, "read_chart", lambda *a: gefragt.append(a[-1]))
+    o.read_image(*_seitlich())
+    assert gefragt == [837]
+
+
+def test_a_tooltip_in_pieces_gets_a_larger_look(qapp) -> None:
+    """Real am 2026-12-26, 12:58:22: "DE" und "TH:" in beiden Größen, der
+    Hinweis sagte "no node under the mouse"."""
+    zerstueckelt = [w("DE", 12, 101, 30), w("TH:", 50, 104, 24), w("97", 94, 101, 24),
+                    w("79", 193, 141, 24), w("SULPHITE", 150, 229, 98)]
+    gross = []
+
+    def leser(woerter: list[Word]):
+        def erkennen(bild: QImage) -> list[Word]:
+            if bild.width() == 5120:
+                gross.append(1)
+                return [Word(x.text, *(2 * v for v in x[1:])) for x in TOOLTIP]
+            if bild.width() == 3840 or bild.size() == _bild().size():
+                return woerter
+            return [] if bild.width() in (116, 400, 800, 1200) else TOOLTIP
+        return erkennen
+    assert o.read_image(_bild(), leser(zerstueckelt)).node_cost == 217
+    assert gross == [1]
+    # Ohne Knoten unter der Maus kostet es keine zusätzliche Zeit.
+    assert o.read_image(_bild(), leser([])).node_cost is None and gross == [1]
