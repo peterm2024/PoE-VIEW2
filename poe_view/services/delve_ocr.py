@@ -101,6 +101,9 @@ _SKALA_NACHSEHEN = 2
 _TITEL = (40, 70)
 _TITEL_VON, _TITEL_BIS = -163, 162
 _MITTIG = 20                     # so genau ist die Überschrift nicht zu lesen
+# So weit rückt alles, was oben rechts hängt, bei offenem Inventar nach links
+# (doppelt so weit wie die Karte, die in der Mitte des Rests hängt).
+_INVENTAR = 886
 # Die Säule auf der Karte selbst; die Zahl wandert mit dem Füllstand.
 _KARTENSAEULE = (450, 250, 116, 350)
 # Auf der Karte, gemessen von ihrer MITTE, wieder bei 1440 Pixeln Höhe:
@@ -268,6 +271,12 @@ def parse_overlay(woerter: list[Word]) -> dict[str, int | None]:
             "level": _beschriftet(woerter, "level")}
 
 
+def _ohne_roemische(woerter: list[Word]) -> dict[str, int | None]:
+    """``parse_sulphite``, wo Knoten der Karte daneben liegen können: Die
+    tragen "I" und "II", das sind keine Zahlen."""
+    return parse_sulphite([w for w in woerter if not re.fullmatch(r"[Il|1]{1,3}", w.text)])
+
+
 def _ganze_woerter(woerter: list[Word]) -> list[Word]:
     """"Depth:" und "Cost:" wiederherstellen. Von der grauen Schrift kam
     einmal nur "D" und "C" an (2026-12-20, 12:12:51), "Level:" und "Sulphite"
@@ -404,10 +413,17 @@ def chart_middle(bild: QImage, erkennen: Recognizer | None = None) -> float:
     Ohne lesbare Überschrift die Mitte des Fensters, dort hängt sie sonst.
     Ein offenes Inventar schiebt sie zur Seite (Peter, 2026-12-26: roter
     Rahmen trotz vollem Vorrat). Kostet 7 ms."""
+    return _ueberschriften(bild, erkennen)[0]
+
+
+def _ueberschriften(bild: QImage, erkennen: Recognizer | None) -> tuple[float, bool]:
+    """``chart_middle``, und ob das Inventar offen ist, OHNE dass eine Karte
+    zu erkennen war."""
     erkennen = erkennen or recognize
     fenstermitte = bild.width() / 2
     if bild.isNull():
-        return fenstermitte
+        return fenstermitte, False
+    inventar = False
     faktor = bild.height() / _HOEHE
     streifen = bild.copy(QRect(0, round(_TITEL[0] * faktor), bild.width(),
                                round(_TITEL[1] * faktor)))
@@ -418,9 +434,10 @@ def chart_middle(bild: QImage, erkennen: Recognizer | None = None) -> float:
         elif text == "chart":
             mitte = (w.x + w.w - _TITEL_BIS) * faktor
         else:
+            inventar |= text == "inventory"
             continue
-        return fenstermitte if abs(mitte - fenstermitte) < _MITTIG * faktor else mitte
-    return fenstermitte
+        return (fenstermitte if abs(mitte - fenstermitte) < _MITTIG * faktor else mitte), False
+    return fenstermitte, inventar
 
 
 def corner_rect(breite: int, hoehe: int) -> QRect:
@@ -436,8 +453,14 @@ def read_image(bild: QImage, erkennen: Recognizer | None = None) -> ScreenReadin
     Spielfensters. ``erkennen`` ist für Tests austauschbar."""
     if bild.isNull():
         return ScreenReading()
-    ecke, stimmen = _corner(bild.copy(corner_rect(bild.width(), bild.height())), erkennen)
-    mitte = chart_middle(bild, erkennen)
+    mitte, inventar = _ueberschriften(bild, erkennen)
+    rechts = corner_rect(bild.width(), bild.height())
+    if inventar:
+        # Am 2026-12-26, 17:56:12, stand 14.472 gut lesbar im Bild, gesucht
+        # wurde sie im Inventar.
+        rechts.translate(-round(_INVENTAR * bild.height() / _HOEHE), 0)
+    ecke, stimmen = _corner(bild.copy(rechts), erkennen,
+                            _ohne_roemische if inventar else parse_sulphite)
     tooltip, kosten_da = None, False
     for skala in (*_SKALEN_GANZ, _SKALA_NACHSEHEN):
         if skala == _SKALA_NACHSEHEN and not kosten_da:
@@ -474,7 +497,9 @@ def read_corner(bild: QImage, erkennen: Recognizer | None = None) -> ScreenReadi
     return _corner(bild, erkennen)[0]
 
 
-def _corner(bild: QImage, erkennen: Recognizer | None) -> tuple[ScreenReading, Counter[int]]:
+def _corner(bild: QImage, erkennen: Recognizer | None,
+            deuten: Callable[[list[Word]], dict[str, int | None]] = parse_sulphite,
+            ) -> tuple[ScreenReading, Counter[int]]:
     """``read_corner``, dazu wie oft jede Sulphite-Zahl gelesen wurde."""
     erkennen = erkennen or recognize
     if bild.isNull():
@@ -482,7 +507,7 @@ def _corner(bild: QImage, erkennen: Recognizer | None) -> tuple[ScreenReading, C
     faktor = bild.height() / _SAEULE[2]
     abstand, breite, hoehe = (round(x * faktor) for x in _SAEULE)
     saeule = bild.copy(QRect(bild.width() - abstand, 0, breite, hoehe))
-    sulphite, stimmen = _read_gauge(saeule, faktor, erkennen)
+    sulphite, stimmen = _read_gauge(saeule, faktor, erkennen, deuten)
     breite, hoehe = (round(x * faktor) for x in _KARTENTEXT)
     text = bild.copy(QRect(bild.width() - breite, 0, breite, hoehe))
     felder = vote([parse_overlay(erkennen(_skaliert(text, s))) for s in _SKALEN])
@@ -537,16 +562,12 @@ def _read_chart_gauge(bild: QImage, mitte: float, tooltip: Tooltip | None,
     if tooltip is not None and tooltip.rect.intersects(kasten):
         return None, Counter()
 
-    def deuten(woerter: list[Word]) -> dict[str, int | None]:
-        # Die Knoten daneben tragen "I" und "II": keine Zahlen.
-        return parse_sulphite([w for w in woerter if not re.fullmatch(r"[Il|1]{1,3}", w.text)])
-
     def unstrittig(lesungen: list[dict[str, int | None]]) -> dict[str, int | None]:
         # Steht ein "I" direkt vor der Zahl, wird aus 3.925 mal 3.925, mal
         # 13.925 (Bild vom 2026-12-24, 15:21:19). Dann gilt keine.
         zaehler = Counter(x["sulphite"] for x in lesungen if x["sulphite"] is not None)
         return vote(lesungen) if sum(n >= 2 for n in zaehler.values()) == 1 else {"sulphite": None}
-    return _read_gauge(bild.copy(kasten), faktor, erkennen or recognize, deuten,
+    return _read_gauge(bild.copy(kasten), faktor, erkennen or recognize, _ohne_roemische,
                        unstrittig)
 
 
@@ -567,6 +588,16 @@ def read_supplies(bild: QImage, erkennen: Recognizer | None = None) -> Supplies:
         roh = stelle(_VORRAT_X, y, _VORRAT_B, _VORRAT_H)
         ausschnitt = _ohne_durchschein(roh, faktor)
         wert = lesen_aus(ausschnitt, deuten)
+        # Windows lässt "11/12" und "11/14" oft ganz aus, bei gestochen
+        # scharfer Schrift (fünf von neun Bildern, 2026-12-24 bis
+        # 2026-12-26), der Ziffernvergleich las sie alle.
+        eigen = deuten(delve_digits.read_supply(ausschnitt, faktor) or "")
+        if eigen is not None:
+            if wert is not None and wert != eigen:
+                log.info("Delve: Vorrat widerspricht sich (Windows %s, Ziffernvergleich %s)",
+                         wert, eigen)
+                return None
+            return eigen
         if wert is None and ausschnitt is not roh:
             # Nur heller Untergrund: Abgedeckt gingen in einem von 91 Bildern
             # die Flares verloren (2026-12-24, 14:17:44).

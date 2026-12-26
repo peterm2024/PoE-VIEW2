@@ -205,6 +205,48 @@ def test_real_game_digits_match_the_font(ziffer) -> None:
     assert dd.digit(g) == ziffer
 
 
+def _vorrat(text: str, x: int = 12, davor: int | None = None) -> QImage:
+    """Eine Vorratszeile der Karte, 70x36; der Schrägstrich ragt oben und
+    unten über die Ziffern hinaus."""
+    bild = QImage(70, 36, QImage.Format.Format_RGB32)
+    bild.fill(QColor(8, 12, 22))
+    if davor is not None:
+        _block(bild, x - 6, 10, 2, 13, (davor, davor, davor))
+    for zeichen in text:
+        if zeichen == "/":
+            for i in range(19):
+                _block(bild, x + (18 - i) // 5, 8 + i, 2, 1, WEISS)
+            x += 7
+        elif zeichen == ".":
+            _block(bild, x, 21, 2, 2, WEISS)
+            x += 4
+        else:
+            g = _muster(zeichen, 13)
+            _male(bild, g, x, 10)
+            x += len(g[0]) + 2
+    return bild
+
+
+@pytest.mark.parametrize("text", ["11/12", "11/14", "4/5", "14/14", "4.956", "41"])
+def test_the_supplies_are_read_too(qapp, text) -> None:
+    """Peter, 2026-12-26: "gehe dann das Sulphite-Problem mit dem '?' an".
+    "11/12" und "11/14" ließ Windows fünfmal aus."""
+    assert dd.read_supply(_vorrat(text), 1) == text.replace(".", "")
+
+
+def test_a_doubtful_supply_is_none(qapp) -> None:
+    assert dd.read_supply(_vorrat(""), 1) is None
+    assert dd.read_supply(_vorrat("11/12", x=-2), 1) is None        # angeschnitten: nicht 1/12
+    # Ein weißer Fleck, der keine Ziffer ist, wird nicht übergangen.
+    assert dd.read_supply(_vorrat("1/12", x=20, davor=254), 1) != "1/12"
+    klecks = _vorrat("1/12", x=24)
+    _block(klecks, 8, 8, 12, 14, WEISS)
+    assert dd.read_supply(klecks, 1) is None
+    weit = _vorrat("4", x=2)
+    _male(weit, _muster("4", 13), 40, 10)
+    assert dd.read_supply(weit, 1) is None
+
+
 def test_a_gap_ends_the_number(qapp) -> None:
     bild = _bild(400)
     _zahl(bild, "74", 40, 40)

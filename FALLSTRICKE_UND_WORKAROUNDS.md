@@ -3211,3 +3211,31 @@ unveränderte Bild: Heller Untergrund ohne "I" (98) ist nicht dunkler als
 das schwächste "I". 528 nachgestellte Zahlen: vorher 5 falsch und 41
 ungelesen, jetzt keine falsch und eine ungelesen; an den 91 echten Bildern
 änderte sich nichts.
+
+## 137. "?" statt der Flares: Windows ließ "11/12" aus
+
+**Symptom (Peter, 2026-12-26):** Neben dem Delve-Ring stand manchmal "?"
+statt des Vorrats.
+
+**Ursache:** Nicht der Untergrund. Die Schrift ist gestochen scharf, aber
+Windows erkennt drei senkrechte Striche und einen Schrägstrich nicht als
+Wort: "11/12" und "11/14" fehlten auf fünf von neun Bildern in allen acht
+Versuchen. Andere Größen und Schwellen helfen dagegen nicht verlässlich.
+
+**Behoben:** Der eigene Ziffernvergleich, bisher nur für den Tooltip, liest
+den Vorrat mit (`delve_digits.read_supply`). Fehlt eine Lesung, gilt die
+andere, bei Widerspruch keine. Er ist strenger als im Tooltip: Ein weißer
+Fleck, der kein Zeichen ist, macht die Zahl ungültig, sonst würde aus
+11/12 mit verschmolzener erster Ziffer 1/12. Eine rote Null liest weiter
+nur Windows. 93 Bilder in Originalgröße und noch einmal in 900, 1080, 1600
+oder 2160 Zeilen: alle Lücken der Flares zu, keine Zahl anders als vorher,
+kein Widerspruch.
+
+**Zeit:** Eine Ziffer zu vergleichen dauert 4 ms, eine Ablesung wäre um 50
+ms langsamer geworden. Das Spiel zeichnet Ziffern pixelgleich, deshalb
+merkt sich `_digit` die Ergebnisse; gemessen bleiben etwa 2 ms.
+
+**Nebenbei gefunden:** Bei offenem Inventar OHNE Karte rückt die Säule oben
+rechts um 886 Pixel nach links (bei 1440 Zeilen). Ob es offen ist, sagt
+die Überschrift "Inventory" im selben Streifen, den `chart_middle` ohnehin
+liest. Bislang an einem einzigen Bild geprüft.

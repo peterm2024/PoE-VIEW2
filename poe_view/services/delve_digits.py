@@ -162,6 +162,14 @@ def _vorlagen() -> tuple[tuple[str, tuple[float, ...]], ...]:
 def digit(g: Bitmap) -> str | None:
     """Die Ziffer, der ``g`` am nächsten kommt — oder nichts, wenn sie zu
     weit weg ist oder eine zweite Ziffer fast genauso nah."""
+    return _digit(tuple(map(tuple, g)))
+
+
+@lru_cache(maxsize=512)
+def _digit(g: tuple[tuple[int, ...], ...]) -> str | None:
+    """Gemerkt, weil ein Vergleich 4 ms dauert und das Spiel dieselbe Ziffer
+    an derselben Stelle pixelgleich zeichnet: Der Ring liest den Vorrat bei
+    jedem Klick und soll sofort verschwinden."""
     v = _vektor(g)
     bester: dict[str, float] = {}
     for ziffer, vorlage in _vorlagen():
@@ -181,6 +189,44 @@ def read_number(bild: QImage, stelle: QRect, schrift: float, gold: bool = False)
     if not ziffern or None in ziffern:
         return None
     return int("".join(ziffern))
+
+
+# Der Vorrat auf der Karte, bei 1440 Bildzeilen: Ziffern sind 12 bis 14
+# Pixel hoch, der Schrägstrich 19, zwischen zwei Zeichen liegen höchstens 7
+# (in "4.956" steht dort der Punkt). Gemessen an Peters Bildern vom
+# 2026-12-24 und 2026-12-26.
+_VORRAT_ZEICHEN = 8          # niedriger: Punkt, Reste
+_VORRAT_STRICH = 17          # höher: der Schrägstrich
+_VORRAT_LUECKE = 11
+
+
+def read_supply(bild: QImage, faktor: float) -> str | None:
+    """"4956" oder "11/12" aus dem Ausschnitt EINER Vorratszeile. Dort steht
+    sonst nichts Weißes; was nicht als Zeichen dieser Zahl durchgeht, macht
+    sie deshalb ungültig, statt übergangen zu werden wie in ``glyphs``."""
+    teile = []
+    for fleck in _flecken(mask(bild, bild.rect())):
+        xs, ys = [p[0] for p in fleck], [p[1] for p in fleck]
+        if max(ys) - min(ys) + 1 >= _VORRAT_ZEICHEN * faktor:
+            teile.append((min(xs), max(xs), min(ys), max(ys), fleck))
+    teile.sort(key=lambda t: t[0])
+    if not teile or teile[0][0] == 0:
+        return None                 # am Rand angeschnitten
+    if any(b[0] - a[1] > _VORRAT_LUECKE * faktor for a, b in zip(teile, teile[1:])):
+        return None
+    text = ""
+    for x0, x1, y0, y1, fleck in teile:
+        if y1 - y0 + 1 > _VORRAT_STRICH * faktor:
+            text += "/"
+            continue
+        g = [[0] * (x1 - x0 + 1) for _ in range(y1 - y0 + 1)]
+        for x, y in fleck:
+            g[y - y0][x - x0] = 1
+        ziffer = digit(g)
+        if ziffer is None:
+            return None
+        text += ziffer
+    return text
 
 
 # Zeilenhöhe der Tooltip-Schrift bei 1440 Bildzeilen. Die Oberfläche des

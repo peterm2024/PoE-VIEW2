@@ -67,6 +67,15 @@ nach [SemVer](https://semver.org/lang/de/).
   scheinen Knoten mit "I", "II" oder "III", und aus 2.504 konnte 12.504
   werden. Was vor der ersten weißen Ziffer steht, wird jetzt abgedeckt.
 
+- **Delve-Ring: "?" statt der Flares** (Peter: "gehe dann das
+  Sulphite-Problem mit dem '?' an"). Die Texterkennung von Windows ließ
+  "11/12" und "11/14" oft ganz aus. Jetzt liest der eigene
+  Ziffernvergleich Azurite, Flares und Dynamit mit; widersprechen sich
+  beide, gilt weiter keine Zahl.
+
+- **Delve: Sulphite bei offenem Inventar ohne Karte.** Die Säule rückt
+  dann nach links, gesucht wurde sie weiter ganz rechts.
+
 - **Delve-Ring: Taste ohne Wirkung** (Peter: "gerade funktioniert der
   Hotkey nicht"). Kam der zweite Klick auf den roten Ring erst an, als
   die Taste schon losgelassen war, erschien der Ring nicht mehr, bis das

@@ -11242,6 +11242,11 @@ Level, danach eine fehlende Tiefe (dort fand der Tooltip-Finder ein
 "Depth" in Nikos Dialogtext) und nichts Falsches. Zeit: ~25 ms je Tooltip.
 Erprobt nur bei 2560x1440.
 
+Seit 2026-12-26 liest er auch Azurite, Flares und Dynamit auf der Karte mit
+(`read_supply`), weil Windows "11/12" oft ausließ und der Ring dann "?"
+zeigte. Dieselbe Regel: Lücke gefüllt, Widerspruch heißt keine Zahl
+(FALLSTRICKE #137).
+
 **`/kills` mit demselben Klick** (`ui/game_command.py`, Peter: "Dürfen wir
 nach Betätigen des Ring Buttons auch ein /kills an PoE schicken?"). Ab Werk
 aus, Häkchen "Also send /kills". Es ist das Einzige, was PoE-VIEW2 je ans

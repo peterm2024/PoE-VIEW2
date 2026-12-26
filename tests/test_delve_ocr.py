@@ -213,6 +213,7 @@ def test_the_regions_fit_the_screenshot() -> None:
         return []
 
     assert o.read_image(_bild(), erkennen) == o.ScreenReading()
+    assert gesehen.pop(0) == (2560, 70)         # erst die Überschrift: Wo liegt was?
     assert 1980 + gesehen[0][0] < 2099 and gesehen[0] == (116, 360)
     assert (400, 360) in gesehen
     stelle = o.find_tooltip([w(x.text, x.x + 1042, x.y + 92, x.w) for x in TOOLTIP]).rect
@@ -608,6 +609,44 @@ def test_a_covered_number_gets_a_second_look(qapp, monkeypatch) -> None:
     leer.fill(QColor("black"))
     monkeypatch.setattr(o, "_ohne_durchschein", lambda _b, _f: leer)
     assert o.read_supplies(bild, erkennen) == o.Supplies(1105, (12, 12), (4, 4))
+
+
+@pytest.mark.parametrize(("windows", "eigen", "flares"), [
+    ("", "11/12", (11, 12)), ("12/12", None, (12, 12)), ("12/12", "12/12", (12, 12)),
+    ("12/12", "11/12", None), ("12/12", "13/12", (12, 12)), ("", None, None)])
+def test_the_own_digits_fill_a_gap_in_the_supplies(qapp, monkeypatch, windows, eigen,
+                                                   flares) -> None:
+    """Der Ring zeigte "?", weil Windows "11/12" ausließ (2026-12-26)."""
+    monkeypatch.setattr(o.delve_digits, "read_supply",
+                        lambda b, _f: eigen if b.pixelColor(50, 15).blue() == 242 else None)
+    bild, lesen = _seitlich()
+
+    def erkennen(b: QImage) -> list[Word]:
+        return [x._replace(text=windows) if x.text == "12/12" else x for x in lesen(b)
+                if windows or x.text != "12/12"]
+    assert o.read_supplies(bild, erkennen) == o.Supplies(1105, flares, (4, 4))
+
+
+@pytest.mark.parametrize(("titel", "worte", "sulphite"), [
+    ("INVENTORY", ["14.472"], 14472), ("", ["14.472"], None),
+    ("INVENTORY", ["II"], None)])       # ein Knoten der Karte ist keine 11
+def test_the_inventory_alone_moves_the_gauge_too(qapp, titel, worte, sulphite) -> None:
+    """Das Bild von 17:56:12: Inventar offen, keine Karte. 14.472 stand links
+    neben der verschobenen Säule, gelesen wurde das Inventar."""
+    bild = _bild()
+    maler = QPainter(bild)
+    maler.fillRect(1160, 180, 14, 14, QColor("#0000f1"))
+    maler.end()
+
+    def erkennen(b: QImage) -> list[Word]:
+        if b.width() == 2560 and b.height() == 70:
+            return [w(titel, 2034, 30)] if titel else []
+        if b.width() >= 2560:
+            return []
+        b = b.convertToFormat(QImage.Format.Format_RGB32)
+        da = 241 in bytes(b.constBits())[::4]
+        return [w(t, 0, 0) for t in worte] if da else []
+    assert o.read_image(bild, erkennen).sulphite == sulphite
 
 
 def test_the_map_is_read_where_the_chart_is(qapp, monkeypatch) -> None:
