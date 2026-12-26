@@ -11607,6 +11607,23 @@ per `QTimer`, bis der Prozess weg ist (gemessen 0,2–0,35 s, höchstens
 3 s), und startet neu an der Stelle, an der das alte stand.
 Platten-Cache auf 50 MB begrenzt (`--disk-cache-size`).
 
+**Größe und Zustand getrennt** (Peter, 2026-12-26: "Die Größe sollte
+natürlich die nicht maximierte Größe sein und der Zustand unabhängig
+davon, der Bildschirm auf dem es maximiert war"; FALLSTRICKE #128).
+Gemerkt wird ein `Place`: die normale Größe
+(`compact_window_geometry`) und ob maximiert
+(`compact_window_maximized`). Der normale Platz liegt immer auf dem
+Bildschirm, auf dem das Fenster maximiert ist — stand er auf einem
+anderen, zieht `on_screen` ihn mittig dorthin —, denn Windows maximiert
+dort, wo das Fenster gerade steht. Beim Öffnen startet Edge in der
+normalen Größe, und `_maximize_when_there` maximiert das Fenster, sobald
+es da ist (`--start-maximized` wirkt neben `--window-size` nicht); bis
+dahin wird nichts gemerkt. Minimiert zählt der zuletzt gesehene Platz.
+Fehlt der Bildschirm, geht es neben dem Hauptfenster auf, der Zustand
+bleibt. Einen Platz aus der Zeit davor erkennt `split_old_place` daran,
+dass der Zustand fehlt: Deckt er einen ganzen Bildschirm ab, war es
+maximiert, und als normale Größe gilt die ab Werk.
+
 **Kein Konto im Profil** (FALLSTRICKE #124): Edge meldete das neue
 Profil beim ersten Test von selbst mit Peters Windows-Konto an und
 schaltete die volle Synchronisierung ein, installierte seine Add-ons und

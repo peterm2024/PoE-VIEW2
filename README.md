@@ -319,7 +319,7 @@ ring has seen it, greener where the depth pays more.
   off by default) the links open in a **compact Microsoft Edge window**
   next to PoE-VIEW2, without address bar or tabs. There is one such
   window; a new link replaces its page, and it stays where and how big
-  you make it. It uses its own Edge profile, never signed in to your
+  you make it, or maximized on the same screen. It uses its own Edge profile, never signed in to your
   Microsoft account and without sync, so your normal Edge's add-ons and
   data stay out. *Set up add-ons…* next to the option opens that profile
   once in Microsoft's add-on store, for example to install an ad blocker

@@ -7462,6 +7462,7 @@ class MainWindow(QMainWindow):
     # --- Schmales Edge-Fenster für die Nachschlage-Links (§4.78) -------- #
     _COMPACT_WINDOW_KEY = "external_tools/compact_window"
     _COMPACT_GEOMETRY_KEY = "external_tools/compact_window_geometry"
+    _COMPACT_MAXIMIZED_KEY = "external_tools/compact_window_maximized"
 
     def _load_compact_window_enabled(self) -> bool:
         """Ab Werk AUS (Peter, 2026-12-23: "explizit über Settings
@@ -7472,13 +7473,19 @@ class MainWindow(QMainWindow):
     def _save_compact_window_enabled(self, enabled: bool) -> None:
         self._settings().setValue(self._COMPACT_WINDOW_KEY, enabled)
 
-    def _save_compact_window_geometry(self, rect: QRect) -> None:
+    def _save_compact_window_place(self, place: compact_browser.Place) -> None:
+        r = place.rect
         self._settings().setValue(self._COMPACT_GEOMETRY_KEY,
-                                  f"{rect.x()},{rect.y()},{rect.width()},{rect.height()}")
+                                  f"{r.x()},{r.y()},{r.width()},{r.height()}")
+        self._settings().setValue(self._COMPACT_MAXIMIZED_KEY, place.maximized)
 
-    def _compact_window_rect(self) -> QRect:
-        """Wo das Fenster zuletzt stand, sonst rechts neben dem
-        Hauptfenster (``compact_browser.place_beside``)."""
+    def _compact_window_place(self) -> compact_browser.Place:
+        """Wo und wie das Fenster zuletzt stand, sonst rechts neben dem
+        Hauptfenster (``compact_browser.place_beside``). Fehlt der
+        Bildschirm, bleibt der Zustand: maximiert dann auf dem des
+        Hauptfensters."""
+        gemerkt = self._settings().value(self._COMPACT_MAXIMIZED_KEY)
+        maximiert = str(gemerkt).lower() in ("true", "1")
         saved = None
         try:
             x, y, w, h = (int(v) for v in
@@ -7488,14 +7495,17 @@ class MainWindow(QMainWindow):
             pass
         screens = [s.availableGeometry() for s in QGuiApplication.screens()]
         if compact_browser.usable_saved(saved, screens):
-            return saved
-        return compact_browser.place_beside(self.frameGeometry(),
-                                            self.screen().availableGeometry())
+            if gemerkt is None:
+                return compact_browser.split_old_place(saved, screens)
+            return compact_browser.Place(saved, maximiert)
+        return compact_browser.Place(
+            compact_browser.place_beside(self.frameGeometry(), self.screen().availableGeometry()),
+            maximiert)
 
     def _compact_browser_instance(self) -> compact_browser.CompactBrowser:
         if self._compact_browser is None:
             self._compact_browser = compact_browser.CompactBrowser(
-                on_geometry=self._save_compact_window_geometry,
+                on_place=self._save_compact_window_place,
                 on_failed=lambda u: QDesktopServices.openUrl(QUrl(u)))
         return self._compact_browser
 
@@ -7559,7 +7569,7 @@ class MainWindow(QMainWindow):
         if self._load_compact_window_enabled():
             edge = compact_browser.find_edge()
             if edge is not None:
-                self._compact_browser_instance().open(edge, url, self._compact_window_rect())
+                self._compact_browser_instance().open(edge, url, self._compact_window_place())
                 return
             log.warning("Edge nicht gefunden — Link geht in den normalen Browser")
         QDesktopServices.openUrl(QUrl(url))

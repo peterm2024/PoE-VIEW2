@@ -15,7 +15,8 @@ from PySide6.QtCore import QRect
 from poe_view import config
 from poe_view.api.models import Item
 from poe_view.ui import compact_browser, external_tools
-from poe_view.ui.compact_browser import CompactBrowser, place_beside, usable_saved
+from poe_view.ui.compact_browser import (CompactBrowser, Place, on_screen, place_beside,
+                                         split_old_place, usable_saved)
 
 SCREEN = QRect(0, 0, 2560, 1440)
 
@@ -97,14 +98,14 @@ def _profil(angemeldet: bool) -> Path:
 
 def test_a_signed_in_profile_is_thrown_away_before_the_start(browser) -> None:
     profil = _profil(angemeldet=True)
-    browser.open(Path("msedge.exe"), "https://example.test/a", QRect(1, 2, 480, 900))
+    browser.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900)))
     assert not profil.exists()
     assert len(browser.started) == 1
 
 
 def test_a_profile_without_account_is_kept(browser) -> None:
     profil = _profil(angemeldet=False)
-    browser.open(Path("msedge.exe"), "https://example.test/a", QRect(1, 2, 480, 900))
+    browser.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900)))
     assert profil.exists()
 
 
@@ -136,12 +137,19 @@ class _Win32:
         self.windows: dict[int, list[int]] = {}
         self.rects: dict[int, QRect] = {}
         self.closed: list[int] = []
+        self.maximized: set[int] = set()
+        self.maximize_calls: list[int] = []
 
     def windows_of(self, pid):
         return list(self.windows.get(pid, []))
 
-    def rect(self, hwnd):
-        return self.rects.get(hwnd)
+    def place(self, hwnd):
+        rect = self.rects.get(hwnd)
+        return None if rect is None else Place(rect, hwnd in self.maximized)
+
+    def maximize(self, hwnd):
+        self.maximize_calls.append(hwnd)
+        self.maximized.add(hwnd)
 
     def close(self, hwnd):
         self.closed.append(hwnd)
@@ -152,7 +160,7 @@ def browser(qapp):
     started: list[list[str]] = []
     processes: list[_Process] = []
     win32 = _Win32()
-    geometries: list[QRect] = []
+    geometries: list[Place] = []
     failed: list[str] = []
 
     def popen(args):
@@ -163,7 +171,7 @@ def browser(qapp):
         win32.rects[process.pid * 10] = QRect(5, 5, 480, 900)
         return process
 
-    b = CompactBrowser(popen=popen, win32=win32, on_geometry=geometries.append,
+    b = CompactBrowser(popen=popen, win32=win32, on_place=geometries.append,
                        on_failed=failed.append)
     b.started, b.processes, b.win32, b.geometries, b.failed = (
         started, processes, win32, geometries, failed)
@@ -172,7 +180,7 @@ def browser(qapp):
 
 
 def test_the_first_link_starts_edge_at_once(browser) -> None:
-    browser.open(Path("msedge.exe"), "https://example.test/a", QRect(1, 2, 480, 900))
+    browser.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900)))
     assert len(browser.started) == 1
     assert "--window-position=1,2" in browser.started[0]
 
@@ -180,13 +188,13 @@ def test_the_first_link_starts_edge_at_once(browser) -> None:
 def test_a_second_link_closes_the_old_window_and_waits_for_its_process(browser) -> None:
     """Startete Edge, solange der alte Prozess läuft, übergäbe es an ihn und
     vergäße Größe und Lage — darum erst schließen, dann warten."""
-    browser.open(Path("msedge.exe"), "https://example.test/a", QRect(1, 2, 480, 900))
+    browser.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900)))
     # Der Nutzer hat das Fenster verschoben.
     browser.win32.rects[1000] = QRect(300, 40, 600, 800)
 
-    browser.open(Path("msedge.exe"), "https://example.test/b", QRect(1, 2, 480, 900))
+    browser.open(Path("msedge.exe"), "https://example.test/b", Place(QRect(1, 2, 480, 900)))
     assert browser.win32.closed == [1000]
-    assert browser.geometries == [QRect(300, 40, 600, 800)]
+    assert browser.geometries == [Place(QRect(300, 40, 600, 800))]
     assert len(browser.started) == 1          # noch nicht: alter Prozess läuft
 
     browser._poll()
@@ -202,8 +210,8 @@ def test_a_second_link_closes_the_old_window_and_waits_for_its_process(browser) 
 
 def test_a_process_that_does_not_end_is_given_up_on(browser, monkeypatch) -> None:
     monkeypatch.setattr(compact_browser, "_CLOSE_TIMEOUT_MS", 100)
-    browser.open(Path("msedge.exe"), "https://example.test/a", QRect(1, 2, 480, 900))
-    browser.open(Path("msedge.exe"), "https://example.test/b", QRect(1, 2, 480, 900))
+    browser.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900)))
+    browser.open(Path("msedge.exe"), "https://example.test/b", Place(QRect(1, 2, 480, 900)))
     browser._poll()
     assert len(browser.started) == 1
     browser._poll()
@@ -211,9 +219,9 @@ def test_a_process_that_does_not_end_is_given_up_on(browser, monkeypatch) -> Non
 
 
 def test_a_window_the_user_closed_is_not_waited_for(browser) -> None:
-    browser.open(Path("msedge.exe"), "https://example.test/a", QRect(1, 2, 480, 900))
+    browser.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900)))
     browser.processes[0].running = False
-    browser.open(Path("msedge.exe"), "https://example.test/b", QRect(7, 8, 480, 900))
+    browser.open(Path("msedge.exe"), "https://example.test/b", Place(QRect(7, 8, 480, 900)))
     assert len(browser.started) == 2
     assert "--window-position=7,8" in browser.started[1]
     assert browser.win32.closed == []
@@ -226,16 +234,16 @@ def test_a_failed_start_hands_the_link_back(qapp) -> None:
         raise OSError("kaputt")
 
     b = CompactBrowser(popen=popen, win32=_Win32(), on_failed=failed.append)
-    b.open(Path("msedge.exe"), "https://example.test/a", QRect(1, 2, 480, 900))
+    b.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900)))
     assert failed == ["https://example.test/a"]
 
 
 def test_close_closes_only_our_window_and_remembers_its_place(browser) -> None:
-    browser.open(Path("msedge.exe"), "https://example.test/a", QRect(1, 2, 480, 900))
+    browser.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900)))
     browser.win32.windows[555] = [5550]       # fremdes Edge-Fenster
     browser.close()
     assert browser.win32.closed == [1000]
-    assert browser.geometries == [QRect(5, 5, 480, 900)]
+    assert browser.geometries == [Place(QRect(5, 5, 480, 900))]
     assert not browser._watch.isActive()
 
 
@@ -314,14 +322,14 @@ def test_switched_on_the_link_goes_to_the_compact_window(win, monkeypatch) -> No
     geoeffnet = []
     monkeypatch.setattr(compact_browser, "find_edge", lambda: Path("C:/Edge/msedge.exe"))
     monkeypatch.setattr(CompactBrowser, "open",
-                        lambda self, edge, url, rect: geoeffnet.append((url, rect)))
+                        lambda self, edge, url, place: geoeffnet.append((url, place)))
     win._save_compact_window_enabled(True)
-    win._save_compact_window_geometry(QRect(50, 60, 500, 700))
+    win._save_compact_window_place(Place(QRect(50, 60, 500, 700), True))
     monkeypatch.setattr("poe_view.ui.main_window.QGuiApplication.screens",
                         lambda: [type("S", (), {"availableGeometry": lambda self: SCREEN})()])
     _menu_link(win)
     assert urls == []
-    assert geoeffnet == [("https://example.test/Chaos_Orb", QRect(50, 60, 500, 700))]
+    assert geoeffnet == [("https://example.test/Chaos_Orb", Place(QRect(50, 60, 500, 700), True))]
 
 
 def test_switched_on_but_edge_gone_the_normal_browser_takes_over(win, monkeypatch) -> None:
@@ -333,8 +341,8 @@ def test_switched_on_but_edge_gone_the_normal_browser_takes_over(win, monkeypatc
 
 
 def test_without_a_saved_place_the_window_goes_beside_the_main_window(win) -> None:
-    rect = win._compact_window_rect()
-    assert rect == place_beside(win.frameGeometry(), win.screen().availableGeometry())
+    assert win._compact_window_place() == Place(
+        place_beside(win.frameGeometry(), win.screen().availableGeometry()), False)
 
 
 def test_closing_poe_view2_closes_the_compact_window(win) -> None:
@@ -351,34 +359,34 @@ def test_closing_poe_view2_closes_the_compact_window(win) -> None:
 
 def test_a_saved_place_off_every_screen_falls_back_beside_the_main_window(win) -> None:
     """Monitor abgesteckt: lieber neben dem Hauptfenster als unsichtbar."""
-    win._save_compact_window_geometry(QRect(-90000, 50, 480, 900))
-    assert win._compact_window_rect() == place_beside(win.frameGeometry(),
-                                                      win.screen().availableGeometry())
+    win._save_compact_window_place(Place(QRect(-90000, 50, 480, 900), True))
+    daneben = place_beside(win.frameGeometry(), win.screen().availableGeometry())
+    assert win._compact_window_place() == Place(daneben, True)      # der Zustand bleibt
 
 
 def test_a_size_the_user_drags_is_remembered_even_if_he_closes_the_window(browser) -> None:
     """Peter zog das Fenster breiter und schloss es mit X — ohne
     laufendes Nachsehen blieb der alte, schmale Platz gemerkt."""
-    browser.open(Path("msedge.exe"), "https://example.test/a", QRect(1, 2, 480, 900))
+    browser.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900)))
     assert browser._watch.isActive()
     browser._remember_place()
-    assert browser.geometries == [QRect(5, 5, 480, 900)]
+    assert browser.geometries == [Place(QRect(5, 5, 480, 900))]
     browser._remember_place()                  # unverändert: nichts Neues
-    assert browser.geometries == [QRect(5, 5, 480, 900)]
+    assert browser.geometries == [Place(QRect(5, 5, 480, 900))]
     browser.win32.rects[1000] = QRect(5, 5, 800, 900)
     browser._remember_place()
-    assert browser.geometries[-1] == QRect(5, 5, 800, 900)
+    assert browser.geometries[-1] == Place(QRect(5, 5, 800, 900))
     browser.processes[0].running = False       # Nutzer schließt mit X
     browser._remember_place()
     assert not browser._watch.isActive()
-    assert browser.geometries[-1] == QRect(5, 5, 800, 900)
+    assert browser.geometries[-1] == Place(QRect(5, 5, 800, 900))
 
 
 def test_the_add_on_setup_replaces_the_window_without_taking_its_place(browser) -> None:
     """Das Einrichtungsfenster läuft im selben Profil, also im selben
     Prozess: Das Nachschlage-Fenster geht dafür zu. Seine Größe (ein
     normales Browserfenster) darf nicht als Platz gemerkt werden."""
-    browser.open(Path("msedge.exe"), "https://example.test/a", QRect(1, 2, 480, 900))
+    browser.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900)))
     browser.open_setup(Path("msedge.exe"))
     assert browser.win32.closed == [1000]
     browser.processes[0].running = False
@@ -390,7 +398,7 @@ def test_the_add_on_setup_replaces_the_window_without_taking_its_place(browser) 
     assert browser.geometries == gemerkt
     # Der nächste Link kommt wieder an den gewünschten Platz, nicht an den
     # des Store-Fensters.
-    browser.open(Path("msedge.exe"), "https://example.test/b", QRect(7, 8, 480, 900))
+    browser.open(Path("msedge.exe"), "https://example.test/b", Place(QRect(7, 8, 480, 900)))
     assert browser.geometries == gemerkt
     browser.processes[1].running = False
     browser._poll()
@@ -439,3 +447,117 @@ def test_the_settings_dialog_gets_the_add_on_setup(win, monkeypatch) -> None:
     monkeypatch.setattr(CompactBrowser, "open_setup", lambda self, edge: geoeffnet.append(edge))
     bekommen["setup_addons"]()
     assert geoeffnet == [Path("C:/Edge/msedge.exe")]
+
+
+# --- Größe und Zustand getrennt ---------------------------------------------- #
+# Peter, 2026-12-26: "Die Größe sollte natürlich die nicht maximierte Größe
+# sein und der Zustand unabhängig davon, der Bildschirm auf dem es maximiert
+# war". Was Windows meldet, ist im Modul-Docstring gemessen.
+
+HOCHKANT = QRect(-4000, 406, 1440, 1280)
+
+
+def test_a_maximized_window_starts_in_its_normal_size_and_is_then_maximized(browser) -> None:
+    normal = QRect(-3900, 520, 1216, 900)
+    browser.open(Path("msedge.exe"), "https://example.test/a", Place(normal, True))
+    assert "--window-position=-3900,520" in browser.started[0]
+    assert "--window-size=1216,900" in browser.started[0]
+    # Noch kein Fenster da: warten, und nichts merken.
+    fenster = browser.win32.windows.pop(100)
+    browser._maximize_when_there()
+    browser._remember_place()
+    assert browser.win32.maximize_calls == [] and browser.geometries == []
+    browser.win32.windows[100] = fenster
+    browser.win32.rects[1000] = normal
+    browser._remember_place()                  # da, aber noch nicht maximiert
+    assert browser.geometries == []
+    browser._maximize_when_there()
+    assert browser.win32.maximize_calls == [1000] and not browser._maximizing.isActive()
+    browser._remember_place()
+    assert browser.geometries == [Place(normal, True)]
+
+
+def test_a_normal_window_is_not_maximized(browser) -> None:
+    browser.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900)))
+    assert not browser._maximizing.isActive()
+
+
+def test_the_next_link_keeps_the_state_the_user_gave_the_window(browser) -> None:
+    browser.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900)))
+    browser.win32.maximized.add(1000)          # der Nutzer maximiert
+    browser._remember_place()
+    assert browser.geometries[-1] == Place(QRect(5, 5, 480, 900), True)
+    browser.open(Path("msedge.exe"), "https://example.test/b", Place(QRect(1, 2, 480, 900)))
+    browser.processes[0].running = False
+    browser._poll()
+    assert "--window-size=480,900" in browser.started[1] and browser._maximizing.isActive()
+    browser._maximize_when_there()
+    # Zurück auf normal: gleiche Größe, Zustand weg.
+    browser.win32.maximized.clear()
+    browser._remember_place()
+    assert browser.geometries[-1] == Place(QRect(5, 5, 480, 900), False)
+
+
+def test_a_minimized_window_keeps_the_last_seen_place(browser) -> None:
+    """Minimiert steht ein Fenster bei -32000 — das ist kein Platz."""
+    browser.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900)))
+    browser._remember_place()
+    browser.win32.rects.pop(1000)              # ``place`` gibt dann None
+    browser._remember_place()
+    assert browser.geometries == [Place(QRect(5, 5, 480, 900))]
+    browser.open(Path("msedge.exe"), "https://example.test/b", Place(QRect(7, 8, 480, 900), True))
+    browser.processes[0].running = False
+    browser._poll()
+    assert "--window-position=7,8" in browser.started[1] and browser._maximizing.isActive()
+
+
+def test_waiting_for_the_window_ends(browser, monkeypatch) -> None:
+    monkeypatch.setattr(compact_browser, "_APPEAR_TIMEOUT_MS", 100)
+    browser.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900), True))
+    browser.win32.windows.clear()
+    browser._maximize_when_there()
+    assert browser._maximizing.isActive()
+    browser._maximize_when_there()
+    assert not browser._maximizing.isActive()
+    browser.open(Path("msedge.exe"), "https://example.test/b", Place(QRect(1, 2, 480, 900), True))
+    browser.processes[-1].running = False      # gleich wieder geschlossen
+    browser._maximize_when_there()
+    assert not browser._maximizing.isActive()
+
+
+def test_the_add_on_setup_is_never_maximized(browser) -> None:
+    browser.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900), True))
+    browser.win32.windows.clear()
+    browser.open_setup(Path("msedge.exe"))
+    assert not browser._maximizing.isActive()
+
+
+def test_the_normal_size_moves_to_the_screen_the_window_is_maximized_on() -> None:
+    schon_da = QRect(-3900, 520, 1216, 900)
+    assert on_screen(schon_da, HOCHKANT) == schon_da
+    gezogen = on_screen(QRect(300, 100, 1216, 900), HOCHKANT)
+    assert gezogen.size() == schon_da.size() and HOCHKANT.contains(gezogen)
+    # Größer als der Bildschirm: dann höchstens so groß wie er.
+    assert on_screen(QRect(0, 0, 2000, 1400), HOCHKANT) == HOCHKANT
+
+
+def test_a_place_saved_maximized_by_an_older_version_is_recognised() -> None:
+    """So stand es bei Peter: der ganze Bildschirm samt Rändern als Größe."""
+    alt = split_old_place(QRect(-4008, 398, 1456, 1296), [SCREEN, HOCHKANT])
+    assert alt.maximized and alt.rect.width() == compact_browser.DEFAULT_WIDTH
+    assert HOCHKANT.contains(alt.rect) and alt.rect.height() < HOCHKANT.height()
+    normal = QRect(50, 60, 500, 700)
+    assert split_old_place(normal, [SCREEN, HOCHKANT]) == Place(normal)
+
+
+def test_the_window_state_survives_a_restart(win, monkeypatch) -> None:
+    monkeypatch.setattr("poe_view.ui.main_window.QGuiApplication.screens", lambda: [
+        type("S", (), {"availableGeometry": lambda self, r=r: r})() for r in (SCREEN, HOCHKANT)])
+    # Alter Eintrag, ohne Zustand.
+    win._settings().setValue(win._COMPACT_GEOMETRY_KEY, "-4008,398,1456,1296")
+    assert win._compact_window_place().maximized
+    platz = Place(QRect(-3900, 520, 1216, 900), True)
+    win._save_compact_window_place(platz)
+    assert win._compact_window_place() == platz
+    win._save_compact_window_place(platz._replace(maximized=False))
+    assert win._compact_window_place() == platz._replace(maximized=False)

@@ -221,7 +221,7 @@ placeholder has no value for an item, such as <code>{unique}</code> on a
 rare, is left out of that item's menu. Tick <i>Open these links in a compact Microsoft Edge
 window</i> there to get a window without address bar or tabs next to PoE-VIEW2 instead of a
 new browser tab: one window that each new link replaces, and that keeps
-the place and size you give it. It closes together with PoE-VIEW2 and
+the place and size you give it, or stays maximized on its screen. It closes together with PoE-VIEW2 and
 runs in its own Edge profile without your Microsoft account or sync.
 <i>Set up add-ons…</i> opens that profile in Microsoft's add-on store,
 for example to add an ad blocker.</p>

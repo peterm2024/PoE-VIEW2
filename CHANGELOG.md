@@ -41,6 +41,13 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Behoben
 
+- **Edge-Fenster merkt sich Größe und Zustand getrennt** (Peter: "Die
+  Größe sollte natürlich die nicht maximierte Größe sein und der Zustand
+  unabhängig davon"). War es maximiert, ging es beim nächsten Mal so groß
+  wie der Bildschirm auf, aber nicht maximiert, und die eigene Größe war
+  verloren. Jetzt kommt es maximiert auf demselben Bildschirm wieder, und
+  „Verkleinern“ führt zur eigenen Größe zurück.
+
 - **Hinweis ohne Client.txt nannte den falschen Grund.** Zones, Lab,
   Delve und Client log sagten „the zone watcher is currently off“, auch
   wenn er an war und nur der Pfad nicht stimmte. Jetzt steht dort, dass

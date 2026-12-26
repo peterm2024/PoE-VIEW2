@@ -3007,3 +3007,28 @@ Zeigen.
 **Lehre:** In `QComboBox`-Daten nur einfache Werte (Text, Zahl) ablegen,
 wenn man sie mit `findData` wiederfinden will.
 
+## 128. Maximiertes Edge-Fenster kam bildschirmgroß, aber nicht maximiert wieder
+
+**Symptom (Peter, 2026-12-26):** Das Nachschlage-Fenster merkte sich
+Größe und Zustand nicht passend. In den Einstellungen stand
+`-4008,398,1456,1296`: der ganze Bildschirm samt den 8 Pixeln Rand, die
+ein maximiertes Fenster übersteht.
+
+**Ursache:** Gemerkt wurde nur `GetWindowRect`. Maximiert ist das nicht
+die Größe des Nutzers, sondern der Bildschirm; der Zustand ging verloren.
+Minimiert wäre es sogar -32000 gewesen.
+
+**Behoben:** `IsZoomed` und, wenn maximiert, die normale Größe aus
+`GetWindowPlacement` (ARCHITEKTUR §4.78). Drei Fallen, gemessen:
+
+- `rcNormalPosition` zählt ab dem Arbeitsbereich. Mit einer Taskleiste
+  links oder oben fehlt deren Breite; ohne Ausgleich wanderte das Fenster
+  bei jedem Öffnen um 82 Pixel.
+- Der Ausgleich gehört zu dem Bildschirm, auf dem der normale Platz
+  liegt, nicht zu dem, auf dem das Fenster maximiert ist.
+- `--start-maximized` wirkt nicht neben `--window-size`.
+
+**Lehre:** Fremde Fenster lassen sich messen, ohne jemanden zu stören:
+ein eigener Desktop (`CreateDesktopW`, `STARTUPINFO.lpDesktop`,
+`SetThreadDesktop`) zeigt nichts und nimmt keinen Fokus weg, hat aber
+dieselben Bildschirme.
