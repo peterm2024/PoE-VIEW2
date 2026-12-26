@@ -39,6 +39,13 @@ nach [SemVer](https://semver.org/lang/de/).
   gezeichnet mit 4000 Pixeln an der langen Seite statt als Abzug des
   Fensters (Peter: "in optimaler Auflösung").
 
+- **Edge-Fenster: Links im selben Fenster öffnen** (Peter: "Ich würde
+  gerne aber per Rechtsklick auch im selben Fenster öffnen"). Im
+  Rechtsklick-Menü steht auf Links "Open link in this window", auf
+  Bildern "View picture", auf markiertem Text und einem so geöffneten
+  Bild "Back" (sonst hat Edge selbst eins). Dafür muss im Profil des Fensters einmal der Entwicklermodus an sein; die
+  Schritte stehen in Settings → External Tools.
+
 ### Behoben
 
 - **Delve-Ring: roter Rahmen trotz vollem Vorrat** (Peter: "kurz einen
@@ -61,6 +68,7 @@ nach [SemVer](https://semver.org/lang/de/).
 
 - **Delve-Ring: Der Hinweis zeigt sofort den neuen Text** (Peter: "wird
   zuerst noch der alte dargestellt"). Vorher stand kurz der vorige da.
+  Er bleibt jetzt 5,5 statt 2,5 Sekunden stehen.
 
 - **Delve-Ring: "no node under the mouse" trotz Knoten.** Kam der Tooltip
   nur in Bruchstücken an, fehlte der Knoten in der Liste. Steht

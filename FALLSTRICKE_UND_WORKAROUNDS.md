@@ -3123,3 +3123,39 @@ WM_PAINT geschickt hat, und das erzwingt `UpdateWindow`.
 
 **Falle beim Messen:** `PrintWindow` stößt selbst ein WM_PAINT an, und das
 alte Verhalten sah damit richtig aus. `BitBlt` vom Fenster tut das nicht.
+
+## 133. Eigene Edge-Erweiterung war nur beim ersten Start da
+
+**Symptom (2026-12-26, beim Bauen):** Die mit `--load-extension`
+mitgegebenen Menüeinträge erschienen in einem frischen Profil, ab dem
+zweiten Start nie wieder.
+
+**Ursache:** Ist im Profil der Entwicklermodus aus, schaltet Edge (159)
+Erweiterungen von der Platte beim nächsten Start ab. In `Secure
+Preferences` steht dann `disable_reasons: [16777216]`. Es sah nach einem
+Fehler im Skript aus; `onStartup`, eine neue Versionsnummer und ein neuer
+Ordner je Start änderten aber nichts.
+
+**Behoben:** Die Einstellung legt der Nutzer einmal selbst um, vorher
+geben wir die Erweiterung nicht mit. Danach über drei Starts geprüft, mit
+echtem Klick auf den Eintrag und ohne Hinweisfenster von Edge.
+
+**Lehre:** Was im frischen Profil klappt, ein zweites und drittes Mal
+starten. Und nach der Begründung im Profil sehen, bevor man rät.
+
+## 134. Edge zeigte nach einer Änderung weiter das alte Menü
+
+**Symptom (Peter, 2026-12-26):** "auf PoE-Lab funktioniert es nicht" — im
+Menü stand "Back" statt "View picture", obwohl die neue Fassung schon auf
+der Platte lag und Edge damit gestartet war.
+
+**Ursache:** Edge führt das Hintergrundskript aus, das es unter dieser
+Kennung zuerst gesehen hat; die Kennung folgt aus dem Ordner. Eine neue
+Versionsnummer änderte nichts, ein neuer Dateiname für das Skript
+machte die Erweiterung ganz unbrauchbar.
+
+**Behoben:** Der Ordner heißt nach dem Inhalt (`edge-menu-<Kennung>`), alte
+räumt `write_menu_extension` weg.
+
+**Lehre:** Alle Proben liefen mit frischem Profil. Was ausgeliefert wird,
+auch über einen älteren Stand hinweg prüfen.

@@ -45,6 +45,10 @@ from poe_view.ui import compact_browser
 from poe_view.ui.external_tools import SEPARATORS, ToolEntry
 
 _COL_ENABLED, _COL_NAME, _COL_TEMPLATE, _COL_SEPARATOR = range(4)
+# Den Schalter darf nur der Nutzer umlegen (§compact_browser).
+MENU_HINT = ("PoE-VIEW2 can add “Open link in this window”, “View picture” and “Back”. To allow it, once: "
+             "click “Set up add-ons…”, enter edge://extensions in the address bar there, "
+             "switch on “Developer mode” and close that window.")
 
 
 def _separator_example(schreibweise) -> str:
@@ -145,6 +149,7 @@ class SettingsDialog(QDialog):
             "Off: links open in your normal browser.")
         self._compact_status = QLabel()
         self._compact_status.setWordWrap(True)
+        self._compact_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         if compact_window_enabled and self._edge_finder() is None:
             compact_window_enabled = False
         # Add-ons wie ein Werbeblocker: einmal selbst im eigenen Profil
@@ -173,7 +178,11 @@ class SettingsDialog(QDialog):
 
     def _update_compact_status(self) -> None:
         edge = self._edge_finder() if self._compact_check.isChecked() else None
-        self._compact_status.setText(f"Edge: {edge}" if edge else "")
+        an = compact_browser.developer_mode(compact_browser.profile_dir())
+        self._compact_status.setText(
+            f"Edge: {edge}\nIts right-click menu: " + (
+                "“Open link in this window”, “View picture” and “Back” are on."
+                if an else MENU_HINT) if edge else "")
         self._compact_status.setVisible(edge is not None)
         self._addons_button.setEnabled(edge is not None and self._setup_addons is not None)
 

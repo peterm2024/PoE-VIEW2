@@ -70,6 +70,28 @@ am 2026-12-26 auf einem unsichtbaren Desktop:
   Dann ziehen wir den Platz dorthin, sonst maximierte es sich beim
   nächsten Mal auf dem falschen.
 
+**Eigene Einträge im Rechtsklick-Menü** (Peter, 2026-12-26: "Ich würde
+gerne aber per Rechtsklick auch im selben Fenster öffnen"). Das geht nur
+über eine Erweiterung. Sie wird bei jedem Start mitgegeben
+(``--load-extension``, §write_menu_extension) und darf nur Menüeinträge
+anlegen, keine Seite lesen. Gemessen auf einem unsichtbaren Desktop:
+
+- Edge schaltet sie ab dem zweiten Start ab, solange im Profil der
+  Entwicklermodus aus ist (``disable_reasons`` 1 << 24). Den schützt Edge
+  mit einer Prüfsumme gegen fremde Programme; daran drehen wir nicht, der
+  Nutzer legt ihn einmal auf edge://extensions um. Bis dahin geben wir
+  sie nicht mit (``developer_mode``): Sonst wären die Einträge einmal da
+  und dann weg. Mit Entwicklermodus blieb sie, ohne Hinweisfenster.
+- Auf der freien Seite hat Edge selbst "Zurück", auf Bildern und
+  markiertem Text nicht: Nur dort steht unser "Back".
+- Zwei Einträge im selben Menü fasst Edge zu einem Untermenü zusammen.
+  Deshalb hat ein Link nur "Open link in this window" und ein Bild nur
+  "View picture" (Peter, 2026-12-26: "auch bei Bildern"). Beide zusammen
+  kommen auf einem Bild, das ein Link ist, und "Back" zu "View picture",
+  wo das Bild allein im Fenster steht (erkannt an der Dateiendung).
+- Chrome hat ``--load-extension`` abgeschafft. Folgt Edge, fehlen nur die
+  Einträge.
+
 Bei anderer Skalierung als 100 % ist die Umrechnung zwischen Qts
 logischen Punkten (an Edge übergeben) und ``GetWindowRect`` (physische
 Pixel) nicht nachgemessen.
@@ -78,6 +100,7 @@ Pixel) nicht nachgemessen.
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import json
 import logging
 import os
@@ -182,6 +205,75 @@ def _profile_flags(profile: Path) -> list[str]:
             "--no-first-run", "--no-default-browser-check",
             # Kein Konto, keine Synchronisierung (Docstring).
             "--disable-sync", "--disable-features=msImplicitSignin"]
+
+
+_MENU_FILES = {
+    "manifest.json": """{
+  "manifest_version": 3,
+  "name": "PoE-VIEW2 menu",
+  "description": "Adds 'Open link in this window', 'View picture' and 'Back' to the right-click menu.",
+  "version": "1.0",
+  "permissions": ["contextMenus"],
+  "background": {"service_worker": "menu.js"}
+}
+""",
+    "menu.js": """const build = () => chrome.contextMenus.removeAll(() => {
+  const add = (entry) => chrome.contextMenus.create(entry, () => void chrome.runtime.lastError);
+  add({id: "here", title: "Open link in this window", contexts: ["link"]});
+  add({id: "picture", title: "View picture", contexts: ["image"]});
+  add({id: "back", title: "Back", contexts: ["selection"]});
+  // A picture on its own in the window, as after "View picture".
+  add({id: "back-picture", title: "Back", contexts: ["image"],
+       documentUrlPatterns: ["png", "jpg", "jpeg", "gif", "webp", "avif"]
+         .map((type) => `*://*/*.${type}*`)});
+});
+chrome.runtime.onInstalled.addListener(build);
+chrome.runtime.onStartup.addListener(build);
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  const url = {here: info.linkUrl, picture: info.srcUrl}[info.menuItemId];
+  const done = url ? chrome.tabs.update(tab.id, {url}) : chrome.tabs.goBack(tab.id);
+  done.catch(() => {});   // nothing to go back to, or a link Edge won't open
+});
+""",
+}
+
+
+def developer_mode(profile: Path) -> bool:
+    """Hat der Nutzer den Entwicklermodus im Profil eingeschaltet? Nur lesen,
+    nie setzen (Modul-Docstring)."""
+    try:
+        daten = json.loads((profile / "Default" / "Secure Preferences")
+                           .read_text(encoding="utf-8"))
+        return daten["extensions"]["ui"]["developer_mode"] is True
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def write_menu_extension() -> Path | None:
+    """Die Erweiterung mit unseren Menüeinträgen (Modul-Docstring) in den
+    Cache-Ordner schreiben. ``None``, wenn das nicht geht: Dann öffnet das
+    Fenster ohne sie. Nicht als Datei beigelegt, weil die .exe sich bei
+    jedem Start in einen anderen Ordner entpackt, und der Ordner ist für
+    Edge die Kennung der Erweiterung.
+
+    Er heißt deshalb nach dem Inhalt: Unter derselben Kennung führt Edge das
+    zuerst gesehene Skript weiter aus, auch bei neuer Versionsnummer
+    (FALLSTRICKE #134)."""
+    inhalt_kennung = hashlib.sha256("".join(_MENU_FILES.values()).encode()).hexdigest()[:8]
+    ordner = config.cache_dir() / f"edge-menu-{inhalt_kennung}"
+    if "," in str(ordner):              # trennt bei Edge zwei Erweiterungen
+        return None
+    try:
+        ordner.mkdir(parents=True, exist_ok=True)
+        for name, inhalt in _MENU_FILES.items():
+            (ordner / name).write_text(inhalt, encoding="utf-8", newline="\n")
+    except OSError as fehler:
+        log.warning("Edge-Menüeinträge nicht angelegt: %s", fehler)
+        return None
+    for alt in config.cache_dir().glob("edge-menu*"):
+        if alt != ordner:
+            shutil.rmtree(alt, ignore_errors=True)
+    return ordner
 
 
 def launch_args(edge: Path, url: str, rect: QRect, profile: Path) -> list[str]:
@@ -464,6 +556,11 @@ class CompactBrowser:
             # trüge sonst Passwörter und Verlauf des Kontos in sich.
             log.warning("Edge-Profil %s war mit einem Konto angemeldet — verworfen", profil)
             shutil.rmtree(profil, ignore_errors=True)
+        # Erst hier: Ein eben geschlossenes Einrichtungsfenster hat den
+        # Entwicklermodus erst beim Beenden gespeichert.
+        if place is not None and developer_mode(profil):
+            if menue := write_menu_extension():
+                args = [*args, f"--load-extension={menue}"]
         try:
             self._process = self._popen(args)
             self._seen = None

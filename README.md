@@ -323,7 +323,13 @@ ring has seen it, greener where the depth pays more.
   Microsoft account and without sync, so your normal Edge's add-ons and
   data stay out. *Set up add-ons…* next to the option opens that profile
   once in Microsoft's add-on store, for example to install an ad blocker
-  there.
+  there. PoE-VIEW2 can also add *Open link in this window*, *View
+  picture* and *Back* (on selected text and on a picture you are viewing,
+  where Edge has none) to that window's right-click menu, through a tiny extension of its own that can add menu
+  entries and nothing else. Edge only keeps such an extension while
+  *Developer mode* is on, so you switch that on once yourself, on
+  `edge://extensions` in the window *Set up add-ons…* opens; Settings
+  shows the steps.
 - **Quick links**: once you have opened a site through the right-click
   menu, a button with its icon appears at the right end of the toolbar,
   next to the clock, and

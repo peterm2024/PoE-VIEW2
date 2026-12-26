@@ -7,6 +7,7 @@ Fenster ignoriert sie), ist im Modul-Docstring gemessen."""
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -86,6 +87,93 @@ def test_the_add_on_setup_opens_the_same_profile_as_a_normal_window() -> None:
     assert not any(a.startswith("--app") for a in args)
     assert f"--user-data-dir={compact_browser.profile_dir()}" in args
     assert "--disable-features=msImplicitSignin" in args and "--disable-sync" in args
+
+
+# --- Einträge im Rechtsklick-Menü ------------------------------------------ #
+
+def _entwicklermodus(an) -> None:
+    ordner = compact_browser.profile_dir() / "Default"
+    ordner.mkdir(parents=True, exist_ok=True)
+    (ordner / "Secure Preferences").write_text(
+        json.dumps({"extensions": {"ui": {"developer_mode": an}}}), encoding="utf-8")
+
+
+def _mitgegeben(args: list[str]) -> list[str]:
+    return [a.partition("=")[2] for a in args if a.startswith("--load-extension")]
+
+
+def test_the_menu_entries_wait_for_the_users_developer_mode(browser) -> None:
+    """Ohne ihn schaltet Edge die Erweiterung ab dem zweiten Start ab."""
+    for an in (None, False):
+        if an is not None:
+            _entwicklermodus(an)
+        browser.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900)))
+        assert _mitgegeben(browser.started[-1]) == []
+        browser.processes[-1].running = False
+    _entwicklermodus(True)
+    browser.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900)))
+    ordner = compact_browser.write_menu_extension()
+    assert ordner.parent == config.cache_dir()
+    assert _mitgegeben(browser.started[-1]) == [str(ordner)]
+    manifest = json.loads((ordner / "manifest.json").read_text(encoding="utf-8"))
+    # Nur Menüeinträge: keine Seite lesen, kein Zugriff auf Adressen.
+    assert manifest["permissions"] == ["contextMenus"]
+    assert not {"host_permissions", "content_scripts"} & set(manifest)
+    skript = (ordner / manifest["background"]["service_worker"]).read_text(encoding="utf-8")
+    for eintrag in ('"Open link in this window"', '"View picture"', '"Back"'):
+        assert eintrag in skript
+
+
+def test_the_menu_entries_come_with_the_window_after_the_setup(browser) -> None:
+    """Umgelegt wird der Schalter im Einrichtungsfenster; gespeichert ist er
+    erst, wenn das zu ist."""
+    browser.open_setup(Path("msedge.exe"))
+    browser.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900)))
+    _entwicklermodus(True)
+    browser.processes[0].running = False
+    browser._poll()
+    assert len(browser.started) == 2 and len(_mitgegeben(browser.started[1])) == 1
+
+
+def test_the_setup_window_gets_no_menu_entries(browser) -> None:
+    _entwicklermodus(True)
+    browser.open_setup(Path("msedge.exe"))
+    assert _mitgegeben(browser.started[0]) == []
+
+
+def test_the_window_opens_without_the_entries_when_they_cannot_be_written(
+        browser, monkeypatch, tmp_path) -> None:
+    _entwicklermodus(True)
+    ordner = compact_browser.write_menu_extension()
+    shutil.rmtree(ordner)
+    ordner.write_text("im Weg", encoding="utf-8")
+    browser.open(Path("msedge.exe"), "https://example.test/a", Place(QRect(1, 2, 480, 900)))
+    assert len(browser.started) == 1 and _mitgegeben(browser.started[0]) == []
+    # Ein Komma trennt bei Edge zwei Erweiterungen.
+    monkeypatch.setattr(config, "cache_dir", lambda: tmp_path / "a,b")
+    assert compact_browser.write_menu_extension() is None
+
+
+def test_changed_menu_entries_get_a_folder_of_their_own(monkeypatch) -> None:
+    """Edge hält am zuerst gesehenen Skript eines Ordners fest: Peter bekam
+    nach dem Update weiter das alte Menü (2026-12-26)."""
+    (config.cache_dir() / "edge-menu").mkdir(parents=True)      # Name bis dahin
+    (config.cache_dir() / "edge-window").mkdir()
+    alt = compact_browser.write_menu_extension()
+    assert compact_browser.write_menu_extension() == alt        # gleich bleibt gleich
+    monkeypatch.setitem(compact_browser._MENU_FILES, "menu.js", "// anders")
+    neu = compact_browser.write_menu_extension()
+    assert neu != alt and (neu / "menu.js").read_text(encoding="utf-8") == "// anders"
+    assert {p.name for p in config.cache_dir().iterdir()} == {neu.name, "edge-window"}
+
+
+def test_the_settings_say_how_to_get_the_menu_entries(qapp) -> None:
+    def text() -> str:
+        return _dialog(qapp, lambda: Path("C:/Edge/msedge.exe"), True)._compact_status.text()
+    assert "edge://extensions" in text() and "Developer mode" in text()
+    _entwicklermodus(True)
+    assert "“Back” are on" in text() and "Developer mode" not in text()
+    assert _dialog(qapp, lambda: Path("C:/Edge/msedge.exe"))._compact_status.text() == ""
 
 
 def _profil(angemeldet: bool) -> Path:

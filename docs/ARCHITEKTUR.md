@@ -11666,6 +11666,28 @@ Add-on im falschen Profil. Meldet sich der Nutzer im Store-Fenster an,
 verwirft der Wächter das Profil beim nächsten Start samt Add-ons; der
 Tooltip des Knopfes sagt das.
 
+**Eigene Einträge im Rechtsklick-Menü** (Peter, 2026-12-26: "Momentan
+habe ich nur die Möglichkeit dort per Rechtsklick in neuem Tab zu öffnen.
+Ich würde gerne aber per Rechtsklick auch im selben Fenster öffnen").
+Edge lässt das nur über eine Erweiterung zu. `write_menu_extension`
+schreibt sie nach `cache/edge-menu-<Kennung des Inhalts>` (FALLSTRICKE
+#134), `_launch` gibt sie mit
+(`--load-extension`). Sie hat allein das Recht `contextMenus`: keine
+Seite, keine Adresse. "Open link in this window" steht auf Links, "View
+picture" auf Bildern (Peter: "auch bei Bildern"), "Back" auf markiertem
+Text und auf einem Bild, das allein im Fenster steht; auf der freien Seite
+hat Edge selbst "Zurück". Treffen zwei zusammen, etwa auf einem Bild, das
+ein Link ist, fasst Edge sie zu einem Untermenü "PoE-VIEW2 menu".
+
+Voraussetzung ist der Entwicklermodus im eigenen Profil (FALLSTRICKE
+#133). Ihn schaltet der Nutzer einmal selbst ein; `developer_mode` liest
+ihn nur. Ist er aus, startet das Fenster ohne Erweiterung, und die
+Settings nennen die Schritte. Verworfen: den Schalter in die
+Profil-Datei zu schreiben (Edge schützt ihn mit einer Prüfsumme, und das
+zu Recht) und das Fenster über die Entwickler-Schnittstelle zu steuern.
+Chrome hat `--load-extension` abgeschafft; folgt Edge, fehlen nur die
+Einträge.
+
 **Offen:** Bei anderer Skalierung als 100 % ist die Umrechnung zwischen
 Qts logischen Punkten (an Edge übergeben) und `GetWindowRect`
 (physische Pixel) nicht nachgemessen. Läuft aus einer abgestürzten

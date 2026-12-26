@@ -224,7 +224,10 @@ new browser tab: one window that each new link replaces, and that keeps
 the place and size you give it, or stays maximized on its screen. It closes together with PoE-VIEW2 and
 runs in its own Edge profile without your Microsoft account or sync.
 <i>Set up add-ons…</i> opens that profile in Microsoft's add-on store,
-for example to add an ad blocker.</p>
+for example to add an ad blocker. If you switch on <i>Developer mode</i> on that
+profile's <code>edge://extensions</code> page once, the window's right-click menu also offers
+<i>Open link in this window</i>, <i>View picture</i>, and <i>Back</i> on selected text and
+on a picture you are viewing.</p>
 <p><b>Quick links:</b> after you have opened a site this way once, its
 icon appears at the right end of the toolbar, next to the clock, and opens the site's
 front page. Switching its entry off removes the button. An entry

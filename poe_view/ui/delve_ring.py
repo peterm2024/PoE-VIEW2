@@ -43,7 +43,7 @@ log = logging.getLogger(__name__)
 
 RING_PX = 76
 _FARBE = "#5adcff"
-NOTICE_MS = 2500
+NOTICE_MS = 5500
 _WDA_EXCLUDEFROMCAPTURE = 0x11
 
 
