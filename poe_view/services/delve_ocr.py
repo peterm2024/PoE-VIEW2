@@ -142,7 +142,10 @@ class ScreenReading(NamedTuple):
     node_level: int | None = None
     node_cost: int | None = None
     node_name: str = ""
-    visited: bool = False               # unter der Maus ein besuchter Knoten
+    # Der Tooltip nennt keine Kosten: Der Knoten ist besucht oder noch nicht
+    # zu erreichen. Was davon, sagt der Weg auf der Karte; None heißt unklar.
+    no_cost: bool = False
+    visited: bool | None = None
     chart: Section | Fragment | None = None     # die Wege auf der Karte (§delve_map)
 
     @property
@@ -154,7 +157,9 @@ class ScreenReading(NamedTuple):
         Ende eines Ausflugs fehlt er zu Recht, das lässt sich nicht
         unterscheiden."""
         felder = {"sulphite": self.sulphite}
-        if whole and not self.visited:
+        if whole and self.no_cost:
+            felder["visited"] = self.visited
+        elif whole:
             felder |= {"node_depth": self.node_depth, "node_level": self.node_level,
                        "node_cost": self.node_cost,
                        # Zwei Zeilen: Knoten und Biom.
@@ -283,11 +288,12 @@ def _ganze_woerter(woerter: list[Word]) -> list[Word]:
 
 class Tooltip(NamedTuple):
     """Wo "Depth:" und die letzte Zeile im ganzen Bild stehen. Das sind die
-    Kosten, außer der Knoten ist schon besucht: Dann nennt er keine."""
+    Kosten, außer der Knoten ist schon besucht oder noch nicht zu erreichen:
+    Dann nennt er keine."""
 
     depth: Word
     last: Word
-    visited: bool = False
+    no_cost: bool = False
 
     @property
     def rect(self) -> QRect:
@@ -308,11 +314,11 @@ def find_tooltip(woerter: list[Word]) -> Tooltip | None:
             zeile = max(d.h, 1)
             if abs(d.x - k.x) < zeile * 2 and 0 < k.y - d.y < zeile * 12:
                 return Tooltip(d, k)
-    return _besuchter(woerter, tiefen)
+    return _ohne_kosten(woerter, tiefen)
 
 
-def _besuchter(woerter: list[Word], tiefen: list[Word]) -> Tooltip | None:
-    """Der Tooltip eines besuchten Knotens: "Depth:", direkt darunter und
+def _ohne_kosten(woerter: list[Word], tiefen: list[Word]) -> Tooltip | None:
+    """Der Tooltip eines Knotens, der nichts kostet: "Depth:", direkt darunter und
     linksbündig "Monster Level:", keine Kosten. Danach noch ein, zwei Zeilen
     Text."""
     for d in tiefen:
@@ -332,7 +338,7 @@ def _besuchter(woerter: list[Word], tiefen: list[Word]) -> Tooltip | None:
             if re.match(r"s.lphite|cost", w.text, re.IGNORECASE):
                 return None         # Kosten gibt es, nur nicht ganz gelesen
             letzte = w
-        return Tooltip(d, letzte, visited=True)
+        return Tooltip(d, letzte, no_cost=True)
     return None
 
 
@@ -439,9 +445,12 @@ def read_image(bild: QImage, erkennen: Recognizer | None = None) -> ScreenReadin
     except Exception:  # noqa: BLE001 — Schmuck, darf die Zahlen nicht kosten
         log.exception("Delve: Karte nicht gelesen")
         karte = None
-    if tooltip is not None and tooltip.visited:
+    if tooltip is not None and tooltip.no_cost:
         # Seine Tiefe hilft der Karte, er ist aber kein neuer Knoten.
-        return ecke._replace(visited=True, chart=karte)
+        besucht = karte.linked if karte else None
+        # Zu einem unerreichbaren führt der Klick nicht: Der Standort bleibt.
+        return ecke._replace(no_cost=True, visited=besucht,
+                             chart=karte and karte._replace(stays=besucht is not True))
     return ecke._replace(**knoten, chart=karte)
 
 

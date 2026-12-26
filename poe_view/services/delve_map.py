@@ -64,6 +64,12 @@ _BESUCHT = 55
 # zum Ring des Knotens darunter: ein fester Teil und einer, der mitzoomt.
 _TOOLTIP_MITTE = 199
 _BIS_RING, _BIS_RING_Z = 30, 51
+_RING_TIEFER = 8                # so weit darunter liegt der Ring dann wirklich
+# Ob ein Weg den Knoten unter der Maus berührt, je Vergrößerung z zum Quadrat.
+# Gemessen an 29 Bildern: besuchte Knoten 44 bis 146 gelbe Pixel, unbesuchte
+# 0, auch die erreichbaren, die beim Zeigen ebenfalls einen Ring bekommen.
+_WEG_DA = 40
+_KEINE_SPIRALE = 30             # darunter ist es sicher keine (andere bis 23)
 # Was auf der Karte liegt, quer ab Kartenmitte: Info-Knopf, "Visit: …" mit
 # der Kerze, Vorrat, Sulphite-Säule, Biom und Überschrift. Das Gelb darauf
 # ist kein Weg, und ein Weg darunter fehlt zu Recht.
@@ -82,6 +88,8 @@ class Section(NamedTuple):
     depth: int | None = None                # … und seine Tiefe laut Tooltip
     # Verdeckt: vom Tooltip und von der Bedienung (wie ``window``).
     hidden: tuple[tuple[int, int, int, int], ...] = ()
+    linked: bool | None = None              # ob ein gelber Weg zum Ziel führt
+    stays: bool = False                     # der Klick führt nicht dorthin
 
 
 class _Ansicht(NamedTuple):
@@ -91,6 +99,7 @@ class _Ansicht(NamedTuple):
     abstand: float
     nodes: list[tuple[float, float]]
     target: tuple[float, float] | None
+    linked: bool | None = None              # siehe ``_verbunden``
 
 
 class Fragment(NamedTuple):
@@ -102,6 +111,13 @@ class Fragment(NamedTuple):
     size: tuple[int, int]
     boxes: list[tuple[int, int, int, int]]
     depth: int | None = None
+    stays: bool = False                     # wie bei ``Section``
+
+    @property
+    def linked(self) -> bool | None:
+        """Die Zoomstufe steht noch nicht fest; es zählt, was eine sicher sagt."""
+        sicher = {v.linked for v in self.views} - {None}
+        return sicher.pop() if len(sicher) == 1 else None
 
 
 @dataclass
@@ -219,6 +235,28 @@ def _knoten(ringe: bytes, w: int, h: int, z: float) -> list[tuple[float, float, 
     return knoten
 
 
+def _verbunden(m: bytes, ringe: bytes, w: int, h: int, z: float,
+               ort: tuple[float, float], ring: bool, kante: float) -> bool | None:
+    """Ob ein gelber Weg zum Knoten in ``ort`` führt, er also besucht ist.
+    ``None``: nicht zu entscheiden. Gezählt wird links, rechts und unter ihm;
+    über ihm liegt der Tooltip (bis ``kante``). Führt der einzige Weg von
+    oben hin, entscheidet die goldene Spirale."""
+    x, y = ort
+
+    def zahl(maske: bytes, links: float, oben: float, rechts: float, unten: float) -> int:
+        a, b = max(0, round(x + links * z)), min(w, round(x + rechts * z))
+        return sum(sum(maske[r * w + a:r * w + b])
+                   for r in range(max(0, round(max(y + oben * z, kante))),
+                                  min(h, round(y + unten * z))))
+    weg = (zahl(m, -55, -20, -26, 18) + zahl(m, 26, -20, 55, 18) + zahl(m, -9, 19, 9, 60)) / z ** 2
+    if weg >= _WEG_DA:
+        return True
+    if not ring:
+        return None                 # vielleicht steht der Tooltip woanders
+    spirale = zahl(ringe, -12, -34, 12, -9) / z ** 2
+    return True if spirale >= _BESUCHT else False if spirale < _KEINE_SPIRALE else None
+
+
 def _ohne_krumen(cells: set[Cell]) -> frozenset[Cell]:
     """Ohne einzelne Punkte fernab jeder Linie: das Gold-Symbol neben der
     Sulphite-Zahl und der Info-Knopf haben stellenweise dasselbe Gelb."""
@@ -280,7 +318,7 @@ def read_chart(bild: QImage, depth_word: tuple[float, float] | None = None,
     def ansicht(abstand: float) -> _Ansicht:
         z = abstand / _ABSTAND
         alle = _knoten(ringe, w, h, z)
-        ziel = None
+        ziel = verbunden = None
         if depth_word is not None:
             mitte = depth_word[0] + _TOOLTIP_MITTE * f
             # Genau dort, sonst wäre es bei einem Tooltip am Rand der Karte,
@@ -289,7 +327,9 @@ def read_chart(bild: QImage, depth_word: tuple[float, float] | None = None,
             nah = [(abs(x - mitte) + abs(y - soll), x, y) for x, y, _besucht in alle
                    if abs(x - mitte) < 10 * f and abs(y - soll) < 25 * f]
             ziel = min(nah)[1:] if nah else None
-        return _Ansicht(abstand, [(x, y) for x, y, besucht in alle if besucht], ziel)
+            verbunden = _verbunden(m, ringe, w, h, z, ziel or (mitte, soll + _RING_TIEFER * f),
+                                   ziel is not None, last_line + 35 * f)
+        return _Ansicht(abstand, [(x, y) for x, y, besucht in alle if besucht], ziel, verbunden)
 
     if schacht is not None:
         return _raster(gelb, ansicht(schacht[2]), schacht[:2], (w, h), fest, depth)
@@ -314,7 +354,8 @@ def _raster(gelb: list[tuple[int, int]], ansicht: _Ansicht, null: tuple[float, f
         nodes=frozenset(raster(x, y) for x, y in ansicht.nodes),
         window=(*raster(0, 0), *raster(groesse[0] - 1, groesse[1] - 1)), target=ziel,
         depth=depth if ziel is not None else None,
-        hidden=tuple((*raster(a, b), *raster(c, d)) for a, b, c, d in kaesten))
+        hidden=tuple((*raster(a, b), *raster(c, d)) for a, b, c, d in kaesten),
+        linked=ansicht.linked)
 
 
 # --- Vom Raster zur Karte ------------------------------------------------- #
@@ -413,7 +454,8 @@ def place(teil: Fragment, mine: MineMap) -> Section | None:
                      (-(dx + a / 4) * punkt, -(dy + b / 4) * punkt),
                      teil.size, teil.boxes, teil.depth)
              for a in range(-4, 5) for b in range(-4, 5))
-    return max(feine, key=lambda s: 2 * len(s.cells & mine.cells) - len(s.cells & alt_nah))
+    beste = max(feine, key=lambda s: 2 * len(s.cells & mine.cells) - len(s.cells & alt_nah))
+    return beste._replace(stays=teil.stays)
 
 
 def merge(mine: MineMap, section: Section | Fragment) -> bool:
@@ -445,7 +487,7 @@ def merge(mine: MineMap, section: Section | Fragment) -> bool:
     mine.cells = set(_ohne_krumen(
         mine.cells | {(x, y + k) for x, y in section.cells if y + k >= 0}))
     mine.nodes |= {(x, y + k) for x, y in section.nodes if y + k >= 0}
-    if section.target is not None:
+    if section.target is not None and not section.stays:
         mine.here = (section.target[0], section.target[1] + k)
     return True
 

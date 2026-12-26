@@ -62,7 +62,7 @@ def _tooltip(bild: QImage, tiefe="74", level="77", kosten="547") -> Tooltip:
         _zahl(bild, kosten, 1421, 553, GOLD)
         _block(bild, 1462, 551, 24, 20, GOLD)             # Sulphite-Symbol
         _block(bild, 1493, 553, 97, 16, GOLD)             # "SULPHITE"
-    return Tooltip(TIEFE, KOSTEN, visited=not kosten)
+    return Tooltip(TIEFE, KOSTEN, no_cost=not kosten)
 
 
 def test_the_three_numbers_are_read_beside_their_labels(qapp) -> None:

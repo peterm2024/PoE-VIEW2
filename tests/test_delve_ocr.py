@@ -10,6 +10,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, qGray
 
 from poe_view import config
 from poe_view.services import delve_ocr as o
+from poe_view.services.delve_map import Section
 from poe_view.services.delve_ocr import Word
 
 
@@ -50,7 +51,7 @@ def test_a_tooltip_with_swallowed_letters_is_still_read() -> None:
     assert o.parse_tooltip(VERSCHLUCKT) == {"node_depth": 74, "node_level": 77, "node_cost": 288}
     assert o._name_im_tooltip(VERSCHLUCKT) == "Azurite Cavity, Sulphur Vents"
     tooltip = o.find_tooltip(VERSCHLUCKT)
-    assert (tooltip.depth.y, tooltip.last.y, tooltip.visited) == (299, 427, False)
+    assert (tooltip.depth.y, tooltip.last.y, tooltip.no_cost) == (299, 427, False)
 
 
 # Ein besuchter Knoten, so angekommen am 2026-12-20 um 17:58:37.
@@ -62,8 +63,8 @@ BESUCHT = [w("AZURITE", 945, 591), w("VAULT", 1041, 591), w("ABYSSAL", 945, 630)
 
 def test_a_visited_node_names_no_cost() -> None:
     tooltip = o.find_tooltip(BESUCHT)
-    assert tooltip.visited and (tooltip.depth.y, tooltip.last.y) == (679, 757)
-    # Kosten da, nur nicht ganz gelesen: dann ist er NICHT besucht.
+    assert tooltip.no_cost and (tooltip.depth.y, tooltip.last.y) == (679, 757)
+    # Kosten da, nur nicht ganz gelesen: dann fehlen sie nicht.
     assert o.find_tooltip([*BESUCHT, w("SULPHITE", 1083, 807)]) is None
     karte = [w("Delve", 1870, 72), w("Depth:", 1945, 72), w("Monster", 1945, 104)]
     assert o.find_tooltip(karte) is None
@@ -71,7 +72,8 @@ def test_a_visited_node_names_no_cost() -> None:
 
 def test_a_visited_node_is_no_new_one_but_helps_the_map(qapp, monkeypatch) -> None:
     gefragt = []
-    monkeypatch.setattr(o, "read_chart", lambda *a: gefragt.append(a[1:]))
+    karte = [None]
+    monkeypatch.setattr(o, "read_chart", lambda *a: gefragt.append(a[1:]) or karte[0])
 
     def erkennen(bild: QImage) -> list[Word]:
         if bild.width() in (116, 174):
@@ -81,9 +83,16 @@ def test_a_visited_node_is_no_new_one_but_helps_the_map(qapp, monkeypatch) -> No
         # In Originalgröße gehen Wörter verloren.
         return BESUCHT if bild.width() not in (400, 800, 1200, 2560) else []
     gelesen = o.read_image(_bild(), erkennen)
-    assert gelesen == o.ScreenReading(sulphite=56, visited=True)
+    assert gelesen == o.ScreenReading(sulphite=56, no_cost=True)
     assert gefragt == [((945, 679), 757, 39, 1280)]
-    assert gelesen.missing(True) == []              # also kein Bild im Log-Ordner
+    # Unklar, ob besucht: Das Bild wird aufgehoben, sonst nicht.
+    assert gelesen.missing(True) == ["visited"] and gelesen.missing(False) == []
+    for weg in (True, False):
+        karte[0] = Section(frozenset(), frozenset(), (0, 0, 1, 1), linked=weg)
+        gelesen = o.read_image(_bild(), erkennen)
+        assert gelesen.visited is weg and gelesen.missing(True) == []
+        assert gelesen.node_depth is None           # so oder so kein neuer Knoten
+        assert gelesen.chart.stays is not weg       # nur zum besuchten geht es hin
 
 
 def test_a_depth_that_lost_its_first_digit_is_no_depth(qapp) -> None:

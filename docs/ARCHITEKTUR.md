@@ -11132,8 +11132,12 @@ Zusammensetzen heißt Vereinigen.
   elf wurden angelegt, alle neun nachprüfbaren Tiefen stimmten; im Zweifel
   wird nichts übernommen.
 - *Tiefe:* aus dem Tooltip, sein Knoten liegt genau unter seiner Mitte. Auch
-  ein besuchter Knoten hilft; er nennt keine Kosten (`Tooltip.visited`) und
-  zählt nicht als neuer. Ohne Tooltip entscheiden die bekannten Seitenwege:
+  ein besuchter Knoten hilft; er nennt keine Kosten (`Tooltip.no_cost`) und
+  zählt nicht als neuer. Ebenso wenig nennt sie ein noch nicht erreichbarer.
+  Was von beidem, sagt die Karte (`_verbunden`, FALLSTRICKE #130): Zum
+  besuchten führt ein gelber Weg, oder er zeigt die goldene Spirale; ein
+  Ring allein beweist nichts, den bekommt beim Zeigen jeder erreichbare.
+  Nur ein besuchter wird zum Standort, zum anderen führt der Klick nicht. Ohne Tooltip entscheiden die bekannten Seitenwege:
   der größere Teil muss passen, und zwar nur an einer Stelle. Ein bekannter
   Weg, der im Bild fehlt, spricht dagegen, außer Tooltip oder Bedienung
   verdecken ihn. Widersprechen sich beide, wird das Bild verworfen.

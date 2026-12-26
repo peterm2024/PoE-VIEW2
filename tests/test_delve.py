@@ -1489,9 +1489,13 @@ def test_a_narrow_window_keeps_the_room_for_the_table(qapp) -> None:
     fenster.close()
 
 
-def test_the_notice_says_when_a_node_is_already_visited() -> None:
-    text, gut = dw.notice_text(ScreenReading(sulphite=56, visited=True))
-    assert text == "✓ 56 Sulphite\nalready visited" and gut
+@pytest.mark.parametrize(("besucht", "satz"), [
+    (True, "already visited"), (False, "no path to this node yet"),
+    (None, "no cost shown: already visited, or no path to it yet")])
+def test_the_notice_says_why_a_node_costs_nothing(besucht, satz) -> None:
+    """Peter, 2026-12-26: Ein nicht erreichbarer Knoten hieß "already visited"."""
+    text, gut = dw.notice_text(ScreenReading(sulphite=56, no_cost=True, visited=besucht))
+    assert text == f"✓ 56 Sulphite\n{satz}" and gut
 
 
 def test_without_the_ring_there_is_no_map(qapp) -> None:

@@ -822,6 +822,11 @@ def describe_screen(r: ScreenReading) -> str:
     return ", ".join(teile)
 
 
+# Je nachdem, ob ein gelber Weg zum Knoten führt; None: nicht zu erkennen.
+_OHNE_KOSTEN = {True: "already visited", False: "no path to this node yet",
+                None: "no cost shown: already visited, or no path to it yet"}
+
+
 def notice_text(r: ScreenReading) -> tuple[str, bool]:
     """(Rückmeldung im Spiel, alles in Ordnung?). Sagt auch, was FEHLT: Nur so
     merkt man vor dem zweiten Klick, dass sich ein neuer Versuch lohnt."""
@@ -836,7 +841,7 @@ def notice_text(r: ScreenReading) -> tuple[str, bool]:
     else:
         # Tiefe ohne Kosten: ein Tooltip war da, nur nicht ganz lesbar.
         knoten = r.node_depth is None and r.node_level is None
-        zeilen.append("already visited" if r.visited else
+        zeilen.append(_OHNE_KOSTEN[r.visited] if r.no_cost else
                       "no node under the mouse" if knoten else "✗ the cost was not read")
     return "\n".join(zeilen), r.sulphite is not None and knoten
 

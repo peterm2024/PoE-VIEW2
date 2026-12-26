@@ -3059,3 +3059,21 @@ richtige Sulphite (vorher 16); kein vorher gelesener Wert hat sich geändert.
 **Lehre:** Ein Hinweis, der nur die Farbe wechselt, wird als Sperre
 gelesen. Und eine feste Stelle im Fenster braucht einen Beleg im Bild,
 dass dort wirklich das steht, was man erwartet.
+
+## 130. Unerreichbarer Delve-Knoten hieß "already visited"
+
+**Symptom (Peter, 2026-12-26):** "Wenn ich einen Node anklicke, der nicht
+direkt erreichbar ist, wird dieser als 'already visited' angezeigt".
+
+**Ursache:** Ein Tooltip mit "Depth" und "Monster Level", aber ohne "Cost"
+galt als besuchter Knoten. Ohne Kosten ist aber auch einer, zu dem noch
+kein Weg führt. Nebenbei wanderte der Standort auf der Mini-Karte dorthin.
+
+**Behoben:** Es zählt der gelbe Weg am Knoten (`delve_map._verbunden`). An
+29 Bildern: alle 16 besuchten erkannt, von 13 unbesuchten 11 als solche,
+zwei unklar, keiner falsch. Bei "unklar" nennt der Hinweis beide
+Möglichkeiten, und das Bild wird aufgehoben. Ein Bild eines wirklich
+unerreichbaren Knotens lag nicht vor; geprüft ist an erreichbaren.
+
+**Lehre:** Fehlt ein Merkmal, beweist das nur, was fehlt, nicht den ersten
+Grund, der einem dazu einfällt.

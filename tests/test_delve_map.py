@@ -219,6 +219,72 @@ def test_the_tooltip_says_how_deep_the_picture_is(qapp, hoehe) -> None:
     assert round(ganz_links[1] / 10) == 64          # zwei Reihen unter ihm gemalt
 
 
+# --- Besucht oder nicht zu erreichen --------------------------------------- #
+
+def _zeigen(knoten, wege, ziel, z: float = 1.0, hoehe: int = 1440, abdecken: bool = True):
+    """Die Karte mit der Maus auf ``ziel`` und dem Tooltip darüber."""
+    bild = male(knoten, wege, z=z, hoehe=hoehe)
+    x, y, f = 1100 + ziel[0] * 130 * z, 500 + ziel[1] * 130 * z, hoehe / 1440
+    letzte = y - 38 - 51 * z
+    if abdecken:
+        maler = QPainter(bild)
+        maler.fillRect(QRectF((x - 213) * f, (letzte - 250) * f, 426 * f, 285 * f), QColor("#0a0a0a"))
+        maler.end()
+    return dm.read_chart(bild, ((x - 199) * f, (letzte - 128) * f), letzte * f, 62)
+
+
+@pytest.mark.parametrize("mehr", [{}, {"z": 0.5}, {"hoehe": 1080}])
+def test_a_yellow_path_tells_visited_from_out_of_reach(qapp, mehr) -> None:
+    """Beide Tooltips nennen keine Kosten (Peter, 2026-12-26). Einen Ring
+    bekommt beim Zeigen auch ein unbesuchter Knoten."""
+    for ziel in ((-1, 1), (1, 0), (0, 2)):              # Seitenast rechts, links, Schacht
+        assert _zeigen(SCHACHT | SEITE, WEGE, ziel, **mehr).linked is True, ziel
+    fern = SCHACHT | SEITE | {(3, 1): False}
+    s = _zeigen(fern, WEGE, (3, 1), **mehr)
+    assert s.target is not None and s.linked is False
+
+
+@pytest.mark.parametrize("z", [1.0, 0.5])
+def test_the_path_alone_is_enough(qapp, z) -> None:
+    """Auf der kleinen Karte ist von der Spirale zu wenig zu sehen."""
+    for ziel, weg in (((2, 1), [(0, 1), (2, 1)]), ((-2, 1), [(0, 1), (-2, 1)]),
+                      ((2, 1), [(0, 2), (2, 2), (2, 1)])):      # von links, rechts, unten
+        knoten = SCHACHT | {ziel: False}                # nur der Ring
+        assert _zeigen(knoten, [WEGE[0], weg], ziel, z=z).linked is True, weg
+
+
+def test_a_dead_end_from_above_is_known_by_its_spiral(qapp) -> None:
+    """Der einzige Weg liegt unter dem Tooltip."""
+    knoten, wege = SCHACHT | {(2, 1): True}, [WEGE[0], [(0, 0), (2, 0), (2, 1)]]
+    assert _zeigen(knoten, wege, (2, 1)).linked is True
+
+
+def test_without_a_ring_under_the_tooltip_nothing_is_claimed(qapp) -> None:
+    """Am Rand der Karte schiebt das Spiel den Tooltip woandershin."""
+    assert _zeigen(SCHACHT | SEITE, WEGE, (3, 1)).linked is None
+    assert lies().linked is None
+
+
+def test_a_chart_without_shaft_knows_it_too(qapp) -> None:
+    teil = _ohne_schacht()._replace(views=[])
+    assert teil.linked is None
+    sicht = dm._Ansicht(130, [], None, False)
+    assert teil._replace(views=[sicht, sicht._replace(linked=None)]).linked is False
+    assert teil._replace(views=[sicht, sicht._replace(linked=True)]).linked is None
+
+
+def test_a_node_out_of_reach_does_not_move_the_position(qapp) -> None:
+    mine = dm.MineMap(here=(3, 600))
+    s = _mit_tooltip()
+    assert dm.merge(mine, s._replace(stays=True)) and mine.here == (3, 600)
+    assert dm.merge(mine, s) and mine.here != (3, 600)
+    mine, teil = _mine(40, 60), _ohne_schacht()
+    ziel, vorher = min(teil.views[0].nodes), mine.here
+    teil = teil._replace(depth=62, stays=True,
+                         views=[v._replace(target=ziel) for v in teil.views[:1]])
+    assert dm.merge(mine, teil) and mine.here == vorher
+
+
 def test_a_fragment_without_a_place_says_so(caplog) -> None:
     with caplog.at_level("INFO", logger=dm.log.name):
         assert dm.merge(dm.MineMap(), dm.Fragment([(1, 2)], [], (10, 10), [], 2)) is False

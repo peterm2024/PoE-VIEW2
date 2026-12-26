@@ -49,6 +49,12 @@ nach [SemVer](https://semver.org/lang/de/).
   geschlossenem Inventar wurde das Sulphite vor hellem Gestein manchmal
   nicht gelesen; dann gilt jetzt die Zahl an der Säule auf der Karte.
 
+- **Delve-Ring: unerreichbare Knoten hießen "already visited"** (Peter:
+  "Wenn ich einen Node anklicke, der nicht direkt erreichbar ist"). Beide
+  nennen keine Kosten. Jetzt entscheidet, ob ein gelber Weg zum Knoten
+  führt: "already visited" oder "no path to this node yet". Die Mini-Karte
+  setzt den Standort nicht mehr auf einen unerreichbaren Knoten.
+
 - **Delve-Ring: "no node under the mouse" trotz Knoten.** Kam der Tooltip
   nur in Bruchstücken an, fehlte der Knoten in der Liste. Steht
   "Sulphite" im Bild, sieht der Ring jetzt noch einmal größer nach.

@@ -215,7 +215,7 @@ def read_tooltip(bild: QImage, tooltip: Tooltip) -> dict[str, int | None]:
         "node_depth": read_number(bild, feld(d.x + 2 * h, d.y, 7), h),
         "node_level": read_number(bild, feld(d.x + 5 * h, d.y + 2.17 * h, 8.5), h),
     }
-    if not tooltip.visited:
+    if not tooltip.no_cost:
         c = tooltip.last
         gelesen["node_cost"] = read_number(bild, feld(c.x + 3.4 * h, c.y, 6.7), h, gold=True)
     return gelesen
