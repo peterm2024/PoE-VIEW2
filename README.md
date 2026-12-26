@@ -762,6 +762,22 @@ menu and stops running.
   the end of the season. Map positions and lines come from the atlas
   page of [poedb.tw](https://poedb.tw/us/Atlas_of_Worlds), written into
   PoE-VIEW2 once per season (the picture there is not used).
+- **Kingsmarch** (🧰 Extras → ⚓ Kingsmarch): how much Thaumaturgic
+  Dust your uniques give when Rog disenchants them. One line per unique
+  of the league you are playing in, or of another one chosen from the
+  list above the table — loaded stash tabs and character
+  inventories, not what a character wears — with item level, quality,
+  dust, price, dust per chaos, dust per inventory slot, how many copies
+  you have and where it lies. The cheapest dust is on top; every column
+  sorts and filters (`<=5` under *Value*). Select rows to add up their
+  dust, price and slots (Rog's window holds 120). Legacy versions are
+  marked: the price shown is that of the current version, and
+  disenchanting cannot be undone. Right-click copies the search text for
+  the game's stash search. Item level, quality, influences and corrupted
+  implicits are counted in; magic and rare items are not covered yet. The
+  value per unique comes from
+  [poedb.tw](https://poedb.tw/us/Kingsmarch), written into PoE-VIEW2 once
+  per season.
 - **Client log** (🧰 Extras → 📜 Client log): Path of Exile's
   `Client.txt` as one table, newest line first — zone changes, deaths,
   level-ups, /kills, atlas points, trades, whispers, NPC lines and
@@ -812,7 +828,8 @@ The list of this season's atlas maps and their tiers (the *Atlas* column
 of the zone table), and the positions and lines of the atlas picture, are
 not downloaded: they are written into PoE-VIEW2, taken from the atlas
 page of [poedb.tw](https://poedb.tw/us/Atlas_of_Worlds), one set per
-season.
+season. The same goes for the dust values of the uniques, taken from its
+[Kingsmarch page](https://poedb.tw/us/Kingsmarch).
 
 Beyond that, the item lookups in the right-click menu are **empty out of
 the box**. PoE-VIEW2 deliberately ships without any preconfigured

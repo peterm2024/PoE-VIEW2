@@ -6853,6 +6853,60 @@ def test_wickerman_parts_are_listed_with_their_place(qapp) -> None:
     win._character_items = {"WitchOfPeter": [teil]}
     quellen = win._league_wide_items()[1]
     assert quellen == ["WitchOfPeter: Wickerman: Lower Limb"]
+    # So bekommen es die Module: ohne Fachtyp, also kein Truhenfach.
+    assert win._extra_context().league_items("Covens") == [(teil, quellen[0], None, None)]
+    win.worker.stop()
+    win.worker.wait(5000)
+
+
+def test_the_modules_get_items_and_prices_of_any_league(qapp, monkeypatch) -> None:
+    """Kingsmarch (§4.82) zeigt die gespielte Liga oder eine gewählte, egal
+    welche im Hauptfenster steht."""
+    win = _window_with_two_items(monkeypatch)               # zeigt Standard
+    sektion = _make_leaf("m1", "Tier 1")
+    karten = StashTab.model_validate({"id": "m", "name": "Maps", "type": "MapStash"})
+    karten.children = [sektion, _make_leaf("m2", "Tier 2")]
+    win._stash_trees["Covens"] = [karten, _make_leaf("c1", "Dump")]
+    teil = Item.model_validate({"name": "Tabula Rasa", "typeLine": "Simple Robe", "frameType": 3})
+    win._items["Covens"] = {"c1": [teil]}
+    win._all_characters = [Character.model_validate(
+        {"id": "c1", "name": "WitchOfPeter", "league": "Covens", "class": "Witch", "level": 90})]
+    getragen = Item.model_validate({"typeLine": "Iron Ring", "inventoryId": "Ring"})
+    win._character_items = {"WitchOfPeter": [getragen]}
+    monkeypatch.setattr(win, "_active_league", lambda: "Covens")
+    kontext = win._extra_context()
+    win._league_combo.blockSignals(True)
+    win._league_combo.addItems(["Covens", "Hardcore", "Standard"])
+    win._items["Hardcore"] = {"h1": []}                     # geladen, aber leer
+    assert kontext.leagues() == ["Covens", "Standard"]
+    orte = kontext.league_items("Covens")
+    # Fach 2 in der Leiste: Die Sektionen des Map-Tabs zählen nicht mit.
+    assert [(o.item, o.tab_name, o.tab_index) for o in orte] == [
+        (teil, "Dump", 2), (getragen, "WitchOfPeter: Ring", None)]
+    assert orte[0].stash_type is not None and orte[1].stash_type is None
+    # Die Preise dieser Liga hat noch niemand geholt: einmal anfordern.
+    angefordert = []
+    monkeypatch.setattr(win, "_ensure_prices_loaded", angefordert.append)
+    assert kontext.price_index("Covens") is None and kontext.price_index("Covens") is None
+    assert angefordert == ["Covens"]
+    win._price_indexes.update(Standard="falsch", Covens="Preise")
+    assert kontext.price_index("Covens") == "Preise" and kontext.current_league() == "Covens"
+    monkeypatch.setattr(win, "_legacy_of", lambda item: item)
+    assert kontext.is_legacy(teil)
+    win._price_indexes.clear()
+    win.worker.stop()
+    win.worker.wait(5000)
+
+
+def test_the_league_wide_search_names_the_tab_number_of_the_game(qapp, monkeypatch) -> None:
+    """Zählte die Sektionen von Map- und Unique-Tab einzeln (2026-12-26: #145
+    statt #94)."""
+    win = _window_with_two_items(monkeypatch)
+    karten = StashTab.model_validate({"id": "m", "name": "Maps", "type": "MapStash"})
+    karten.children = [_make_leaf("m1", "Tier 1"), _make_leaf("m2", "Tier 2")]
+    win._stash_trees["Standard"] = [karten, _make_leaf("t1", "Currency 1")]
+    win._leaf_stashes = win._flatten_stashes(win._stash_trees["Standard"])
+    assert win._league_wide_items()[2] == [2, 2]
     win.worker.stop()
     win.worker.wait(5000)
 

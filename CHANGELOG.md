@@ -23,6 +23,17 @@ nach [SemVer](https://semver.org/lang/de/).
   und Linien stammen von poedb.tw, fest im Programm, je Season eine.
   Abschaltbar unter Settings → Extras.
 
+- **Kingsmarch: Dust-Wert der Uniques** (Peter: "fang mit dem Dust-Wert
+  an. Lass uns Kingsmarch gemeinsam erforschen"). Unter Extras → ⚓
+  Kingsmarch steht jedes Unique der gespielten Liga (andere sind wählbar)
+  mit dem Thaumaturgic Dust, den Rog dafür gibt, dazu Preis, Dust je Chaos
+  und je Feld, Zahl der Exemplare und Fundort. Oben steht der günstigste Dust, jede Spalte
+  filtert, und die markierten Zeilen werden zusammengezählt (Rogs Fenster
+  hat 120 Felder). Legacy-Fassungen sind gekennzeichnet, Getragenes fehlt.
+  Item-Level, Qualität, Einflüsse und verdorbene Implicits zählen mit,
+  magische und seltene Items noch nicht. Abschaltbar unter Settings →
+  Extras.
+
 - **Seasons werden aufgehoben** (Peter: "Ja, Seasons aufheben"). Jeder
   Atlas-Punkt wird mit seiner Liga gespeichert und übersteht so das
   Kürzen der Client.txt und das Ende der Season; im Atlas ist jede
@@ -66,6 +77,11 @@ nach [SemVer](https://semver.org/lang/de/).
   auch schief gehen"). Durch die Leiste mit Azurite, Flares und Dynamit
   scheinen Knoten mit "I", "II" oder "III", und aus 2.504 konnte 12.504
   werden. Was vor der ersten weißen Ziffer steht, wird jetzt abgedeckt.
+
+- **Falsche Fachnummer in der Suche.** Die Spalte Position zählte in der
+  liga-weiten Suche und unter "All Tabs" jede Sektion von Map- und
+  Unique-Tab als eigenes Fach; aus #94 wurde #145. Jetzt steht dort
+  überall der Platz in der Truhenleiste.
 
 - **Delve-Ring: "?" statt der Flares** (Peter: "gehe dann das
   Sulphite-Problem mit dem '?' an"). Die Texterkennung von Windows ließ

@@ -517,6 +517,17 @@ actually available.
     tags, tier or range. A text built from the API therefore cannot
     satisfy a tool that requires the advanced format, no matter how well
     the rest is reconstructed.
+- **Thaumaturgic Dust of a unique: `floor(125 × value × level)`**
+  [wiki: [poewiki.net](https://www.poewiki.net/wiki/Kingsmarch), values per
+  unique from [poedb.tw](https://poedb.tw/us/Kingsmarch)]. *Level* is the
+  item level minus 64, at least 1 and at most 20. What our numbers add
+  (2026-12-27, six previews at Rog, plain uniques): poedb's formula rounds
+  down to multiples of five, the game does not. Two Soul Strikes (value
+  8.05) of item level 69 and 70 show 5,031 and 6,037; Lochtonial Caress
+  (1, level 81) 2,125; Demon Stitcher (4.08, level 80) 8,160; Doedre's
+  Tongue (13.95, level 83) 33,131; The Stormheart (2.22) 5,272, which fits
+  item level 83. The bonuses for quality, influence and corrupted implicits
+  are not measured yet.
 
 ---
 

@@ -154,6 +154,7 @@ PoE-VIEW2/
 │   │   └── item_compare.py     # Vergleich mit dem angelegten Teil (§4.68)
 │   ├── extras/                 # abschaltbare Module (§4.76)
 │   │   ├── __init__.py         # Extra, ExtraContext, an/aus in den Einstellungen
+│   │   ├── kingsmarch/         # Dust-Wert der Uniques (§4.82)
 │   │   └── client_log/         # Client.txt-Viewer (§4.76.1)
 │   │       ├── parse.py        # Zeilen einordnen, Datei nachlesen
 │   │       └── window.py       # Tabelle, Kästchen, Suche
@@ -11969,6 +11970,53 @@ Edge-Profil enthält Anmeldungen, und ein zweites Windows-Konto könnte die
 Dateien nicht ändern).
 
 Getestet in `tests/test_cache_folder.py`; 14 Gegenproben, alle fallen.
+
+### 4.82 Kingsmarch (`poe_view/extras/kingsmarch`)
+
+Peter, 2026-12-26: "fang mit dem Dust-Wert an. Lass uns Kingsmarch
+gemeinsam erforschen". Das dritte Modul (§4.76). Vorgeschlagen, nicht
+gebaut: Rekrutierung bewerten, Uhr, Lieferplaner — alle drei brauchen den
+Bildschirm, denn die Client.txt nennt nur das Betreten von Kingsmarch, und
+die API liefert keine Arbeiter, Erze oder Schiffe.
+
+**Dust eines Uniques** (`dust.py`): Formel und Wert je Unique von poedb.tw,
+fest im Programm (`dust_table.py`, erzeugt von `tools/make_dust_table.py`
+aus der gespeicherten Seite; das Werkzeug bricht ab, wenn Wert und
+Dust-Spalte der Seite nicht mehr zur Formel passen). poewiki.net nennt
+dieselben Aufschläge für Qualität, Einfluss und verdorbene Implicits.
+Gegen Rogs Vorschau geprüft (2026-12-27, sechs schlichte Uniques): Werte
+und Stufen stimmen, nur rundet poedb auf Fünfer ab und Rog nicht. Die
+Aufschläge für Qualität, Einfluss, verdorbene Implicits und Foulborn sind im
+Spiel noch nicht nachgesehen.
+
+**Verdorbene Implicits** zählen je +50 %, die API kennzeichnet sie nicht.
+Gezählt wird, was die Basis laut RePoE nicht von Haus aus hat, und nur bei
+verdorbenen Items: 5 % der unverdorbenen Uniques in Peters Bestand tragen
+alte Basis-Implicits aus Standard. Von 240 so erkannten Implicits kam
+keins auch an einem unverdorbenen Exemplar desselben Uniques vor; einzige
+bekannte Ausnahme ist "Eyes of the Greatwolf" mit eigenen Implicits.
+
+**Nur Uniques:** Für magische und seltene Items nennt poewiki.net eine
+Formel über die Mindeststufe jedes Mods. Die liefert die API nicht, aus dem
+Text ist sie bei Hybrid-Mods nicht eindeutig.
+
+**Fenster statt Spalte in der Item-Liste:** Dort stehen schon 17 Spalten,
+und die Summe der Auswahl (Dust, Preis, Felder von 120) braucht einen
+eigenen Platz. Sortiert ist nach Dust je Chaos, sonst stünde Headhunter
+oben. "(legacy)" steht am Namen, weil Zerlegen nicht rückgängig zu machen
+ist und der Preis nur für die heutige Fassung gilt. Der Filter vergleicht
+Zahlen, nicht die Anzeige ("40,180" läse `first_number` als 40,18).
+
+**Liga-Auswahl** wie in Delve und Atlas (Peter, 2026-12-27): Voreingestellt
+ist die **gespielte** Liga (`_active_league`), nicht die im Hauptfenster
+gezeigte; dieser Eintrag geht beim Ligawechsel mit. Darunter stehen alle
+Ligen mit geladenen Items. `ExtraContext` bekam dafür `leagues`,
+`league_items(liga)` (`ItemPlace`), `price_index(liga)` und `is_legacy`.
+Preise lädt das Hauptfenster sonst nur für die gezeigte Liga,
+`_price_index_of` holt fehlende einmal nach. Das Fenster sieht alle zwei
+Sekunden nach, ob sich gespielte Liga oder Preise geändert haben, und liest
+nur dann neu. Ohne Preise ist nach Dust sortiert, bis welche da sind; eine
+selbst gewählte Sortierung bleibt.
 
 ## 5. UI-Konzept (Hauptfenster)
 

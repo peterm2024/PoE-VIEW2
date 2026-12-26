@@ -655,6 +655,7 @@ class MainWindow(QMainWindow):
         self._leaf_stashes: list[StashTab] = []                # abgeflacht, nur aktuelle Liga
         self._all_characters: list[Character] = []             # ligenübergreifend, ungefiltert
         self._current_league: str = ""
+        self._prices_asked: set[str] = set()    # §_price_index_of
         self._current_tab_name: str = ""
         self._bulk_dialog: QProgressDialog | None = None
         # Hilfe-Fenster: einmal gebaut, danach wiederverwendet
@@ -4399,34 +4400,40 @@ class MainWindow(QMainWindow):
                                    request_icons=False)  # lazy
         self._status_msg.setText(f"All Tabs: {len(items)} items total")
 
-    def _league_wide_items(self) -> tuple[list[Item], list[str], list[int | None], list[str | None]]:
-        """Alle gecachten Items der aktuellen Liga, je Item ergänzt um
-        Herkunfts-Fachname, Tab-Position und Tab-ID.
+    def _league_wide_items(self, league: str | None = None,
+                           ) -> tuple[list[Item], list[str], list[int | None], list[str | None]]:
+        """Alle gecachten Items einer Liga (ohne Angabe der gezeigten), je Item
+        ergänzt um Herkunfts-Fachname, Tab-Position und Tab-ID.
 
-        Die Tab-Position stammt aus ``_tab_positions`` (1-basierter Platz in
-        ``_leaf_stashes``, nicht ``stash.index``) und unterscheidet
-        gleichnamige Fächer. Die Tab-ID dient der Baum-Hervorhebung bei
+        Die Tab-Position stammt aus ``_tab_positions``, wie in jeder anderen
+        Ansicht, und unterscheidet gleichnamige Fächer. Bis 2026-12-26
+        zählte sie hier die Unterfächer von Map- und Unique-Tab mit, und die
+        Suche nannte bei Peter für Fach 94 die Nummer 145. Die Tab-ID dient der Baum-Hervorhebung bei
         Zeilenauswahl.
 
         Zusätzlich enthalten sind Ausrüstung und Inventar aller Charaktere
         derselben Liga, sofern bereits geladen (§4.13). Als Herkunft steht
         dort "Charaktername: Slot" statt eines Fach-Namens; Position und
         Tab-ID bleiben ``None``, da kein Truhenfach beteiligt ist."""
-        league_items = self._items.get(self._current_league, {})
+        league = league or self._current_league
+        league_items = self._items.get(league, {})
+        positions = self._tab_positions(league)
         items: list[Item] = []
         sources: list[str] = []
         tab_indices: list[int | None] = []
         stash_ids: list[str | None] = []
-        for position, stash in enumerate(self._leaf_stashes, start=1):
+        faecher = (self._leaf_stashes if league == self._current_league
+                   else self._flatten_stashes(self._stash_trees.get(league, [])))
+        for stash in faecher:
             cached = league_items.get(stash.id)
             if cached is None:
                 continue
             items.extend(cached)
             sources.extend([stash.display_name] * len(cached))
-            tab_indices.extend([position] * len(cached))
+            tab_indices.extend([positions.get(stash.id)] * len(cached))
             stash_ids.extend([stash.id] * len(cached))
         for char in self._all_characters:
-            if char.league != self._current_league:
+            if char.league != league:
                 continue
             cached = self._character_items.get(char.name)
             if not cached:
@@ -8065,7 +8072,37 @@ class MainWindow(QMainWindow):
             current_league=self._active_league,
             character_level=self._active_character_level,
             zone_records=self._load_zone_records,
-            atlas_points=self._atlas_points)
+            atlas_points=self._atlas_points,
+            leagues=self._leagues_with_items,
+            league_items=self._league_item_places,
+            price_index=self._price_index_of,
+            is_legacy=lambda item: self._legacy_of(item) is not None)
+
+    def _leagues_with_items(self) -> list[str]:
+        """Die Ligen, aus denen Items geladen sind, in der Reihenfolge der
+        Auswahl oben im Hauptfenster (laufende zuerst)."""
+        mit_items = {liga for liga, faecher in self._items.items() if any(faecher.values())}
+        mit_items |= {c.league for c in self._all_characters if self._character_items.get(c.name)}
+        namen = [self._league_combo.itemText(i) for i in range(self._league_combo.count())]
+        return [n for n in namen if n in mit_items]
+
+    def _league_item_places(self, liga: str) -> list[extras.ItemPlace]:
+        """Die geladenen Items einer Liga, je Item mit dem Fachtyp."""
+        items, namen, nummern, fach_ids = self._league_wide_items(liga)
+        # Ein Fach ohne bekannten Typ bleibt ein Fach (""), kein Charakter.
+        typen = {s.id: s.type or "" for s in
+                 self._flatten_stashes(self._stash_trees.get(liga, []))}
+        typen = {i: typen.get(i, "") for i in fach_ids if i is not None}
+        return [extras.ItemPlace(item, name, nummer, typen.get(fach))
+                for item, name, nummer, fach in zip(items, namen, nummern, fach_ids, strict=True)]
+
+    def _price_index_of(self, liga: str) -> PriceIndex | None:
+        """Die Preise einer Liga. Das Hauptfenster lädt sonst nur die der
+        gezeigten; fehlen sie, kommen sie im Hintergrund."""
+        if liga and liga not in self._price_indexes and liga not in self._prices_asked:
+            self._prices_asked.add(liga)
+            self._ensure_prices_loaded(liga)
+        return self._price_indexes.get(liga)
 
     def _apply_extras_enabled(self, enabled: dict[str, bool]) -> None:
         """Häkchen aus Settings > Extras: merken, Menüeintrag zeigen oder

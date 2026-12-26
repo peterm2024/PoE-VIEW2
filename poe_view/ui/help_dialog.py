@@ -429,6 +429,15 @@ mouse wheel zooms, dragging moves, a double-click shows the whole atlas,
 right-click saves the whole atlas as a large picture. Pick an earlier league under
 <i>League</i>: every atlas point is kept with the league it came in, also
 after the game truncates its log.</p>
+<p><b>Extras → ⚓ Kingsmarch</b> lists the uniques of the league you are
+playing in with the Thaumaturgic Dust they give when Rog disenchants
+them, next to their price; the cheapest dust is on top. Other leagues can
+be chosen above the table. Only loaded stash
+tabs and character inventories count, and nothing a character wears. Every
+column sorts and filters. Select rows to see their dust, price and slots
+added up — Rog's window holds 120. <i>(legacy)</i> marks old versions: they
+can be worth more than the price shown. Right-click copies the search text
+for the game's stash search.</p>
 <p><b>Extras → 📜 Client log</b> shows Path of Exile's <code>Client.txt</code>
 as one table, newest line first: zone changes, deaths, level-ups,
 <code>/kills</code>, atlas points, trades, whispers, NPC lines and system

@@ -23,11 +23,26 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
 
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QWidget
 
 from poe_view import config
+
+if TYPE_CHECKING:
+    from poe_view.api.models import Item
+    from poe_view.api.ninja import PriceIndex
+
+
+class ItemPlace(NamedTuple):
+    """Ein Item einer Liga und wo es liegt. ``stash_type`` ist der
+    Fachtyp, ``None`` bei einem Charakter."""
+
+    item: Item
+    tab_name: str
+    tab_index: int | None
+    stash_type: str | None
 
 
 @dataclass(frozen=True)
@@ -50,6 +65,12 @@ class ExtraContext:
     character_level: Callable[[], int] = lambda: 0
     zone_records: Callable[[], list | None] = lambda: None   # §zone_catalog, samt Atlas-Spalte
     atlas_points: Callable[[], list] = lambda: []            # §atlas.remembered_points
+    # Mit Kingsmarch (§4.82): die Ligen mit geladenen Items, dazu je Liga die
+    # Items und die Preise. ``current_league`` ist die, in der gespielt wird.
+    leagues: Callable[[], list[str]] = lambda: []
+    league_items: Callable[[str], list[ItemPlace]] = lambda league: []
+    price_index: Callable[[str], PriceIndex | None] = lambda league: None
+    is_legacy: Callable[[Item], bool] = lambda item: False   # §4.74
 
 
 @dataclass(frozen=True)
@@ -67,8 +88,8 @@ class Extra:
 def all_extras() -> list[Extra]:
     """Alle Module, in der Reihenfolge des Menüs. Ausdrücklich importiert,
     damit PyInstaller sie in die .exe packt (kein Suchen im Ordner)."""
-    from poe_view.extras import atlas, client_log
-    return [atlas.EXTRA, client_log.EXTRA]
+    from poe_view.extras import atlas, client_log, kingsmarch
+    return [atlas.EXTRA, kingsmarch.EXTRA, client_log.EXTRA]
 
 
 def settings() -> QSettings:

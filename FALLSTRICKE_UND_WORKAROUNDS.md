@@ -3239,3 +3239,19 @@ merkt sich `_digit` die Ergebnisse; gemessen bleiben etwa 2 ms.
 rechts um 886 Pixel nach links (bei 1440 Zeilen). Ob es offen ist, sagt
 die Überschrift "Inventory" im selben Streifen, den `chart_middle` ohnehin
 liest. Bislang an einem einzigen Bild geprüft.
+
+## 138. Suche nannte das falsche Truhenfach
+
+**Symptom:** In der liga-weiten Suche und unter "All Tabs" stand in der
+Spalte Position eine zu hohe Nummer, etwa #145 statt #94. In den
+Ansichten einzelner Fächer stimmte sie. Aufgefallen ist es erst beim Bau des
+Kingsmarch-Fensters, das dieselben Zahlen zeigt.
+
+**Ursache:** `_league_wide_items` zählte die ladbaren Einheiten durch
+(`enumerate(self._leaf_stashes)`). Map- und Unique-Tab bestehen dort aus
+vielen Sektionen, in der Truhenleiste sind sie ein Fach. In Covens waren 142
+von 145 Einheiten falsch beziffert, in Standard 1227 von 1238. Der Docstring
+behauptete, die Zahl komme aus `_tab_positions`.
+
+**Behoben (2026-12-26):** Sie kommt jetzt wirklich von dort, wie überall
+sonst. Sektionen tragen die Nummer ihres Fachs.
