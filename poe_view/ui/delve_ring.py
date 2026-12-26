@@ -123,7 +123,7 @@ class CursorRing(QWidget):
 
     def stop(self) -> None:
         self._takt.stop()
-        self._verbraucht = False
+        self._verbraucht = self._gedrueckt = self._haelt_auf = self._wartet = False
         self.hide()
 
     def hideEvent(self, event) -> None:  # noqa: N802 — Qt-Name
@@ -186,7 +186,11 @@ class CursorRing(QWidget):
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 — Qt-Name
         event.accept()
-        if event.button() == Qt.MouseButton.LeftButton:
+        # Ein Klick kann noch ankommen, wenn der Ring schon weg ist: Er lag
+        # in der Warteschlange, während das Fenster sich neu aufbaute. Ohne
+        # laufenden Takt setzte niemand ``_verbraucht`` zurück, und die
+        # Taste tat nichts mehr (Peter, 2026-12-26, FALLSTRICKE #135).
+        if event.button() == Qt.MouseButton.LeftButton and self._takt.isActive():
             self._gedrueckt = True
             if self._haelt_auf:
                 self._haelt_auf = self._wartet = False

@@ -6,8 +6,8 @@ import time
 from datetime import datetime, timedelta
 
 import pytest
-from PySide6.QtCore import QPoint, Qt
-from PySide6.QtGui import QColor
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QColor, QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -1146,6 +1146,42 @@ def test_a_released_key_takes_the_red_ring_away(qapp) -> None:
     unten[0] = False
     QTest.qWait(40)
     assert not ring.isVisible()
+
+
+def _maus(ring, art) -> None:
+    """Wie Qt zustellt: auch an ein Fenster, das inzwischen weg ist."""
+    mitte = QPointF(ring.rect().center())
+    unten = art == QEvent.Type.MouseButtonPress
+    QApplication.sendEvent(ring, QMouseEvent(
+        art, mitte, ring.mapToGlobal(mitte), Qt.MouseButton.LeftButton,
+        Qt.MouseButton.LeftButton if unten else Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier))
+
+
+@pytest.mark.parametrize("vorher_unten", [False, True])
+def test_a_late_click_does_not_lock_the_key(qapp, vorher_unten) -> None:
+    """Der zweite Klick auf den roten Ring kam erst an, als die Taste schon
+    los und der Ring weg war. Danach tat die Taste nichts mehr (Peter,
+    2026-12-26: "gerade funktioniert der Hotkey nicht")."""
+    unten, haelt_auf = [True], [True]
+    ring = CursorRing(lambda: unten[0], lambda: haelt_auf[0])
+    ring.start()
+    QTest.mouseClick(ring, Qt.MouseButton.LeftButton)
+    assert ring.holding()
+    haelt_auf[0] = False             # eingetragen: der Druck ist erledigt
+    if vorher_unten:                 # Fenster zu, während die Maus unten ist
+        _maus(ring, QEvent.Type.MouseButtonPress)
+        ring.stop()
+    else:
+        unten[0] = False
+        QTest.qWait(40)
+        assert not ring.isVisible()
+        _maus(ring, QEvent.Type.MouseButtonPress)
+    _maus(ring, QEvent.Type.MouseButtonRelease)
+    unten[0] = True
+    ring.start()
+    assert ring.isVisible()
+    ring.stop()
 
 
 def test_the_red_ring_is_red(qapp) -> None:

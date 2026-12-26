@@ -3159,3 +3159,25 @@ räumt `write_menu_extension` weg.
 
 **Lehre:** Alle Proben liefen mit frischem Profil. Was ausgeliefert wird,
 auch über einen älteren Stand hinweg prüfen.
+
+## 135. Delve-Taste tat nach einem späten Klick nichts mehr
+
+**Symptom (Peter, 2026-12-26):** "gerade funktioniert der Hotkey nicht" —
+Taste angemeldet, Spiel vorn, kein Fehler im Log, aber kein Ring.
+
+**Ursache:** Nach einem Klick wartet der Ring mit `_verbraucht` darauf, dass
+die Taste losgelassen wird; das prüft sein Takt. Im laufenden Programm
+stand `_verbraucht` auf wahr und der Takt aus, und dann beendet `start()`
+sich jedes Mal sofort. Dahin führt nur ein Weg: Der Ring war schon
+gestoppt, und danach kam noch ein Mausklick bei ihm an. Vermutlich lag der
+zweite Klick auf den roten Ring in der Warteschlange, während sich das
+Delve-Fenster nach dem ersten neu aufbaute (beobachtet ist nur der
+Endzustand).
+
+**Behoben:** Ohne laufenden Takt nimmt der Ring keinen Klick an, und
+`stop()` setzt alle Merker zurück.
+
+**Werkzeug:** `sys.remote_exec(pid, skript)` (Python 3.14) führt ein Skript
+im laufenden Programm aus. Damit ließ sich der hängende Zustand lesen,
+ohne ihn durch einen Neustart zu verlieren. Vorher an einem
+Wegwerf-Prozess testen, und das Skript nur lesen lassen.

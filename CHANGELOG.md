@@ -56,6 +56,11 @@ nach [SemVer](https://semver.org/lang/de/).
   geschlossenem Inventar wurde das Sulphite vor hellem Gestein manchmal
   nicht gelesen; dann gilt jetzt die Zahl an der Säule auf der Karte.
 
+- **Delve-Ring: Taste ohne Wirkung** (Peter: "gerade funktioniert der
+  Hotkey nicht"). Kam der zweite Klick auf den roten Ring erst an, als
+  die Taste schon losgelassen war, erschien der Ring nicht mehr, bis das
+  Delve-Fenster geschlossen und wieder geöffnet wurde.
+
 - **Delve-Ring: unerreichbare Knoten hießen "already visited"** (Peter:
   "Wenn ich einen Node anklicke, der nicht direkt erreichbar ist"). Beide
   nennen keine Kosten. Jetzt entscheidet, ob ein gelber Weg zum Knoten
