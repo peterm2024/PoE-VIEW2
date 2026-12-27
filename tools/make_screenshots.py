@@ -35,6 +35,7 @@ Preis dafür, dass die Bilder so aussehen wie das Programm.
 
 from __future__ import annotations
 
+import random
 import sys
 import tempfile
 import time
@@ -134,7 +135,7 @@ _COLUMN_CONFIG = [(name, name in ("Position", "Name", "Prio", "Base", "Stack",
                                   "iLvl", "Mods", "Value"))
                   for name in ("Icon", "Position", "Name", "Prio", "Base", "Type", "Level",
                                "Qual.", "Stack", "iLvl", "Req.Lvl", "Str", "Dex",
-                               "Int", "Mods", "Value")]
+                               "Int", "Mods", "Value", "Dust")]
 
 # Prioritätenlisten des Demo-Rangers (§4.69) — so gewählt, dass die
 # Prio-Spalte alle drei Farben zeigt.
@@ -922,28 +923,35 @@ def _lab_board() -> None:
 
 
 def _demo_mine() -> "MineMap":
-    """Eine erfundene Mine: der Schacht bis Tiefe 112, alle zehn Tiefen ein
-    Knoten, dazu Seitengänge mit Knoten. Raster wie delve_map: STEP Punkte
-    je Tiefe, x quer zur Schachtmitte."""
+    """Eine erfundene Mine, gebaut wie eine echte (Peters Karte vom
+    2026-12-27 als Vorbild): ein Schacht voller Knoten, oben nur kurze
+    Abstecher, unten verwinkelte Seitengänge. Raster wie delve_map: STEP
+    Punkte je Tiefe, x quer zur Schachtmitte."""
     from poe_view.services.delve_map import STEP, MineMap
+    zufall = random.Random(11)
     mine = MineMap()
-    for y in range(0, 112 * STEP + 1):
-        mine.cells.add((0, y))
-    for tiefe in range(0, 113, 8):
+    mine.cells.update((0, y) for y in range(0, 111 * STEP + 1))
+    mine.nodes.update((0, t * STEP) for t in range(1, 112) if t == 111 or zufall.random() < 0.75)
+
+    def gang(tiefe: int, seite: int, schritte: int, hoch: int = 1) -> tuple[int, int]:
+        """Rechtwinklig von Knoten zu Knoten, meist nach außen."""
+        x, y = 0, tiefe
         mine.nodes.add((0, tiefe * STEP))
-    # (Tiefe, Seite, Länge in Tiefen, Gefälle: Tiefen abwärts je Tiefe quer)
-    gaenge = [(6, 1, 5, 0.2), (14, -1, 8, 0.3), (22, 1, 10, 0.1), (31, -1, 6, 0.4),
-              (38, 1, 14, 0.25), (47, -1, 11, 0.15), (55, 1, 7, 0.5), (63, -1, 15, 0.2),
-              (71, 1, 9, 0.35), (78, -1, 6, 0.1), (86, 1, 13, 0.3), (92, -1, 10, 0.4),
-              (99, 1, 8, 0.2), (104, -1, 12, 0.25), (109, 1, 6, 0.3)]
-    for tiefe, seite, laenge, gefaelle in gaenge:
-        y = tiefe * STEP
-        for x in range(0, laenge * STEP + 1):
-            mine.cells.add((seite * x, y + round(x * gefaelle)))
-        for teil in (0.5, 1.0):
-            x = round(laenge * STEP * teil)
-            mine.nodes.add((seite * x, y + round(x * gefaelle)))
-    mine.here = (0, 112 * STEP)
+        for nr in range(schritte):
+            dx, dy = (seite, 0) if nr == 0 or zufall.random() < 0.6 else (0, zufall.choice((-hoch, 1)))
+            for n in range(STEP + 1):
+                mine.cells.add(((x * STEP + dx * n), (y * STEP + dy * n)))
+            x, y = x + dx, y + dy
+            mine.nodes.add((x * STEP, y * STEP))
+        return x * STEP, y * STEP
+
+    for tiefe, seite, schritte in ((2, 1, 2), (8, 1, 1), (15, 1, 2), (24, -1, 2), (28, 1, 3),
+                                   (31, -1, 1), (35, 1, 2), (40, -1, 4), (45, -1, 1), (58, 1, 5),
+                                   (61, -1, 2), (63, 1, 6), (71, 1, 7), (74, -1, 6), (81, 1, 4),
+                                   (84, -1, 3), (91, 1, 8), (91, -1, 9), (95, -1, 14), (98, 1, 7),
+                                   (103, 1, 9), (104, -1, 8), (108, 1, 4)):
+        gang(tiefe, seite, schritte)
+    mine.here = gang(109, -1, 16)
     return mine
 
 
@@ -1000,7 +1008,8 @@ def _delve_window() -> None:
     fenster = dw.DelveWindow(lambda: data, lambda r: None, lambda at, k: None,
                              grab=lambda ganz: None, read=lambda bild, ganz: None,
                              hotkey=LEFT_OF_ONE, character_level=lambda: 88,
-                             level_lookup=lambda: (lambda at: 88), maps=karten)
+                             level_lookup=lambda: (lambda at: 88), maps=karten,
+                             league=lambda: "Demo League")     # sonst bleibt die Mini-Karte leer
     fenster.metric_combo.setCurrentText("Depth, with the best range")
     fenster.resize(1400, 760)
     fenster.show()

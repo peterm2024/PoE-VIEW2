@@ -25,6 +25,8 @@ Versionsstand in `CHANGELOG.md` und in `poe_view/__init__.py`
    echten Cache — von Hand aufgenommene Bilder sind dagegen genau der
    Weg, auf dem versehentlich echte Konto- oder Charakternamen in die
    README geraten. Es läuft NICHT headless, das Fenster erscheint kurz.
+   Danach jedes Bild ansehen: Beim Release v0.36.0 war die Mini-Karte im
+   Delve-Bild leer, weil das Skript die neue Liga-Auswahl nicht kannte.
 5. `README.md` gegen den Changelog-Abschnitt lesen: Steht jedes neue
    nutzersichtbare Feature dort? Die README ist die einzige Beschreibung,
    die Fremde vor dem Download sehen, und sie wird von keinem Test
@@ -75,11 +77,17 @@ die Pakete in der Build-.venv, baut PyInstaller trotzdem, nur ohne Ring:
 Im Delve-Fenster der fertigen .exe muss deshalb "Read from game" und die
 Zeile "Ring key" zu sehen sein.
 
+**Extras:** Gehören zum Release auch neue Module, sie im Extras-Repo bauen
+(`tools/build.py`), in den Extras-Ordner der fertigen .exe legen und jedes
+einmal öffnen: PyInstaller sieht die Module nicht, eine fehlende
+Bibliothek fällt erst dort auf. Deren Ablauf steht in der `CLAUDE.md` des
+Extras-Repos. Brauchen neue Module diese PoE-VIEW2-Fassung, erscheint
+PoE-VIEW2 zuerst.
+
 Die Gem-XP-Mitschrift (`services/gem_xp_log`, ein Messwerkzeug für die
-Entwicklung) schaltet sich in der .exe von selbst ab und muss dafür nicht
-angefasst werden — sie hängt an `config.RUNNING_AS_EXE`, siehe
-ARCHITEKTUR.md §4.35. Soll sie in einem Testlauf der fertigen .exe doch
-mitschreiben: `POEVIEW_GEM_XP_LOG=1` vor dem Start setzen.
+Entwicklung) ist überall aus und muss nicht angefasst werden
+(ARCHITEKTUR.md §4.35). `POEVIEW_GEM_XP_LOG=1` vor dem Start schaltet sie
+für einen Testlauf ein.
 
 Das Anwendungssymbol steckt fertig als `assets/PoE-VIEW2.ico` im Repo
 und muss für einen Release nicht angefasst werden. Nur wenn sich die

@@ -32,8 +32,8 @@ nach [SemVer](https://semver.org/lang/de/).
 
 - **Seasons werden aufgehoben** (Peter: "Ja, Seasons aufheben"). Jeder
   Atlas-Punkt wird mit seiner Liga gespeichert und übersteht so das
-  Kürzen der Client.txt und das Ende der Season; im Atlas ist jede
-  frühere Liga wählbar. Die Atlas-Spalte der Zonen-Tabelle liest
+  Kürzen der Client.txt und das Ende der Season; im Extra Atlas ist
+  jede frühere Liga wählbar. Die Atlas-Spalte der Zonen-Tabelle liest
   dieselben Punkte.
 
 - **Delve: frühere Ligen und Bilder** (Peter: "Bitte auch die
@@ -151,8 +151,8 @@ nach [SemVer](https://semver.org/lang/de/).
 ### Geändert
 
 - **Der Client log ist jetzt ein Download für sich** (`client_log.pvx`,
-  [PoE-VIEW2-extras](https://github.com/peterm2024/PoE-VIEW2-extras/releases)), dazu neu Atlas und
-  Kingsmarch. PoE-VIEW2 allein bleibt dadurch schlicht (Peter). Wer den
+  [PoE-VIEW2-extras](https://github.com/peterm2024/PoE-VIEW2-extras/releases)),
+  dazu neu Atlas und Kingsmarch. PoE-VIEW2 allein bleibt dadurch schlicht (Peter). Wer den
   Client log aus v0.35.0 behalten will, holt sich die Datei und legt sie
   in den Extras-Ordner.
 

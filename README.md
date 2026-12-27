@@ -15,8 +15,8 @@ from the local cache.
 Behind the **🧰 Extras** button sit a few windows for looking things up:
 a collection of every mod you have seen, and — read from the game's own
 `Client.txt` rather than the API — a zone table, Labyrinth best times
-and a log of your Delve trips. [More tools](https://github.com/peterm2024/PoE-VIEW2-extras)
-are separate downloads.
+and a log of your Delve trips. [More tools](#optional-extras),
+such as a picture of your atlas, are separate downloads.
 
 Login runs via OAuth2 directly against GGG (`www.pathofexile.com`). PoE-VIEW2
 never sees your password, and no third party is involved in the login.
@@ -345,7 +345,7 @@ ring has seen it, greener where the depth pays more.
   button per site, even with several entries for it. The icon is taken
   from what the compact Edge window has already stored, so PoE-VIEW2
   sends no request of its own; without it the button shows the site's
-  first letter. An entry without `{slug}` is a **favourite**: it gets its
+  first letter. An entry without any placeholder is a **favourite**: it gets its
   button straight away, opens exactly its own address and stays out of
   the right-click menu.
   PoE-VIEW2 checks that Edge is installed before the option can be
@@ -422,7 +422,8 @@ ring has seen it, greener where the depth pays more.
   the game runs, the new finds also appear **side by side in a window
   over the game**, next to the life globe and above the flasks — each
   with its mods and tier bars, so one glance tells you which items to
-  look at before you sell. It never takes the focus from the game and
+  look at before you sell. What you wore yourself does not count as a find
+  when you put it back into the inventory. It never takes the focus from the game and
   closes on a click or the next zone change; *Settings → Zone Refresh*
   switches it off. It shows over the game in windowed or windowed
   fullscreen mode, not in true fullscreen.
@@ -688,7 +689,8 @@ they read Path of Exile's own `Client.txt`.
   table reads e.g. "atlas 64/100", the same number as the atlas in game.
   Filter the column for `open` to see just the maps you still need.
   Read from `Client.txt`, per league, for leagues with at least one
-  atlas point.
+  atlas point. The points are stored with their league, so they outlast
+  the season and the game truncating its log.
   **Expand a zone** to see one row per monster level, each with its own
   visits, deaths and average time. A zone does not have a tier — a visit
   does: maps are numbered items ("Map (Tier 4)") that send you to a map
@@ -753,8 +755,10 @@ they read Path of Exile's own `Client.txt`.
   Right-click the graph or the mini map to **save it as a picture** (PNG,
   in Documents\PoE-VIEW2 unless you pick another folder).
 
-More tools are **separate downloads**, so PoE-VIEW2 itself stays small.
-They are on their own page,
+### Optional extras
+
+More tools are **separate downloads**, so PoE-VIEW2 itself stays simple.
+Pictures and details are on their own page,
 [PoE-VIEW2-extras](https://github.com/peterm2024/PoE-VIEW2-extras):
 
 - **Atlas**: your atlas as a picture, with every map done, entered or open.
@@ -948,8 +952,8 @@ the worker, and the UI logic. It requires no network access.
 PoE-VIEW2 is in daily use. Login, stash and character views, search,
 filters, CSV export, refresh modes, price display, levelling display,
 the mod collection with its album, the zone table, the passive tree
-window, priorities per slot, the Labyrinth and Delve windows, the atlas
-picture and offline mode all work; the Delve ring is still experimental. The project is
+window, priorities per slot, the Labyrinth and Delve windows, the optional
+extras and offline mode all work; the Delve ring is still experimental. The project is
 developed by a single person
 and makes no claim to completeness compared to the official PoE website.
 Bug reports and pull requests are welcome. If the program ever closes on
