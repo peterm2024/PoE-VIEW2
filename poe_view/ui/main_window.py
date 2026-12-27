@@ -37,7 +37,7 @@ from poe_view.services import (atlas, cache_backup, cache_writer, data_cache, ge
                                season_log, xp_history, zone_catalog)
 from poe_view import extras
 from poe_view.extras import loader as extra_files
-from poe_view.extras import moved
+from poe_view.extras import auto_open, moved
 from poe_view.services.dust import dust_cell
 from poe_view.services.experience import (death_loss, experience_multiplier, penalty_caption,
                                           time_to_next_level)
@@ -816,6 +816,7 @@ class MainWindow(QMainWindow):
         self._kills_popup = None
         self._find_overlay = None           # §_show_good_find_overlay
         self._extra_items_at = float("-inf")        # §_request_items_for_extra
+        self._auto_open = auto_open.AutoOpen()
         # GO-Knopf für /kills (§go_button): je Sitzung bewusst einzuschalten,
         # deshalb nicht in den Einstellungen gespeichert.
         self._go_session = False
@@ -7687,9 +7688,12 @@ class MainWindow(QMainWindow):
         Aufruf: Nach einem Programmstart ist die laufende dort schon aus der
         Client.txt nachgetragen (§_seed_running_stay)."""
         verlauf = self._zone_stays
-        extras.tell("zone_changed", self._extra_context(), extras.ZoneChange(
+        kontext = self._extra_context()
+        zone = extras.ZoneChange(
             zone_name, verlauf[-1].area_id or "",
-            (verlauf[-2].area_id or "") if len(verlauf) >= 2 else "", verlauf[-1].level))
+            (verlauf[-2].area_id or "") if len(verlauf) >= 2 else "", verlauf[-1].level)
+        extras.tell("zone_changed", kontext, zone)
+        self._auto_open.entered(kontext, zone)
 
     def _zone_caption(self, zone_name: str) -> str:
         """"Chateau (Lv 68 · 14% XP)" — was in der Toolbar steht.
@@ -8082,6 +8086,7 @@ class MainWindow(QMainWindow):
         jetzt = {d.key: d for d in self._extra_files if not d.problem}
         zeilen = []
         for extra in extras.all_extras():
+            schalter = [s for s in (auto_open.switch_of(extra), *extra.switches) if s is not None]
             datei, notiz = extra_files.loaded_file(extra.key), ""
             if datei is not None:
                 notiz = f"Version {datei.version} · {datei.path.name}"
@@ -8092,7 +8097,7 @@ class MainWindow(QMainWindow):
                     notiz += f" · restart PoE-VIEW2 for version {neu.version}"
             zeilen.append(ExtraRow(
                 extra.key, extra.description, extras.is_enabled(extra.key), notiz,
-                switches=tuple((s.key, s.text, extras.switch_on(s)) for s in extra.switches)))
+                switches=tuple((s.key, s.text, extras.switch_on(s)) for s in schalter)))
         for d in self._extra_files:
             if d.problem:
                 zeilen.append(ExtraRow(d.path.name, d.name, False,

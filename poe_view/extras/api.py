@@ -21,8 +21,9 @@ from poe_view import config
 from poe_view.api.models import (Item, get_property_value, is_map, item_category, map_tier,
                                  mod_blocks, req_attribute, req_level)
 from poe_view.api.ninja import PriceIndex
-from poe_view.extras import (Extra, ExtraContext, ExtraListener, ExtraSwitch, ItemPlace, ItemsUpdate,
-                             XpGain, ZoneChange, key_wanted, settings, switch_on)
+from poe_view.extras import (Extra, ExtraArea, ExtraContext, ExtraListener, ExtraSwitch, ItemPlace,
+                             ItemsUpdate, XpGain, ZoneChange, key_wanted, settings, switch_on)
+from poe_view.extras.auto_open import show_window
 from poe_view.services.account_files import path as account_file
 from poe_view.services.atlas import AtlasPoint
 from poe_view.services.atlas import tier_of as atlas_tier
@@ -82,7 +83,7 @@ def data_dir() -> Path:
 
 __all__ = [
     # Das Modul selbst
-    "Extra", "ExtraContext", "ExtraSwitch", "ItemPlace", "settings", "switch_on",
+    "Extra", "ExtraArea", "ExtraContext", "ExtraSwitch", "ItemPlace", "settings", "switch_on",
     # Im Hintergrund
     "ExtraListener", "ItemsUpdate", "XpGain", "ZoneChange",
     # Speichern
@@ -111,5 +112,5 @@ __all__ = [
     "BAD_COLOR", "GOOD_COLOR", "LONG_SIDE", "PLACEHOLDER", "RARITY_COLORS", "TILE_BAD",
     "TILE_GOOD", "TILE_OK", "TILE_WARN", "FilterHeader", "Tile", "TileRow", "blend",
     "expression_matches", "file_name", "remember_window", "save_widget_image",
-    "short_number", "show_in_taskbar", "tone_color",
+    "short_number", "show_in_taskbar", "show_window", "tone_color",
 ]

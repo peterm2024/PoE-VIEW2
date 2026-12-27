@@ -88,6 +88,9 @@ class ExtraContext:
     open_link: Callable[[str], None] = lambda url: None
     # Eine Zeile in die Statusleiste des Hauptfensters.
     show_status: Callable[[str], None] = lambda text: None
+    # Von selbst geöffnet, weil man das Gebiet betrat, nicht aus dem Menü:
+    # nichts fragen, nichts nach vorn holen (§auto_open.show_window).
+    quiet: bool = False
 
 
 class ZoneChange(NamedTuple):
@@ -167,6 +170,17 @@ class ExtraSwitch(NamedTuple):
     default: bool
 
 
+class ExtraArea(NamedTuple):
+    """Das Gebiet im Spiel, zu dem das Fenster des Moduls gehört. Daraus
+    entsteht das Häkchen "Open its window when I enter …" (§auto_open)."""
+
+    name: str           # wie im Satz: "Kingsmarch", "the Azurite Mine"
+    area_id: str        # wie in der Client.txt, groß oder klein
+    # Was außer Städten und Hideouts dazugehört, ohne selbst zu öffnen: Von
+    # dort zurückzukommen ist keine neue Ankunft. Die Kennung kommt klein.
+    includes: Callable[[str], bool] = lambda area_id: False
+
+
 @dataclass(frozen=True)
 class Extra:
     """Ein Modul. Texte englisch — sie stehen in der Oberfläche."""
@@ -183,6 +197,9 @@ class Extra:
     help_html: str = ""
     listener: ExtraListener | None = None
     switches: tuple[ExtraSwitch, ...] = ()
+    # Von selbst öffnen (§4.95): wo, und welches Fenster gerade offen ist.
+    area: ExtraArea | None = None
+    window: Callable[[], QWidget | None] = lambda: None
 
 
 def all_extras() -> list[Extra]:

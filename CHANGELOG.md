@@ -21,6 +21,12 @@ nach [SemVer](https://semver.org/lang/de/).
   Client.txt und den spielenden Charakter. Künftige Extras brauchen dafür
   kein neues PoE-VIEW2.
 
+- **Extras öffnen ihr Fenster von selbst** (Peter: "automatisch öffnen,
+  falls gewünscht, wenn man in ein 'Fenstergebiet' portet"). Je Extra ein
+  Häkchen unter Settings → Extras, ab Werk aus. Das Spiel behält Tastatur
+  und Maus; läge das Fenster über dem Spiel, kommt es nur in die Taskleiste.
+  Selbst geschlossen bleibt es zu, bis man woanders gekämpft hat.
+
 - **Spalte "Dust" in der Item-Liste** (Peter: "Wir könnten den Dustwert ja
   dann eigentlich auch für alle Items bestimmen"). Uniques und alle
   magischen und seltenen Items, bei denen er feststeht. Welche Mods auf dem

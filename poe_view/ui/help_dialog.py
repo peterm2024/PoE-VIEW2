@@ -367,7 +367,11 @@ Put one into the folder that <b>Settings → Extras → Open extras folder</b>
 opens and restart PoE-VIEW2. It asks once before it loads the file, and again
 when the file has changed; an extra is a program, so only say yes if you know
 where it comes from. Each brings its own chapter to this help. If one does not fit this version, the menu shows it as
-<i>not loaded</i> and says why. To remove one, delete its file while PoE-VIEW2
+<i>not loaded</i> and says why. Some can open their window when you enter their
+area, such as Kingsmarch: tick it under <b>Settings → Extras</b> (needs the zone
+watcher). The game keeps the keyboard and mouse, and a window that would cover
+the game only appears in the taskbar. If you close it yourself, it stays closed
+until you have played somewhere else. To remove one, delete its file while PoE-VIEW2
 is closed.</p>
 <p><b>Chamber times:</b> moving on to the next chamber shows, for six
 seconds at the top left, how long the last one took against your best

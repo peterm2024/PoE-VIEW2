@@ -151,6 +151,7 @@ PoE-VIEW2/
 │   ├── extras/                 # Module aus Dateien (§4.76, §4.87–4.89)
 │   │   ├── __init__.py         # Extra, ExtraContext, Ereignisse, an/aus
 │   │   ├── api.py              # alles, was ein Modul benutzen darf
+│   │   ├── auto_open.py        # Fenster beim Betreten des Gebiets öffnen (§4.95)
 │   │   ├── contract.py         # Nummer der Schnittstelle, zugesagte Bibliotheken
 │   │   ├── loader.py           # .pvx finden, fragen, laden
 │   │   └── moved.py            # Hinweis: Lab und Delve sind jetzt Extras
@@ -11447,6 +11448,31 @@ Was ein Modul weiterhin nicht kann: selbst ins Netz gehen, eigene
 Bibliotheken mitbringen und eine zweite Lese-Taste neben der des Delve-Rings
 gleichzeitig halten (`wants_key` gibt sie weiter). Das Erste ist Absicht
 (§4.87), das Zweite liegt an PyInstaller (§4.88).
+
+### 4.95 Fenster beim Betreten des Gebiets öffnen (`extras/auto_open.py`)
+
+Peter, 2026-12-27: "Evtl. können wir entsprechende Fenster automatisch
+öffnen, falls gewünscht, wenn man in ein 'Fenstergebiet' portet." (§4.94 steht
+im Extras-Repo.) Ein Modul nennt sein Gebiet (`Extra.area`) und sein offenes
+Fenster (`Extra.window`), mehr nicht: Häkchen, Ankunft und Zeigen macht das
+Programm. Das Häkchen steht unter Settings → Extras als erstes des Moduls,
+ab Werk aus.
+
+- **Selbst geschlossen bleibt zu.** In Kingsmarch pendelt man mit `/hideout`
+  und `/kingsmarch`; ein Fenster, das jedes Mal wiederkommt, schaltet man ab.
+  Neu ankommen kann nur, wer dazwischen in einer Kampfzone war. Was zum Gebiet
+  gehört, zählt nicht dazu (`ExtraArea.includes`): Ohne das käme die
+  Lab-Liste nach jedem Run wieder, denn die Kammern sind Kampfzonen.
+- **Beim Verlassen bleibt es offen,** sonst wäre es bei jedem Gang ins
+  Hideout weg.
+- **`show_window` statt `show`:** Das Modul reicht seinen `ExtraContext`
+  durch. Aus dem Menü kommt das Fenster nach vorn, von selbst (`quiet`) ohne
+  Fokus. Läge es über dem Spiel, geht es minimiert in die Taskleiste. Gefragt
+  wird vor dem Zeigen, danach wäre es schon zu sehen gewesen: der gemerkte
+  Platz, ohne ihn die Mitte des Hauptfensters, maximiert der ganze Schirm.
+  Qt allein genügt dafür nicht (FALLSTRICKE #141).
+- **Kein Meldungsfenster:** Scheitert das Öffnen von selbst, steht es nur im
+  Log.
 
 ## 5. UI-Konzept (Hauptfenster)
 

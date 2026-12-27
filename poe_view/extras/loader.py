@@ -274,6 +274,8 @@ def _geschuetzt(extra: Extra, datei: ExtraFile) -> Extra:
             extra.open(context)
         except Exception:
             log.exception("Extra %s: open", datei.key)
+            if context.quiet:       # niemand hat geklickt, das Spiel läuft
+                return
             QMessageBox.warning(context.parent, datei.name,
                                 f"{datei.name} {datei.version} could not be opened. The reason is "
                                 f"in the log file:\n{config.LOG_DIR / 'poe-view2.log'}"

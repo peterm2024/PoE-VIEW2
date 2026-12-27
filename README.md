@@ -713,7 +713,9 @@ To add one, put its `.pvx` file into the folder that **Settings → Extras →
 Open extras folder** opens and restart PoE-VIEW2. An extra is a program:
 PoE-VIEW2 asks once per file before it runs anything from it, and it never
 downloads extras by itself. Loaded extras sit below a line in the 🧰 Extras
-menu and can be switched off on the same settings tab.
+menu and can be switched off on the same settings tab. Delve, Kingsmarch and
+Lab can also open their window when you enter their area; that is off until
+you tick it there.
 
 ## Data sources
 

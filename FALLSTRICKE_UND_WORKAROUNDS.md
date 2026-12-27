@@ -3295,3 +3295,24 @@ was aus der Datei kam, ergänzt um das, was diese Sitzung weiß.
 
 **Wie vermeiden:** Wer eine Datei ganz neu schreibt, muss vorher wissen, was
 darin steht. "Noch nicht gelesen" ist nicht "leer".
+
+## 141. "Zeigen ohne Fokus" gilt unter Windows nicht für maximierte Fenster
+
+**Symptom:** Keins gemeldet, bei der nativen Probe zu §4.95 gefunden. Alle
+Tests waren grün.
+
+**Ursache:** `WA_ShowWithoutActivating` wirkt nur auf ein normales Fenster.
+
+- Maximiert zeigt Qt es mit `SW_SHOWMAXIMIZED`, und das aktiviert immer. Einen
+  Befehl "maximiert ohne Fokus" hat Windows nicht.
+- Zusammen mit "minimiert" gewinnt das Attribut: Das Fenster erschien offen,
+  hier also über dem Spiel.
+
+**Behoben (2026-12-27):** Minimiert wird ohne das Attribut gezeigt; Qt nimmt
+dann von sich aus `SW_SHOWMINNOACTIVE`. Beim Zeigen lehnt ein CBT-Hook für den
+eigenen Thread jedes Aktivieren ab (`auto_open._no_activation`).
+
+**Wie vermeiden:** Offscreen kennt keinen Fokus. Wer dem Spiel nichts
+wegnehmen darf, misst nativ mit `GetActiveWindow`, `IsIconic` und `IsZoomed`,
+und zwar normal, maximiert und minimiert, jeweils mit einer Gegenprobe, die
+den Fokus nehmen soll.
