@@ -38,6 +38,7 @@ from poe_view.services import leveling, passive_tree, pob_import, tree_history
 from poe_view.services.passive_tree import Tree, TreeLinkError
 from poe_view.ui import leveling_view, tree_report
 from poe_view.ui.taskbar import show_in_taskbar
+from poe_view.ui.window_memory import remember_window
 from poe_view.ui.tree_graph import TreeGraph
 
 CURRENT, HISTORY, CONFIG = "current", "history", "config"
@@ -340,6 +341,7 @@ class PassiveTreeDialog(QDialog):
         self._build_actions()
         self.resize(1000, 700)
         self.refresh()
+        remember_window(self, "passive_tree", teiler)
 
     # --- Menü und Tastenkürzel (§4.60.10) ------------------------------- #
 

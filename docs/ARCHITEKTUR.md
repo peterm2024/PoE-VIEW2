@@ -11384,6 +11384,31 @@ Datei.
 Kein Konto haben: Ligen-Zeiten, Seasons, Einstellungen, `cache`, `backups`,
 `extras`, `logs` und Raulfs Angebote (`kingsmarch-recruits.jsonl`).
 
+### 4.91 Nebenfenster merken sich ihre Lage (`ui/window_memory.py`)
+
+Peter, 2026-12-27: "Atlas, Delve und Passiv-Tree merken sich die
+Fensterwerte nicht." Jedes Fenster hatte das Speichern selbst geschrieben;
+diese drei und das Mod-Album hatten es nicht. Jetzt genügt am Ende des
+Aufbaus `remember_window(fenster, key, teiler)`, für Module über
+`extras/api.py`: Größe, Lage, Vollbild und auf Wunsch ein Trennbalken,
+unter `<key>/geometry` und `<key>/splitter`. Client log und Kingsmarch
+benutzen es auch, mit ihren alten Schlüsseln. Hauptfenster und
+Zonen-Tabelle speichern weiter selbst, sie merken sich mehr als das.
+
+**Beim Beenden mit offenem Fenster** kommt kein `finished`: Qt schließt es
+mit dem Hauptfenster. Dessen `closeEvent` ruft deshalb `save_open_windows`,
+und zwar nur für sichtbare, denn geschlossene Baum-Fenster leben als Kinder
+des Hauptfensters weiter und überschrieben sonst den neueren Stand.
+
+**Gemessen an vier Bildschirmen (2026-12-27), 64 Prüfungen:** Lage, Größe und
+Bildschirm kommen wieder, auch links vom Hauptmonitor und ohne vorgezogenes
+`winId()` (anders als beim Hauptfenster, FALLSTRICKE #93). Ein Versatz bleibt
+und kommt nicht vom Merken: Liegt am linken Rand des Hauptmonitors eine
+Leiste, rückt Qt 6.12 ein Fenster schon beim Maximieren um deren Breite nach
+rechts (`normalGeometry` 300 → 382), auch ohne jedes Speichern. Er wächst
+durch Schließen und Öffnen nicht an. In den Tests zählen nur Oberkante und
+Höhe: Der Offscreen-Bildschirm ist 800 breit, die Fenster sind breiter.
+
 ## 5. UI-Konzept (Hauptfenster)
 
 Ein Hauptfenster: Navigation links (Charaktere + Stash getrennt), Items

@@ -71,6 +71,7 @@ from poe_view.ui.gem_progress import gem_progress_of
 from poe_view.ui import go_button, good_find_overlay, good_find_sound
 from poe_view.ui.leveling_panel import LevelingPanel
 from poe_view.ui.mod_album import ModAlbumDialog
+from poe_view.ui.window_memory import save_open_windows
 from poe_view.ui.xp_graph import GRAPH_SPAN_S, XpPoint, pace_for_next_level
 from poe_view.ui import kills_reminder
 from poe_view.ui.game_command import send_kills
@@ -8895,6 +8896,7 @@ class MainWindow(QMainWindow):
         zonen = getattr(self, "_zone_table_dialog", None)
         if zonen is not None and zonen.isVisible():
             self._save_zone_table_state(zonen)
+        save_open_windows(self)
         if self._raw_data_viewer is not None:
             self._raw_data_viewer.close()
         if self._poe2_viewer is not None:

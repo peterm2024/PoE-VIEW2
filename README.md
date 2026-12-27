@@ -145,7 +145,8 @@ chambers.
 - **Picks up where you left off**: window position and size (including
   maximised), the dividers between the panels, the selected character
   or stash tab, the sort order, and in the zone table the group,
-  search, filters, sort order, expanded areas and window size.
+  search, filters, sort order, expanded areas and window size. The
+  passive tree and the mod collection reopen where you left them, too.
 - **Search like the in-game stash search**: several keywords separated
   by spaces must all match, so `life resistance` finds items carrying
   both even though the two words never stand next to each other.

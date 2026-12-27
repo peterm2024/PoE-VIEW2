@@ -65,6 +65,11 @@ nach [SemVer](https://semver.org/lang/de/).
   der Mengen-Spalte ist zu klein"). In der Liste neben dem Leveling-Feld
   stand "2 …" statt "2 779".
 
+- **Passive tree und Mods merken sich ihr Fenster** (Peter: "Atlas, Delve
+  und Passiv-Tree merken sich die Fensterwerte nicht"): Größe, Lage,
+  Vollbild und den Trennbalken, auch wenn PoE-VIEW2 bei offenem Fenster
+  beendet wird. Dasselbe tun die Extras Atlas und Delve.
+
 - **XP-Verlauf ging verloren oder geriet ins falsche Konto.** War GGG beim
   Start nicht erreichbar, war er danach leer; wechselte man das Konto bei
   laufendem Programm, landeten die Charaktere des alten in der Datei des

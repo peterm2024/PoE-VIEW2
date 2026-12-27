@@ -62,6 +62,7 @@ from poe_view.services.mod_collection import (BASE_STAT_KIND, LEGACY_LEAGUE, MAP
                                               is_corrupted_bucket, league_bucket)
 from poe_view.ui import mod_bar
 from poe_view.ui.taskbar import show_in_taskbar
+from poe_view.ui.window_memory import remember_window
 from poe_view.ui.theme import DASH_WARN, ROW_CHANGED_COLOR
 
 # Anzeigenamen der Mod-Arten. Eigene Tabelle statt einer aus
@@ -1547,6 +1548,7 @@ class ModAlbumDialog(QDialog):
         # Erst jetzt, wo Kopfzeile und Detailfeld stehen — die Combos
         # loesen ``_on_pot_filter_changed`` aus, und das setzt beide.
         self._preselect(league, DEFAULT_RARITY_GROUP)
+        remember_window(self, "mod_album", splitter)
 
     def _preselect(self, league: str | None, rarity_group: str) -> None:
         """Liga-Topf des Viewers und die gerollten Raritaeten vorwaehlen —
