@@ -40,12 +40,28 @@ def test_the_item_level_counts_from_65_to_84(ilvl, faktor) -> None:
 
 @pytest.mark.parametrize(("name", "ilvl", "rog"), [
     ("Soul Strike", 69, 5031), ("Soul Strike", 70, 6037), ("Lochtonial Caress", 81, 2125),
-    ("Demon Stitcher", 80, 8160), ("Doedre's Tongue", 83, 33131), ("The Stormheart", 83, 5272)])
+    ("Demon Stitcher", 80, 8160), ("Doedre's Tongue", 83, 33131), ("The Stormheart", 83, 5272),
+    ("Foulborn The Aylardex", 69, 1956)])
 def test_the_numbers_rog_showed_in_the_game(name, ilvl, rog) -> None:
     """Peters Bilder vom 2026-12-27. Auf Fünfer gerundet wie bei poedb kämen
     5030, 6035, 33130 und 5270 heraus. Das Item-Level des Stormheart ist
     erschlossen, die übrigen standen im Item-Cache."""
     assert dust_for(_u(name, ilvl=ilvl)).total == rog
+
+
+def test_a_value_the_computer_cannot_hold_exactly_is_not_cut_off() -> None:
+    assert 500 * UNIQUES["Ashrend"] < 1005                  # 1004,9999…
+    assert dust_for(_u("Ashrend")).total == 5025
+
+
+def test_the_bonuses_are_rounded_before_the_item_level_counts() -> None:
+    """Ebenfalls Rogs Anzeige. In einem Zug gerechnet kämen 36007 und 19558
+    heraus."""
+    assert dust_for(_u("Mon'tregul's Grasp", "Void Sceptre", 78, quality=21)).total == 36004
+    doomsower = _u("Doomsower", "Lion Sword", 69, quality=18, corrupted=True, implicitMods=[
+        "Socketed Gems are Supported by Level 17 Added Chaos Damage Support",
+        "11% increased Physical Damage"])
+    assert dust_for(doomsower).total == 19557
 
 
 def test_influences_and_corrupted_implicits_add_half_each() -> None:
@@ -84,6 +100,8 @@ def test_what_has_no_value() -> None:
     assert dust_for(_u("Bloodboil")) is None                       # nicht in der Tabelle
     assert dust_for(_u("", identified=False)) is None
     assert dust_for(_u("Headhunter", frameType=2)) is None
+    # Rog nimmt keine Maps an, auch wenn poedb ihnen einen Wert gibt.
+    assert "Mao Kun" in UNIQUES and dust_for(_u("Mao Kun", "Map (Tier 11)")) is None
     # Foulborn steht nur unter dem gewöhnlichen Namen in der Tabelle.
     assert dust_for(_u("Foulborn Tulborn")).total == dust_for(_u("Tulborn")).total
 
@@ -184,6 +202,13 @@ def test_the_selection_adds_up_dust_slots_and_worth(fenster) -> None:
     assert fenster.selection.text() == (
         f"Selected: 3 uniques, {dust:,} dust, 11 of 120 slots, 1 legacy!, worth 6.0c "
         "(1 without a price)")
+
+
+def test_one_row_is_one_unique(fenster) -> None:
+    fenster.header.set_filter_text(w.NAME_COL, "Headhunter")
+    fenster.view.selectRow(0)
+    assert fenster.summary.text().startswith("1 unique, 2,227,900 dust")
+    assert fenster.selection.text().startswith("Selected: 1 unique, ")
 
 
 def test_refresh_shows_what_was_loaded_since(fenster) -> None:

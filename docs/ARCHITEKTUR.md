@@ -11984,10 +11984,13 @@ fest im Programm (`dust_table.py`, erzeugt von `tools/make_dust_table.py`
 aus der gespeicherten Seite; das Werkzeug bricht ab, wenn Wert und
 Dust-Spalte der Seite nicht mehr zur Formel passen). poewiki.net nennt
 dieselben Aufschläge für Qualität, Einfluss und verdorbene Implicits.
-Gegen Rogs Vorschau geprüft (2026-12-27, sechs schlichte Uniques): Werte
-und Stufen stimmen, nur rundet poedb auf Fünfer ab und Rog nicht. Die
-Aufschläge für Qualität, Einfluss, verdorbene Implicits und Foulborn sind im
-Spiel noch nicht nachgesehen.
+Gegen Rogs Vorschau geprüft (2026-12-27, neun Uniques, darunter Qualität,
+zwei verdorbene Implicits und Foulborn): alle treffen genau, seit wie in
+poewikis Formel für seltene Items erst die Aufschläge und dann das
+Item-Level abgerundet werden. Nur Einfluss ist noch nicht nachgesehen. Dass
+Qualität und Implicits erst ab bestimmten Rängen der Disenchanting-Station
+zählen, spielt keine Rolle: Uniques zerlegt erst Rang 11, der letzte.
+Unique-Maps fehlen, obwohl poedb ihnen einen Wert gibt: Rog nimmt keine an.
 
 **Verdorbene Implicits** zählen je +50 %, die API kennzeichnet sie nicht.
 Gezählt wird, was die Basis laut RePoE nicht von Haus aus hat, und nur bei

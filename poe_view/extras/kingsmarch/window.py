@@ -193,6 +193,10 @@ class DustProxy(QSortFilterProxyModel):
         return True
 
 
+def _anzahl(zeilen: list[Row]) -> str:
+    return f"{len(zeilen):,} unique{'' if len(zeilen) == 1 else 's'}"
+
+
 class DustWindow(QDialog):
     def __init__(self, league_items: Callable[[str], list[ItemPlace]],
                  price_index: Callable[[str], PriceIndex | None],
@@ -325,7 +329,7 @@ class DustWindow(QDialog):
         alle = self.model.rows
         gezeigt = [alle[self.proxy.mapToSource(self.proxy.index(z, 0)).row()]
                    for z in range(self.proxy.rowCount())]
-        text = f"{len(gezeigt):,} uniques, {sum(z.dust.total for z in gezeigt):,} dust"
+        text = f"{_anzahl(gezeigt)}, {sum(z.dust.total for z in gezeigt):,} dust"
         if len(gezeigt) != len(alle):
             text += f" (of {len(alle):,}, filtered)"
         if not alle:
@@ -338,7 +342,7 @@ class DustWindow(QDialog):
                                    f"{ROG_SLOTS} slots.")
             return
         felder = sum(z.slots for z in wahl)
-        text = (f"Selected: {len(wahl):,} uniques, {sum(z.dust.total for z in wahl):,} dust, "
+        text = (f"Selected: {_anzahl(wahl)}, {sum(z.dust.total for z in wahl):,} dust, "
                 f"{felder} of {ROG_SLOTS} slots")
         if legacy := sum(z.legacy for z in wahl):
             text += f", {legacy} legacy!"

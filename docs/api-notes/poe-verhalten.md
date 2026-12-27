@@ -517,17 +517,25 @@ actually available.
     tags, tier or range. A text built from the API therefore cannot
     satisfy a tool that requires the advanced format, no matter how well
     the rest is reconstructed.
-- **Thaumaturgic Dust of a unique: `floor(125 × value × level)`**
+- **Thaumaturgic Dust of a unique:
+  `floor(floor(500 × value × bonus) × level / 4)`**
   [wiki: [poewiki.net](https://www.poewiki.net/wiki/Kingsmarch), values per
   unique from [poedb.tw](https://poedb.tw/us/Kingsmarch)]. *Level* is the
-  item level minus 64, at least 1 and at most 20. What our numbers add
-  (2026-12-27, six previews at Rog, plain uniques): poedb's formula rounds
-  down to multiples of five, the game does not. Two Soul Strikes (value
+  item level minus 64, at least 1 and at most 20; *bonus* is 1, plus 0.02
+  per 1 % quality, plus 0.5 per influence and per corrupted implicit. What
+  our numbers add (2026-12-27, nine previews at Rog, all matched exactly):
+  the rounding. poedb rounds down to multiples of five; the game rounds
+  down after the bonuses and again after the item level, the order the wiki
+  gives for rare items. Two Soul Strikes (value
   8.05) of item level 69 and 70 show 5,031 and 6,037; Lochtonial Caress
   (1, level 81) 2,125; Demon Stitcher (4.08, level 80) 8,160; Doedre's
   Tongue (13.95, level 83) 33,131; The Stormheart (2.22) 5,272, which fits
-  item level 83. The bonuses for quality, influence and corrupted implicits
-  are not measured yet.
+  item level 83. Mon'tregul's Grasp (14.49, level 78, 21 % quality) shows
+  36,004 and Doomsower (13.26, level 69, 18 % quality, two corrupted
+  implicits) 19,557 — computed in one go they would be 36,007 and 19,558.
+  A Foulborn unique counts like the ordinary one (The Aylardex, 3.13, level
+  69: 1,956). Influence is not measured yet. Rog does not take unique maps,
+  although poedb lists a value for them.
 
 ---
 

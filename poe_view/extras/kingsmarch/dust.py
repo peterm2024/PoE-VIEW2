@@ -1,13 +1,14 @@
 """Wie viel Thaumaturgic Dust ein Unique bei Rog bringt (§4.82).
 
-    floor(125 * Wert * clamp(iLvl - 64, 1, 20)
-          * (1 + 0.5 * (Einflüsse + verdorbene Implicits) + 2 * Qualität/100))
+    A    = floor(500 * Wert * (1 + 0.02 * Qualität
+                               + 0.5 * (Einflüsse + verdorbene Implicits)))
+    Dust = floor(A * clamp(iLvl - 64, 1, 20) / 4)
 
-Formel und Werte: poedb.tw ("Kingsmarch", Tabelle "Disenchant"). poedb rundet
-dabei auf Fünfer ab, Rog nicht: Sechs Anzeigen im Spiel (Peter, 2026-12-27)
-treffen nur so, darunter 6.037 für 6.037,5. poewiki.net nennt dieselben
-Aufschläge (je Prozent Qualität 2 %, je Einfluss und verdorbenem Implicit
-50 %); die sind im Spiel noch nicht nachgesehen.
+Werte und Aufschläge: poedb.tw ("Kingsmarch", Tabelle "Disenchant"). Gerundet
+wird dort anders; die Reihenfolge hier (erst die Aufschläge, abrunden, dann
+das Item-Level) nennt poewiki.net für magische und seltene Items. Nur so
+treffen alle neun Anzeigen von Rog, die Peter am 2026-12-27 verglichen hat.
+Der Aufschlag für Einfluss war nicht darunter.
 
 Nur Uniques: Bei magischen und seltenen Items hängt der Wert an der
 Mindeststufe jedes Mods, und die nennt die API nicht.
@@ -15,11 +16,10 @@ Mindeststufe jedes Mods, und die nennt die API nicht.
 
 from __future__ import annotations
 
-import math
 import re
 from typing import NamedTuple
 
-from poe_view.api.models import Item, get_property_value
+from poe_view.api.models import Item, get_property_value, is_map
 
 _ZAHL = re.compile(r"[+-]?\(\s*[+-]?[\d.]+\s*-\s*[+-]?[\d.]+\s*\)|[+-]?\d+(?:\.\d+)?")
 _FOULBORN = "Foulborn "
@@ -66,9 +66,10 @@ def corrupted_implicits(item: Item) -> int:
 
 def dust_for(item: Item) -> Dust | None:
     """``None``, wenn das Item kein Unique mit bekanntem Wert ist — auch
-    unidentifiziert, dann fehlt der Name."""
+    unidentifiziert, dann fehlt der Name. Unique-Maps stehen bei poedb mit
+    Wert, aber Rog nimmt keine Maps an (Peter, 2026-12-27)."""
     from poe_view.extras.kingsmarch.dust_table import UNIQUES
-    if item.frameType != 3 or not item.identified:
+    if item.frameType != 3 or not item.identified or is_map(item):
         return None
     wert = UNIQUES.get(item.name)
     if wert is None:
@@ -81,9 +82,9 @@ def dust_for(item: Item) -> Dust | None:
     einfluesse = (item.model_extra or {}).get("influences")
     n_einfluss = sum(bool(an) for an in einfluesse.values()) if isinstance(einfluesse, dict) else 0
     n_verdorben = corrupted_implicits(item)
-    aufschlag = 1 + 0.5 * (n_einfluss + n_verdorben) + 2 * qualitaet / 100
-    # 0,01 gegen Rechenfehler: 125 * 2,01 * 4 ergibt 1004,9999.
-    gesamt = math.floor(125 * wert * stufe * aufschlag + 0.01)
+    # Ganze Zahlen, sonst entscheidet ein Rechenfehler übers Abrunden.
+    prozent = 100 + 50 * (n_einfluss + n_verdorben) + 2 * qualitaet
+    gesamt = round(500 * wert) * prozent // 100 * stufe // 4
     return Dust(gesamt, wert, stufe, qualitaet, n_einfluss, n_verdorben)
 
 
