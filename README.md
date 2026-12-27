@@ -789,14 +789,15 @@ menu and stops running.
   per season.
   The *Recruits* tab tells you which of Raulf's workers are worth their
   wage. Open his Recruitment window and press the key (`^` unless you
-  choose another): PoE-VIEW2 takes one picture, reads the list and writes
+  choose another): PoE-VIEW2 takes one picture, reads his list and your own
+  workers beside it, and writes
   next to each worker what they are best used for and what the same amount
   of work costs with them, a higher rank counted as more work. Choose a
   minimum rank per job, or that you do not need it. Every worker read is
   remembered per league; from the sixth with the same job on you see how
   many were more expensive, and the cheapest quarter gets a green frame. The
   notes disappear with your next click. The game must run in windowed or
-  windowed-fullscreen mode; so far this has been tried on pictures at
+  windowed-fullscreen mode; so far this has been tried at
   2560×1440 only.
 - **Client log** (🧰 Extras → 📜 Client log): Path of Exile's
   `Client.txt` as one table, newest line first — zone changes, deaths,
@@ -869,7 +870,7 @@ time against the digits of the game's own typeface, Fontin by Jos
 Buivenga ([exljbris](https://www.exljbris.com)); PoE-VIEW2 carries only
 small digit shapes drawn from it, not the font. The picture is never sent anywhere; only pictures
 that could not be read completely (for recruits also those showing rank
-III or V, whose shapes are not yet confirmed) are kept, the last 20 of
+V, which has rarely been seen so far) are kept, the last 20 of
 each kind in the log folder, so a reading error can be traced.
 
 ## Download (Windows, no Python required)

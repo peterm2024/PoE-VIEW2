@@ -8,7 +8,7 @@ Bildschirmfotos. Welche Symbole darauf stehen, steht unten in ``BILDER``;
 ein neues Bild wird dort eingetragen. Ein Teilbild braucht seine Lage im
 ganzen Fenster.
 
-Rang V steht bisher nur einmal darauf (eine Spitzhacke).
+Rang V braucht keine Vorlage, ihn verrät der Ring um das Symbol.
 """
 
 from __future__ import annotations
@@ -51,6 +51,18 @@ BILDER = {
         (((SH, 4), (FA, 3)), 1816, 417), (((SM, 4),), 4921, 942),
         (((SH, 3),), 1229, 254), (((SM, 3),), 3485, 574))),
 }
+# Eigene Arbeiter, rechts im selben Fenster: ohne Kosten
+EIGENE_LINKS = 1361
+EIGENE = {
+    "2026-12-27-eigene-1.png": (
+        (((MI, 5), (SH, 3)), 366), (((SH, 5), (SM, 4), (MI, 4)), 957), (((FA, 4),), 319),
+        (((SH, 4), (FA, 3)), 417), (((MA, 4), (FA, 3)), 2322), (((MA, 4),), 1789),
+        (((SM, 4), (MI, 1)), 835)),
+    "2026-12-27-eigene-2.png": (
+        (((SH, 3),), 288), (((SM, 3), (FA, 1)), 581), (((SM, 3), (FA, 2), (SH, 1), (MI, 1)), 592),
+        (((MA, 1),), 868), (((FA, 1),), 117), (((SH, 1), (MI, 1), (FA, 1)), 111),
+        (((MI, 1),), 91)),
+}
 
 
 def whole_window(pfad: Path, lage: tuple[int, int]) -> QImage:
@@ -75,13 +87,18 @@ def main() -> int:
     from poe_view.extras.kingsmarch import recruits as r
     berufe: dict[str, list[list[float]]] = {}
     raenge: dict[int, list[list[float]]] = {}
-    for name, (lage, zeilen) in BILDER.items():
+    quellen = [(name, lage, LINKS, [z[0] for z in zeilen])
+               for name, (lage, zeilen) in BILDER.items()]
+    quellen += [(name, (0, 0), EIGENE_LINKS, [z[0] for z in zeilen])
+                for name, zeilen in EIGENE.items()]
+    for name, lage, links, zeilen in quellen:
         g = r._Grau(whole_window(ordner / name, lage))
-        for nummer, (skills, _kosten, _lohn) in enumerate(zeilen):
+        for nummer, skills in enumerate(zeilen):
             for i, (job, rang) in enumerate(skills):
-                x, y = LINKS + r._SYMBOL_X + round(i * r._SYMBOL), r._oben(nummer)
+                x, y = links + r._SYMBOL_X + round(i * r._SYMBOL), r._oben(nummer)
                 berufe.setdefault(job, []).append(r.job_vector(g, x, y))
-                raenge.setdefault(rang, []).append(r.rank_vector(g, x, y))
+                if rang < 5:
+                    raenge.setdefault(rang, []).append(r.rank_vector(g, x, y))
     muster = {rang: _mittel(liste) for rang, liste in raenge.items()}
     zeilen = ['"""Berufssymbole und Ränge für ``recruits`` — ERZEUGT von',
               '``tools/make_worker_patterns.py``, nicht von Hand ändern.',

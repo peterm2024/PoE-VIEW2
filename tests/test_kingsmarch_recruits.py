@@ -9,8 +9,8 @@ der Weg vom Bild zum Ergebnis, nicht, ob die Vorlagen dem Spiel gleichen
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import QRect, Qt
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtCore import QPointF, QRect, Qt
+from PySide6.QtGui import QColor, QImage, QPainter, QPen
 
 from poe_view import config, extras
 from poe_view.extras import kingsmarch
@@ -51,35 +51,53 @@ def _zahl(maler, zahl: int, rechts: int, y: int) -> None:
             x += 3
 
 
-def _bild(zeilen, links: int = LINKS, breite: int = 2560) -> QImage:
+def _bild(zeilen, links: int = LINKS, breite: int = 2560, eigene=()) -> QImage:
+    """``zeilen``: Raulfs Angebot, ``eigene``: (Berufe, Lohn) der rechten Liste."""
     bild = QImage(breite, 1440, QImage.Format.Format_RGB32)
     bild.fill(_grau(30))
     maler = QPainter(bild)
     maler.fillRect(links - 20, 250, 640, 840, _grau(PAPIER))
-    for nummer, (skills, kosten, lohn) in enumerate(zeilen):
+    if eigene:
+        maler.fillRect(links + 736, 250, 640, 840, _grau(PAPIER))
+    alle = [(links, 0, i, *z) for i, z in enumerate(zeilen)]
+    alle += [(links + 756, 40, i, skills, None, lohn) for i, (skills, lohn) in enumerate(eigene)]
+    for rand, strich_ab, nummer, skills, kosten, lohn in alle:
         y = r._oben(nummer)
-        maler.fillRect(links + 423, y, 1, 80, _grau(70))
+        maler.fillRect(rand + 423, y + strich_ab, 1, 80 - strich_ab, _grau(70))
         for i, (job, rang) in enumerate(skills):
-            x = links + 16 + round(i * 37.3)
-            muster = JOB_PATTERNS[job]
-            felder = [(i2, j2) for j2 in range(12) for i2 in range(12) if not (i2 >= 7 and j2 >= 6)]
-            for (i2, j2), wert in zip(felder, muster):
-                for k in range(int(wert)):                  # so viele der neun Pixel
-                    maler.fillRect(x + 1 + 3 * i2 + k % 3, y + 42 + 3 * j2 + k // 3, 1, 1,
-                                   _grau(TINTE))
-            for k, wert in enumerate(RANK_PATTERNS[rang]):
-                maler.fillRect(x + 22 + k % 13, y + 64 + k // 13, 1, 1, _grau(wert))
-        _zahl(maler, kosten, links + 545, y + 13)
-        _zahl(maler, lohn, links + 530, y + 52)
-        maler.fillRect(links + 533, y + 49, 2, 20, _grau(TINTE))       # der Schrägstrich
+            _symbol(maler, rand + 16 + round(i * 37.3), y, job, rang)
+        if kosten is not None:
+            _zahl(maler, kosten, rand + 545, y + 13)
+        _zahl(maler, lohn, rand + 530, y + 52)
+        maler.fillRect(rand + 533, y + 49, 2, 20, _grau(TINTE))       # der Schrägstrich
     maler.end()
     return bild
+
+
+def _symbol(maler, x: int, y: int, job: str, rang: int) -> None:
+    """Rang V bekommt den Ring und absichtlich die Zahl von IV: So las sich
+    am Schiff der Rumpf neben dem "V"."""
+    if rang == 5:
+        maler.setPen(QPen(QColor(230, 170, 40), 5))
+        maler.drawEllipse(QPointF(x + 19.3, y + 60), 15.5, 15.5)
+    felder = [(i, j) for j in range(12) for i in range(12) if not (i >= 7 and j >= 6)]
+    for (i, j), wert in zip(felder, JOB_PATTERNS[job]):
+        for k in range(int(wert)):                              # so viele der neun Pixel
+            maler.fillRect(x + 1 + 3 * i + k % 3, y + 42 + 3 * j + k // 3, 1, 1, _grau(TINTE))
+    for k, wert in enumerate(RANK_PATTERNS[min(rang, 4)]):
+        maler.fillRect(x + 22 + k % 13, y + 64 + k // 13, 1, 1, _grau(wert))
 
 
 ZEILEN = [
     ((("Mining", 5), ("Smelting", 3)), 3842, 840),
     ((("Mapping", 2), ("Disenchanting", 1)), 2490, 1310),
     ((("Shipping", 4), ("Farming", 2), ("Mining", 1)), 504, 73),
+]
+
+
+EIGENE = [
+    ((("Shipping", 5), ("Smelting", 4), ("Mining", 4)), 957),
+    ((("Farming", 1),), 117),
 ]
 
 
@@ -91,7 +109,17 @@ def _als_recruits(zeilen) -> tuple[Recruit, ...]:
 def test_every_job_rank_and_number_is_read() -> None:
     blatt = r.read_recruits(_bild(ZEILEN))
     assert blatt.recruits == _als_recruits(ZEILEN)
-    assert blatt.row_rect(1).topLeft().toTuple() == (LINKS, 487)
+    assert blatt.row_rect(blatt.recruits[1]).topLeft().toTuple() == (LINKS, 487)
+
+
+@pytest.mark.parametrize("zeilen", [ZEILEN, []])
+def test_the_own_workers_beside_it_are_read_too(zeilen) -> None:
+    """Auch, wenn Raulf niemanden mehr anbietet."""
+    blatt = r.read_recruits(_bild(zeilen, eigene=EIGENE))
+    eigene = tuple(Recruit(i, tuple(Skill(*s) for s in skills), None, lohn, own=True)
+                   for i, (skills, lohn) in enumerate(EIGENE))
+    assert blatt.recruits == _als_recruits(zeilen) + eigene
+    assert blatt.row_rect(eigene[1]).topLeft().toTuple() == (LINKS + 756, 487)
 
 
 def test_the_list_is_found_wherever_the_window_stands() -> None:
@@ -102,7 +130,7 @@ def test_another_window_height_only_changes_the_place() -> None:
     bild = _bild(ZEILEN).scaledToHeight(2880, Qt.TransformationMode.FastTransformation)
     blatt = r.read_recruits(bild)
     assert blatt.scale == 2 and blatt.recruits == _als_recruits(ZEILEN)
-    assert blatt.row_rect(0) == QRect(2 * LINKS, 780, 1166, 166)
+    assert blatt.row_rect(blatt.recruits[0]) == QRect(2 * LINKS, 780, 1166, 166)
 
 
 def test_without_the_window_there_is_nothing() -> None:
@@ -124,6 +152,27 @@ def test_a_damaged_digit_gives_no_number_instead_of_a_shorter_one() -> None:
     maler.end()
     gelesen = r.read_recruits(bild).recruits[0]
     assert gelesen == Recruit(0, (Skill("Mining", 1),), None, None) and not gelesen.complete
+
+
+def test_a_digit_touching_the_slash_or_a_pale_one_spoils_the_wage() -> None:
+    """Umgerechnet auf 1200 Zeilen wurde aus 581 eine 58, auf 1080 aus 319 eine 119."""
+    bild = _bild([((("Mining", 1),), 347, 581), ((("Mining", 1),), 347, 310)])
+    maler = QPainter(bild)
+    maler.fillRect(LINKS + 526, r._oben(0) + 58, 8, 2, _grau(TINTE))        # 1 hängt am "/"
+    maler.end()
+    y = r._oben(1)
+    for x in range(LINKS + 485, LINKS + 514):               # die 3 nur noch blass
+        for yy in range(y + 50, y + 68):
+            if bild.pixelColor(x, yy) == _grau(TINTE) and x < _erste_luecke(bild, y + 52):
+                bild.setPixelColor(x, yy, _grau(85))
+    assert [w.wage for w in r.read_recruits(bild).recruits] == [None, None]
+
+
+def _erste_luecke(bild: QImage, y: int) -> int:
+    """Rechts neben der ersten Ziffer des Lohns."""
+    spalten = [any(bild.pixelColor(x, yy).red() < 100 for yy in range(y, y + 13))
+               for x in range(LINKS + 485, LINKS + 530)]
+    return LINKS + 485 + spalten.index(False, spalten.index(True))
 
 
 def test_an_unknown_symbol_is_a_question_mark_not_a_guess() -> None:
@@ -186,6 +235,12 @@ def test_few_workers_give_a_number_but_no_verdict() -> None:
 
 def test_a_worker_is_not_compared_with_itself() -> None:
     assert rl.judge(_miner(100)._replace(row=3), [_miner(100), _miner(200)], ALLE).seen == 1
+
+
+def test_an_own_worker_is_neither_remembered_nor_compared_with_itself() -> None:
+    eigen = _miner(100)._replace(cost=None, own=True)       # seine Kosten stehen nicht mehr da
+    assert rl.add("Covens", [eigen]) == 0
+    assert rl.judge(eigen, [_miner(100), _miner(200)], ALLE).seen == 1
 
 
 def test_the_best_wanted_job_counts() -> None:
@@ -262,6 +317,22 @@ def test_one_press_reads_remembers_and_labels_the_rows(panel) -> None:
     assert 487 < schild.top() and schild.bottom() < 487 + 83
     panel.read_now()                                    # dieselbe Liste noch einmal
     assert len(rl.load()) == 3
+
+
+def test_own_workers_get_labels_whatever_rank_is_wanted(panel, welt) -> None:
+    welt["bild"] = _bild(ZEILEN, eigene=EIGENE)
+    box = panel.rank_combos["Farming"]
+    box.setCurrentIndex(box.findText("rank V"))             # gilt nur fürs Anheuern
+    panel.read_now()
+    assert "5 workers read, 2 of them yours" in panel.status.text()
+    assert len(rl.load()) == 3 and panel.table.item(4, 1).text() == "yours"
+    assert "<b>Farming I</b>" in panel.overlay.labels[4].text()
+    # Es endet vor dem "Idling" der rechten Liste.
+    schild = panel.overlay.labels[4].geometry().translated(panel.overlay.geometry().topLeft())
+    assert LINKS + 756 + 130 < schild.left() and schild.right() < LINKS + 756 + 355
+    box.setCurrentIndex(box.findText("not needed"))
+    panel.read_now()
+    assert "none of the jobs you need" in panel.overlay.labels[4].text()
 
 
 def test_a_click_takes_the_labels_away(panel, welt) -> None:

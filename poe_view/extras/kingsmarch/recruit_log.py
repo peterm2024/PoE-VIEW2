@@ -62,11 +62,12 @@ def load() -> list[tuple[str, Recruit]]:
 
 def add(liga: str, recruits: Iterable[Recruit]) -> int:
     """Die vollständig gelesenen merken, jeden einmal: Dieselbe Liste noch
-    einmal zu lesen, darf den Vergleich nicht verschieben."""
+    einmal zu lesen, darf den Vergleich nicht verschieben. Die eigenen nicht,
+    sie standen vor dem Anheuern in Raulfs Liste."""
     bekannt = {_schluessel(ligename, r) for ligename, r in load()}
     neu = []
     for r in recruits:
-        if r.complete and r.skills and _schluessel(liga, r) not in bekannt:
+        if not r.own and r.complete and r.skills and _schluessel(liga, r) not in bekannt:
             bekannt.add(_schluessel(liga, r))
             neu.append(json.dumps({
                 "at": f"{datetime.now():%Y-%m-%dT%H:%M:%S}", "league": liga,
@@ -112,7 +113,8 @@ def judge(recruit: Recruit, seen: Iterable[Recruit],
     zählt der beste Beruf, nicht die Summe."""
     if recruit.wage is None:
         return None
-    andere = [r for r in seen if r._replace(row=recruit.row) != recruit]
+    # Ohne die Kosten: Bei einem eigenen Arbeiter stehen sie nicht mehr da.
+    andere = [r for r in seen if (r.skills, r.wage) != (recruit.skills, recruit.wage)]
     urteile = []
     for s in recruit.skills:
         if not s.job or not s.rank or s.rank < wanted.get(s.job, 9):

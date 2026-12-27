@@ -42,7 +42,9 @@ nach [SemVer](https://semver.org/lang/de/).
   gemerkt; ab fünf anderen mit demselben Beruf steht da, wie viele teurer
   waren, und günstige bekommen einen grünen Rahmen. Der nächste Klick
   nimmt die Schilder weg. In Kingsmarch gehört die Taste diesem Fenster,
-  überall sonst dem Delve-Ring. Erprobt an Bildern in 2560×1440.
+  überall sonst dem Delve-Ring. Auch die eigenen Arbeiter rechts im selben
+  Fenster bekommen ein Schild (Peter: "Da könntest du ja auch ein Overlay
+  für schreiben"). Erprobt in 2560×1440.
 
 - **Spalte "Dust" in der Item-Liste** (Peter: "Wir könnten den Dustwert ja
   dann eigentlich auch für alle Items bestimmen"). Uniques und alle

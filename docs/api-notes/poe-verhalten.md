@@ -550,6 +550,9 @@ actually available.
   a worker with hammer IV, ship II and pickaxe II was assigned to the
   furnace. The disc is what remains, and its wages are the highest seen, as
   the wiki says of mappers.
+- **Rank V is drawn differently**: a golden ring surrounds the symbol, and the
+  "V" stands in a different place for each job (pickaxe and ship seen,
+  2026-12-27). Rank III and IV only glow.
 - **Work per rank in Kingsmarch**: 1 / 1.5 / 2.05 / 2.72 / 3.5 times rank I
   [wiki: [poewiki.net](https://www.poewiki.net/wiki/Kingsmarch), "true for
   farmers and disenchanters"]. One pair of ours fits it for smelting too: a

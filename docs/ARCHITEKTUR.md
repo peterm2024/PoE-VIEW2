@@ -12079,7 +12079,7 @@ weil es hinter den hohen Rängen golden leuchtet. Die Lage in der Waagerechten s
 Strich vor den Kosten; der linke Rand taugt nicht, er leuchtet unter der Maus.
 Namen werden nicht gelesen, das Ergebnis steht ja neben der Zeile.
 
-An fünf Bildern in 2560×1440 (26 Zeilen, 55 Symbole) stimmt alles; die
+An sieben Bildern in 2560×1440 (46 Zeilen) stimmt alles; die
 Vorlagen stammen allerdings aus denselben Bildern. Auf 1080, 1200 und 1600
 Zeilen umgerechnet bleiben einzelne Zahlen leer, falsch war keine.
 
@@ -12089,9 +12089,28 @@ Leuchten verändert den Umriss, und die Vorlagen kannten von den hohen Rängen
 nur Hammer IV. Bis 0,20 weicht ein Symbol von den Vorlagen aus anderen Rängen
 ab, erlaubt waren 0,12, jetzt sind es 0,25. Verwechselt wird auch so keins:
 Der nächste falsche Beruf liegt mindestens 0,09 dahinter. Nur im hellsten
-Farbkanal zu messen, brachte nichts. **Rang V stand bisher nur einmal da**
-(Spitzhacke); solche Bilder hebt das Programm auf wie die, auf denen etwas
-fehlte (`delve-unread`, Vorsilbe `recruits`).
+Farbkanal zu messen, brachte nichts.
+
+**Rang V verrät der Ring, nicht die Zahl.** Ein Schiff V wurde als IV gelesen:
+Das "V" steht je Beruf an einer anderen Stelle, und der Schiffsrumpf daneben
+sah aus wie das "I". Der goldene Ring um das Symbol trennt sauber: Von 21
+Punkten darauf sind bei Rang V mindestens 12 golden, sonst höchstens 7.
+Gemessen ist das erst an zwei Symbolen (Spitzhacke, Schiff), deshalb hebt das
+Programm Bilder von Angeboten mit Rang V auf wie die, auf denen etwas fehlte
+(`delve-unread`, Vorsilbe `recruits`).
+
+**Zahlen brauchen zwei gleiche Ablesungen.** Jede wird mit zwei
+Helligkeitsschwellen gelesen; widersprechen sie sich, bleibt das Feld leer.
+Umgerechnet auf 1080 Zeilen wurde sonst aus 319 eine 119. Und hängt die
+letzte Ziffer am Schrägstrich, gilt die Zahl nicht (aus 581 wurde 58).
+
+**Die eigenen Arbeiter** stehen rechts im selben Fenster, 756 Pixel weiter,
+mit denselben Zeilenmaßen; statt der Kosten zeigt das Spiel, was sie gerade
+tun. Gesucht wird der kürzere Strich vor dem Lohn, auch wenn Raulf niemanden
+mehr anbietet. Sie bekommen dasselbe Schild, nur schmaler. Der Mindestrang
+gilt für sie nicht, er ist fürs Anheuern da; ein Beruf auf "not needed" zählt
+auch hier nicht. Gemerkt werden sie nicht, sie standen ja schon in Raulfs
+Liste, und verglichen wird ohne die Kosten, sonst träfe jeder auf sich selbst.
 
 **Der Hammer ist Smelting, das runde Symbol Mapping.** Zuerst war es
 umgekehrt eingetragen. Aufgeklärt hat es Peters Bild vom Schmelzofen
