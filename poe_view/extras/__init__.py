@@ -71,6 +71,8 @@ class ExtraContext:
     league_items: Callable[[str], list[ItemPlace]] = lambda league: []
     price_index: Callable[[str], PriceIndex | None] = lambda league: None
     is_legacy: Callable[[Item], bool] = lambda item: False   # §4.74
+    # Gebietskennung aus der Client.txt ("KalguuranSettlersLeague"), "" ohne.
+    current_area: Callable[[], str] = lambda: ""
 
 
 @dataclass(frozen=True)

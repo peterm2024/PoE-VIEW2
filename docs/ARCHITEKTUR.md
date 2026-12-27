@@ -155,7 +155,7 @@ PoE-VIEW2/
 │   │   └── item_compare.py     # Vergleich mit dem angelegten Teil (§4.68)
 │   ├── extras/                 # abschaltbare Module (§4.76)
 │   │   ├── __init__.py         # Extra, ExtraContext, an/aus in den Einstellungen
-│   │   ├── kingsmarch/         # Dust-Wert der Uniques (§4.82)
+│   │   ├── kingsmarch/         # Dust-Wert der Uniques (§4.82), Arbeiter (§4.84)
 │   │   └── client_log/         # Client.txt-Viewer (§4.76.1)
 │   │       ├── parse.py        # Zeilen einordnen, Datei nachlesen
 │   │       └── window.py       # Tabelle, Kästchen, Suche
@@ -11986,9 +11986,9 @@ Getestet in `tests/test_cache_folder.py`; 14 Gegenproben, alle fallen.
 ### 4.82 Kingsmarch (`poe_view/extras/kingsmarch`)
 
 Peter, 2026-12-26: "fang mit dem Dust-Wert an. Lass uns Kingsmarch
-gemeinsam erforschen". Das dritte Modul (§4.76). Vorgeschlagen, nicht
-gebaut: Rekrutierung bewerten, Uhr, Lieferplaner — alle drei brauchen den
-Bildschirm, denn die Client.txt nennt nur das Betreten von Kingsmarch, und
+gemeinsam erforschen". Das dritte Modul (§4.76). Die Rekrutierung steht in
+§4.84. Vorgeschlagen, nicht gebaut: Uhr und Lieferplaner — alle drei
+brauchen den Bildschirm, denn die Client.txt nennt nur das Betreten von Kingsmarch, und
 die API liefert keine Arbeiter, Erze oder Schiffe.
 
 **Dust eines Uniques** (`dust.py`): Formel und Wert je Unique von poedb.tw,
@@ -12062,6 +12062,60 @@ Items zählen, ist nicht gemessen.
 gemerkt. Nach `_MAX_SCHRITTE` gibt die Suche auf. Gebaut wird `Affixes` im
 Worker mit den Tier-Leitern (0,1 s). Die Zahl steht ohne Tausendertrennzeichen
 da, sonst läse der Spaltenfilter "10,748" als 10,748.
+
+### 4.84 Raulfs Arbeiter (`extras/kingsmarch/recruits.py`, `recruit_log.py`, `recruit_panel.py`)
+
+Peter, 2026-12-21: "für Kingsmarch benötige ich unbedingt ein Tool". Ein
+Tastendruck liest die Liste der Arbeiter, und neben jeder Zeile steht, wofür
+sich der Arbeiter lohnt. Regeln wie beim Delve-Ring (§4.73): ein Druck, ein
+Bild, nichts verlässt den Rechner, nichts geht ans Spiel.
+
+**Ohne Windows-Texterkennung.** Das Fenster hängt immer an derselben Stelle,
+also reichen feste Kästen: Kosten und Lohn liest der Ziffernvergleich aus
+dem Delve (`delve_digits`), Berufe und Ränge gleichen kleine Raster ab
+(`worker_patterns.py`, erzeugt von `tools/make_worker_patterns.py` aus
+Peters Bildern). Berufe zählen nach Tinte je Feld, Ränge nach Korrelation,
+weil es hinter den hohen Rängen golden leuchtet. Die Lage in der Waagerechten sagt der
+Strich vor den Kosten; der linke Rand taugt nicht, er leuchtet unter der Maus.
+Namen werden nicht gelesen, das Ergebnis steht ja neben der Zeile.
+
+An fünf Bildern in 2560×1440 (26 Zeilen, 55 Symbole) stimmt alles; die
+Vorlagen stammen allerdings aus denselben Bildern. Auf 1080, 1200 und 1600
+Zeilen umgerechnet bleiben einzelne Zahlen leer, falsch war keine.
+
+**Die Schranke für Berufe war zu eng.** Im ersten Versuch im Spiel
+(2026-12-27) blieben Schiff IV, Schaufel IV und Spitzhacke V unerkannt: Das
+Leuchten verändert den Umriss, und die Vorlagen kannten von den hohen Rängen
+nur Hammer IV. Bis 0,20 weicht ein Symbol von den Vorlagen aus anderen Rängen
+ab, erlaubt waren 0,12, jetzt sind es 0,25. Verwechselt wird auch so keins:
+Der nächste falsche Beruf liegt mindestens 0,09 dahinter. Nur im hellsten
+Farbkanal zu messen, brachte nichts. **Rang V stand bisher nur einmal da**
+(Spitzhacke); solche Bilder hebt das Programm auf wie die, auf denen etwas
+fehlte (`delve-unread`, Vorsilbe `recruits`).
+
+**Der Hammer ist Smelting, das runde Symbol Mapping.** Zuerst war es
+umgekehrt eingetragen. Aufgeklärt hat es Peters Bild vom Schmelzofen
+(2026-12-27): Dort arbeitet jemand mit Hammer IV.
+
+**Maßstab.** Eine Tabelle üblicher Löhne gibt es weder auf poewiki.net noch
+auf poedb.tw noch in den Anleitungen. Verglichen wird deshalb mit den
+Arbeitern, die man selbst schon gelesen hat (`kingsmarch-recruits.jsonl`, je
+Liga, jeder einmal), und zwar der Lohn für gleich viel Arbeit: geteilt durch
+1 / 1,5 / 2,05 / 2,72 / 3,5 je Rang (poewiki.net, dort für Farmer und
+Disenchanter belegt; beim Schmelzen passt Rang IV). Unter fünf anderen gibt es
+kein Urteil, grün ist das billigste Viertel. Jeder Arbeiter tut immer nur
+eins, also zählt sein bester gesuchter Beruf. Bei Shipping und Mapping senkt
+der Rang das Risiko, dafür gibt es den Mindestrang je Beruf.
+
+**Die Schilder verschwinden beim ersten Klick**, spätestens nach 30
+Sekunden: Neu würfeln und anheuern ändern die Liste, und nachsehen darf das
+Programm nicht von selbst.
+
+**Eine Taste für zwei Fenster.** Delve-Ring und Arbeiterliste haben beide
+"^" voreingestellt. In Kingsmarch (Gebietskennung
+`KalguuranSettlersLeague`) gehört sie der Liste, solange deren Fenster offen
+ist, sonst dem Ring (`DelveWindow.key_free`). Ohne bekanntes Gebiet bekommt
+sie, wer zuerst da ist; der andere sagt es in der Zeile neben der Auswahl.
 
 ## 5. UI-Konzept (Hauptfenster)
 

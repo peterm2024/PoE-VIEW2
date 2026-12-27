@@ -1,6 +1,7 @@
 """Ein Bild des Spielfensters und eine Taste, die es auslöst (§delve_ocr).
 
-Beides nur für Lese-Knopf und Ring (§delve_ring) des Delve-Fensters. Die Taste gehört, solange
+Für Lese-Knopf und Ring (§delve_ring) des Delve-Fensters und Raulfs
+Arbeiterliste in Kingsmarch (§4.84). Die Taste gehört, solange
 sie angemeldet ist, PoE-VIEW2: Windows gibt sie NICHT ans Spiel weiter.
 Gesendet wird von hier aus nichts (dafür §game_command).
 """
@@ -54,6 +55,20 @@ def cursor_in_game() -> QPoint | None:
         return None
     ecke = bildschirm.geometry().topLeft()
     return (maus - ecke) * bildschirm.devicePixelRatio() + ecke - spiel.topLeft()
+
+
+def game_to_screen(stelle: QRect) -> QRect:
+    """Ein Rechteck auf dem Bild von ``grab_game_window()`` in den
+    Koordinaten, in denen Qt Fenster setzt: die Umkehrung von
+    ``cursor_in_game``."""
+    spiel = kills_reminder.game_window_rect()
+    bildschirm = QGuiApplication.screenAt(spiel.center()) if spiel is not None else None
+    if bildschirm is None:
+        return QRect(stelle)
+    ecke, faktor = bildschirm.geometry().topLeft(), bildschirm.devicePixelRatio()
+    echt = stelle.translated(spiel.topLeft() - ecke)
+    return QRect(ecke.x() + round(echt.x() / faktor), ecke.y() + round(echt.y() / faktor),
+                 round(echt.width() / faktor), round(echt.height() / faktor))
 
 
 _MOD_ALT, _MOD_CONTROL, _MOD_SHIFT, _MOD_NOREPEAT, _VK_F1 = 0x0001, 0x0002, 0x0004, 0x4000, 0x70
@@ -128,9 +143,12 @@ class GlobalHotkey(QAbstractNativeEventFilter):
     """Eine Taste, die auch wirkt, während das Spiel den Fokus hat. Gehalten
     löst sie nur einmal aus (``MOD_NOREPEAT``): ein Druck, ein Bild."""
 
-    def __init__(self, callback: Callable[[], None]) -> None:
+    def __init__(self, callback: Callable[[], None], hotkey_id: int = _HOTKEY_ID) -> None:
+        """``hotkey_id``: je Taste eine eigene, sonst nähme die zweite der
+        ersten die Anmeldung weg."""
         super().__init__()
         self._callback = callback
+        self._id = hotkey_id
         self._aktiv = False
         self._taste = 0
 
@@ -152,7 +170,7 @@ class GlobalHotkey(QAbstractNativeEventFilter):
         import ctypes
         umschalt, taste = taste_von
         taste = taste or ctypes.windll.user32.MapVirtualKeyW(_SCANCODE_LINKS_DER_1, 1)
-        if not ctypes.windll.user32.RegisterHotKey(None, _HOTKEY_ID,
+        if not ctypes.windll.user32.RegisterHotKey(None, self._id,
                                                    umschalt | _MOD_NOREPEAT, taste):
             return False
         QCoreApplication.instance().installNativeEventFilter(self)
@@ -163,7 +181,7 @@ class GlobalHotkey(QAbstractNativeEventFilter):
         if not self._aktiv:
             return
         import ctypes
-        ctypes.windll.user32.UnregisterHotKey(None, _HOTKEY_ID)
+        ctypes.windll.user32.UnregisterHotKey(None, self._id)
         QCoreApplication.instance().removeNativeEventFilter(self)
         self._aktiv = False
 
@@ -171,7 +189,7 @@ class GlobalHotkey(QAbstractNativeEventFilter):
         if bytes(event_type) == b"windows_generic_MSG":
             from ctypes import wintypes
             nachricht = wintypes.MSG.from_address(int(message))
-            if nachricht.message == _WM_HOTKEY and nachricht.wParam == _HOTKEY_ID:
+            if nachricht.message == _WM_HOTKEY and nachricht.wParam == self._id:
                 self._callback()
                 return True, 0
         return False, 0
@@ -189,12 +207,12 @@ class KeyDialog(QDialog):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Ring key")
+        self.setWindowTitle("Choose a key")
         self.chosen = ""
         self.hint = QLabel(
-            "Press the key you want to hold for the ring,\n"
+            "Press the key you want to use,\n"
             "with Ctrl, Shift or Alt if you like.\n\n"
-            "While the Delve window is open and Path of Exile is in front,\n"
+            "While this window is open and Path of Exile is in front,\n"
             "the game no longer sees this key. Esc cancels.")
         aufbau = QVBoxLayout(self)
         aufbau.addWidget(self.hint)

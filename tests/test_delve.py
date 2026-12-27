@@ -1406,6 +1406,12 @@ def test_the_key_is_ours_only_while_the_window_is_open_and_the_game_in_front(
     assert belegt == [None]
     vorn[0] = True
     assert _warten_bis(lambda: belegt == ["^"], 2000)     # die Vorgabe, von selbst
+    fenster._key_free = lambda: False                # in Kingsmarch (§4.84)
+    fenster._taste_abgleichen()
+    assert belegt == [None]
+    fenster._key_free = lambda: True
+    fenster._taste_abgleichen()
+    assert belegt == ["^"]
     vorn[0] = False
     assert _warten_bis(lambda: belegt == [None], 2000)
     antworten = [F9, F8, F8, ""]

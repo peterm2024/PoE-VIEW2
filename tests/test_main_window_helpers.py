@@ -13310,3 +13310,31 @@ def test_delve_data_is_loaded_with_the_league_lookup(qapp, tmp_path, monkeypatch
     finally:
         win.worker.stop()
         win.worker.wait(5000)
+
+
+def test_in_kingsmarch_the_key_reads_the_recruits_not_the_delve_node(
+        qapp, tmp_path, monkeypatch) -> None:
+    """Beide Fenster offen, beide mit "^" (§4.84): Das Gebiet entscheidet."""
+    from poe_view.extras import kingsmarch
+    from poe_view.extras.kingsmarch import recruit_panel
+    from poe_view.services import delve_ocr
+    from poe_view.ui import game_capture
+    monkeypatch.setattr(delve_ocr, "available", lambda: True)
+    monkeypatch.setattr(recruit_panel.RecruitPanel, "start", lambda self: None)
+    monkeypatch.setattr(game_capture, "game_is_foreground", lambda: True)
+    win = MainWindow()
+    try:
+        win._client_log_path = tmp_path / "Client.txt"
+        win._open_delve_window()
+        assert win._extra_context().current_area() == ""        # noch kein Gebiet bekannt
+        kingsmarch.open_window(win._extra_context())
+        for gebiet, frei in ((recruit_panel.AREA_ID, False), ("Delve_Main", True)):
+            win._zone_stays.append(_ZoneStay(at=0.0, until=None, name="x", area_id=gebiet,
+                                             instance="", level=1))
+            assert win._extra_context().current_area() == gebiet
+            assert win._delve_window._key_free() is frei
+    finally:
+        kingsmarch.close_window()
+        if win._delve_window is not None:
+            win._delve_window.close()
+        win.close()

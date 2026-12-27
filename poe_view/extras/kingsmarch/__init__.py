@@ -2,9 +2,10 @@
 
 Peter, 2026-12-21: "für Kingsmarch benötige ich unbedingt ein Tool";
 2026-12-26: "fang mit dem Dust-Wert an. Lass uns Kingsmarch gemeinsam
-erforschen". Der erste Teil: Was bringen meine Uniques bei Rog an
-Thaumaturgic Dust, und was kostet mich das? Rekrutierung, Uhr und
-Lieferplaner sind vorgeschlagen, nicht gebaut.
+erforschen". Zwei Reiter: Was bringen meine Uniques bei Rog an
+Thaumaturgic Dust, und was kostet mich das? Und welcher Arbeiter bei Raulf
+ist seinen Lohn wert (§4.84)? Uhr und Lieferplaner sind vorgeschlagen,
+nicht gebaut.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ def open_window(context: ExtraContext) -> None:
     from poe_view.extras.kingsmarch.window import DustWindow
     close_window()
     _window = DustWindow(context.league_items, context.price_index, context.current_league,
-                         context.leagues, context.is_legacy, context.parent)
+                         context.leagues, context.is_legacy, context.parent, context.current_area)
     _window.show()
 
 
@@ -47,13 +48,18 @@ def current_window():
     return _window if _alive() else None
 
 
+def wants_key() -> bool:
+    """Ob die Lese-Taste gerade Raulfs Liste gehört, nicht dem Delve-Ring."""
+    return _alive() and _window.recruits.wants_key()
+
+
 EXTRA = Extra(
     key="kingsmarch",
     title="⚓ Kingsmarch",
     tooltip="How much Thaumaturgic Dust your uniques are worth at Rog in Kingsmarch, "
-            "next to their price",
+            "and which of Raulf's workers are worth their wage",
     description="⚓ Kingsmarch — how much Thaumaturgic Dust each of your uniques gives "
-                "when disenchanted, next to its price",
+                "when disenchanted, next to its price, and which recruits are worth their wage",
     open=open_window,
     close=close_window,
 )

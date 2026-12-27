@@ -17,13 +17,15 @@ from PySide6.QtCore import (QAbstractTableModel, QByteArray, QModelIndex,
                             QSortFilterProxyModel, Qt, QTimer)
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDialog,
-                               QHBoxLayout, QLabel, QMenu, QPushButton, QTableView, QVBoxLayout, QWidget)
+                               QHBoxLayout, QLabel, QMenu, QPushButton, QTableView, QTabWidget,
+                               QVBoxLayout, QWidget)
 
 from poe_view import extras
 from poe_view.api.models import Item
 from poe_view.api.ninja import PriceIndex
 from poe_view.extras import ItemPlace
 from poe_view.extras.kingsmarch.dust import Dust, dust_for, explain
+from poe_view.extras.kingsmarch.recruit_panel import RecruitPanel
 from poe_view.ui import item_location
 from poe_view.ui.column_filter import PLACEHOLDER, FilterHeader, expression_matches
 from poe_view.ui.item_table import format_chaos_value
@@ -45,6 +47,7 @@ SORT_ROLE = Qt.ItemDataRole.UserRole
 # Rogs Fenster: 12 x 10 Felder (poewiki.net, "Disenchanting").
 ROG_SLOTS = 120
 _GEOMETRY_KEY = "extras/kingsmarch/geometry"
+_TAB_KEY = "extras/kingsmarch/tab"
 # So oft wird nachgesehen, ob in einer anderen Liga gespielt wird oder die
 # Preise inzwischen da sind. Neu gelesen wird nur dann.
 FOLLOW_MS = 2000
@@ -203,7 +206,8 @@ class DustWindow(QDialog):
                  league: Callable[[], str],
                  leagues: Callable[[], list[str]] = lambda: [],
                  is_legacy: Callable[[Item], bool] = lambda item: False,
-                 parent: QWidget | None = None) -> None:
+                 parent: QWidget | None = None,
+                 area: Callable[[], str] = lambda: "") -> None:
         super().__init__(parent)
         self._league_items, self._price_index = league_items, price_index
         self._league, self._leagues, self._is_legacy = league, leagues, is_legacy
@@ -259,10 +263,17 @@ class DustWindow(QDialog):
         oben.addWidget(self.league_combo)
         oben.addWidget(self.summary, 1)
         oben.addWidget(neu)
+        dust = QWidget()
+        seite = QVBoxLayout(dust)
+        seite.addLayout(oben)
+        seite.addWidget(self.view, 1)
+        seite.addWidget(self.selection)
+        self.recruits = RecruitPanel(league, area)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(dust, "Dust from uniques")
+        self.tabs.addTab(self.recruits, "Recruits")
         aufbau = QVBoxLayout(self)
-        aufbau.addLayout(oben)
-        aufbau.addWidget(self.view, 1)
-        aufbau.addWidget(self.selection)
+        aufbau.addWidget(self.tabs)
 
         self.refresh()
         wert = extras.settings().value(_GEOMETRY_KEY)
@@ -271,6 +282,8 @@ class DustWindow(QDialog):
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.follow)
         self._timer.start(FOLLOW_MS)
+        self.tabs.setCurrentIndex(int(extras.settings().value(_TAB_KEY, 0) or 0))
+        self.recruits.start()
 
     def shown_league(self) -> str:
         wahl = self.league_combo.currentData()
@@ -288,9 +301,10 @@ class DustWindow(QDialog):
         preise = self._price_index(liga)
         self._stand = (self._league(), preise)
         self.model.set_rows(build_rows(self._league_items(liga), preise, self._is_legacy), preise)
-        self.setWindowTitle(f"Kingsmarch — dust from uniques — {liga}")
+        self.setWindowTitle(f"Kingsmarch — {liga}")
         self._sortieren()
         self._summe()
+        self.recruits.refresh()
 
     def _ligen_fuellen(self) -> None:
         jetzt = self._league()
@@ -364,6 +378,8 @@ class DustWindow(QDialog):
 
     def done(self, result: int) -> None:
         self._timer.stop()
+        self.recruits.stop()
+        extras.settings().setValue(_TAB_KEY, self.tabs.currentIndex())
         extras.settings().setValue(_GEOMETRY_KEY,
                                    bytes(self.saveGeometry().toBase64()).decode("ascii"))
         super().done(result)

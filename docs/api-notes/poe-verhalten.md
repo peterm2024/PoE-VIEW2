@@ -544,6 +544,21 @@ actually available.
   carries a **crafted** modifier, which the source does not cover. It counts
   like any other, with the level of its bench recipe (41 % increased Armour:
   level 50, 62 points).
+- **Kingsmarch job symbols** (2026-12-27): pickaxe = Mining, **hammer =
+  Smelting**, shovel = Farming, ship = Shipping, crossed moons and diamond =
+  Disenchanting, **round disc = Mapping** (the map device). The hammer is certain:
+  a worker with hammer IV, ship II and pickaxe II was assigned to the
+  furnace. The disc is what remains, and its wages are the highest seen, as
+  the wiki says of mappers.
+- **Work per rank in Kingsmarch**: 1 / 1.5 / 2.05 / 2.72 / 3.5 times rank I
+  [wiki: [poewiki.net](https://www.poewiki.net/wiki/Kingsmarch), "true for
+  farmers and disenchanters"]. One pair of ours fits it for smelting too: a
+  rank IV smelter makes 367 Verisium per hour, a rank I miner 135, and
+  135 × 2.72 = 367 (assuming both jobs share the base rate).
+- **Wages differ widely for the same rank** (nine workers, 2026-12-21 and
+  2026-12-27). Workers with one job only: Mining I 102 per hour, Farming I 73,
+  Mapping II 995. With several jobs the wiki says the best-paid one
+  decides.
 
 ---
 

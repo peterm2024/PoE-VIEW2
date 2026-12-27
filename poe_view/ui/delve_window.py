@@ -939,7 +939,8 @@ class DelveWindow(QDialog):
                  league: Callable[[], str] = lambda: "",
                  league_lookup: Callable[[], Callable[[datetime], str]] | None = None,
                  level_lookup: Callable[[], Callable[[datetime], int]] | None = None,
-                 maps: MapStore | None = None) -> None:
+                 maps: MapStore | None = None,
+                 key_free: Callable[[], bool] = lambda: True) -> None:
         """``grab(ganz)`` nimmt ein Bild auf, die Ecke oder das ganze
         Spielfenster, ``None`` ohne Spiel; ``read(bild, ganz)`` liest es und
         läuft im Hintergrund. Fehlt ``grab``, gibt es weder Knopf noch
@@ -952,7 +953,9 @@ class DelveWindow(QDialog):
         Ausflüge dieser Liga, denn jede hat ihre eigene Mine.
         ``level_lookup()`` liefert "Zeitpunkt → Charakterlevel" aus der
         Client.txt (§dl.level_timeline). ``maps`` hält die Mini-Karte am rechten Rand, die aus den
-        Bildern des Rings wächst (§delve_map); ohne ``grab`` bliebe sie leer und fehlt."""
+        Bildern des Rings wächst (§delve_map); ohne ``grab`` bliebe sie leer und fehlt.
+        ``key_free()`` ist falsch, solange die Taste woanders gebraucht wird
+        (in Kingsmarch für Raulfs Liste, §4.84)."""
         super().__init__(parent)
         self.setWindowTitle("Delve")
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint
@@ -962,6 +965,7 @@ class DelveWindow(QDialog):
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)
         self._load, self._add, self._remove = load, add_reading, remove_reading
         self._grab, self._read, self._save_hotkey = grab, read, save_hotkey
+        self._key_free = key_free
         self._send_kills, self._save_kills_on = send_kills, save_kills_on
         if grab is not None:
             self._in_arbeit = 0
@@ -1469,7 +1473,7 @@ class DelveWindow(QDialog):
 
     def _taste_abgleichen(self) -> None:
         name = self.hotkey_combo.currentData()
-        soll = bool(name) and self.isVisible() and game_is_foreground()
+        soll = bool(name) and self.isVisible() and game_is_foreground() and self._key_free()
         if soll and not self._hotkey.active:
             self._hotkey.register(name)
         elif not soll and self._hotkey.active:

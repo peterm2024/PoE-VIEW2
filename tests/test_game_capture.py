@@ -50,6 +50,25 @@ def test_the_cursor_is_found_on_the_picture(qapp, monkeypatch, faktor, maus) -> 
     assert gc.cursor_in_game() is None
 
 
+@pytest.mark.parametrize("faktor", [1.0, 1.25])
+def test_a_place_on_the_picture_is_found_on_the_screen(qapp, monkeypatch, faktor) -> None:
+    """Die Umkehrung von ``cursor_in_game``: Wo die Maus auf dem Bild steht,
+    dort liegt sie auch auf dem Bildschirm."""
+    schirm = _Bildschirm(QPoint(-2560, 0), faktor)
+    monkeypatch.setattr(QGuiApplication, "screenAt", staticmethod(lambda punkt: schirm))
+    monkeypatch.setattr(gc.kills_reminder, "game_window_rect",
+                        lambda: QRect(-2560, 60, 2560, 1380))
+    stelle = gc.game_to_screen(QRect(650, 200, 500, 100))
+    assert (stelle.width(), stelle.height()) == (round(500 / faktor), round(100 / faktor))
+    monkeypatch.setattr(gc.QCursor, "pos", staticmethod(lambda: stelle.topLeft()))
+    assert gc.cursor_in_game() == QPoint(650, 200)
+
+
+def test_two_keys_do_not_share_a_registration() -> None:
+    from poe_view.extras.kingsmarch import recruit_panel
+    assert gc.GlobalHotkey(lambda: None)._id != recruit_panel._HOTKEY_ID
+
+
 @pytest.mark.parametrize("fenster", [None, QRect(-32000, -32000, 160, 28)])
 def test_no_picture_without_a_visible_game(qapp, monkeypatch, fenster) -> None:
     monkeypatch.setattr(gc.kills_reminder, "game_window_rect", lambda: fenster)

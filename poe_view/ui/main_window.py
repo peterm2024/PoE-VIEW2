@@ -37,6 +37,7 @@ from poe_view.services import (atlas, cache_backup, cache_writer, data_cache, de
                                lab_runs, league_log, poe2_probe, price_cache,
                                season_log, xp_history, zone_catalog)
 from poe_view import extras
+from poe_view.extras import kingsmarch
 from poe_view.extras.kingsmarch.dust import dust_cell
 from poe_view.services.delve_map import MapStore
 from poe_view.services.experience import (death_loss, experience_multiplier, penalty_caption,
@@ -7137,7 +7138,8 @@ class MainWindow(QMainWindow):
             keep=delve_ocr.keep_image,
             league=self._active_league, league_lookup=self._delve_league_lookup,
             level_lookup=self._delve_level_lookup,
-            maps=MapStore(lambda: self._account_name or "", self._active_league))
+            maps=MapStore(lambda: self._account_name or "", self._active_league),
+            key_free=lambda: not kingsmarch.wants_key())
         self._delve_window.show()
 
     _DELVE_HOTKEY_KEY = "delve/hotkey"
@@ -8126,7 +8128,11 @@ class MainWindow(QMainWindow):
             leagues=self._leagues_with_items,
             league_items=self._league_item_places,
             price_index=self._price_index_of,
-            is_legacy=lambda item: self._legacy_of(item) is not None)
+            is_legacy=lambda item: self._legacy_of(item) is not None,
+            current_area=self._current_area_id)
+
+    def _current_area_id(self) -> str:
+        return self._zone_stays[-1].area_id if self._zone_stays else ""
 
     def _leagues_with_items(self) -> list[str]:
         """Die Ligen, aus denen Items geladen sind, in der Reihenfolge der

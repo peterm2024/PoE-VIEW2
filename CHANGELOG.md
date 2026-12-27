@@ -33,6 +33,17 @@ nach [SemVer](https://semver.org/lang/de/).
   gekennzeichnet, Getragenes fehlt. Item-Level, Qualität, Einflüsse und
   verdorbene Implicits zählen mit. Abschaltbar unter Settings → Extras.
 
+- **Kingsmarch: Welcher Arbeiter ist seinen Lohn wert?** (Peter: "für
+  Kingsmarch benötige ich unbedingt ein Tool"). Neuer Reiter "Recruits".
+  Raulfs Liste öffnen, Taste drücken (Vorgabe "^", wie beim Delve-Ring): PoE-VIEW2
+  liest ein Bild und schreibt neben jeden Arbeiter, wofür er sich am
+  ehesten lohnt und was gleich viel Arbeit bei ihm kostet. Je Beruf lässt
+  sich ein Mindestrang wählen. Jeder gelesene Arbeiter wird je Liga
+  gemerkt; ab fünf anderen mit demselben Beruf steht da, wie viele teurer
+  waren, und günstige bekommen einen grünen Rahmen. Der nächste Klick
+  nimmt die Schilder weg. In Kingsmarch gehört die Taste diesem Fenster,
+  überall sonst dem Delve-Ring. Erprobt an Bildern in 2560×1440.
+
 - **Spalte "Dust" in der Item-Liste** (Peter: "Wir könnten den Dustwert ja
   dann eigentlich auch für alle Items bestimmen"). Uniques und alle
   magischen und seltenen Items, bei denen er feststeht. Welche Mods auf dem

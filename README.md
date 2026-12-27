@@ -787,6 +787,17 @@ menu and stops running.
   value per unique comes from
   [poedb.tw](https://poedb.tw/us/Kingsmarch), written into PoE-VIEW2 once
   per season.
+  The *Recruits* tab tells you which of Raulf's workers are worth their
+  wage. Open his Recruitment window and press the key (`^` unless you
+  choose another): PoE-VIEW2 takes one picture, reads the list and writes
+  next to each worker what they are best used for and what the same amount
+  of work costs with them, a higher rank counted as more work. Choose a
+  minimum rank per job, or that you do not need it. Every worker read is
+  remembered per league; from the sixth with the same job on you see how
+  many were more expensive, and the cheapest quarter gets a green frame. The
+  notes disappear with your next click. The game must run in windowed or
+  windowed-fullscreen mode; so far this has been tried on pictures at
+  2560×1440 only.
 - **Client log** (🧰 Extras → 📜 Client log): Path of Exile's
   `Client.txt` as one table, newest line first — zone changes, deaths,
   level-ups, /kills, atlas points, trades, whispers, NPC lines and
@@ -850,14 +861,16 @@ compact Edge window shows the page exactly as the site serves it,
 nothing is hidden or changed. The quick-link icons are read from that
 window's own Edge profile, not downloaded.
 
-The Delve ring is the only feature that looks at the game's screen: one
-picture per key press, read on your computer with the text recognition
-built into Windows. The numbers in a node's tooltip are checked a second
+Two features look at the game's screen, the Delve ring and the list of
+recruits in Kingsmarch: one picture per key press, read on your computer.
+The ring uses the text recognition built into Windows, the recruits only
+comparisons with small stored shapes. The numbers in a node's tooltip are checked a second
 time against the digits of the game's own typeface, Fontin by Jos
 Buivenga ([exljbris](https://www.exljbris.com)); PoE-VIEW2 carries only
 small digit shapes drawn from it, not the font. The picture is never sent anywhere; only pictures
-that could not be read completely are kept, the last 20 in the log
-folder, so a reading error can be traced.
+that could not be read completely (for recruits also those showing rank
+III or V, whose shapes are not yet confirmed) are kept, the last 20 of
+each kind in the log folder, so a reading error can be traced.
 
 ## Download (Windows, no Python required)
 

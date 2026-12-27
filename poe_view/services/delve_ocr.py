@@ -784,26 +784,27 @@ def unread_dir() -> Path:
     return config.LOG_DIR / "delve-unread"
 
 
-def keep_image(bild: QImage, fehlt: list[str]) -> Path | None:
+def keep_image(bild: QImage, fehlt: list[str], prefix: str = "delve") -> Path | None:
     """Ein Bild aufheben, auf dem ``fehlt`` nicht zu lesen war, von den
     eigenen nur die jüngsten ``KEEP``. Was fehlt, entscheidet das
     Delve-Fenster: Nur dort ist bekannt, ob der Klick heim führte (dann fehlt
     der Knoten zu Recht) und ob die Karte das Bild unterbringen konnte. Ein
-    Fehler dabei darf die Ablesung nicht kosten."""
+    Fehler dabei darf die Ablesung nicht kosten. ``prefix`` trennt die Bilder
+    anderer Fenster (Kingsmarch: "recruits"), jedes mit seinen eigenen ``KEEP``."""
     if not fehlt:
         return None
     ordner = unread_dir()
-    ziel = ordner / f"delve-{datetime.now():%Y%m%d-%H%M%S-%f}.png"
+    ziel = ordner / f"{prefix}-{datetime.now():%Y%m%d-%H%M%S-%f}.png"
     try:
         ordner.mkdir(parents=True, exist_ok=True)
         if not bild.save(str(ziel)):
             raise OSError("Qt konnte das Bild nicht schreiben")
-        for alt in sorted(ordner.glob("delve-*.png"))[:-KEEP]:
+        for alt in sorted(ordner.glob(f"{prefix}-*.png"))[:-KEEP]:
             alt.unlink()
     except OSError:
-        log.exception("Delve: Bild nicht gespeichert")
+        log.exception("%s: Bild nicht gespeichert", prefix)
         return None
-    log.info("Delve: nicht gelesen: %s; Bild: %s", ", ".join(fehlt), ziel.name)
+    log.info("%s: aufgehoben wegen %s; Bild: %s", prefix, ", ".join(fehlt), ziel.name)
     return ziel
 
 

@@ -438,6 +438,15 @@ column sorts and filters. Select rows to see their dust, price and slots
 added up — Rog's window holds 120. <i>(legacy)</i> marks old versions: they
 can be worth more than the price shown. Right-click copies the search text
 for the game's stash search.</p>
+<p>Its <b>Recruits</b> tab helps you hire: open Raulf's Recruitment window in
+Kingsmarch and press the key (<b>^</b> unless you choose another one).
+PoE-VIEW2 takes one picture and writes next to each worker what they are best
+used for and what a <i>work-hour</i> costs with them — the work a rank I
+worker does in one hour. Choose a minimum rank per job above the table. From
+the sixth worker with the same job on it also says how many were more
+expensive; the cheapest quarter gets a green frame. The notes disappear with your
+next click. In Kingsmarch the key belongs to this window, everywhere else to
+the Delve ring.</p>
 <p><b>Extras → 📜 Client log</b> shows Path of Exile's <code>Client.txt</code>
 as one table, newest line first: zone changes, deaths, level-ups,
 <code>/kills</code>, atlas points, trades, whispers, NPC lines and system
