@@ -22,6 +22,7 @@ from poe_view.api.models import Item
 from poe_view.api.ninja import PriceIndex
 from poe_view.extras import (Extra, ExtraContext, ExtraListener, ExtraSwitch, ItemPlace, XpGain,
                              ZoneChange, key_wanted, settings, switch_on)
+from poe_view.services.account_files import path as account_file
 from poe_view.services.atlas import AtlasPoint
 from poe_view.services.atlas import tier_of as atlas_tier
 from poe_view.services.atomic_json import write_json
@@ -67,8 +68,9 @@ from poe_view.ui.zone_table import xp_per_hour_text
 
 
 def data_dir() -> Path:
-    """Der Ordner für gesammelte Daten. Als Funktion, damit die Testfixture
-    (gepatchtes ``APP_DATA_DIR``) greift."""
+    """Der Ordner für gesammelte Daten, die keinem Konto gehören; für die
+    eines Kontos gibt es ``account_file``. Als Funktion, damit die
+    Testfixture (gepatchtes ``APP_DATA_DIR``) greift."""
     return config.APP_DATA_DIR
 
 
@@ -78,7 +80,7 @@ __all__ = [
     # Im Hintergrund
     "ExtraListener", "XpGain", "ZoneChange",
     # Speichern
-    "data_dir", "write_json", "keep_image",
+    "account_file", "data_dir", "write_json", "keep_image",
     # Bildschirm und Taste
     "LEFT_OF_ONE", "GlobalHotkey", "KeyDialog", "cursor_in_game", "game_is_foreground",
     "game_screen", "game_to_screen", "grab_game_window", "hide_from_capture", "key_label",

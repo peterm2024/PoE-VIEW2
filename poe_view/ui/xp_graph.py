@@ -755,6 +755,9 @@ def axis_label(rate: float) -> str:
     return f"{sign}{magnitude:.0f}"
 
 
+NO_POINTS = "No XP measured in the last 3 hours"
+
+
 class XpGraph(QWidget):
     def __init__(self) -> None:
         super().__init__()
@@ -995,6 +998,10 @@ class XpGraph(QWidget):
                              | Qt.AlignmentFlag.AlignVCenter, "3 h ago")
             painter.drawText(strip, Qt.AlignmentFlag.AlignRight
                              | Qt.AlignmentFlag.AlignVCenter, "now")
+            if not layout.bars:
+                painter.drawText(QRectF(2, 0, width - 4, layout.zero_y),
+                                 Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+                                 NO_POINTS)
 
             # Todes-Marker ZULETZT: ein kleines rotes Dreieck, das von der
             # Oberkante herabhängt — wie eine Ereignismarke auf einer

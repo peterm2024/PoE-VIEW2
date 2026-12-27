@@ -3273,3 +3273,25 @@ eine Liga. Die Zonen-Tabelle traf es genauso, seit es sie gibt.
 **Wie vermeiden:** "Offline" hat vier Wege: Start ohne Anmeldung, Token
 abgelaufen, GGG nicht erreichbar, selbst abgemeldet. Ein Fenster, das ohne
 API auskommt, muss in allen vieren dasselbe zeigen.
+
+## 140. XP-Verlauf: beim Kontowechsel vermischt, beim Offline-Start gelöscht
+
+**Symptom:** Keins gemeldet, beide beim Bau der Konto-Pfade (ARCHITEKTUR
+§4.90) im Code gefunden.
+
+**Ursache:** `_persist_xp_history` schreibt die ganze Datei neu, aber nur mit
+dem, was in `_xp_watch` steht.
+
+- Beim Kontowechsel blieb `_xp_watch` stehen. Der erste Abruf des neuen
+  Kontos schrieb die Charaktere des alten in dessen Datei. Die eingelesenen
+  Kopien (`_restored_xp_history`, `_last_seen`, `_outages`) blieben ebenso.
+- War GGG beim Start nicht erreichbar, speicherte schon die Offline-Phase,
+  bevor ein Charakter abgerufen war: `_xp_watch` leer, Verlauf weg. Ebenso
+  verlor jeder Charakter seinen Verlauf, den man in einer Sitzung nicht
+  öffnete.
+
+**Behoben (2026-12-27):** Der Wechsel leert alle vier. Gespeichert wird,
+was aus der Datei kam, ergänzt um das, was diese Sitzung weiß.
+
+**Wie vermeiden:** Wer eine Datei ganz neu schreibt, muss vorher wissen, was
+darin steht. "Noch nicht gelesen" ist nicht "leer".

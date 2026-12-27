@@ -30,9 +30,8 @@ from pathlib import Path
 from typing import Callable
 
 from poe_view import config
-from poe_view.services import atomic_json
+from poe_view.services import account_files, atomic_json
 from poe_view.api.models import Character, Item, StashTab
-from poe_view.services.csv_export import sanitize_filename
 
 log = logging.getLogger(__name__)
 
@@ -48,8 +47,7 @@ _FRAGMENTE_LOCK = threading.Lock()
 
 def path_for(account_name: str) -> Path:
     """Cache-Datei-Pfad für EIN Konto."""
-    safe = sanitize_filename(account_name, fallback="account")
-    return config.APP_DATA_DIR / f"data-cache-{safe}.json"
+    return account_files.path("data-cache", account_name)
 
 
 class CachedData:

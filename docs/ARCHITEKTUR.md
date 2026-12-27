@@ -5555,6 +5555,15 @@ Sommerzeit, eine von einem anderen Rechner kopierte Datei. Sechzig
 Sekunden Toleranz, damit die beiden Uhrabfragen sich nicht in die Quere
 kommen.
 
+**Seit dem 2026-12-27 zeigt das Leveling-Feld den Verlauf auch ohne
+Anmeldung** (`_shown_watch`; Peter: "Solange keine Exp dastehen, sieht der
+Leveling-Bereich unfertig aus"). Vorher las ihn erst der erste Abruf ein.
+Level und Erfahrung kommen aus dem Daten-Cache, dessen Charaktere jetzt bei
+jedem Abruf auch die Erfahrung nachgetragen bekommen. In `_xp_watch` landet
+dieser Stand nie, er wäre eine falsche Basis. Statt "Rate follows after the
+next zone change" steht dort "Log in to measure XP/h", und ein Graph ohne
+Abschnitte sagt "No XP measured in the last 3 hours".
+
 **Je Konto eine Datei** (`xp-history-<Konto>.json`), wie beim
 Daten-Cache und aus demselben Grund. Geschrieben wird nach jedem neuen
 Abschnitt statt beim Beenden: Ein Absturz ist genau der Fall, nach dem
@@ -11331,6 +11340,39 @@ entry". Wer beides nie benutzt hat, sieht nichts. Hinweise und nicht
 geladene Module stehen unter einem zweiten Strich, die Module darüber nach
 Namen, auch ein eben erst zugelassenes. Die Daten bleiben an ihrem
 Platz und unter ihrem Namen.
+
+### 4.90 Wo die Dateien eines Kontos liegen (`services/account_files.py`)
+
+Peter, 2026-12-27: "Wir könnten auch pro Konto einen eigenen Ordner machen."
+Beschlossen in zwei Schritten.
+
+**Schritt 1, gebaut:** `account_files.path(kind, konto, teil)` ist die
+einzige Stelle, die aus einem Kontonamen einen Dateinamen macht; die Module
+bekommen sie als `api.account_file`. Vorher tat das jede Datei selbst, zehn
+Stellen in zwei Repos. Jetzt, weil danach Module bei Nutzern liegen: Ein
+Modul, das seinen Pfad selbst baut, fände nach dem Umzug nichts mehr.
+Umgezogen ist nichts, alle Namen sind dieselben.
+
+**Zwei Arten, einen Namen zu bereinigen, bleiben nebeneinander.** Atlas,
+Zonen-Katalog, Prioritäten, Delve und Lab ersetzten alles außer ASCII, die
+übrigen nur, was Windows verbietet. Vereinheitlicht, fände "Jäger#1234" die
+Hälfte seiner Daten nicht wieder. Neue Arten nehmen die zweite: Bei der
+ersten teilen sich zwei koreanische Namen gleicher Länge und Nummer eine
+Datei.
+
+**Schritt 2, für ein späteres Release:** Umzug nach
+`accounts\<Konto>\`, vorher eine Sicherung. Dabei beachten:
+
+- Die Namensregel wird dann eine einzige (die zweite), der alte Name
+  dient nur noch zum Finden.
+- `services/cache_backup.py` benennt Sicherungen nach dem Dateinamen allein.
+  Steht das Konto nur noch im Ordner, überschrieben sich zwei Konten.
+- Die Sperrdatei (`instance_lock`) liegt neben dem Daten-Cache; eine noch
+  laufende ältere Fassung sperrt am alten Ort.
+- Nach dem Umzug findet eine ältere .exe die Daten nicht mehr.
+
+Kein Konto haben: Ligen-Zeiten, Seasons, Einstellungen, `cache`, `backups`,
+`extras`, `logs` und Raulfs Angebote (`kingsmarch-recruits.jsonl`).
 
 ## 5. UI-Konzept (Hauptfenster)
 

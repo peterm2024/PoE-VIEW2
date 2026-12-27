@@ -3236,6 +3236,7 @@ class MainWindow(QMainWindow):
         self._login_button.setPopupMode(QToolButton.ToolButtonPopupMode.DelayedPopup)
         self._status_msg.setText(reason)
         self._update_online_controls_enabled()
+        self._refresh_leveling_panel()          # sagt jetzt, warum keine Rate kommt
         # Zurück auf Grau, nicht auf Rot: Ohne Token fragen wir gar nicht
         # erst (§_skip_unauthenticated). Über GGGs Erreichbarkeit sagt das
         # nichts, und Rot hieße hier "GGG ist weg", obwohl der Server
@@ -3318,6 +3319,11 @@ class MainWindow(QMainWindow):
             self._character_items_loaded = cached.character_items_loaded
             self._persisted_scale = self._scale_of(cached)
         self._account_name = account_name    # §4.52 braucht ihn für den Pfad
+        # Erst mit dem neuen Namen: Wer zwischendurch nachliest, holte sonst
+        # noch einmal den Verlauf des alten Kontos. Bis zum 2026-12-27 blieb
+        # er stehen und landete in der Datei des neuen (FALLSTRICKE #140).
+        self._xp_watch.clear()
+        self._restored_xp_history = self._last_seen = self._outages = None
         self._restore_mod_collection()
         self._rebuild_league_combo(None)
 
@@ -4780,8 +4786,10 @@ class MainWindow(QMainWindow):
         self._status_msg.setText(f"Loading equipment: {char.name}…")
         self.worker.submit(FetchCharacterItemsJob(char.name))
 
-    def _apply_level_to_character_list(self, name: str, level: int) -> None:
-        """Frischen Level aus ``/character/{name}`` in die Charakterliste
+    def _apply_level_to_character_list(self, name: str, level: int,
+                                       experience: int) -> None:
+        """Frischen Level (und die Erfahrung dazu, für den Start ohne
+        Anmeldung, §_shown_watch) aus ``/character/{name}`` in die Charakterliste
         übernehmen.
 
         **Warum das überhaupt nötig ist:** Die Liste (Name, Klasse, Level)
@@ -4807,7 +4815,10 @@ class MainWindow(QMainWindow):
         Nur bei echter Änderung neu zeichnen — ein Neuaufbau der Liste je
         Takt wäre sonst Dauerbetrieb für nichts."""
         char = next((c for c in self._all_characters if c.name == name), None)
-        if char is None or char.level == level:
+        if char is None:
+            return
+        char.experience = experience
+        if char.level == level:
             return
         char.level = level
         self._apply_character_league_filter()
@@ -5016,7 +5027,7 @@ class MainWindow(QMainWindow):
         # dieser Abruf trägt aber den frischesten Level und ist der, der
         # kurz nach dem Programmstart einen veralteten Listenstand
         # geradezieht.
-        self._apply_level_to_character_list(name, level)
+        self._apply_level_to_character_list(name, level, experience)
         # Wer JETZT spielt, steht damit fest — und wird mitgeschrieben,
         # damit die Zonen-Tabelle die Aufenthalte später der richtigen
         # Liga zuordnen kann (§league_log). Die Marken aus der Client.txt
@@ -5377,15 +5388,23 @@ class MainWindow(QMainWindow):
         hier nicht."""
         if not self._account_name:
             return
+        jetzt, wand = time.monotonic(), time.time()
+        # Was in dieser Sitzung noch niemand abgerufen hat, steht nur in der
+        # Datei und muss mit: Sonst löschte schon eine Offline-Phase beim
+        # Start den ganzen Verlauf (FALLSTRICKE #140).
+        self._history_from_disk("")
+        self._last_seen_for("")
         try:
-            xp_history.save({name: watch.history
-                             for name, watch in self._xp_watch.items()},
+            xp_history.save({**self._restored_xp_history,
+                             **{name: watch.history for name, watch in self._xp_watch.items()}},
                             xp_history.path_for(self._account_name),
-                            now_mono=time.monotonic(), now_wall=time.time(),
-                            last_seen={name: (watch.current_experience,
-                                              watch.last_snapshot_at)
-                                       for name, watch in self._xp_watch.items()},
-                            outages=self._outage_phases(time.monotonic()))
+                            now_mono=jetzt, now_wall=wand,
+                            last_seen={**{name: (xp, jetzt - (wand - at))
+                                          for name, (xp, at) in self._last_seen.items()},
+                                       **{name: (watch.current_experience,
+                                                 watch.last_snapshot_at)
+                                          for name, watch in self._xp_watch.items()}},
+                            outages=self._outage_phases(jetzt))
         except OSError:
             # Der Verlauf ist Komfort. Ein fehlgeschlagenes Speichern
             # darf die laufende Messung nicht stören.
@@ -6670,17 +6689,30 @@ class MainWindow(QMainWindow):
         self.worker.submit(FetchCharacterItemsJob(ziel, pinned=True))
         return True
 
+    def _shown_watch(self, name: str) -> _XpWatch:
+        """Was das Leveling-Feld zeigt: die laufende Beobachtung oder, solange
+        in dieser Sitzung nichts abgerufen ist, der letzte bekannte Stand mit
+        dem Verlauf aus der Datei. Peter, 2026-12-27, ohne Anmeldung:
+        "Solange keine Exp dastehen, sieht der Leveling-Bereich unfertig aus."
+        Nur zum Zeigen, nie nach ``_xp_watch``: Als Basis gäbe er falsche
+        Raten (§_XpWatch)."""
+        watch = self._xp_watch.get(name)
+        if watch is not None:
+            return watch
+        char = next((c for c in self._all_characters if c.name == name), None)
+        xp = int(getattr(char, "experience", None) or 0)
+        return _XpWatch(since=time.monotonic(), since_experience=xp, current_experience=xp,
+                        level=self._level_of(name), history=self._history_from_disk(name))
+
     def _show_leveling(self, name: str, items: list[Item] | None = None) -> None:
         """Dieselben Zahlen wie in der Statuszeile, nur größer und
-        dauerhaft (§4.39), dazu der Verlauf als Graph (§4.40). Der
-        Beobachtungsstand kommt aus ``_XpWatch``; fehlt er, wurde für
-        diesen Charakter noch nichts veröffentlicht.
+        dauerhaft (§4.39), dazu der Verlauf als Graph (§4.40).
 
         Das Zeitfenster des Graphen wandert damit bei jedem Refresh
         weiter — ein eigener Timer wäre Aufwand für nichts: Solange ein
         Charakter offen ist, läuft ohnehin alle paar Sekunden ein
         Abruf."""
-        watch = self._xp_watch.get(name)
+        watch = self._shown_watch(name)
         rate = self._xp_per_hour(name)
         # Todes-Zeitpunkte für den Graphen von der Wanduhr (Client.txt) auf
         # dessen Uhr (time.monotonic()) umrechnen — beide "jetzt" direkt
@@ -6689,17 +6721,18 @@ class MainWindow(QMainWindow):
         now_mono, now_wall = time.monotonic(), time.time()
         self.leveling.show_character(
             name,
-            level=watch.level if watch else None,
-            experience=watch.current_experience if watch else None,
+            level=watch.level,
+            experience=watch.current_experience,
             rate_text=self._format_xp_rate(rate) if rate is not None else None,
             age_note=self._xp_rate_age_note(name),
-            points=watch.history if watch else (),
+            points=watch.history,
             now=now_mono,
             gems=gem_progress_of(items or []),
             recent_deaths=len(tode) if self._zone_watcher is not None else None,
             death_marks=[now_mono - (now_wall - zeit.timestamp()) for zeit in tode],
             next_level=self._next_level_text(watch, now_mono),
-            outages=self._outage_phases(now_mono))
+            outages=self._outage_phases(now_mono),
+            measuring=self._logged_in)
         # Fürs "Needs character level" im Gem-Block (§4.63): das Level
         # auch ohne Erfahrungs-Beobachtung — live aus der Client.txt oder
         # vom letzten Abruf (§_level_of).
@@ -6716,7 +6749,7 @@ class MainWindow(QMainWindow):
                 return stay.name, stay.area_id, stay.level
         return None
 
-    def _next_level_text(self, watch: "_XpWatch | None",
+    def _next_level_text(self, watch: _XpWatch,
                          now: float) -> tuple[str, str] | None:
         """``("⏱ Level 80 in ~2 h 34 min", Erklärung)`` — oder ``None``,
         wenn es nichts Belastbares hochzurechnen gibt.
@@ -6725,7 +6758,7 @@ class MainWindow(QMainWindow):
         steht die Währungsliste): Eine lange Zeile bräche um und drückte
         den Graphen zusammen. Welche Rate dahintersteckt, steht im
         Tooltip."""
-        if watch is None or not watch.level or not watch.current_experience:
+        if not watch.level or not watch.current_experience:
             return None
         tempo = pace_for_next_level(watch.history, now, self._pace_zone())
         if tempo is None:

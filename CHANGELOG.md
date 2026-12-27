@@ -51,6 +51,16 @@ nach [SemVer](https://semver.org/lang/de/).
   einem Neustart ohne Anmeldung. Meldet sich ein anderes Konto an, sieht es
   weiterhin nur seine eigenen Daten.
 
+- **Leveling-Feld ohne Anmeldung** (Peter: "Solange keine Exp dastehen,
+  sieht der Leveling-Bereich unfertig aus"). Level, Erfahrung und der
+  Verlauf der letzten drei Stunden stehen jetzt sofort da, nicht erst nach
+  dem ersten Abruf. Gibt es keinen Verlauf, sagt der Graph das.
+
+- **XP-Verlauf ging verloren oder geriet ins falsche Konto.** War GGG beim
+  Start nicht erreichbar, war er danach leer; wechselte man das Konto bei
+  laufendem Programm, landeten die Charaktere des alten in der Datei des
+  neuen.
+
 - **Falsche Fachnummer in der Suche.** Die Spalte Position zählte in der
   liga-weiten Suche und unter "All Tabs" jede Sektion von Map- und
   Unique-Tab als eigenes Fach; aus #94 wurde #145. Jetzt steht dort

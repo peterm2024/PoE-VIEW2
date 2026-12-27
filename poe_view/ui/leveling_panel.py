@@ -172,7 +172,8 @@ class LevelingPanel(QFrame):
                        recent_deaths: int | None = None,
                        death_marks: Sequence[float] = (),
                        next_level: tuple[str, str] | None = None,
-                       outages: Sequence[tuple[float, float | None]] = ()) -> None:
+                       outages: Sequence[tuple[float, float | None]] = (),
+                       measuring: bool = True) -> None:
         """``rate_text`` ist die fertig formatierte Rate ("119.2M XP/h")
         oder ``None``, solange erst eine Veröffentlichung beobachtet wurde
         — dann steht dort, WARUM noch nichts da ist. Das ist keine
@@ -180,8 +181,8 @@ class LevelingPanel(QFrame):
         einer Zone, ein leeres Feld sähe nach einem Fehler aus.
 
         ``points``/``now`` speisen den Graphen darunter; ohne sie zeigt er
-        eine leere Achse, was für einen Charakter ohne beobachteten
-        Abschnitt genau richtig ist.
+        dort, dass es keinen Verlauf gibt. ``measuring``: ob überhaupt
+        gemessen wird, also jemand angemeldet ist.
 
         ``recent_deaths`` ist die Zahl der Tode der letzten 24 h aus der
         Client.txt — rollierendes Fenster, kein Kalendertag (wer über
@@ -199,7 +200,8 @@ class LevelingPanel(QFrame):
         if rate_text:
             lines.append(f"<b>{rate_text}</b>{age_note}")
         else:
-            lines.append("<i>Rate follows after the next zone change</i>")
+            lines.append("<i>Rate follows after the next zone change</i>" if measuring
+                         else "<i>Log in to measure XP/h</i>")
         # Zeit bis zur nächsten Stufe (Peter, 2026-10-02) — fertig
         # formatiert vom MainWindow, das weiß, welche Rate dafür zählt.
         # Die Zeile kurz, die Herkunft der Rate im Tooltip.

@@ -30,9 +30,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from poe_view import config
 from poe_view.api.models import WEAPON_CLASSES
-from poe_view.services import atomic_json
+from poe_view.services import account_files, atomic_json
 from poe_view.services.find_wishes import GuideSet, groups_of
 
 log = logging.getLogger(__name__)
@@ -545,8 +544,7 @@ EXPORT_KIND = "PoE-VIEW2 slot priorities"
 
 def path_for(account_name: str) -> Path:
     """Eine Datei je Konto. Als Funktion, damit die Testfixture greift."""
-    sicher = re.sub(r"[^A-Za-z0-9#_-]", "_", account_name or "unknown")
-    return config.APP_DATA_DIR / f"slot-priorities-{sicher}.json"
+    return account_files.path("slot-priorities", account_name)
 
 
 def load(path: Path) -> dict[str, SlotPriorities]:

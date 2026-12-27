@@ -11372,10 +11372,10 @@ def test_a_new_stay_remembers_the_monster_level(qapp) -> None:
 
 
 def test_the_first_fetch_after_an_account_switch_writes_nothing(qapp) -> None:
-    """Der Kontowechsel leert ``_session_fetched_chars``, ``_xp_watch``
-    dagegen NICHT (``_clear_account_data``). Der naechste Abruf vergleicht
-    also gegen einen fremden Stand, waehrend die Erfahrungs-Basis noch
-    steht — ohne die ``stale_baseline``-Sperre landete das halbe Inventar
+    """Der Kontowechsel leerte bis zum 2026-12-27 nur
+    ``_session_fetched_chars``, nicht ``_xp_watch``. Bleibt je wieder die
+    Erfahrungs-Basis ohne die Items stehen, vergleicht der naechste Abruf
+    gegen einen fremden Stand — ohne die ``stale_baseline``-Sperre landete das halbe Inventar
     als Zuwachs einer Zone in der Mitschrift.
 
     Der Test davor (``..._first_fetch_of_a_character_...``) faengt das

@@ -38,9 +38,8 @@ import logging
 from pathlib import Path
 from typing import Protocol, Sequence
 
-from poe_view import config
+from poe_view.services import account_files
 from poe_view.services.atomic_json import write_json
-from poe_view.services.csv_export import sanitize_filename
 
 log = logging.getLogger(__name__)
 
@@ -85,8 +84,7 @@ def path_for(account_name: str) -> Path:
     Als Funktion und nicht als Modul-Konstante, damit der Testschutz in
     ``tests/conftest.py`` greift (dieselbe Falle wie bei ``cache_backup``
     und ``LOG_DIR``)."""
-    safe = sanitize_filename(account_name, fallback="account")
-    return config.APP_DATA_DIR / f"xp-history-{safe}.json"
+    return account_files.path("xp-history", account_name)
 
 
 def to_payload(histories: dict[str, Sequence[_Point]], *,

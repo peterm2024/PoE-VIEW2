@@ -34,13 +34,12 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from poe_view import config
+from poe_view.services import account_files
 from poe_view.services.atomic_json import write_json
 from poe_view.services.league_log import UNKNOWN
 from poe_view.services.passive_tree import is_ruthless
@@ -180,8 +179,7 @@ class AtlasPoint(NamedTuple):
 
 def store_path(account_name: str) -> Path:
     """Funktion statt Konstante (CLAUDE.md, "Tests")."""
-    sicher = re.sub(r"[^A-Za-z0-9#_-]", "_", account_name or "unknown")
-    return config.APP_DATA_DIR / f"atlas-{sicher}.json"
+    return account_files.path("atlas", account_name)
 
 
 def load_points(path: Path) -> dict[tuple[str, str], str]:

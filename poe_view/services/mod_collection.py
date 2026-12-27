@@ -41,13 +41,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Sequence
 
-from poe_view import config
 from poe_view.api.models import (ARMOUR_SUFFIX_CATEGORIES, DEFENCE_PROPERTIES,
                                  ENCHANT_MOD_FIELD, EXTRA_MOD_FIELDS,
                                  LINK_MARKUP, all_extra_mod_pairs, extra_mod_lines,
                                  item_category, map_tier, strip_links)
+from poe_view.services import account_files
 from poe_view.services.atomic_json import write_json
-from poe_view.services.csv_export import sanitize_filename
 
 log = logging.getLogger(__name__)
 
@@ -1233,8 +1232,7 @@ def path_for(account_name: str) -> Path:
 
     Als Funktion und nicht als Modul-Konstante, damit der Testschutz in
     ``tests/conftest.py`` greift."""
-    safe = sanitize_filename(account_name, fallback="account")
-    return config.APP_DATA_DIR / f"mod-collection-{safe}.json"
+    return account_files.path("mod-collection", account_name)
 
 
 def load(path: Path) -> ModCollection:

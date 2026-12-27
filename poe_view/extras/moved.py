@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-from poe_view import config, extras
+from poe_view import extras
+from poe_view.services import account_files
 
 PAGE = "https://github.com/peterm2024/PoE-VIEW2-extras/releases"
 
@@ -18,10 +19,10 @@ PAGE = "https://github.com/peterm2024/PoE-VIEW2-extras/releases"
 class Moved(NamedTuple):
     key: str
     title: str
-    data: str               # Muster der Dateien, die es angelegt hat
+    data: str               # Art der Dateien, die es angelegt hat (§account_files)
 
 
-_ALLE = (Moved("lab", "🏆 Lab", "lab-runs-*.json"), Moved("delve", "⛏ Delve", "delve-*.json"))
+_ALLE = (Moved("lab", "🏆 Lab", "lab-runs"), Moved("delve", "⛏ Delve", "delve"))
 
 
 def _versteckt(key: str) -> str:
@@ -33,7 +34,7 @@ def missing(da: set[str]) -> list[Moved]:
     Dateien im Extras-Ordner, geladen oder nicht."""
     return [m for m in _ALLE if m.key not in da
             and not extras.settings().value(_versteckt(m.key), False, type=bool)
-            and any(config.APP_DATA_DIR.glob(m.data))]
+            and account_files.exists(m.data)]
 
 
 def hide(key: str) -> None:

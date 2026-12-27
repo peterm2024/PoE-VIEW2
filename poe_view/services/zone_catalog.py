@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from poe_view import config
+from poe_view.services import account_files
 from poe_view.services.atomic_json import write_json
 from poe_view.services.league_log import UNKNOWN
 from poe_view.services.zone_watcher import is_rest_area, kill_readings, zone_stays
@@ -509,8 +509,7 @@ def catalog_path(account_name: str) -> Path:
     als Modul-Konstante: Die Testfixture patcht ``APP_DATA_DIR``, eine
     eingefrorene Konstante würde an Peters echtem Ordner hängen
     (CLAUDE.md, "Tests")."""
-    sicher = re.sub(r"[^A-Za-z0-9#_-]", "_", account_name or "unknown")
-    return config.APP_DATA_DIR / f"zone-catalog-{sicher}.json"
+    return account_files.path("zone-catalog", account_name)
 
 
 def merge_stays(records: dict[str, ZoneRecord], stays,

@@ -28,9 +28,8 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
-from poe_view import config
+from poe_view.services import account_files
 from poe_view.services.atomic_json import write_json
-from poe_view.services.csv_export import sanitize_filename
 
 log = logging.getLogger(__name__)
 
@@ -46,8 +45,7 @@ _KEYS = ("hashes", "hashes_ex", "mastery_effects", "bandit_choice",
 
 def path_for(account_name: str) -> Path:
     """Funktion statt Konstante (CLAUDE.md, "Tests")."""
-    safe = sanitize_filename(account_name, fallback="account")
-    return config.APP_DATA_DIR / f"passive-trees-{safe}.json"
+    return account_files.path("passive-trees", account_name)
 
 
 def load(path: Path) -> dict:
