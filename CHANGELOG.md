@@ -17,6 +17,10 @@ nach [SemVer](https://semver.org/lang/de/).
   geänderte Datei fragt neu. Passt ein Extra nicht zur Programmversion,
   sagt das Menü warum. PoE-VIEW2 lädt Extras nie selbst herunter.
 
+- **Extras erfahren mehr:** neue Items eines Charakters, jede neue Zeile der
+  Client.txt und den spielenden Charakter. Künftige Extras brauchen dafür
+  kein neues PoE-VIEW2.
+
 - **Spalte "Dust" in der Item-Liste** (Peter: "Wir könnten den Dustwert ja
   dann eigentlich auch für alle Items bestimmen"). Uniques und alle
   magischen und seltenen Items, bei denen er feststeht. Welche Mods auf dem
@@ -49,6 +53,9 @@ nach [SemVer](https://semver.org/lang/de/).
   Schritte stehen in Settings → External Tools.
 
 ### Behoben
+
+- **Handschuhe, Stiefel und Helme, die nur Ward haben,** (etwa Runic Sabatons)
+  hatten keine Item-Klasse. Jetzt werden sie erkannt.
 
 - **Nach „Log out“ waren Zonen, Atlas und Delve leer** (Peter: "Atlas und
   Delve funktionieren noch nicht im Offline-Modus"). Abmelden entfernt

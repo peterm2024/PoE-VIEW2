@@ -514,13 +514,17 @@ def unknown_nodes(tree: Tree, passives: dict) -> set[int]:
 _RUTHLESS_LEAGUE = re.compile(r"\bruthless\b|(^|\s)R(\s|$)", re.IGNORECASE)
 
 
+def is_ruthless_league(league: str) -> bool:
+    return bool(_RUTHLESS_LEAGUE.search(league or ""))
+
+
 def is_ruthless(passives: dict, league: str = "") -> bool:
     """Das API-Feld ``ruthless`` zuerst (``store_payload`` legt es zum Baum);
     fehlt es, der Liga-Name ("SSF R Allflame", "Ruthless Mercenaries")."""
     flag = passives.get("ruthless") if passives else None
     if isinstance(flag, bool):
         return flag
-    return bool(_RUTHLESS_LEAGUE.search(league or ""))
+    return is_ruthless_league(league)
 
 
 def allocated(passives: dict) -> set[int]:

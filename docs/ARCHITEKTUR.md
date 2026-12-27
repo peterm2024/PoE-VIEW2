@@ -11417,6 +11417,37 @@ Gebaut für das Delve-Fenster, seit 2026-12-27 hier und über `extras/api.py`
 für alle Module: Kingsmarch zeigt dieselben, und ein Modul darf nichts aus
 einem anderen holen.
 
+### 4.93 Was künftige Module brauchen (`extras/api.py`, `ExtraListener`)
+
+Peter, 2026-12-27: "prüfe, ob wir alle Schnittstellen in PV drin haben, die
+wir evtl auch für zukünftige PVX wie z.B. Heist benötigen. Wenn wir Glück
+haben brauchen wir dann PV gar nicht anzufassen." Sonst gilt "nicht auf
+Vorrat" (§4.76). Hier nicht: Vor dem ersten Release kostet eine Ergänzung
+nichts, danach braucht jeder Nutzer eines neuen Moduls erst ein neues
+PoE-VIEW2. Durchgegangen wurde, was ein Heist-Modul täte (Verträge
+bewerten, Läufe messen, Beute zählen, über dem Spiel anzeigen):
+
+- **`items_updated`**: ein frischer Stand der Items eines Charakters, mit dem
+  davor. Beim ersten Abruf seit dem Start fehlt der davor: Er stammt aus der
+  Datei und kann Wochen alt sein, alles darin gälte als "neu". Der erste
+  Nutzer ist Kingsmarch (Extras-Repo §4.94).
+- **`request_items`**: Geholt wird sonst nur, was gezeigt oder angepinnt ist.
+  Ein Modul kann um den spielenden Charakter bitten. Pause, Grenzen der API und
+  das gemeinsame Budget gelten auch dafür, dazu höchstens ein Abruf je 20 s;
+  kommt der Stand ohnehin, wird nichts geholt.
+- **`log_lines`**: alle neuen Zeilen der Client.txt, vor den Ereignissen, die
+  aus ihnen folgen. Damit muss für eine Zeile, die nur ein Modul versteht,
+  niemand mehr `zone_watcher` ändern.
+- **Kleinigkeiten:** `character_name`, `item_picture`, `open_link`,
+  `show_status`, das Monsterlevel in `ZoneChange`, der Gong (`play_gong`) und
+  die Fragen an ein Item, die es im Programm schon gab (`item_category`,
+  `mod_blocks`, `req_level` …).
+
+Was ein Modul weiterhin nicht kann: selbst ins Netz gehen, eigene
+Bibliotheken mitbringen und eine zweite Lese-Taste neben der des Delve-Rings
+gleichzeitig halten (`wants_key` gibt sie weiter). Das Erste ist Absicht
+(§4.87), das Zweite liegt an PyInstaller (§4.88).
+
 ## 5. UI-Konzept (Hauptfenster)
 
 Ein Hauptfenster: Navigation links (Charaktere + Stash getrennt), Items

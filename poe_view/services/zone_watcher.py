@@ -487,6 +487,8 @@ class ZoneWatcher(QObject):
     izaro_defeated = Signal(object)
     # Levelaufstieg: (Name, neuer Level) — §_LEVEL_LINE.
     level_up = Signal(str, int)
+    # Alle neuen Zeilen, wie sie dastehen, für die Extras (§4.93).
+    lines_read = Signal(list)
 
     # Wie weit ``_read_back`` vor die Startposition schaut. Zwischen der
     # Kennungs-Zeile und "You have entered" liegen ein paar hundert Bytes
@@ -600,7 +602,9 @@ class ZoneWatcher(QObject):
             f.seek(self._position)
             new_bytes = f.read()
             self._position = f.tell()
-        for line in new_bytes.decode("utf-8", errors="replace").splitlines():
+        zeilen = new_bytes.decode("utf-8", errors="replace").splitlines()
+        self.lines_read.emit(zeilen)
+        for line in zeilen:
             instance = _INSTANCE_LINE.search(line)
             if instance:
                 self.last_instance_id = instance.group(1)

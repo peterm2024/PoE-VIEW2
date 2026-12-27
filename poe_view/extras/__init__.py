@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from PySide6.QtCore import QSettings
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QWidget
 
 from poe_view import config
@@ -74,15 +75,42 @@ class ExtraContext:
     # der zweite für viele Zeitpunkte gerufen wird; "" und 0 = unbekannt.
     league_lookup: Callable[[], Callable[[datetime], str]] = lambda: lambda at: ""
     level_lookup: Callable[[], Callable[[datetime], int]] = lambda: lambda at: 0
+    # Mit den Lieferungen in Kingsmarch (§4.93), auf Vorrat für weitere Module:
+    # der Charakter, der gerade spielt, wie ``character_level``.
+    character_name: Callable[[], str] = lambda: ""
+    # Seine Items beim nächsten Mal mitholen; die Antwort kommt über
+    # ``ExtraListener.items_updated``. ``False`` = gerade nicht möglich (Pause,
+    # nicht angemeldet, Grenze der API erreicht).
+    request_items: Callable[[], bool] = lambda: False
+    # Das Bild eines Items, ``None`` solange es nicht geladen ist.
+    item_picture: Callable[[Item], QPixmap | None] = lambda item: None
+    # Eine Webseite öffnen, wie die Nachschlage-Links des Hauptfensters.
+    open_link: Callable[[str], None] = lambda url: None
+    # Eine Zeile in die Statusleiste des Hauptfensters.
+    show_status: Callable[[str], None] = lambda text: None
 
 
 class ZoneChange(NamedTuple):
     """Eine Zone wurde betreten. ``area_id`` wie in der Client.txt
-    ("3_Labyrinth_boss_2"), "" wenn sie keine nennt."""
+    ("3_Labyrinth_boss_2"), "" wenn sie keine nennt; ``level`` ist das der
+    Monster, 0 = unbekannt."""
 
     name: str
     area_id: str
     previous_area_id: str
+    level: int = 0
+
+
+class ItemsUpdate(NamedTuple):
+    """Die Items eines Charakters kamen frisch von GGG, getragene und die im
+    Inventar (``inventoryId`` "MainInventory"). ``previous`` ist der Stand
+    davor, ``None`` beim ersten Abruf seit dem Start: Der davor kann Wochen alt
+    sein. Neue Stände gibt GGG fast nur beim Zonenwechsel heraus."""
+
+    character: str
+    league: str
+    items: list[Item]
+    previous: list[Item] | None
 
 
 class XpGain(NamedTuple):
@@ -106,6 +134,12 @@ class ExtraListener:
         """Nachdem das Hauptfenster selbst fertig ist."""
 
     def xp_gained(self, context: ExtraContext, gain: XpGain) -> None: ...
+
+    def items_updated(self, context: ExtraContext, update: ItemsUpdate) -> None: ...
+
+    def log_lines(self, context: ExtraContext, lines: list[str]) -> None:
+        """Neue Zeilen der Client.txt, unverändert und vor allen anderen
+        Ereignissen, die aus ihnen folgen."""
 
     def level_up(self, context: ExtraContext) -> None:
         """Des eigenen Charakters; das Level sagt ``character_level``."""

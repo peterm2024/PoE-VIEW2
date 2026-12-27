@@ -13043,12 +13043,80 @@ def test_a_module_hears_of_every_zone_with_the_one_before(
         _betritt_mit_seed(win, "Estate Path", "3_Labyrinth_OH_straight", 68, "a")
         _betritt_mit_seed(win, "Karui Shores", "2_11_endgame_town", 69, "1")
         assert [tuple(z) for z, in mithoerer.nur("zone_changed")] == [
-            ("Estate Path", "3_Labyrinth_OH_straight", "Labyrinth_Airlock"),
-            ("Karui Shores", "2_11_endgame_town", "3_Labyrinth_OH_straight")]
+            ("Estate Path", "3_Labyrinth_OH_straight", "Labyrinth_Airlock", 68),
+            ("Karui Shores", "2_11_endgame_town", "3_Labyrinth_OH_straight", 69)]
         # Auch wenn gerade nicht aktualisiert werden darf.
         monkeypatch.setattr(win, "_event_refresh_blocked", lambda: True)
         _betritt_mit_seed(win, *_PLAZA)
         assert len(mithoerer.nur("zone_changed")) == 3
+    finally:
+        _schliessen(win)
+
+
+def test_a_module_hears_of_new_items_but_not_of_an_old_state(qapp, monkeypatch, mithoerer) -> None:
+    """Der Stand vor dem ersten Abruf stammt aus der Datei und kann Wochen
+    alt sein: Daran darf kein Modul "neu" ablesen."""
+    win, _gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
+    try:
+        win._all_characters = [Character(id="1", name="WitchOfPeter", league="Covens",
+                                         **{"class": "Witch", "level": 90})]
+        alt, neu = ([Item(id=i, typeLine="Gold Ring", baseType="Gold Ring", inventoryId="MainInventory")]
+                    for i in ("a", "b"))
+        win._character_items["WitchOfPeter"] = alt
+        win._on_character_items("WitchOfPeter", alt, silent=True)
+        win._on_character_items("WitchOfPeter", neu, silent=True)
+        erst, dann = (u for u, in mithoerer.nur("items_updated"))
+        assert (erst.character, erst.league, erst.previous) == ("WitchOfPeter", "Covens", None)
+        assert [i.id for i in dann.items] == ["b"] and [i.id for i in dann.previous] == ["a"]
+    finally:
+        _schliessen(win)
+
+
+def test_a_module_gets_every_line_before_the_event_it_causes(qapp, tmp_path, mithoerer) -> None:
+    log = tmp_path / "Client.txt"
+    log.write_text("", encoding="utf-8")
+    win = MainWindow()
+    try:
+        win._apply_zone_watcher_config(True, str(log))
+        zeilen = ['2026/12/18 00:49:23 1 c [DEBUG Client 1] Generating level 70 area "Probe" with seed 9',
+                  "2026/12/18 00:49:23 1 c [INFO Client 1] : You have entered Probe Field.",
+                  "2026/12/18 00:49:24 1 c [INFO Client 1] Somebody: Hello"]
+        with log.open("a", encoding="utf-8") as datei:
+            datei.write("\n".join(zeilen) + "\n")
+        win._zone_watcher.check_now()
+        namen = [e[0] for e in mithoerer.ereignisse]
+        assert namen.index("log_lines") < namen.index("zone_changed")
+        assert mithoerer.nur("log_lines") == [(zeilen,)]
+        assert mithoerer.nur("zone_changed")[0][0].level == 70
+    finally:
+        _schliessen(win)
+
+
+def test_a_module_may_ask_for_the_items_of_who_is_playing(qapp, monkeypatch) -> None:
+    """Nur, wenn sie nicht ohnehin kommen, nicht im Pause-Modus und nicht
+    beliebig oft."""
+    win, _gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
+    try:
+        auftraege, zu = [], [False]
+        monkeypatch.setattr(win.worker, "submit", auftraege.append)
+        monkeypatch.setattr(win, "_event_refresh_blocked", lambda: zu[0])
+        monkeypatch.setattr(win, "_trigger_budget_spent", lambda: False)
+        monkeypatch.setattr(win, "_active_character_name", lambda: "WitchOfPeter")
+        win._read_only = False
+        bitten = win._extra_context().request_items
+        win._pinned_character = "WitchOfPeter"
+        assert bitten() and auftraege == []                 # kommt von selbst
+        win._pinned_character = ""
+        zu[0] = True
+        assert not bitten() and auftraege == []
+        zu[0] = False
+        assert bitten() and not bitten()                    # gleich noch einmal
+        assert [(a.name, a.pinned) for a in auftraege] == [("WitchOfPeter", True)]
+        win._extra_items_at -= win._EXTRA_ITEMS_GAP_S
+        assert bitten() and len(auftraege) == 2
+        monkeypatch.setattr(win, "_active_character_name", lambda: "")
+        win._extra_items_at -= win._EXTRA_ITEMS_GAP_S
+        assert not bitten()
     finally:
         _schliessen(win)
 

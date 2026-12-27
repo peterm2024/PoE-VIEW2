@@ -18,10 +18,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from poe_view import config
-from poe_view.api.models import Item
+from poe_view.api.models import (Item, get_property_value, is_map, item_category, map_tier,
+                                 mod_blocks, req_attribute, req_level)
 from poe_view.api.ninja import PriceIndex
-from poe_view.extras import (Extra, ExtraContext, ExtraListener, ExtraSwitch, ItemPlace, XpGain,
-                             ZoneChange, key_wanted, settings, switch_on)
+from poe_view.extras import (Extra, ExtraContext, ExtraListener, ExtraSwitch, ItemPlace, ItemsUpdate,
+                             XpGain, ZoneChange, key_wanted, settings, switch_on)
 from poe_view.services.account_files import path as account_file
 from poe_view.services.atlas import AtlasPoint
 from poe_view.services.atlas import tier_of as atlas_tier
@@ -34,6 +35,7 @@ from poe_view.services.experience import experience_multiplier
 from poe_view.services.kills_log import parse_kills
 from poe_view.services.league_log import EARLIER_SUFFIX as EARLIER_LEAGUES
 from poe_view.services.league_log import UNKNOWN as UNKNOWN_LEAGUE
+from poe_view.services.passive_tree import is_ruthless_league
 from poe_view.services.season_log import Season, season_at
 from poe_view.services.season_log import load as load_seasons
 from poe_view.services.text_recognition import (Recognizer, Word, keep_image, recognize, scaled,
@@ -58,6 +60,7 @@ from poe_view.ui.image_export import LONG_SIDE, file_name, save_widget_image
 from poe_view.ui.item_location import place_text, search_text
 from poe_view.ui.item_location import tooltip_html as place_tooltip
 from poe_view.ui.item_table import format_chaos_value
+from poe_view.ui.kills_reminder import play_gong
 from poe_view.ui.kills_reminder import target_screen as game_screen
 from poe_view.ui.taskbar import show_in_taskbar
 from poe_view.ui.theme import DASH_BAD as BAD_COLOR
@@ -81,13 +84,13 @@ __all__ = [
     # Das Modul selbst
     "Extra", "ExtraContext", "ExtraSwitch", "ItemPlace", "settings", "switch_on",
     # Im Hintergrund
-    "ExtraListener", "XpGain", "ZoneChange",
+    "ExtraListener", "ItemsUpdate", "XpGain", "ZoneChange",
     # Speichern
     "account_file", "data_dir", "write_json", "keep_image",
     # Bildschirm und Taste
     "LEFT_OF_ONE", "GlobalHotkey", "KeyDialog", "cursor_in_game", "game_is_foreground",
     "game_screen", "game_to_screen", "grab_game_window", "hide_from_capture", "key_label",
-    "key_wanted", "send_kills",
+    "key_wanted", "play_gong", "send_kills",
     # Ziffern und Wörter auf einem Bild
     "Recognizer", "Word", "blobs", "can_read_text", "digit", "mask", "read_number", "recognize",
     "scaled", "with_margin",
@@ -97,12 +100,16 @@ __all__ = [
     # Items, Preise, Dust
     "Dust", "Item", "PriceIndex", "dust_for", "explain_dust", "format_chaos_value",
     "place_text", "place_tooltip", "search_text",
+    # Was ein Item ist und kann
+    "get_property_value", "is_map", "item_category", "map_tier", "mod_blocks", "req_attribute",
+    "req_level",
     # Zonen, Atlas, Seasons
     "DELVE_SERIES", "EARLIER_LEAGUES", "MAP_CATEGORY", "UNKNOWN_LEAGUE", "AtlasPoint",
     "LeagueStats", "Season", "ZoneRecord", "atlas_tier", "experience_multiplier",
-    "format_duration", "load_seasons", "season_at", "xp_per_hour_text",
+    "format_duration", "is_ruthless_league", "load_seasons", "season_at", "xp_per_hour_text",
     # Aussehen
     "BAD_COLOR", "GOOD_COLOR", "LONG_SIDE", "PLACEHOLDER", "RARITY_COLORS", "TILE_BAD",
-    "TILE_GOOD", "TILE_OK", "TILE_WARN", "FilterHeader", "Tile", "TileRow", "blend", "expression_matches", "file_name", "remember_window", "save_widget_image",
+    "TILE_GOOD", "TILE_OK", "TILE_WARN", "FilterHeader", "Tile", "TileRow", "blend",
+    "expression_matches", "file_name", "remember_window", "save_widget_image",
     "short_number", "show_in_taskbar", "tone_color",
 ]

@@ -608,7 +608,9 @@ def item_category(item: Item) -> str | None:
     for suffix, category in _BASETYPE_CATEGORIES:
         if base.endswith(suffix):
             return category
-    if any(p.name in DEFENCE_PROPERTIES for p in item.properties):
+    # "Ward" nur hier: Nach ``DEFENCE_PROPERTIES`` fragt auch die Umstellung
+    # alter Mod-Sammlungen (§legacy_category), und die kannte es nie.
+    if any(p.name in DEFENCE_PROPERTIES or p.name == "Ward" for p in item.properties):
         for suffix, category in ARMOUR_SUFFIX_CATEGORIES:
             if base.endswith(suffix):
                 return category

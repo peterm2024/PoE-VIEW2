@@ -79,7 +79,7 @@ def test_the_base_listener_accepts_every_event() -> None:
     """Sonst bräche ein neues Ereignis alle Module, die es nicht kennen."""
     basis = ExtraListener()
     for name in ("zone_changed", "xp_gained", "level_up", "kills_reported", "izaro_defeated",
-                 "switched", "counts_kills"):
+                 "switched", "counts_kills", "items_updated", "log_lines"):
         anzahl = len(inspect.signature(getattr(basis, name)).parameters)
         assert not getattr(basis, name)(*[None] * anzahl)
 

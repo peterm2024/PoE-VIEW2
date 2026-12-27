@@ -815,6 +815,7 @@ class MainWindow(QMainWindow):
         self._kills_last_seed = ""
         self._kills_popup = None
         self._find_overlay = None           # §_show_good_find_overlay
+        self._extra_items_at = float("-inf")        # §_request_items_for_extra
         # GO-Knopf für /kills (§go_button): je Sitzung bewusst einzuschalten,
         # deshalb nicht in den Einstellungen gespeichert.
         self._go_session = False
@@ -5767,6 +5768,9 @@ class MainWindow(QMainWindow):
         # die Meldung sonst sofort.
         self._announce_good_find(funde)
         self._show_good_find_overlay(name, funde)
+        extras.tell("items_updated", self._extra_context(), extras.ItemsUpdate(
+            name, next((c.league or "" for c in self._all_characters if c.name == name), ""),
+            items, None if stale_baseline else previous_items))
 
     def _on_character_paperdoll_requested(self, char: Character) -> None:
         """Doppelklick auf einen Charakter (ToDo.md: "Doppelklick auf einen
@@ -7525,6 +7529,8 @@ class MainWindow(QMainWindow):
         self._zone_watcher.izaro_defeated.connect(
             lambda at: extras.tell("izaro_defeated", self._extra_context(), at))
         self._zone_watcher.level_up.connect(self._on_level_up)
+        self._zone_watcher.lines_read.connect(
+            lambda zeilen: extras.tell("log_lines", self._extra_context(), zeilen))
         # Dreimal wird hier die Client.txt gelesen — im Startfenster (§4.64)
         # je ein Drittel des Balkens.
         self._seed_running_stay(resolved)
@@ -7683,7 +7689,7 @@ class MainWindow(QMainWindow):
         verlauf = self._zone_stays
         extras.tell("zone_changed", self._extra_context(), extras.ZoneChange(
             zone_name, verlauf[-1].area_id or "",
-            (verlauf[-2].area_id or "") if len(verlauf) >= 2 else ""))
+            (verlauf[-2].area_id or "") if len(verlauf) >= 2 else "", verlauf[-1].level))
 
     def _zone_caption(self, zone_name: str) -> str:
         """"Chateau (Lv 68 · 14% XP)" — was in der Toolbar steht.
@@ -7932,7 +7938,32 @@ class MainWindow(QMainWindow):
             price_index=self._price_index_of,
             is_legacy=lambda item: self._legacy_of(item) is not None,
             current_area=self._current_area_id,
-            league_lookup=self._league_lookup_now, level_lookup=self._level_lookup_now)
+            league_lookup=self._league_lookup_now, level_lookup=self._level_lookup_now,
+            character_name=self._active_character_name,
+            request_items=self._request_items_for_extra,
+            item_picture=self.table_model.pixmap_for,
+            open_link=self._open_tool_url, show_status=self._on_status)
+
+    # So oft höchstens holt ein Modul den spielenden Charakter: Diese Abrufe
+    # zählen nicht zum Takt (§FetchCharacterItemsJob.pinned).
+    _EXTRA_ITEMS_GAP_S = 20.0
+
+    def _request_items_for_extra(self) -> bool:
+        """Ein Modul braucht die Items des Charakters, der gerade spielt
+        (§4.93). Den gezeigten und den angepinnten holt der Zonenwechsel
+        ohnehin, ein zweiter Abruf brächte nichts."""
+        name = self._active_character_name()
+        if not name or self._read_only or self._event_refresh_blocked():
+            return False
+        if name == self._pinned_character or (name == self._current_character_name
+                                              and self._current_stash_id is None):
+            return True
+        jetzt = time.monotonic()
+        if jetzt - self._extra_items_at < self._EXTRA_ITEMS_GAP_S or self._trigger_budget_spent():
+            return False
+        self._extra_items_at = jetzt
+        self.worker.submit(FetchCharacterItemsJob(name, pinned=True))
+        return True
 
     def _current_area_id(self) -> str:
         return self._zone_stays[-1].area_id if self._zone_stays else ""

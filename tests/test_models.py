@@ -368,6 +368,13 @@ def test_item_category_ringmail_is_body_armour_not_ring() -> None:
     assert item_category(ringmail) == "Body Armour"
 
 
+def test_item_category_knows_pieces_with_nothing_but_ward() -> None:
+    """Peters Bestand, 2026-12-27: Runic Sabatons ohne Rüstung galten als nichts."""
+    ward = [{"name": "Ward", "values": [["120", 1]], "displayMode": 0}]
+    for basis, art in (("Runic Sabatons", "Boots"), ("Runic Gages", "Gloves"), ("Runic Crest", "Helmet")):
+        assert item_category(Item(typeLine=basis, baseType=basis, properties=ward)) == art
+
+
 def test_item_category_unknown_returns_none() -> None:
     assert item_category(_item("Mirror of Kalandra")) is None
 
