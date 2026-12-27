@@ -41,7 +41,7 @@ from poe_view.services.delve_depth import (base_cost, best_range, depth_range, m
                                            shares)
 from poe_view.services.delve_map import MapStore
 from poe_view.services.delve_ocr import ScreenReading, Supplies
-from poe_view.services.lab_runs import format_duration
+from poe_view.services.duration_text import format_duration
 from poe_view.services.league_log import UNKNOWN
 from poe_view.ui.delve_minimap import MineMapView
 from poe_view.ui.delve_ring import NOTICE_MS, CursorRing, Notice

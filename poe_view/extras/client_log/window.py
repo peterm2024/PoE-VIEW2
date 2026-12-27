@@ -24,9 +24,8 @@ from PySide6.QtGui import QBrush, QColor, QFont, QKeySequence, QPalette, QShortc
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QDialog, QHBoxLayout, QLabel,
                                QLineEdit, QTableView, QVBoxLayout, QWidget)
 
-from poe_view import extras
+from poe_view.extras import api
 from poe_view.extras.client_log.parse import KIND_BY_KEY, KINDS, LogLine, LogTail
-from poe_view.ui.taskbar import show_in_taskbar
 
 COLUMNS = ("Time", "Type", "Text")
 _TIME_COL, _KIND_COL, _TEXT_COL = range(3)
@@ -147,7 +146,7 @@ class ClientLogWindow(QDialog):
         self.setWindowFlags(self.windowFlags()
                             | Qt.WindowType.WindowMaximizeButtonHint
                             | Qt.WindowType.WindowMinimizeButtonHint)
-        show_in_taskbar(self)
+        api.show_in_taskbar(self)
         self.resize(1200, 760)
         self.path = path
         self._tail = LogTail(path)
@@ -244,7 +243,7 @@ class ClientLogWindow(QDialog):
         solange ihre Art eingeschaltet ist."""
         markiert = self._current_line()
         self.model.set_shown(kind, shown)
-        extras.settings().setValue(_HIDDEN_KEY, sorted(k.key for k in KINDS
+        api.settings().setValue(_HIDDEN_KEY, sorted(k.key for k in KINDS
                                                        if k.key not in self.model.shown()))
         if markiert is not None:
             self._select_line(markiert)
@@ -252,7 +251,7 @@ class ClientLogWindow(QDialog):
     @staticmethod
     def _load_hidden() -> set[str] | None:
         """Die zuletzt ausgeschalteten Arten; ``None`` beim ersten Mal."""
-        wert = extras.settings().value(_HIDDEN_KEY)
+        wert = api.settings().value(_HIDDEN_KEY)
         if wert is None:
             return None
         if isinstance(wert, str):        # QSettings liefert eine Einzelliste als str
@@ -299,13 +298,13 @@ class ClientLogWindow(QDialog):
     # --- Fenster --------------------------------------------------------- #
 
     def _restore_geometry(self) -> None:
-        wert = extras.settings().value(_GEOMETRY_KEY)
+        wert = api.settings().value(_GEOMETRY_KEY)
         if isinstance(wert, str) and wert:
             self.restoreGeometry(QByteArray.fromBase64(wert.encode("ascii")))
 
     def done(self, result: int) -> None:
         """Schließen: nicht mehr nachlesen, Fenster merken."""
         self._timer.stop()
-        extras.settings().setValue(_GEOMETRY_KEY,
+        api.settings().setValue(_GEOMETRY_KEY,
                                    bytes(self.saveGeometry().toBase64()).decode("ascii"))
         super().done(result)

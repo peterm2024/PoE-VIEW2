@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from shiboken6 import isValid
 
-from poe_view.extras import Extra, ExtraContext
+from poe_view.extras.api import Extra, ExtraContext
 
 _window = None
 
@@ -62,4 +62,5 @@ EXTRA = Extra(
                 "when disenchanted, next to its price, and which recruits are worth their wage",
     open=open_window,
     close=close_window,
+    wants_key=wants_key,
 )

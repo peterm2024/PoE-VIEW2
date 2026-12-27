@@ -28,8 +28,8 @@ from typing import NamedTuple
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QImage
 
+from poe_view.extras.api import blobs, digit
 from poe_view.extras.kingsmarch.worker_patterns import JOB_PATTERNS, RANK_PATTERNS
-from poe_view.services import delve_digits
 
 JOBS = ("Mining", "Smelting", "Farming", "Shipping", "Disenchanting", "Mapping")
 RANKS = ("I", "II", "III", "IV", "V")
@@ -197,7 +197,7 @@ def _zahl_bei(g: _Grau, feld: QRect, schwelle: int, lohn: bool) -> int | None:
     maske = [[int(g(xx, yy) < schwelle) for xx in range(feld.left(), feld.right() + 1)]
              for yy in range(feld.top(), feld.bottom() + 1)]
     teile, reste = [], []
-    for fleck in delve_digits._flecken(maske):
+    for fleck in blobs(maske):
         xs, ys = [p[0] for p in fleck], [p[1] for p in fleck]
         hoch = max(ys) - min(ys) + 1
         if hoch >= 8:
@@ -216,7 +216,7 @@ def _zahl_bei(g: _Grau, feld: QRect, schwelle: int, lohn: bool) -> int | None:
         zeichen = [[0] * (x1 - x0 + 1) for _ in range(y1 - y0 + 1)]
         for px, py in fleck:
             zeichen[py - y0][px - x0] = 1
-        ziffer = delve_digits.digit(zeichen)
+        ziffer = digit(zeichen)
         if ziffer is None or (ziffer == "1" and y1 - y0 + 1 > _EINS_HOECHSTENS):
             return None
         text, ende = text + ziffer, x1

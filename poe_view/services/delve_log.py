@@ -47,7 +47,7 @@ from poe_view.services.atomic_json import write_json
 from poe_view.services.delve_bosses import boss_of
 from poe_view.services.delve_depth import depth_range, monster_level
 from poe_view.services.kills_log import parse_kills
-from poe_view.services.lab_runs import format_duration
+from poe_view.services.duration_text import format_duration
 from poe_view.services.league_log import EARLIER_SUFFIX, UNKNOWN
 from poe_view.services.zone_watcher import (_AREA_LINE, _DEATH_LINE, _LOGIN_MARK, _ZONE_LINE,
                                             _line_time, is_rest_area)

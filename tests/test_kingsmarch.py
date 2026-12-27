@@ -11,8 +11,8 @@ from poe_view import extras
 from poe_view.api.models import Item
 from poe_view.extras import ItemPlace, kingsmarch
 from poe_view.extras.kingsmarch import window as w
-from poe_view.extras.kingsmarch.dust import corrupted_implicits, dust_for, explain, identity
-from poe_view.extras.kingsmarch.dust_table import BASE_IMPLICITS, UNIQUES
+from poe_view.services.dust import corrupted_implicits, dust_for, explain, identity
+from poe_view.services.dust_table import BASE_IMPLICITS, UNIQUES
 
 
 def _u(name: str = "Tabula Rasa", basis: str = "Simple Robe", ilvl: int = 84, **mehr) -> Item:

@@ -19,11 +19,8 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QLabel, QMenu, Q
 from poe_view.extras.atlas import labels, model
 from poe_view.extras.atlas.layouts import (KIND_LABELS, LAYOUTS, MAP, SLOT, UNIQUE, ENCOUNTER,
                                            LEAGUE, Layout)
-from poe_view.services import season_log
-from poe_view.services.lab_runs import format_duration
-from poe_view.ui.image_export import LONG_SIDE, file_name, save_widget_image
-from poe_view.ui.taskbar import show_in_taskbar
-from poe_view.ui.zone_table import xp_per_hour_text
+from poe_view.extras.api import (LONG_SIDE, file_name, format_duration, load_seasons,
+                                 save_widget_image, show_in_taskbar, xp_per_hour_text)
 
 _SKALA = 1.6
 _RAND = 20                      # um alles, Namen eingeschlossen
@@ -329,7 +326,7 @@ class AtlasWindow(QDialog):
     def __init__(self, load: Callable[[], tuple[list, list | None]],
                  current_league: Callable[[], str] = lambda: "",
                  character_level: Callable[[], int] = lambda: 0,
-                 seasons: Callable[[], list] = season_log.load,
+                 seasons: Callable[[], list] = load_seasons,
                  parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Atlas")

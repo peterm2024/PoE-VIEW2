@@ -14,11 +14,26 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QAbstractNativeEventFilter, QCoreApplication, QPoint, QRect, Qt
 from PySide6.QtGui import QCursor, QGuiApplication, QImage, QKeySequence
-from PySide6.QtWidgets import QDialog, QLabel, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QLabel, QVBoxLayout, QWidget
 
 from poe_view.ui import kills_reminder
 
 log = logging.getLogger(__name__)
+
+_WDA_EXCLUDEFROMCAPTURE = 0x11
+
+
+def hide_from_capture(fenster: QWidget) -> bool:
+    """Das Fenster ist zu sehen, fehlt aber auf jeder Aufnahme: Ring und
+    Rückmeldung sollen keine Zahl verdecken. Ab Windows 10 2004; klappt es
+    nicht, liegt der Ring eben mit im Bild."""
+    if sys.platform != "win32" or QGuiApplication.platformName() != "windows":
+        return False
+    import ctypes
+    from ctypes import wintypes
+    setzen = ctypes.windll.user32.SetWindowDisplayAffinity
+    setzen.argtypes = [wintypes.HWND, wintypes.DWORD]
+    return bool(setzen(int(fenster.winId()), _WDA_EXCLUDEFROMCAPTURE))
 
 
 def grab_game_window(bereich: Callable[[int, int], QRect] | None = None) -> QImage | None:

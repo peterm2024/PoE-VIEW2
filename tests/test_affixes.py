@@ -9,7 +9,7 @@ import pytest
 from PySide6.QtCore import Qt
 
 from poe_view.api.models import Item
-from poe_view.extras.kingsmarch.dust import dust_cell, rare_dust
+from poe_view.services.dust import dust_cell, rare_dust
 from poe_view.services import affixes as af
 from poe_view.ui.item_table import DUST_COL, NUMERIC_SORT_ROLE, ItemFilterProxy, ItemTableModel
 

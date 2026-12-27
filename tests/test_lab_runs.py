@@ -8,6 +8,7 @@ import pytest
 
 from poe_view import config
 from poe_view.services import lab_runs as lr
+from poe_view.services.duration_text import format_duration
 from poe_view.services.zone_watcher import ZoneStay, ZoneWatcher
 
 _TAG = datetime(2026, 12, 18, 0, 0, 0)
@@ -111,7 +112,7 @@ def test_best_recent_and_rank() -> None:
     runs = (lr.runs_from_stays(_ein_run(0), [_t(5, 1)])        # 4:41
             + lr.runs_from_stays(_ein_run(10), [_t(14, 0)])    # 3:40
             + lr.runs_from_stays(_ein_run(20), [_t(25, 30)]))  # 5:10
-    assert [lr.format_duration(r.seconds) for r in lr.best(runs, lr.MERCILESS)] == \
+    assert [format_duration(r.seconds) for r in lr.best(runs, lr.MERCILESS)] == \
         ["3:40", "4:41", "5:10"]
     assert [r.started for r in lr.recent(runs, lr.MERCILESS)] == [_t(20, 20), _t(10, 20), _t(0, 20)]
     assert [lr.rank(runs, r) for r in runs] == [2, 1, 3]
@@ -119,9 +120,9 @@ def test_best_recent_and_rank() -> None:
 
 
 def test_format_duration() -> None:
-    assert lr.format_duration(281) == "4:41"
-    assert lr.format_duration(59.6) == "1:00"
-    assert lr.format_duration(3725) == "1:02:05"
+    assert format_duration(281) == "4:41"
+    assert format_duration(59.6) == "1:00"
+    assert format_duration(3725) == "1:02:05"
 
 
 def _log_mit_run(pfad) -> None:
@@ -144,7 +145,7 @@ def test_the_whole_log_gives_the_run(tmp_path) -> None:
     _log_mit_run(log)
     runs = lr.lab_runs(log)
     assert len(runs) == 1
-    assert lr.format_duration(runs[0].seconds) == "4:41"
+    assert format_duration(runs[0].seconds) == "4:41"
     assert runs[0].ended == datetime(2026, 12, 18, 0, 49, 23)
 
 
@@ -158,7 +159,7 @@ def test_best_times_survive_a_cleared_client_txt(tmp_path) -> None:
     wieder = lr.refresh(log, "TestAccount#1234")
     assert len(wieder) == 1
     assert wieder[0].splits[-1] == lr.Split("3_Labyrinth_boss_2_end_#", "Aspirant's Trial", 18.0)
-    assert lr.format_duration(wieder[0].seconds) == "4:41"
+    assert format_duration(wieder[0].seconds) == "4:41"
 
 
 def test_the_watcher_reports_izaros_death_with_its_time(tmp_path, qapp) -> None:

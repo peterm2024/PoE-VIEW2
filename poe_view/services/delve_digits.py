@@ -71,7 +71,7 @@ def mask(bild: QImage, stelle: QRect, gold: bool = False) -> Bitmap:
              for x in range(teil.width())] for y in range(teil.height())]
 
 
-def _flecken(m: Bitmap) -> list[list[tuple[int, int]]]:
+def blobs(m: Bitmap) -> list[list[tuple[int, int]]]:
     """Zusammenhängende Flecken, Nachbarn auch über Eck."""
     hoehe = len(m)
     breite = len(m[0]) if hoehe else 0
@@ -108,7 +108,7 @@ def glyphs(m: Bitmap, schrift: float) -> list[Bitmap]:
     nur die "8" — die gefährlichste Fehllesung, eine verlorene erste
     Ziffer."""
     teile = []
-    for fleck in _flecken(m):
+    for fleck in blobs(m):
         xs = [p[0] for p in fleck]
         ys = [p[1] for p in fleck]
         hoch, breit = max(ys) - min(ys) + 1, max(xs) - min(xs) + 1
@@ -205,7 +205,7 @@ def read_supply(bild: QImage, faktor: float) -> str | None:
     sonst nichts Weißes; was nicht als Zeichen dieser Zahl durchgeht, macht
     sie deshalb ungültig, statt übergangen zu werden wie in ``glyphs``."""
     teile = []
-    for fleck in _flecken(mask(bild, bild.rect())):
+    for fleck in blobs(mask(bild, bild.rect())):
         xs, ys = [p[0] for p in fleck], [p[1] for p in fleck]
         if max(ys) - min(ys) + 1 >= _VORRAT_ZEICHEN * faktor:
             teile.append((min(xs), max(xs), min(ys), max(ys), fleck))

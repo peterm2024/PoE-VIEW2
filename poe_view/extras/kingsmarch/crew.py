@@ -28,11 +28,10 @@ from typing import Any, NamedTuple
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRect, Qt
 from PySide6.QtGui import QImage
 
-from poe_view import config
+from poe_view.extras.api import data_dir, write_json
 from poe_view.extras.kingsmarch import recruits as r
 from poe_view.extras.kingsmarch.recruits import Recruit, Sheet, Skill
 from poe_view.extras.kingsmarch.workers import Workers
-from poe_view.services.atomic_json import write_json
 
 log = logging.getLogger(__name__)
 
@@ -124,7 +123,7 @@ def _png(bild: QImage) -> str:
 
 def crew_path() -> Path:
     """Als Funktion, damit die Testfixture greift."""
-    return config.APP_DATA_DIR / "kingsmarch-workers.json"
+    return data_dir() / "kingsmarch-workers.json"
 
 
 def _lesen() -> dict[str, Any] | None:

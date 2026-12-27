@@ -23,6 +23,7 @@ from poe_view.extras.kingsmarch.recruits import Recruit, Skill
 from poe_view.extras.kingsmarch.worker_patterns import (JOB_PATTERNS, ORE_NAME_PATTERNS,
                                                          ORE_TITLE_PATTERNS, RANK_PATTERNS,
                                                          STATION_PATTERNS)
+from poe_view.extras import api
 from poe_view.services import delve_digits, delve_ocr
 from poe_view.ui import game_capture as gc
 from poe_view.ui.theme import DASH_OK
@@ -475,10 +476,10 @@ def welt(qapp, monkeypatch):
     stand = {"area": rp.AREA_ID, "vorn": True, "maus": False, "bild": _bild(ZEILEN)}
     _Taste.belegt, _Taste.fremd = [], ""
     monkeypatch.setattr(rp, "GlobalHotkey", _Taste)
-    monkeypatch.setattr(gc, "game_is_foreground", lambda: stand["vorn"])
-    monkeypatch.setattr(gc, "game_to_screen", lambda rechteck: rechteck)
+    monkeypatch.setattr(api, "game_is_foreground", lambda: stand["vorn"])
+    monkeypatch.setattr(api, "game_to_screen", lambda rechteck: rechteck)
     monkeypatch.setattr(rp, "left_button_down", lambda: stand["maus"])
-    monkeypatch.setattr(gc, "grab_game_window", lambda bereich=None: stand["bild"])
+    monkeypatch.setattr(api, "grab_game_window", lambda bereich=None: stand["bild"])
     return stand
 
 

@@ -24,12 +24,12 @@ from typing import NamedTuple
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QImage
 
+from poe_view.extras.api import blobs, digit
 from poe_view.extras.kingsmarch import recruits as r
 from poe_view.extras.kingsmarch.output import NOTHING, ORES, UNKNOWN
 from poe_view.extras.kingsmarch.recruits import Recruit, Skill
 from poe_view.extras.kingsmarch.worker_patterns import (ORE_NAME_PATTERNS, ORE_TITLE_PATTERNS,
                                                              STATION_PATTERNS)
-from poe_view.services import delve_digits
 
 MAX_CARDS = 6                   # so viele zeigt jede Liste auf einmal
 # Vom Strich zwischen Name und Symbolen aus; der steht im Bild rechts bzw.
@@ -159,7 +159,7 @@ def _vorrat(g: r._Grau, x: int, mitte: int, breite: int, hoehe: int) -> str:
     maske = [[int(g(x + dx, mitte - hoehe // 2 + dy) < r._TINTE) for dx in range(breite)]
              for dy in range(hoehe)]
     text = ""
-    for fleck in sorted(delve_digits._flecken(maske), key=lambda f: min(p[0] for p in f)):
+    for fleck in sorted(blobs(maske), key=lambda f: min(p[0] for p in f)):
         x0, y0 = (min(p[i] for p in fleck) for i in (0, 1))
         w, h = (max(p[i] for p in fleck) - o + 1 for i, o in ((0, x0), (1, y0)))
         if h < 5:
@@ -167,7 +167,7 @@ def _vorrat(g: r._Grau, x: int, mitte: int, breite: int, hoehe: int) -> str:
         zeichen = [[0] * w for _ in range(h)]
         for px, py in fleck:
             zeichen[py - y0][px - x0] = 1
-        text += (delve_digits.digit(zeichen) if w <= 15 and h <= 18 else None) or "?"
+        text += (digit(zeichen) if w <= 15 and h <= 18 else None) or "?"
     return text
 
 

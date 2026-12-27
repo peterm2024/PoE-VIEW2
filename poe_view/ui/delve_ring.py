@@ -37,6 +37,7 @@ from PySide6.QtCore import QPoint, QPointF, Qt, QTimer
 from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
+from poe_view.ui.game_capture import hide_from_capture
 from poe_view.ui.theme import DASH_BAD, DASH_OK
 
 log = logging.getLogger(__name__)
@@ -44,20 +45,6 @@ log = logging.getLogger(__name__)
 RING_PX = 76
 _FARBE = "#5adcff"
 NOTICE_MS = 5500
-_WDA_EXCLUDEFROMCAPTURE = 0x11
-
-
-def hide_from_capture(fenster: QWidget) -> bool:
-    """Das Fenster ist zu sehen, fehlt aber auf jeder Aufnahme: Ring und
-    Rückmeldung sollen keine Zahl verdecken. Ab Windows 10 2004; klappt es
-    nicht, liegt der Ring eben mit im Bild."""
-    if sys.platform != "win32" or QGuiApplication.platformName() != "windows":
-        return False
-    import ctypes
-    from ctypes import wintypes
-    setzen = ctypes.windll.user32.SetWindowDisplayAffinity
-    setzen.argtypes = [wintypes.HWND, wintypes.DWORD]
-    return bool(setzen(int(fenster.winId()), _WDA_EXCLUDEFROMCAPTURE))
 
 
 def paint_now(fenster: QWidget) -> None:

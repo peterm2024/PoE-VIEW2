@@ -11,7 +11,7 @@ from __future__ import annotations
 from PySide6.QtWidgets import QMessageBox
 from shiboken6 import isValid
 
-from poe_view.extras import Extra, ExtraContext
+from poe_view.extras.api import Extra, ExtraContext
 
 _window = None
 

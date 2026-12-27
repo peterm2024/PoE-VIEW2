@@ -20,18 +20,12 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDial
                                QHBoxLayout, QLabel, QMenu, QPushButton, QTableView, QTabWidget,
                                QVBoxLayout, QWidget)
 
-from poe_view import extras
-from poe_view.api.models import Item
-from poe_view.api.ninja import PriceIndex
-from poe_view.extras import ItemPlace
+from poe_view.extras import api
+from poe_view.extras.api import (PLACEHOLDER, RARITY_COLORS, Dust, FilterHeader, Item, ItemPlace,
+                                 PriceIndex, dust_for, explain_dust, expression_matches,
+                                 format_chaos_value)
 from poe_view.extras.kingsmarch.crew_panel import CrewPanel
-from poe_view.extras.kingsmarch.dust import Dust, dust_for, explain
 from poe_view.extras.kingsmarch.recruit_panel import RecruitPanel
-from poe_view.ui import item_location
-from poe_view.ui.column_filter import PLACEHOLDER, FilterHeader, expression_matches
-from poe_view.ui.item_table import format_chaos_value
-from poe_view.ui.taskbar import show_in_taskbar
-from poe_view.ui.theme import RARITY_COLORS
 
 COLUMNS = ("Name", "Base", "iLvl", "Qual.", "Dust", "Value", "Dust per c", "Dust per slot",
            "Copies", "Place")
@@ -135,7 +129,7 @@ class DustModel(QAbstractTableModel):
             return zeile.item.baseType
         if col == PLACE_COL:
             ort = zeile.place
-            return item_location.place_text(ort.item, ort.tab_name, ort.tab_index, ort.stash_type)
+            return api.place_text(ort.item, ort.tab_name, ort.tab_index, ort.stash_type)
         zahl = self.number(zeile, col)
         if zahl is None or (col == QUALITY_COL and not zahl):
             return ""
@@ -160,8 +154,8 @@ class DustModel(QAbstractTableModel):
             return QBrush(QColor(RARITY_COLORS[3]))
         if role == Qt.ItemDataRole.ToolTipRole:
             ort = zeile.place
-            teile = [html.escape(explain(zeile.dust, zeile.item.ilvl)),
-                     item_location.tooltip_html(ort.item, ort.tab_name, ort.tab_index,
+            teile = [html.escape(explain_dust(zeile.dust, zeile.item.ilvl)),
+                     api.place_tooltip(ort.item, ort.tab_name, ort.tab_index,
                                                 ort.stash_type)]
             return "<br>".join(t for t in teile if t)
         return None
@@ -216,7 +210,7 @@ class DustWindow(QDialog):
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)    # FALLSTRICKE #117
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint
                             | Qt.WindowType.WindowMinimizeButtonHint)
-        show_in_taskbar(self)
+        api.show_in_taskbar(self)
         self.resize(1250, 760)
 
         self.model = DustModel()
@@ -279,13 +273,13 @@ class DustWindow(QDialog):
         aufbau.addWidget(self.tabs)
 
         self.refresh()
-        wert = extras.settings().value(_GEOMETRY_KEY)
+        wert = api.settings().value(_GEOMETRY_KEY)
         if isinstance(wert, str) and wert:
             self.restoreGeometry(QByteArray.fromBase64(wert.encode("ascii")))
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.follow)
         self._timer.start(FOLLOW_MS)
-        self.tabs.setCurrentIndex(int(extras.settings().value(_TAB_KEY, 0) or 0))
+        self.tabs.setCurrentIndex(int(api.settings().value(_TAB_KEY, 0) or 0))
         self.recruits.start()
 
     def shown_league(self) -> str:
@@ -374,7 +368,7 @@ class DustWindow(QDialog):
         if not index.isValid():
             return
         item = self.model.rows[self.proxy.mapToSource(index).row()].item
-        text = item_location.search_text(item)
+        text = api.search_text(item)
         menue = QMenu(self)
         menue.addAction(f"Copy search text for the game (Ctrl+F): {text}",
                         lambda: QApplication.clipboard().setText(text))
@@ -383,7 +377,7 @@ class DustWindow(QDialog):
     def done(self, result: int) -> None:
         self._timer.stop()
         self.recruits.stop()
-        extras.settings().setValue(_TAB_KEY, self.tabs.currentIndex())
-        extras.settings().setValue(_GEOMETRY_KEY,
+        api.settings().setValue(_TAB_KEY, self.tabs.currentIndex())
+        api.settings().setValue(_GEOMETRY_KEY,
                                    bytes(self.saveGeometry().toBase64()).decode("ascii"))
         super().done(result)

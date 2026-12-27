@@ -215,14 +215,6 @@ def rank(runs: list[LabRun], run: LabRun) -> int:
     return 1 + sum(1 for r in fertig if r.seconds < run.seconds)
 
 
-def format_duration(sekunden: float) -> str:
-    """"4:42" bzw. "1:02:05" — wie eine Stoppuhr."""
-    gesamt = int(round(sekunden))
-    stunden, rest = divmod(gesamt, 3600)
-    minuten, sek = divmod(rest, 60)
-    return f"{stunden}:{minuten:02d}:{sek:02d}" if stunden else f"{minuten}:{sek:02d}"
-
-
 # --- Ablage: die Bestenliste überlebt eine geleerte Client.txt ---------- #
 #
 # Die Client.txt gehört dem Spiel; wer sie löscht, um Platz zu schaffen,

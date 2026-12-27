@@ -19,7 +19,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from poe_view.services import delve_log as dl
 from poe_view.services.delve_depth import best_range
-from poe_view.services.lab_runs import format_duration
+from poe_view.services.duration_text import format_duration
 from poe_view.ui.theme import blend
 from poe_view.ui.xp_graph import axis_label
 

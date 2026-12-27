@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QGridLayout, QHBoxLayout,
                                QLabel, QPushButton, QVBoxLayout, QWidget)
 
 from poe_view.services import lab_runs as lr
+from poe_view.services.duration_text import format_duration
 from poe_view.services.lab_runs import LabRun
 from poe_view.ui.theme import blend
 
@@ -126,12 +127,12 @@ class BoardContent(QWidget):
         for zeile, run in enumerate(letzte, start=1):
             markiert = highlight is not None and run is highlight
             zelle(_datum(run), zeile, 0, markiert=markiert)
-            zelle(lr.format_duration(run.seconds), zeile, 1, markiert=markiert, rechts=True)
+            zelle(format_duration(run.seconds), zeile, 1, markiert=markiert, rechts=True)
             zelle("◀" if markiert else "", zeile, 2, markiert=markiert)
         for platz, run in enumerate(beste, start=1):
             markiert = highlight is not None and run is highlight
             zelle(f"{platz}.", platz, 3, markiert=markiert, rechts=True)
-            zelle(lr.format_duration(run.seconds), platz, 4, markiert=markiert, rechts=True)
+            zelle(format_duration(run.seconds), platz, 4, markiert=markiert, rechts=True)
             zelle(_datum(run) + ("  ◀" if markiert else ""), platz, 5, markiert=markiert)
         self._raster.setColumnStretch(6, 1)
 
@@ -228,7 +229,7 @@ class LabBoard(_Overlay):
         neu = platz == 1 and anzahl > 1
         self._rahmen((GOLD if neu else BLAU)[_dunkel(self)])
         self._titel.setText(f"{run.difficulty} Labyrinth")
-        self._zeit.setText(lr.format_duration(run.seconds))
+        self._zeit.setText(format_duration(run.seconds))
         self._platz.setText("New best time!" if neu
                             else f"#{platz} of {anzahl}")
         self._hinweis.setStyleSheet(f"color: {_gedimmt(self)};")
@@ -262,7 +263,7 @@ SPLIT_MS = 6_000
 def _abstand(sekunden: float) -> str:
     """"+0:11" / "−0:05" — mit echtem Minuszeichen, wie eine Stoppuhr."""
     vorzeichen = "−" if sekunden < 0 else "+"
-    return vorzeichen + lr.format_duration(abs(sekunden))
+    return vorzeichen + format_duration(abs(sekunden))
 
 
 class ChamberSplit(_Overlay):
@@ -309,7 +310,7 @@ class ChamberSplit(_Overlay):
             andere.remove(seconds)
         dunkel = _dunkel(self)
         self._titel.setText(name)
-        self.zeit.setText(lr.format_duration(seconds))
+        self.zeit.setText(format_duration(seconds))
         if not andere:
             self.vergleich.setText("first time here")
             self.vergleich.setStyleSheet("")
@@ -319,7 +320,7 @@ class ChamberSplit(_Overlay):
             self.vergleich.setStyleSheet(f"color: {GOLD[dunkel]};")
             self._rahmen(GOLD[dunkel])
         else:
-            self.vergleich.setText(f"best {lr.format_duration(min(andere))} · "
+            self.vergleich.setText(f"best {format_duration(min(andere))} · "
                                    f"{_abstand(seconds - min(andere))}")
             self.vergleich.setStyleSheet("")
             self._rahmen(BLAU[dunkel])
@@ -386,7 +387,7 @@ class LabStopwatch(_Overlay):
         if self._start is None:
             return
         self._timer.stop()
-        self.zeit.setText(lr.format_duration((at - self._start).total_seconds()))
+        self.zeit.setText(format_duration((at - self._start).total_seconds()))
         self._rahmen(GOLD[_dunkel(self)])
         QTimer.singleShot(BOARD_MS, self.cancel)
 
@@ -398,7 +399,7 @@ class LabStopwatch(_Overlay):
 
     def tick(self) -> None:
         if self._start is not None:
-            self.zeit.setText(lr.format_duration(
+            self.zeit.setText(format_duration(
                 max(0.0, (datetime.now() - self._start).total_seconds())))
         self.uhr.tick()
 

@@ -20,7 +20,7 @@ from pathlib import Path
 from statistics import median
 from typing import NamedTuple
 
-from poe_view import config
+from poe_view.extras.api import data_dir
 from poe_view.extras.kingsmarch.recruits import Recruit, Skill, work_price
 
 log = logging.getLogger(__name__)
@@ -32,7 +32,7 @@ GOOD_SHARE = 0.75       # billiger als so viele: grün
 def log_path() -> Path:
     """Als Funktion, damit die Testfixture greift. Neben, nicht in ``cache``:
     Was Raulf einmal angeboten hat, kommt nicht wieder."""
-    return config.APP_DATA_DIR / "kingsmarch-recruits.jsonl"
+    return data_dir() / "kingsmarch-recruits.jsonl"
 
 
 def _schluessel(liga: str, r: Recruit) -> tuple:

@@ -5,8 +5,10 @@ Peter, 2026-12-22: Lab und Delve als Plugins? Entschieden wurde gegen
 Download-Plugins (fremder Code zum Ausführen, kaum Größengewinn,
 Versionspflege) und für Module im Programm, je eins in einem eigenen
 Ordner, in den Einstellungen einzeln abschaltbar ("Ja, Module klingen
-gut"). Gebaut wird die Schnittstelle mit dem ersten neuen Extra, nicht auf
-Vorrat — das ist der Client.txt-Viewer (``client_log``).
+gut"). Seit 2026-12-27 sollen sie als eigene Dateien außerhalb der .exe
+liegen können (§4.87, ``extras/api.py``). Gebaut wird die Schnittstelle
+mit dem ersten neuen Extra, nicht auf Vorrat — das ist der
+Client.txt-Viewer (``client_log``).
 
 Was ein Modul heute bekommt, ist genau das, was der Viewer braucht:
 einen Menüeintrag unter Extras, ein Häkchen im Reiter "Extras" der
@@ -85,6 +87,8 @@ class Extra:
     description: str    # Text neben dem Häkchen in den Einstellungen
     open: Callable[[ExtraContext], None]
     close: Callable[[], None]   # beim Abschalten: offene Fenster schließen
+    # Ob die Lese-Taste gerade diesem Modul gehört, nicht dem Delve-Ring.
+    wants_key: Callable[[], bool] = lambda: False
 
 
 def all_extras() -> list[Extra]:
@@ -92,6 +96,12 @@ def all_extras() -> list[Extra]:
     damit PyInstaller sie in die .exe packt (kein Suchen im Ordner)."""
     from poe_view.extras import atlas, client_log, kingsmarch
     return [atlas.EXTRA, kingsmarch.EXTRA, client_log.EXTRA]
+
+
+def key_wanted() -> bool:
+    """Ob gerade irgendein Modul die Lese-Taste braucht. Das Hauptfenster
+    muss dafür kein Modul beim Namen kennen."""
+    return any(extra.wants_key() for extra in all_extras())
 
 
 def settings() -> QSettings:

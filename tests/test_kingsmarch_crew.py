@@ -222,9 +222,9 @@ def test_the_league_you_play_in_is_shown_first(tabelle, liga) -> None:
 
 def test_a_key_press_fills_the_table(monkeypatch) -> None:
     from poe_view.extras.kingsmarch.window import DustWindow
-    from poe_view.ui import game_capture as gc
-    monkeypatch.setattr(gc, "game_is_foreground", lambda: False)
-    monkeypatch.setattr(gc, "game_to_screen", lambda rechteck: rechteck)
+    from poe_view.extras import api
+    monkeypatch.setattr(api, "game_is_foreground", lambda: False)
+    monkeypatch.setattr(api, "game_to_screen", lambda rechteck: rechteck)
     fenster = DustWindow(lambda _l: [], lambda _l: None, lambda: "Covens")
     monkeypatch.setattr(fenster.recruits, "_grab", lambda: _fenster("Smelting", FREI, HIER))
     fenster.recruits.read_now()

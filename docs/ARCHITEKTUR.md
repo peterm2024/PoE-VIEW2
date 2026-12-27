@@ -11472,8 +11472,8 @@ kaum kleiner (Delve und Lab sind rund 5.300 Zeilen von 54 MB, fast alles
 ist Qt und Python); ein Plugin könnte keine Bibliothek mitbringen, die
 die .exe nicht schon hat; und Versionen müssten zueinander passen.
 Stattdessen Module im Programm, je eins in einem eigenen Ordner, einzeln
-abschaltbar (Peter: "Ja, Module klingen gut"). Gebaut wird die
-Schnittstelle mit dem ersten neuen Extra, nicht auf Vorrat — das ist der
+abschaltbar (Peter: "Ja, Module klingen gut"). Seit dem 2026-12-27 ist
+das überholt, siehe §4.87. Gebaut wird die Schnittstelle mit dem ersten neuen Extra, nicht auf Vorrat — das ist der
 Client.txt-Viewer (§4.76.1, Peter: "Dann mach mal das erste Modul").
 
 **Die Schnittstelle ist so klein wie das, was das erste Modul braucht:**
@@ -11991,7 +11991,7 @@ gemeinsam erforschen". Das dritte Modul (§4.76). Die Rekrutierung steht in
 brauchen den Bildschirm, denn die Client.txt nennt nur das Betreten von Kingsmarch, und
 die API liefert keine Arbeiter, Erze oder Schiffe.
 
-**Dust eines Uniques** (`dust.py`): Formel und Wert je Unique von poedb.tw,
+**Dust eines Uniques** (`services/dust.py`, seit §4.87 nicht mehr im Modul): Formel und Wert je Unique von poedb.tw,
 fest im Programm (`dust_table.py`, erzeugt von `tools/make_dust_table.py`
 aus der gespeicherten Seite; das Werkzeug bricht ab, wenn Wert und
 Dust-Spalte der Seite nicht mehr zur Formel passen). poewiki.net nennt
@@ -12245,6 +12245,34 @@ bezahlt. Ein billigerer Kartenläufer mit niedrigerem Rang wird nicht grün
 Verglichen wird mit allen, die einmal gelesen wurden (§4.85). Ob der
 Billigere gerade woanders arbeitet, sagt nur die Tabelle, soweit bekannt
 ("now Farming").
+
+### 4.87 Was ein Modul benutzen darf (`poe_view/extras/api.py`)
+
+Peter, 2026-12-27: "Ich möchte, dass PV die Basis ist, dass man sich das
+einfach runterladen kann und ausführen, schlicht, ohne andere Tools.
+Zusätzlich möchte ich aber noch bestimmen können, ob andere Tools, wie z.B.
+Delve, Lab oder Kingsmarch, integriert werden." Die Module sollen dafür in
+ein eigenes Repo und als Dateien, die jeder Nutzer selbst dazulegt, in den
+Datenordner. Von den vier Einwänden gegen Download-Plugins (§4.76) bleibt
+der wichtigste gewahrt: PoE-VIEW2 lädt nie selbst Code aus dem Netz.
+
+Gebaut ist bisher nur die Vorbereitung, ohne sichtbare Änderung; die Module
+stecken weiter in der .exe:
+
+- **`extras/api.py` ist die einzige Tür.** Ein Modul importiert von
+  PoE-VIEW2 nur, was dort in `__all__` steht. Liegt es erst als Datei bei
+  jemandem, bricht sonst jede Umbenennung im Programm unbemerkt ein Modul.
+  Zieht etwas um, ändert sich nur diese Datei.
+- **Das Programm kennt kein Modul beim Namen**, außer in `all_extras()`.
+  Statt `kingsmarch.wants_key()` fragt das Hauptfenster
+  `extras.key_wanted()`; ein Modul meldet sich über `Extra.wants_key`.
+- **Was Programm und Modul beide brauchen, liegt im Programm:** die
+  Dust-Berechnung (`services/dust.py`, für die Spalte der Item-Liste),
+  `services/duration_text.py`, `game_capture.hide_from_capture`.
+
+`tests/test_extras_api.py` prüft die ersten beiden Punkte am Quelltext, auch
+Importe innerhalb von Funktionen. Tests, die etwas vom Bildschirm ersetzen,
+müssen es an `api` tun: Dort holt das Modul es ab.
 
 ## 5. UI-Konzept (Hauptfenster)
 

@@ -57,7 +57,7 @@ def corrupted_implicits(item: Item) -> int:
     if (not item.corrupted or (item.model_extra or {}).get("synthesised")
             or item.name in _EIGENE_IMPLICITS):
         return 0
-    from poe_view.extras.kingsmarch.dust_table import BASE_IMPLICITS
+    from poe_view.services.dust_table import BASE_IMPLICITS
     eigene = BASE_IMPLICITS.get(item.baseType, ())
     return sum(any(identity(zeile) not in eigene for zeile in mod.split("\n"))
                for mod in item.implicit_mods)
@@ -68,7 +68,7 @@ def dust_for(item: Item) -> Dust | None:
     unidentifiziert, dann fehlt der Name. Unique-Maps und
     -Flaschen stehen bei poedb mit Wert, aber Rog nimmt sie nicht an (Peter,
     2026-12-27)."""
-    from poe_view.extras.kingsmarch.dust_table import UNIQUES
+    from poe_view.services.dust_table import UNIQUES
     if (item.frameType != 3 or not item.identified or is_map(item)
             or item_category(item) == "Flask"):
         return None

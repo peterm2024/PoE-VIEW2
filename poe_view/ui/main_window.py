@@ -37,9 +37,8 @@ from poe_view.services import (atlas, cache_backup, cache_writer, data_cache, de
                                lab_runs, league_log, poe2_probe, price_cache,
                                season_log, xp_history, zone_catalog)
 from poe_view import extras
-from poe_view.extras import kingsmarch
-from poe_view.extras.kingsmarch.dust import dust_cell
 from poe_view.services.delve_map import MapStore
+from poe_view.services.dust import dust_cell
 from poe_view.services.experience import (death_loss, experience_multiplier, penalty_caption,
                                           time_to_next_level)
 from poe_view.services.instance_lock import InstanceLock
@@ -7139,7 +7138,7 @@ class MainWindow(QMainWindow):
             league=self._active_league, league_lookup=self._delve_league_lookup,
             level_lookup=self._delve_level_lookup,
             maps=MapStore(lambda: self._account_name or "", self._active_league),
-            key_free=lambda: not kingsmarch.wants_key())
+            key_free=lambda: not extras.key_wanted())
         self._delve_window.show()
 
     _DELVE_HOTKEY_KEY = "delve/hotkey"

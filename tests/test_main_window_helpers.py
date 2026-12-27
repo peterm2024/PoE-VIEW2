@@ -13317,11 +13317,11 @@ def test_in_kingsmarch_the_key_reads_the_recruits_not_the_delve_node(
     """Beide Fenster offen, beide mit "^" (§4.84): Das Gebiet entscheidet."""
     from poe_view.extras import kingsmarch
     from poe_view.extras.kingsmarch import recruit_panel
+    from poe_view.extras import api
     from poe_view.services import delve_ocr
-    from poe_view.ui import game_capture
     monkeypatch.setattr(delve_ocr, "available", lambda: True)
     monkeypatch.setattr(recruit_panel.RecruitPanel, "start", lambda self: None)
-    monkeypatch.setattr(game_capture, "game_is_foreground", lambda: True)
+    monkeypatch.setattr(api, "game_is_foreground", lambda: True)
     win = MainWindow()
     try:
         win._client_log_path = tmp_path / "Client.txt"

@@ -29,15 +29,11 @@ from PySide6.QtGui import QImage
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QGridLayout, QHBoxLayout,
                                QLabel, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from poe_view import extras
+from poe_view.extras import api
+from poe_view.extras.api import LEFT_OF_ONE, GlobalHotkey, KeyDialog, key_label
 from poe_view.extras.kingsmarch import advice, crew, output, recruit_log
 from poe_view.extras.kingsmarch.recruits import (JOBS, RANKS, Recruit, Sheet, Skill, read_recruits)
 from poe_view.extras.kingsmarch.workers import Workers, read_workers
-from poe_view.services import delve_ocr
-from poe_view.ui import game_capture
-from poe_view.ui.delve_ring import hide_from_capture
-from poe_view.ui.game_capture import LEFT_OF_ONE, GlobalHotkey, KeyDialog, key_label
-from poe_view.ui.theme import DASH_OK
 
 log = logging.getLogger(__name__)
 
@@ -107,17 +103,17 @@ class RecruitOverlay(QWidget):
             label.setStyleSheet(
                 f"background: #14181d; color: #ffffff; padding: 1px 6px;"
                 f" font-size: {max(9, round(platz.height() * (0.193 if zeilen < 4 else 0.157)))}px;"
-                f" border: 2px solid {DASH_OK if gut else '#5b6470'}; border-radius: 3px;")
+                f" border: 2px solid {api.GOOD_COLOR if gut else '#5b6470'}; border-radius: 3px;")
             label.setGeometry(platz.translated(-ganz.topLeft()))
             label.show()
             self.labels.append(label)
         self.show()
-        hide_from_capture(self)
+        api.hide_from_capture(self)
         self._ende.start(SHOW_MS)
         self._klick.start()
 
     def _geklickt(self) -> None:
-        if left_button_down() or not game_capture.game_is_foreground():
+        if left_button_down() or not api.game_is_foreground():
             self.hide()
 
     def hideEvent(self, event) -> None:  # noqa: N802 — Qt-Name
@@ -135,7 +131,7 @@ def left_button_down() -> bool:
 
 class RecruitPanel(QWidget):
     def __init__(self, league: Callable[[], str], area: Callable[[], str],
-                 grab: Callable[[], QImage | None] = game_capture.grab_game_window,
+                 grab: Callable[[], QImage | None] = api.grab_game_window,
                  parent: QWidget | None = None,
                  on_read: Callable[[], None] = lambda: None) -> None:
         super().__init__(parent)
@@ -191,7 +187,7 @@ class RecruitPanel(QWidget):
     # --- Einstellungen ---------------------------------------------------- #
 
     def _tasten_zeile(self) -> QHBoxLayout:
-        gespeichert = str(extras.settings().value(_KEY, LEFT_OF_ONE))
+        gespeichert = str(api.settings().value(_KEY, LEFT_OF_ONE))
         self.key_combo = QComboBox()
         self.key_combo.addItem("No key", "")
         self.key_combo.addItem(key_label(LEFT_OF_ONE), LEFT_OF_ONE)
@@ -225,7 +221,7 @@ class RecruitPanel(QWidget):
             for rang in range(2, 6):
                 box.addItem(f"rank {RANKS[rang - 1]}" + (" or higher" if rang < 5 else ""), rang)
             box.addItem("not needed", _NICHT)
-            wert = extras.settings().value(_RANK_KEY + job, 1)
+            wert = api.settings().value(_RANK_KEY + job, 1)
             box.setCurrentIndex(max(0, box.findData(int(wert) if str(wert).isdigit() else 1)))
             box.currentIndexChanged.connect(lambda _i, job=job: self._gesucht_geaendert(job))
             self.rank_combos[job] = box
@@ -234,7 +230,7 @@ class RecruitPanel(QWidget):
         self.idle_spin = QSpinBox()
         self.idle_spin.setRange(1, 99)
         self.idle_spin.setSuffix("% cheaper")
-        wert = str(extras.settings().value(_IDLE_KEY, advice.IDLE_FROM))
+        wert = str(api.settings().value(_IDLE_KEY, advice.IDLE_FROM))
         self.idle_spin.setValue(int(wert) if wert.isdigit() else advice.IDLE_FROM)
         self.idle_spin.setToolTip(
             "Your own workers: from this difference on, the note says to leave a worker idle\n"
@@ -251,12 +247,12 @@ class RecruitPanel(QWidget):
                 if box.currentData() != _NICHT}
 
     def _gesucht_geaendert(self, job: str) -> None:
-        extras.settings().setValue(_RANK_KEY + job, self.rank_combos[job].currentData())
+        api.settings().setValue(_RANK_KEY + job, self.rank_combos[job].currentData())
         self.overlay.hide()                 # beschreibt noch die alte Auswahl
         self._zeigen()
 
     def _schwelle_geaendert(self) -> None:
-        extras.settings().setValue(_IDLE_KEY, self.idle_spin.value())
+        api.settings().setValue(_IDLE_KEY, self.idle_spin.value())
         self.overlay.hide()
         self._zeigen()
         self._on_read()
@@ -282,7 +278,7 @@ class RecruitPanel(QWidget):
                 box.setCurrentIndex(self._vorige)
             box.blockSignals(False)
         self._vorige = box.currentIndex()
-        extras.settings().setValue(_KEY, box.currentData())
+        api.settings().setValue(_KEY, box.currentData())
         self._hotkey.unregister()
         self._taste_abgleichen()
 
@@ -290,7 +286,7 @@ class RecruitPanel(QWidget):
         """Ob die Taste gerade uns gehören soll. Ohne Client.txt ist das
         Gebiet unbekannt (""), dann gilt nur: Fenster offen, Spiel vorn."""
         return (bool(self.key_combo.currentData()) and not self.window().isHidden()
-                and self._area() in ("", AREA_ID) and game_capture.game_is_foreground())
+                and self._area() in ("", AREA_ID) and api.game_is_foreground())
 
     def _taste_abgleichen(self) -> None:
         soll = self.wants_key()
@@ -339,7 +335,7 @@ class RecruitPanel(QWidget):
                             + (f" for {self._station}" if self._station else "")
                             + (f", {unklar} not completely" if unklar else ""))
         self._zeigen()
-        self.overlay.pop([(game_capture.game_to_screen(blatt.label_rect(r)),
+        self.overlay.pop([(api.game_to_screen(blatt.label_rect(r)),
                            *self._schild(r)) for r in self.recruits],
                          zeilen=4 if isinstance(blatt, Workers) else 3)
         self._on_read()
@@ -360,8 +356,8 @@ class RecruitPanel(QWidget):
             ganz = QRect()
             for r in blatt.recruits:
                 ganz = ganz.united(blatt.row_rect(r))
-            delve_ocr.keep_image(bild.copy(ganz.adjusted(-12, -12 - titel, 12, 12)),
-                                 fehlt, prefix="recruits")
+            api.keep_image(bild.copy(ganz.adjusted(-12, -12 - titel, 12, 12)),
+                           fehlt, prefix="recruits")
 
     def _urteil(self, r: Recruit) -> recruit_log.Verdict | None:
         """Der Mindestrang gilt fürs Anheuern. Wer schon da ist, soll etwas tun."""
