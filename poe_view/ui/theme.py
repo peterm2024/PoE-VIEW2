@@ -229,6 +229,15 @@ GEM_COLOR_DONE_OTHER = "#ffffff"
 # spielen keine Rolle".
 GEM_XP_LINE = "#ffff00"
 
+# Die Linien über und unter dem Gem-Balken (§gem_progress.GemProgress.marks).
+# Unten das Blau, in dem das Spiel die Quality schreibt. Das Lila (Peter:
+# "machen wir die Lila") hat einen Stich ins Magenta, weil 2 × 5 Pixel wenig
+# Fläche sind: ΔE 23 zum Blau, ein reines #c040ff käme auf 18. Gegen den
+# Fenstergrund #2d2d2d 5,1:1, das Blau 4,6:1; Braun, Peters andere Idee,
+# schaffte 2,8:1 und läge nah am Rot der Stärke-Gems.
+GEM_MARK_QUALITY = "#8888ff"
+GEM_MARK_CORRUPTED = "#ff50ff"
+
 # Die Änderung in Klammern im Gem-Block "nächste Stufe" (§4.63): "Mana
 # cost 13 (+1)". Peter, 2026-12-12: "dezent farblich hervorheben
 # gegenüber dem Namen". Ein gedämpftes Blau, je Tooltip-Grund (dunkel,

@@ -10,7 +10,9 @@ Leveln. Die Rohform der Gem-Eintraege hier ist die von GGG.
 from poe_view.api.models import Item
 from poe_view.ui.gem_progress import (GemProgressBar, gem_colour,
                                       gem_progress_of)
-from poe_view.ui.theme import GEM_COLORS, GEM_COLOR_OTHER
+from poe_view.ui.theme import (GEM_COLORS, GEM_COLOR_OTHER, GEM_MARK_CORRUPTED,
+                               GEM_MARK_QUALITY)
+import pytest
 from PySide6.QtCore import Qt
 
 
@@ -19,13 +21,15 @@ def _item_with(*gems: dict) -> Item:
 
 
 def _gem(name: str, level: str, colour: str = "S",
-         progress: float | None = None, gem_id: str = "") -> dict:
+         progress: float | None = None, gem_id: str = "", quality: int = 0) -> dict:
     # ``frameType`` 4 ist GGGs Kennzeichen fuer ein Gem — ohne das ist
     # es ein Jewel und gehoert nicht in den Streifen.
     gem: dict = {"typeLine": name, "colour": colour, "frameType": 4,
                  "properties": [{"name": "Level", "values": [[level, 0]]}]}
     if gem_id:
         gem["id"] = gem_id
+    if quality:
+        gem["properties"].append({"name": "Quality", "values": [[f"+{quality}%", 1]]})
     if progress is not None:
         gem["additionalProperties"] = [
             {"name": "Experience", "values": [["1/2", 0]], "progress": progress}]
@@ -266,7 +270,12 @@ def _gezeichnet(*gems: dict):
 
 
 def _spalte(bild, x: int = 2) -> list[str]:
-    """Eine senkrechte Pixelspalte durch die Mitte eines Balkens."""
+    """Eine senkrechte Pixelspalte durch die Mitte eines Balkens, ohne den
+    Platz für die Linien darüber und darunter."""
+    return _ganze_spalte(bild, x)[3:63]
+
+
+def _ganze_spalte(bild, x: int = 2) -> list[str]:
     from PySide6.QtGui import QColor
 
     return [QColor(bild.pixel(x, y)).name() for y in range(bild.height())]
@@ -423,6 +432,40 @@ def test_ein_leerer_balken_bleibt_sichtbar(qapp) -> None:
     assert unten.name() != oben.name()       # und beide sind unterscheidbar
 
 
+# --- Linien für Quality und Level 21 (2026-12-27) ---------------------- #
+
+@pytest.mark.parametrize(("stufe", "quality", "oben", "unten"), [
+    ("19", 0, None, None), ("20 (Max)", 19, None, None),
+    ("17", 20, None, GEM_MARK_QUALITY), ("20 (Max)", 22, None, GEM_MARK_QUALITY),
+    ("20 (Max)", 23, None, GEM_MARK_CORRUPTED), ("21 (Max)", 0, GEM_MARK_CORRUPTED, None),
+    ("21 (Max)", 20, GEM_MARK_CORRUPTED, GEM_MARK_QUALITY),
+])
+def test_lines_above_and_below_name_level_and_quality(qapp, stufe, quality, oben, unten) -> None:
+    """Peter, 2026-12-27. Gemalte Pixel: je 2 hoch, 1 Abstand, der Balken
+    selbst bleibt 60 hoch und unberührt."""
+    gem = _gem("Zealotry", stufe, "D", None if "Max" in stufe else 0.5, quality=quality)
+    spalte = _ganze_spalte(_gezeichnet(gem))
+    leer = "#2b2b2b"
+    assert len(spalte) == 66
+    assert spalte[:3] == [oben or leer] * 2 + [leer]
+    assert spalte[63:] == [leer] + [unten or leer] * 2
+    ohne = _gem("Zealotry", stufe, "D", None if "Max" in stufe else 0.5)
+    assert spalte[3:63] == _spalte(_gezeichnet(ohne))
+
+
+def test_a_line_is_as_wide_as_its_bar(qapp) -> None:
+    bild = _gezeichnet(_gem("Haste", "20 (Max)", "D", quality=20), _gem("Grace", "20 (Max)", "D"))
+    unten = [_ganze_spalte(bild, x)[64] == GEM_MARK_QUALITY for x in range(14)]
+    assert unten == [True] * 5 + [False] * 9
+
+
+def test_the_table_names_the_quality(qapp) -> None:
+    html = _strip_mit(_gem("Haste", "20 (Max)", "D", quality=16),
+                      _gem("Grace", "20 (Max)", "D")).table_html(None)
+    haste, grace = html.split("<tr>")[1:]
+    assert "Q&nbsp;16%" in haste and "Q&nbsp;" not in grace
+
+
 # --- Gewinn-Rechteck seit Sitzungsbeginn (2026-09-16) ------------------ #
 
 def _progress(level: str, progress: float, gem_id: str = "g1"):
@@ -535,7 +578,7 @@ def test_the_hovered_row_is_bold_and_highlighted(qapp) -> None:
     assert "<b>" not in ohne and "bgcolor" not in ohne
     fire_trap, zealotry = mit.split("<tr>")[1:]
     assert "<b>" not in fire_trap and "bgcolor" not in fire_trap
-    assert "<b>" in zealotry and zealotry.count("bgcolor") == 5   # alle fuenf Zellen
+    assert "<b>" in zealotry and zealotry.count("bgcolor") == 6   # alle Zellen
 
 
 def test_the_table_names_the_session_gain(qapp) -> None:
@@ -597,7 +640,9 @@ def test_the_table_explains_the_three_yellows(qapp) -> None:
     legende = html[html.index("</table>"):]
     assert "Yellow line: progress to the next level<br>" in legende
     assert "Yellow shading: gained since PoE-VIEW2 started<br>" in legende
-    assert "Yellow cap: ready to level up</p>" in legende
+    assert "Yellow cap: ready to level up<br>" in legende
+    assert "Blue line below: quality 20% or more<br>" in legende
+    assert "Purple line: level 21 (above), quality 23% (below)</p>" in legende
 
 
 def test_the_explanation_stays_readable_on_the_tooltip_ground(qapp) -> None:

@@ -5239,6 +5239,16 @@ Drei Dinge stehen jetzt gleichzeitig im Balken:
 | 1 px Linie, `GEM_XP_LINE` (#ffff00) | Fortschritt zur nächsten Stufe | nachgeordnet, deshalb eine Linie |
 | Voller Balken, gesättigte Farbe (`GEM_COLORS_DONE`) | fertig | keine Kontur, sondern Farbe (s. u.) |
 | Gelbe Kappe, `DASH_WARN` | wartet auf einen Klick | unverändert |
+| Linie darunter, `GEM_MARK_QUALITY` / `GEM_MARK_CORRUPTED` | Quality ab 20 % / ab 23 % | seit 2026-12-27, s. u. |
+| Linie darüber, `GEM_MARK_CORRUPTED` | Level 21 | ebenso |
+
+**Die Linien stehen außerhalb des Balkens** (2 px hoch, 1 px Abstand;
+Peter, 2026-12-27), der Streifen ist dafür 66 statt 60 px hoch, auch wenn
+kein Gem eine Linie hat. Nach `corrupted` wird nicht gefragt: 21 und 23 %
+gibt es ohne nicht. Unter 20 % steht nichts, die Lücke ist die Auskunft;
+in Peters 624 Gems haben 326 gar keine Quality, 271 mindestens 20 %, 23
+stehen auf Level 21. Ein korrumpiertes Empower 4 bekommt oben keine Linie,
+seine normale Höchststufe steht in keinem API-Feld. Farben: `ui/theme.py`.
 
 **Die Erfahrungslinie läuft über die ganze Balkenhöhe, nicht innerhalb
 der Stufe.** Innerhalb wäre ihr Spielraum eine Zwanzigstel-Höhe, bei
@@ -5273,7 +5283,7 @@ Tabelle und Level-Completeness-Balken ... wenn ich mich mit der Maus
 über die einzelnen vertikalen Balken bewege, wird der entsprechende
 Gem auch im Tool-Tip hervorgehoben"). Bei dreißig Balken beantwortet
 ein Einzel-Tooltip "welches Gem ist das?" nur balkenweise; die Tabelle
-auf einen Blick. Je Zeile: Farbpunkt und Name, Stufe, Stufen-Balken
+auf einen Blick. Je Zeile: Farbpunkt und Name, Stufe, Quality, Stufen-Balken
 (zehn Blockzeichen █░ nach Stufe/20 in der Gem-Farbe — echte Rechtecke
 zeichnet Qts Rich Text im Tooltip unsauber, Zeichen in fester Schrift
 sitzen zuverlässig), Fortschritt zur nächsten Stufe, Sitzungsgewinn

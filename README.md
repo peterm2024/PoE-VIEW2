@@ -521,7 +521,9 @@ chambers.
   level, it says so. A solid bar in a vivid colour marks a finished
   gem (level 20, or 21 corrupted). A yellow cap means the opposite: the
   bar is full but the gem is below its maximum — gems never level up on
-  their own, so that is character power waiting to be claimed.
+  their own, so that is character power waiting to be claimed. A small
+  blue line below a bar stands for 20% quality, a purple one for 23%, and
+  a purple line above it for level 21.
 
 ### Staying up to date
 

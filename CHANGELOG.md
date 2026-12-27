@@ -30,6 +30,11 @@ nach [SemVer](https://semver.org/lang/de/).
   neue Liga beginnt mit der zuletzt geänderten, Ruthless und die übrigen
   getrennt.
 
+- **Quality und Level 21 an den Gem-Balken** (Peter: "eine kleine Linie mit
+  Balkenbreite in 'Quality'-Blau"). Blau unter dem Balken heißt mindestens
+  20 % Quality, Lila 23 %, Lila darüber Level 21. Die Tabelle beim
+  Überfahren nennt die Quality jedes Gems.
+
 - **Seasons werden aufgehoben** (Peter: "Ja, Seasons aufheben"). Jeder
   Atlas-Punkt wird mit seiner Liga gespeichert und übersteht so das
   Kürzen der Client.txt und das Ende der Season; im Extra Atlas ist

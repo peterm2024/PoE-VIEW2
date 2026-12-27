@@ -236,28 +236,29 @@ def _characters() -> list[Character]:
 
 
 def _demo_socketed(name: str, level: str, colour: str,
-                   progress: float | None) -> dict:
+                   progress: float | None, quality: int = 20) -> dict:
     """Ein Sockel-Gem fuers Bild (§4.42). Die drei Zustaende — fertig,
     wartet auf einen Klick, am Leveln — sollen alle vorkommen."""
     # ``frameType`` 4 wie in echten Daten: Der Streifen filtert seit dem
     # Jewel-Fund darauf (§4.42), ohne das Feld blieben die Bilder leer.
     gem: dict = {"id": f"gem-{name}", "typeLine": name, "colour": colour,
                  "frameType": 4,
-                 "properties": [{"name": "Level", "values": [[level, 0]]}]}
+                 "properties": [{"name": "Level", "values": [[level, 0]]},
+                                {"name": "Quality", "values": [[f"+{quality}%", 1]]}]}
     if progress is not None:
         gem["additionalProperties"] = [{"name": "Experience",
                                         "values": [["1/2", 0]], "progress": progress}]
     return gem
 
 
-# (Name, Stufe, Farbe, Fortschritt) — None heisst "kein Erfahrungsfeld",
+# (Name, Stufe, Farbe, Fortschritt[, Quality]) — None heisst "kein Erfahrungsfeld",
 # also fertig. progress 1.0 heisst "wartet auf einen Klick".
 _DEMO_GEMS = [
-    ("Molten Strike", "20 (Max)", "S", None),
+    ("Molten Strike", "20 (Max)", "S", None, 23),
     ("Ancestral Call Support", "20 (Max)", "S", None),
     ("Multistrike Support", "19", "S", 0.82),
-    ("Determination", "20 (Max)", "S", None),
-    ("Pride", "18", "S", 0.41),
+    ("Determination", "21 (Max)", "S", None),
+    ("Pride", "18", "S", 0.41, 8),
     ("Grace", "19", "D", 1.0),
     ("Blood Rage", "16", "D", 0.63),
     ("Haste", "20 (Max)", "D", None),
@@ -265,9 +266,9 @@ _DEMO_GEMS = [
     ("Cast when Damage Taken Support", "1", "S", 1.0),
     ("Immortal Call", "3", "S", 0.55),
     ("Increased Duration Support", "20 (Max)", "S", None),
-    ("Flame Dash", "12", "I", 0.18),
-    ("Arcane Surge Support", "7", "I", 0.71),
-    ("Enlighten Support", "3", "I", 0.05),
+    ("Flame Dash", "12", "I", 0.18, 0),
+    ("Arcane Surge Support", "7", "I", 0.71, 5),
+    ("Enlighten Support", "3", "I", 0.05, 0),
 ]
 
 

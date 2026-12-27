@@ -75,6 +75,7 @@ noch fertige Werte.
 
 from __future__ import annotations
 
+import re
 from typing import NamedTuple, Sequence
 
 from html import escape
@@ -89,7 +90,7 @@ from poe_view.api.models import Item
 from poe_view.services.gem_knowledge import DELTA_END, DELTA_START, GemKnowledge, plain
 from poe_view.ui.theme import (DASH_WARN, GEM_COLOR_DONE_OTHER,
                                GEM_COLOR_OTHER, GEM_COLORS, GEM_COLORS_DONE,
-                               GEM_STEP_DELTA, GEM_XP_LINE, blend, dimmed_text)
+                               GEM_MARK_CORRUPTED, GEM_MARK_QUALITY, GEM_STEP_DELTA, GEM_XP_LINE, blend, dimmed_text)
 
 # Maße eines Balkens. Peters Vorgabe waren 3-5 px Breite; 5 plus 2 Lücke
 # trägt auch den vollsten Charakter in Peters Bestand (33 Gems → 231 px)
@@ -141,7 +142,9 @@ _TIP_EMPTY_COLOR = "#666666"
 # als die gelben Teile (2026-12-12, "sonst ist das missverständlich").
 _LEGEND = ("Yellow line: progress to the next level",
            "Yellow shading: gained since PoE-VIEW2 started",
-           "Yellow cap: ready to level up")
+           "Yellow cap: ready to level up",
+           "Blue line below: quality 20% or more",
+           "Purple line: level 21 (above), quality 23% (below)")
 # Wie weit die Zeile zum Tooltip-Grund hin gedämpft ist (§_legend_html).
 # Nativ gegen den gemalten Grund #3c3c3c: 0,25 ergibt #aeaeae, 5,0:1;
 # 0,35 ergab #9f9f9f mit 4,2:1 — zu blass für Text.
@@ -164,6 +167,18 @@ _TABLE_GAP = 8
 # (bei 60 px ist ein Prozent noch 0,6 px, die Auflösung reicht also
 # weiter als das Auge).
 BAR_HEIGHT = 60
+
+# Die Linien über und unter dem Balken (§GemProgress.marks), mit Abstand,
+# damit sie nicht als Teil der Füllung gelesen werden. Der Platz ist immer
+# reserviert: Sonst spränge der Graph darunter beim Charakterwechsel.
+_MARK_H = 2
+_MARK_GAP = 1
+_MARK_SPACE = _MARK_H + _MARK_GAP
+STRIP_HEIGHT = BAR_HEIGHT + 2 * _MARK_SPACE
+
+# Ab hier gilt ein Gem als voll aufgewertet. 21 und 23 % erreicht es nur,
+# wenn es korrumpiert ist; nach dem Merkmal muss man also nicht fragen.
+_QUALITY_FULL, _QUALITY_CORRUPTED, _LEVEL_CORRUPTED = 20, 23, 21
 
 # Die Markierung für "wartet auf einen Klick": ein Streifen quer über den
 # Kopf des Balkens, in der Warnfarbe des Dashboards. Dieselbe Bedeutung
@@ -195,6 +210,7 @@ class GemProgress(NamedTuple):
     maxed: bool
     ready: bool          # voll, aber nicht Max → wartet auf den Klick
     gem_id: str = ""     # GGGs Item-ID des Gems — Schlüssel für den Sitzungs-Anker
+    quality: int = 0     # in Prozent
 
     def tooltip(self, gained: float | None = None) -> str:
         """``gained`` ist der Fortschrittsgewinn dieser Sitzung (0…1),
@@ -219,12 +235,19 @@ class GemProgress(NamedTuple):
         aus einer Quelle könnten auseinanderlaufen. Steht dort etwas
         Unerwartetes (``"?"``), ist die Stufe 0 und der Balken leer:
         lieber "wir wissen es nicht" als eine geratene Höhe."""
-        ziffern = ""
-        for zeichen in self.level:
-            if not zeichen.isdigit():
-                break
-            ziffern += zeichen
-        return int(ziffern) if ziffern else 0
+        return _leading_number(self.level)
+
+    @property
+    def marks(self) -> tuple[str | None, str | None]:
+        """Die Farben der Linien (über, unter) dem Balken, ``None`` = keine.
+        Peter, 2026-12-27: "eine kleine Linie mit Balkenbreite in
+        'Quality'-Blau … für Quality 20%, bei Corrupted Quality 23% machen
+        wir die Lila. Analog dazu oberhalb für Corrupted Level 21". Darunter
+        keine: Die Lücke zeigt, wo noch etwas zu holen ist."""
+        oben = GEM_MARK_CORRUPTED if self.level_number >= _LEVEL_CORRUPTED else None
+        if self.quality >= _QUALITY_CORRUPTED:
+            return oben, GEM_MARK_CORRUPTED
+        return oben, GEM_MARK_QUALITY if self.quality >= _QUALITY_FULL else None
 
     @property
     def level_fill(self) -> float:
@@ -233,9 +256,15 @@ class GemProgress(NamedTuple):
         return min(self.level_number / _LEVEL_SCALE, 1.0)
 
 
-def _level_text(gem: dict) -> str:
+def _leading_number(text: str) -> int:
+    """"20 (Max)" → 20, "+23%" → 23, "?" → 0."""
+    treffer = re.match(r"\+?(\d+)", text)
+    return int(treffer[1]) if treffer else 0
+
+
+def _property(gem: dict, name: str) -> str:
     for prop in gem.get("properties") or []:
-        if isinstance(prop, dict) and prop.get("name") == "Level":
+        if isinstance(prop, dict) and prop.get("name") == name:
             values = prop.get("values") or []
             if values:
                 return str(values[0][0])
@@ -265,7 +294,7 @@ def gem_progress_of(items: Sequence[Item]) -> list[GemProgress]:
                 # jenes "eine Gem, dessen Stufe die API nicht
                 # mitliefert", das früher hier im Kommentar stand.
                 continue
-            level = _level_text(gem)
+            level = _property(gem, "Level")
             experience = _experience(gem)
             maxed = "(max)" in level.lower()
             # Ohne Erfahrungsfeld UND ohne "(Max)" wissen wir nichts —
@@ -287,7 +316,8 @@ def gem_progress_of(items: Sequence[Item]) -> list[GemProgress]:
                 level=level,
                 maxed=maxed,
                 ready=bool(experience) and progress >= 1.0 and not maxed,
-                gem_id=str(gem.get("id") or "")))
+                gem_id=str(gem.get("id") or ""),
+                quality=_leading_number(_property(gem, "Quality"))))
     return gems
 
 
@@ -439,7 +469,7 @@ class GemProgressBar(QWidget):
         self._character_level: int | None = None
         self._table: _GemTable | None = None   # erst beim ersten Zeigen gebaut
         self.setMouseTracking(True)
-        self.setFixedHeight(BAR_HEIGHT)
+        self.setFixedHeight(STRIP_HEIGHT)
         # Waagerecht ``Fixed``: Die Breite ergibt sich aus der Zahl der
         # Gems, mehr Platz nützt nichts. Solange die Balken allein in
         # einer Zeile standen, war das gleichgültig — seit die
@@ -450,7 +480,7 @@ class GemProgressBar(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
     def sizeHint(self) -> QSize:  # noqa: N802 — Qt-Namensschema
-        return QSize(self._wanted_width(), BAR_HEIGHT)
+        return QSize(self._wanted_width(), STRIP_HEIGHT)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 — Qt-Namensschema
         return self.sizeHint()
@@ -531,7 +561,7 @@ class GemProgressBar(QWidget):
 
     def _table_core(self, hovered: int | None) -> str:
         """Die Tabelle aller Gems für den Tooltip (§_TIP_BLOCKS): Farbpunkt,
-        Name, Stufe, Stufen-Balken (Stufe/20 in der Gem-Farbe), Fortschritt
+        Name, Stufe, Quality, Stufen-Balken (Stufe/20 in der Gem-Farbe), Fortschritt
         zur nächsten Stufe und Sitzungsgewinn. Zeile ``hovered`` fett und
         hinterlegt."""
         hell = self.palette().highlight().color().name()
@@ -557,10 +587,11 @@ class GemProgressBar(QWidget):
             # Ersetzt wird nur im Text — nicht im Farbpunkt-Tag, dessen
             # eigenes Leerzeichen (``<span style``) sonst mit zerfiele
             # und den Punkt grau ließe (im Bild gefunden, 2026-09-16).
-            name, stufe, stand, zugabe = (z.replace(" ", "&nbsp;") for z in (
-                escape(gem.name), escape(gem.level), stand, zugabe))
+            name, stufe, quality, stand, zugabe = (z.replace(" ", "&nbsp;") for z in (
+                escape(gem.name), escape(gem.level),
+                f"Q {gem.quality}%" if gem.quality else "", stand, zugabe))
             zellen = (f'<span style="color:{farbe}">&#9632;</span>&nbsp;{name}',
-                      stufe, balken, stand, zugabe)
+                      stufe, quality, balken, stand, zugabe)
             if index == hovered:
                 zellen = tuple(f"<b>{z}</b>" for z in zellen)
                 attr = f' bgcolor="{hell}"'
@@ -643,11 +674,15 @@ class GemProgressBar(QWidget):
     def paintEvent(self, event) -> None:  # noqa: N802 (Qt-Namensschema)
         painter = QPainter(self)
         try:
-            height = self.height()
+            painter.translate(0, _MARK_SPACE)       # 0 ist die Oberkante der Balken
+            height = BAR_HEIGHT
             for index, gem in enumerate(self._gems):
                 x = index * (_BAR_W + _BAR_GAP)
                 if x + _BAR_W > self.width():
                     break        # lieber abschneiden als stauchen
+                for farbe, y in zip(gem.marks, (-_MARK_SPACE, height + _MARK_GAP)):
+                    if farbe:
+                        painter.fillRect(QRectF(x, y, _BAR_W, _MARK_H), QColor(farbe))
                 if gem.maxed:
                     # Fertig: voller Balken in der gesättigten Farbe,
                     # sonst nichts. Keine Erfahrungslinie — ein fertiges
