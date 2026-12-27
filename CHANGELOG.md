@@ -56,6 +56,10 @@ nach [SemVer](https://semver.org/lang/de/).
   Verlauf der letzten drei Stunden stehen jetzt sofort da, nicht erst nach
   dem ersten Abruf. Gibt es keinen Verlauf, sagt der Graph das.
 
+- **Beobachtete Mengen ab 1.000 waren abgeschnitten** (Peter: "die Breite
+  der Mengen-Spalte ist zu klein"). In der Liste neben dem Leveling-Feld
+  stand "2 …" statt "2 779".
+
 - **XP-Verlauf ging verloren oder geriet ins falsche Konto.** War GGG beim
   Start nicht erreichbar, war er danach leer; wechselte man das Konto bei
   laufendem Programm, landeten die Charaktere des alten in der Datei des

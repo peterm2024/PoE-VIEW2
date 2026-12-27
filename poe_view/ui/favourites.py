@@ -57,6 +57,9 @@ _DROP_LINE_H = 2
 
 INCOMPLETE_MARK = "≥"
 
+# Pixel mehr für die Mengen-Spalte (§FavouritesTable.sizeHintForColumn).
+_AMOUNT_SLACK = 10
+
 
 class FavouriteRow(NamedTuple):
     name: str
@@ -192,6 +195,15 @@ class FavouritesTable(QTableWidget):
         self.setMinimumHeight(ROW_HEIGHT + 2)
         self._rows: list[FavouriteRow] = []
         self.set_rows([])
+
+    def sizeHintForColumn(self, column: int) -> int:  # noqa: N802 (Qt-API)
+        """Etwas Luft für die Menge. Steht darin ein Zeichen, das die
+        Schrift nicht selbst hat (das schmale Leerzeichen der Tausender,
+        "≥"), rechnet Qt die Spalte 6 Pixel zu schmal und kürzt: Aus
+        "2 345" wurde "2 …" (Peter, 2026-12-27; gemessen bis zehn Ziffern
+        und bei 100, 125 und 150 % Skalierung)."""
+        breite = super().sizeHintForColumn(column)
+        return breite + _AMOUNT_SLACK if column == 1 and breite > 0 else breite
 
     def rows(self) -> list[FavouriteRow]:
         return list(self._rows)

@@ -173,6 +173,21 @@ def test_die_mengenspalte_bleibt_bei_engem_fenster_lesbar(qapp):
     assert tabelle.minimumSizeHint().width() > 80
 
 
+def test_die_menge_hat_luft_und_wird_nicht_gekuerzt(qapp):
+    """Peter, 2026-12-27: "die Breite der Mengen-Spalte ist zu klein" — aus
+    "2 345" wurde "2 …", weil Qt die Spalte 6 Pixel zu schmal rechnet (nativ
+    gemessen, offscreen nicht zu sehen)."""
+    from PySide6.QtWidgets import QTableWidget
+    tabelle = FavouritesTable()
+    tabelle.resize(205, 150)
+    tabelle.set_rows([FavouriteRow("Orb of Alchemy", 449),
+                      FavouriteRow("Wild Crystallised Lifeforce", 123_456)])
+    tabelle.show()
+    qapp.processEvents()
+    assert tabelle.columnWidth(1) >= QTableWidget.sizeHintForColumn(tabelle, 1) + 7
+    tabelle.close()
+
+
 class _ZaehlendesItem:
     """Merkt sich, wie oft nach dem Anzeigenamen gefragt wurde."""
 
