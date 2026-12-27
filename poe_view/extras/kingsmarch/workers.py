@@ -18,14 +18,18 @@ Gemessen an sieben Bildern (2560x1440, 41 Karten): alles richtig.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import NamedTuple
 
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QImage
 
 from poe_view.extras.kingsmarch import recruits as r
+from poe_view.extras.kingsmarch.output import NOTHING, ORES, UNKNOWN
 from poe_view.extras.kingsmarch.recruits import Recruit, Skill
-from poe_view.extras.kingsmarch.worker_patterns import STATION_PATTERNS
+from poe_view.extras.kingsmarch.worker_patterns import (ORE_NAME_PATTERNS, ORE_TITLE_PATTERNS,
+                                                             STATION_PATTERNS)
+from poe_view.services import delve_digits
 
 MAX_CARDS = 6                   # so viele zeigt jede Liste auf einmal
 # Vom Strich zwischen Name und Symbolen aus; der steht im Bild rechts bzw.
@@ -43,8 +47,15 @@ _WEITE, _RANG_VORSPRUNG = 3, 0.04
 _SYMBOLE_BIS = 160              # Ende des Felds
 _LOHN = (-104, 90, 68, 28)
 # Das Schild steht neben dem Fenster: In der Karte ist kein Platz frei.
-_SCHILD = (236, 78)
+_SCHILD = (236, 96)
 _SCHILD_RECHTS, _SCHILD_LINKS = 242, -444
+# Je Zeile ein Erz, in der Reihenfolge von ``ORES``. Auf der Karte unter "Town
+# Resources" am linken Rand (das geschürfte, daneben das noch zu schürfende),
+# in der Stadt in der Tabelle hinter dem Fenster.
+_VORRAT_X = {"Smelting": 100, "Mining": 222}
+_VORRAT_KARTE, _VORRAT_STADT = (639, 673, 707, 741, 774), (647, 700, 753, 806, 859)
+_ERZ_AB = {"Smelting": 67, "Mining": 54}        # zweites Wort des Titels
+_GESAMT = (140, 292, 110, 28)   # von der Bildmitte: x; y, Breite, Höhe
 _TITEL = (-315, -110, 247, 27)  # von der Bildmitte: x von, x bis; y, Höhe
 # So viele Felder zu 3 Pixeln reicht das erste Wort; hinter "Mining" beginnt
 # schon das Erz. Dasselbe Wort weicht umgerechnet bis 0,19 ab, jedes andere
@@ -59,6 +70,10 @@ class Workers(NamedTuple):
     middle: float               # Mitte des Fensters, in Bildpixeln
     scale: float
     recruits: tuple[Recruit, ...]       # erst die verfügbaren, dann die von hier
+    # Je Arbeiter das Erz, an dem er arbeitet oder arbeiten würde
+    # (``output.ORES``); leer, wenn es hier keins gibt.
+    ores: tuple[int, ...] = ()
+    total: int | None = None    # eigene Arbeiter insgesamt ("18/90")
 
     def _rechteck(self, recruit: Recruit, x: int, y: int, breite: int, hoehe: int) -> QRect:
         f = self.scale
@@ -92,6 +107,18 @@ def _symbole(g: r._Grau, strich: int, y: int, hier: bool) -> tuple[Skill, ...]:
     return (Skill("", None),)
 
 
+def _raster(tinte: Callable[[int, int], bool], x: int, y: int, spalten: int,
+            zeilen: int) -> list[float]:
+    return [sum(tinte(x + 3 * i + a, y + 3 * j + b) for a in range(3) for b in range(3)) / 9
+            for j in range(zeilen) for i in range(spalten)]
+
+
+def _abstand(v: list[float], muster: str) -> float:
+    """0 = gleich, 1 = kein gemeinsames Feld."""
+    b = [int(z) / 9 for z in muster]
+    return sum(abs(p - q) for p, q in zip(v, b)) / max(sum(v) + sum(b), 1)
+
+
 def title_start(g: r._Grau, mitte: int) -> int | None:
     von, bis, y, hoehe = _TITEL
     return next((x for x in range(mitte + von, mitte + bis)
@@ -101,9 +128,8 @@ def title_start(g: r._Grau, mitte: int) -> int | None:
 def title_vector(g: r._Grau, links: int, job: str) -> list[float]:
     """Tinte je 3x3 Pixel am Anfang des Titels."""
     _von, _bis, y, hoehe = _TITEL
-    return [sum(g(links + 3 * i + a, y + 3 * j + b) < r._TINTE
-                for a in range(3) for b in range(3)) / 9
-            for j in range(hoehe // 3) for i in range(TITLE_COLUMNS.get(job, _TITEL_SPALTEN))]
+    return _raster(lambda xx, yy: g(xx, yy) < r._TINTE, links, y,
+                   TITLE_COLUMNS.get(job, _TITEL_SPALTEN), hoehe // 3)
 
 
 def title_distances(g: r._Grau, mitte: int) -> list[tuple[float, str]]:
@@ -112,10 +138,8 @@ def title_distances(g: r._Grau, mitte: int) -> list[tuple[float, str]]:
     if links is None:
         return []
     for job, muster in STATION_PATTERNS.items():
-        b = [int(z) / 9 for z in muster]
         for x in range(links - 2, links + 3):
-            v = title_vector(g, x, job)
-            abstand.append((sum(abs(p - q) for p, q in zip(v, b)) / max(sum(v) + sum(b), 1), job))
+            abstand.append((_abstand(title_vector(g, x, job), muster), job))
     return sorted(abstand)
 
 
@@ -128,6 +152,85 @@ def _station(g: r._Grau, mitte: int, recruits: list[Recruit]) -> str:
     seefahrer = [any(s.job == "Shipping" for s in w.skills) for w in recruits
                  if w.assigned or w.row == 0]
     return "Shipping" if seefahrer and all(seefahrer) else ""
+
+
+def _vorrat(g: r._Grau, x: int, mitte: int, breite: int, hoehe: int) -> str:
+    """Die Ziffern in einem Feld, "?" für jede unlesbare."""
+    maske = [[int(g(x + dx, mitte - hoehe // 2 + dy) < r._TINTE) for dx in range(breite)]
+             for dy in range(hoehe)]
+    text = ""
+    for fleck in sorted(delve_digits._flecken(maske), key=lambda f: min(p[0] for p in f)):
+        x0, y0 = (min(p[i] for p in fleck) for i in (0, 1))
+        w, h = (max(p[i] for p in fleck) - o + 1 for i, o in ((0, x0), (1, y0)))
+        if h < 5:
+            continue                    # der Tausenderpunkt
+        zeichen = [[0] * w for _ in range(h)]
+        for px, py in fleck:
+            zeichen[py - y0][px - x0] = 1
+        text += (delve_digits.digit(zeichen) if w <= 15 and h <= 18 else None) or "?"
+    return text
+
+
+def _vorraete(g: r._Grau, job: str) -> list[bool | None]:
+    """Je Erz, ob welches daliegt; ``None`` = nicht zu lesen. Beim Schmied und
+    beim Bergmann in der Stadt schaut nur der Anfang jeder Zahl hinter dem
+    Fenster hervor, auch der genügt."""
+    for zeilen, x, breite in ((_VORRAT_KARTE, _VORRAT_X[job], 100), (_VORRAT_STADT, 828, 23)):
+        texte = [_vorrat(g, x, y, breite, 28) for y in zeilen]
+        if all(texte) and any(z.isdigit() for text in texte for z in text):
+            return [None if text[0] == "?" else text[0] != "0" for text in texte]
+    return [None] * len(ORES)
+
+
+def ore_title_vector(g: r._Grau, links: int, job: str) -> list[float]:
+    """Tinte am Anfang des zweiten Worts im Titel; ``links``: Anfang des Titels."""
+    _von, _bis, y, _hoehe = _TITEL
+    return _raster(lambda xx, yy: g(xx, yy) < r._TINTE, links + _ERZ_AB[job], y, 14, 9)
+
+
+def ore_name_vector(g: r._Grau, strich: int, oben: int) -> list[float] | None:
+    """Der Anfang des Namens im schwarzen Auswahlfeld einer Karte, hell auf
+    dunkel. Das Feld gibt es nur beim Schmied und beim Bergmann in der Stadt."""
+    if max(g(strich - 40 + dx, oben + 47) for dx in range(0, 90, 10)) > 40:
+        return None
+    x = next((x for x in range(strich - 114, strich - 90)
+              if sum(g(x, y) > 130 for y in range(oben + 48, oben + 72)) >= 2), None)
+    return None if x is None else _raster(lambda xx, yy: g(xx, yy) > 130, x, oben + 48, 14, 8)
+
+
+def _erz_name(vektoren: list[list[float]], muster: dict[int, str]) -> int:
+    abstand, nummer = min((_abstand(v, m), nummer) for v in vektoren for nummer, m in muster.items())
+    return nummer if abstand <= _TITEL_HOECHSTENS else UNKNOWN
+
+
+def _an_der_reihe(gewaehlt: int, muster: dict[int, str], da: list[bool | None]) -> int:
+    """Gibt es das gewählte Erz nicht mehr, nimmt das Spiel das wertvollste, das
+    noch daliegt (Peter, 2026-12-27: "vom Höchsten zum niedrigsten"). Ein nicht
+    erkanntes ist eins, von dem wir noch kein Muster haben; führen alle davon
+    zum selben, ist auch das bekannt."""
+    if not any(d is not False for d in da):
+        return NOTHING
+    def dran(erz: int) -> int:
+        if da[erz] is not False:
+            return erz
+        rest = next(i for i in reversed(range(len(da))) if da[i] is not False)
+        return rest if da[rest] else UNKNOWN
+    moeglich = {dran(e) for e in ([gewaehlt] if gewaehlt >= 0 else set(range(len(da))) - set(muster))}
+    return moeglich.pop() if len(moeglich) == 1 else UNKNOWN
+
+
+def _erze(g: r._Grau, mitte: int, job: str, liste: list[Recruit]) -> tuple[int, ...]:
+    da, links = _vorraete(g, job), title_start(g, mitte)
+    titel = (UNKNOWN if links is None else
+             _erz_name([ore_title_vector(g, links + dx, job) for dx in range(-2, 3)],
+                       ORE_TITLE_PATTERNS))
+    erze = []
+    for w in liste:
+        name = (ore_name_vector(g, mitte + dict(_STRICHE)[True] - 1,
+                                _KARTE_0 + round(w.row * _KARTE_ABSTAND)) if w.assigned else None)
+        erze.append(_an_der_reihe(titel, ORE_TITLE_PATTERNS, da) if name is None else
+                    _an_der_reihe(_erz_name([name], ORE_NAME_PATTERNS), ORE_NAME_PATTERNS, da))
+    return tuple(erze)
 
 
 def _strich(g: r._Grau, x: int, y: int) -> bool:
@@ -153,4 +256,7 @@ def read_workers(bild: QImage) -> Workers | None:
                                  own=True, assigned=hier))
     if not any(s.job for w in liste for s in w.skills):
         return None
-    return Workers(_station(g, mitte, liste), mitte * faktor, faktor, tuple(liste))
+    station = _station(g, mitte, liste)
+    return Workers(station, mitte * faktor, faktor, tuple(liste),
+                   _erze(g, mitte, station, liste) if station in _ERZ_AB else (),
+                   r._zahl(g, mitte + _GESAMT[0], *_GESAMT[1:], True))

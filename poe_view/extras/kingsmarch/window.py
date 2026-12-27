@@ -24,6 +24,7 @@ from poe_view import extras
 from poe_view.api.models import Item
 from poe_view.api.ninja import PriceIndex
 from poe_view.extras import ItemPlace
+from poe_view.extras.kingsmarch.crew_panel import CrewPanel
 from poe_view.extras.kingsmarch.dust import Dust, dust_for, explain
 from poe_view.extras.kingsmarch.recruit_panel import RecruitPanel
 from poe_view.ui import item_location
@@ -268,10 +269,12 @@ class DustWindow(QDialog):
         seite.addLayout(oben)
         seite.addWidget(self.view, 1)
         seite.addWidget(self.selection)
-        self.recruits = RecruitPanel(league, area)
+        self.recruits = RecruitPanel(league, area, on_read=lambda: self.crew.refresh())
+        self.crew = CrewPanel(league, self.recruits.idle_spin.value)
         self.tabs = QTabWidget()
         self.tabs.addTab(dust, "Dust from uniques")
         self.tabs.addTab(self.recruits, "Recruits")
+        self.tabs.addTab(self.crew, "Your workers")
         aufbau = QVBoxLayout(self)
         aufbau.addWidget(self.tabs)
 
@@ -305,6 +308,7 @@ class DustWindow(QDialog):
         self._sortieren()
         self._summe()
         self.recruits.refresh()
+        self.crew.refresh()
 
     def _ligen_fuellen(self) -> None:
         jetzt = self._league()

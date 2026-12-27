@@ -794,9 +794,19 @@ menu and stops running.
   next to each worker what they are best used for and what the same amount
   of work costs with them, a higher rank counted as more work. Choose a
   minimum rank per job, or that you do not need it. In the *Workers* window
-  of a station the same key marks in green who belongs there. Every worker read is
-  remembered per league; from the sixth with the same job on you see how
-  many were more expensive, and the cheapest quarter gets a green frame. The
+  of a station the same key marks in green who belongs there. Each note
+  repeats the wage it read and, for miners, smelters and farmers, says how
+  much they make per hour and what 1,000 bars, ore or crops cost in wages.
+  Workers without work cost nothing, so your own get an order per job: who
+  does the same work for the least gold comes first, and whoever is clearly
+  dearer should stay idle. For a new worker it says how much gold they save
+  against your cheapest and after how many hours of work the cost of hiring
+  is back. The *Your workers* tab lists everyone you have hired, as far
+  as you have read them, with wage, output and where they were last seen;
+  whoever left disappears once the rest of the list has been read again.
+  Every worker read is remembered per league; from the sixth with the same job on you see how
+  many were more expensive, and as long as you have nobody for that job, the
+  cheapest quarter gets a green frame. The
   notes disappear with your next click. The game must run in windowed or
   windowed-fullscreen mode; so far this has been tried at
   2560×1440 only.

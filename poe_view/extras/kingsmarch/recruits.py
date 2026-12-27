@@ -97,6 +97,7 @@ class Sheet(NamedTuple):
     own_left: float | None      # die eigenen Arbeiter
     scale: float
     recruits: tuple[Recruit, ...]       # erst Raulfs, dann die eigenen
+    total: int | None = None    # eigene Arbeiter insgesamt, laut Spiel
 
     def row_rect(self, recruit: Recruit) -> QRect:
         f = self.scale
@@ -320,6 +321,14 @@ def _zeile(g: _Grau, links: int, zeile: int, eigene: bool = False) -> Recruit:
                    _zahl(g, links + _LOHN[0], y + _LOHN[1], *_LOHN[2:], True), eigene)
 
 
+def _anzahl(bild: QImage, eigene_links: int) -> int | None:
+    """Wie viele Arbeiter man hat, über der eigenen Liste ("18/90"). Die
+    Schrift ist dort größer als bei den Löhnen und wird darauf verkleinert."""
+    feld = bild.copy(eigene_links + 258, 343, 80, 26).scaled(
+        64, 21, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    return _zahl(_Grau(feld), 0, 0, feld.width(), feld.height(), True)
+
+
 def read_recruits(bild: QImage) -> Sheet | None:
     """Beide Listen auf dem Bild des ganzen Spielfensters; ``None``, wenn das
     Recruitment-Fenster nicht zu finden ist."""
@@ -335,7 +344,10 @@ def read_recruits(bild: QImage) -> Sheet | None:
             if not strich(g, links + _TRENNER, _oben(zeile)):
                 break
             liste.append(_zeile(g, links, zeile, eigene))
-    return Sheet(*lagen, faktor, tuple(liste)) if liste else None
+    if not liste:
+        return None
+    return Sheet(*lagen, faktor, tuple(liste),
+                 None if lagen[1] is None else _anzahl(bild, links))
 
 
 def work_price(wage: int, rank: int) -> float:

@@ -87,7 +87,13 @@ STATIONEN = {
         FA, (_KATHERINE, _ESILE, _STEFAAN, (((FA, 1),), 117), _GOSCELIN, _ARJAN), (_BARNABY,)),
     "2026-12-27-einsatz-karte.png": (
         MA, ((((MA, 4),), 1789), _LANTUUARA, _ADAM, _KATHERINE, _BRUNHILDA, _EMELIE), (_ESILE,)),
+    "2026-12-27-einsatz-dannig.png": (
+        SM, (), ((_BURGH, 840), _EMELIE, _LISANNE, _ARJAN, _STEFAAN)),
 }
+# Welches Erz (``output.ORES``) im Titel steht, und das im Auswahlfeld welcher
+# Karte. Amber und Bismuth fehlen noch.
+ERZ_TITEL = {"2026-12-27-einsatz-dannig.png": 0, "2026-12-27-einsatz-schmelze.png": 4}
+ERZ_NAMEN = ("2026-12-27-einsatz-dannig.png", {0: 0, 3: 1, 4: 4})
 
 
 def whole_window(pfad: Path, lage: tuple[int, int]) -> QImage:
@@ -108,7 +114,8 @@ def main() -> int:
     QGuiApplication.instance() or QGuiApplication([])
     ordner = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "temp" / "kingsmarch"
     if not ZIEL.exists():
-        ZIEL.write_text("JOB_PATTERNS = {}\nRANK_PATTERNS = {}\nSTATION_PATTERNS = {}\n", encoding="utf-8")
+        ZIEL.write_text("JOB_PATTERNS = {}\nRANK_PATTERNS = {}\nSTATION_PATTERNS = {}\n"
+                        "ORE_TITLE_PATTERNS = {}\nORE_NAME_PATTERNS = {}\n", encoding="utf-8")
     from poe_view.extras.kingsmarch import recruits as r
     from poe_view.extras.kingsmarch import workers
     berufe: dict[str, list[list[float]]] = {}
@@ -147,6 +154,16 @@ def main() -> int:
         g = r._Grau(whole_window(ordner / name, (0, 0)))
         zeilen.append(f'    "{job}":\n        "' + "".join(
             str(round(9 * w)) for w in workers.title_vector(g, workers.title_start(g, 1280), job)) + '",')
+    zeilen += ["}", "", "# Das zweite Wort: Nummer in output.ORES", "ORE_TITLE_PATTERNS: dict[int, str] = {"]
+    for name, erz in ERZ_TITEL.items():
+        g = r._Grau(whole_window(ordner / name, (0, 0)))
+        zeilen.append(f'    {erz}: "' + "".join(str(round(9 * w)) for w in workers.ore_title_vector(
+            g, workers.title_start(g, 1280), STATIONEN[name][0])) + '",')
+    zeilen += ["}", "", "# Und im Auswahlfeld einer Karte", "ORE_NAME_PATTERNS: dict[int, str] = {"]
+    g = r._Grau(whole_window(ordner / ERZ_NAMEN[0], (0, 0)))
+    for karte, erz in ERZ_NAMEN[1].items():
+        zeilen.append(f'    {erz}: "' + "".join(str(round(9 * w)) for w in workers.ore_name_vector(
+            g, 1054, workers._KARTE_0 + round(karte * workers._KARTE_ABSTAND))) + '",')
     ZIEL.write_text("\n".join([*zeilen, "}", ""]), encoding="utf-8", newline="\n")
     print("geschrieben:", ZIEL)
     return 0

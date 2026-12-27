@@ -445,9 +445,25 @@ already yours, what they are best
 used for and what a <i>work-hour</i> costs with them — the work a rank I
 worker does in one hour. Choose a minimum rank per job above the table. From
 the sixth worker with the same job on it also says how many were more
-expensive; the cheapest quarter gets a green frame. Your own list shows seven at a time: scroll and press the key again.
+expensive; as long as you have nobody for that job yourself, the cheapest
+quarter gets a green frame. Your own list shows seven at a time: scroll and press the key again.
 The key also works in the <b>Workers</b> window of a station on the Kingsmarch
 map: green marks who belongs there, the others show what they are better at.
+Every note repeats the wage as PoE-VIEW2 read it. For miners, smelters and
+farmers it adds what they make per hour and what 1,000 bars, ore or crops
+cost in wages (<i>gold/1k</i>). A higher rank only gets the same work done
+sooner, and idle workers cost nothing. So your own are put in order: <i>use
+first</i> is whoever does the same work for the least gold, and from the
+difference set under <i>Leave idle if another is</i> on, the note says
+<i>leave idle</i>. In Raulf's window there is less room: <i>best −8%</i> means
+your cheapest costs 8% less. A new worker is measured against your cheapest: <i>saves 38/h, cost
+back after 14 h</i> counts hours of work, and up to 24 the frame is green. For
+Shipping and Mapping only workers of at least the same rank are compared,
+because the rank lowers the risk.
+All your own workers read this way are listed in the tab <b>Your workers</b>.
+To fill it, untick <i>Show Idle Only</i> in Raulf's window and press the key
+once per page. PoE-VIEW2 compares the number the game shows above the list:
+as soon as that many have been read within 15 minutes, the others count as gone.
 The notes disappear with your
 next click. In Kingsmarch the key belongs to this window, everywhere else to
 the Delve ring.</p>

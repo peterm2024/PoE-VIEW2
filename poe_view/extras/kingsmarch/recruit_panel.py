@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import html
 import logging
+import math
 import statistics
 import sys
 from collections.abc import Callable
@@ -26,10 +27,10 @@ from collections.abc import Callable
 from PySide6.QtCore import QRect, Qt, QTimer
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QGridLayout, QHBoxLayout,
-                               QLabel, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QLabel, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from poe_view import extras
-from poe_view.extras.kingsmarch import recruit_log
+from poe_view.extras.kingsmarch import advice, crew, output, recruit_log
 from poe_view.extras.kingsmarch.recruits import (JOBS, RANKS, Recruit, Sheet, Skill, read_recruits)
 from poe_view.extras.kingsmarch.workers import Workers, read_workers
 from poe_view.services import delve_ocr
@@ -46,21 +47,21 @@ _HOTKEY_ID = 0xD32
 _WAEHLEN = "choose"
 _KEY = "extras/kingsmarch/recruit_key"
 _RANK_KEY = "extras/kingsmarch/min_rank/"
+_IDLE_KEY = "extras/kingsmarch/idle_from"
 _NICHT = 9                                  # gespeicherter Mindestrang für "nicht gesucht"
-_SPALTEN = ("Jobs", "Cost", "Wage per hour", "Best used for", "Gold per work-hour", "Compared")
+_SPALTEN = ("Jobs", "Cost", "Wage/h", "Best used for", "Makes/h", "Gold per 1,000",
+            "Value/gold", "Gold per work-hour", "All seen so far", "Your own workers")
 
 
 def _name(skill: Skill) -> str:
     return f"{skill.job or '?'} {RANKS[skill.rank - 1] if skill.rank else '?'}"
 
 
-def compared(urteil: recruit_log.Verdict, kurz: bool = False) -> str:
-    """``kurz`` fürs Schild, dort steht der Beruf schon darüber."""
-    beruf = "" if kurz else f" with {urteil.skill.job}"
+def compared(urteil: recruit_log.Verdict) -> str:
     if urteil.share is None:
-        return (f"only {urteil.seen} other{'' if urteil.seen == 1 else 's'}{beruf} seen so far"
-                if urteil.seen else f"first one{beruf} seen")
-    return f"cheaper than {urteil.cheaper_than} of {urteil.seen}{beruf}" + ("" if kurz else " seen")
+        return (f"only {urteil.seen} other{'' if urteil.seen == 1 else 's'} seen so far"
+                if urteil.seen else "first one seen")
+    return f"cheaper than {urteil.cheaper_than} of {urteil.seen}"
 
 
 def _gold(zahl: float | None) -> str:
@@ -86,9 +87,11 @@ class RecruitOverlay(QWidget):
         self._klick.setInterval(40)
         self._klick.timeout.connect(self._geklickt)
 
-    def pop(self, schilder: list[tuple[QRect, str, bool]]) -> None:
-        """``(Platz auf dem Bildschirm, Text, lohnt sich)`` je Schild."""
+    def pop(self, schilder: list[tuple[QRect, str, bool]], zeilen: int = 3) -> None:
+        """``(Platz auf dem Bildschirm, Text, lohnt sich)`` je Schild;
+        ``zeilen``: so viele Textzeilen müssen hineinpassen."""
         for label in self.labels:
+            label.hide()                    # gelöscht wird erst später
             label.deleteLater()
         self.labels = []
         if not schilder:
@@ -103,7 +106,7 @@ class RecruitOverlay(QWidget):
             label.setTextFormat(Qt.TextFormat.RichText)
             label.setStyleSheet(
                 f"background: #14181d; color: #ffffff; padding: 1px 6px;"
-                f" font-size: {max(9, round(platz.height() * 0.193))}px;"
+                f" font-size: {max(9, round(platz.height() * (0.193 if zeilen < 4 else 0.157)))}px;"
                 f" border: 2px solid {DASH_OK if gut else '#5b6470'}; border-radius: 3px;")
             label.setGeometry(platz.translated(-ganz.topLeft()))
             label.show()
@@ -133,11 +136,14 @@ def left_button_down() -> bool:
 class RecruitPanel(QWidget):
     def __init__(self, league: Callable[[], str], area: Callable[[], str],
                  grab: Callable[[], QImage | None] = game_capture.grab_game_window,
-                 parent: QWidget | None = None) -> None:
+                 parent: QWidget | None = None,
+                 on_read: Callable[[], None] = lambda: None) -> None:
         super().__init__(parent)
         self._league, self._area, self._grab = league, area, grab
+        self._on_read = on_read             # die eigenen können sich geändert haben
         self.recruits: tuple[Recruit, ...] = ()
         self._station = ""                  # Beruf der gelesenen Station
+        self._ores: dict[Recruit, int] = {} # und woran dort jeder arbeitet
         self.overlay = RecruitOverlay()
         self._hotkey = GlobalHotkey(self.read_now, _HOTKEY_ID)
         self._wache = QTimer(self)
@@ -153,7 +159,12 @@ class RecruitPanel(QWidget):
             "The notes disappear with your next click, because the list may change with it.\n"
             "A work-hour is what a rank I worker does in one hour; a higher rank does "
             "1.5, 2.05, 2.72 or 3.5 times as much (poewiki.net). A low price per work-hour "
-            "means a cheap worker. For Shipping and Mapping the rank also lowers the risk.")
+            "means a cheap worker. For Shipping and Mapping the rank also lowers the risk.\n"
+            "Workers without work cost nothing, and the amount stays the same however long it takes. "
+            "So your own are ranked by what the same work costs with them, and whoever is clearly "
+            "dearer than your cheapest is better left idle. A new worker is measured against your "
+            "cheapest too: green means the cost of hiring is back within "
+            f"{advice.PAYBACK_HOURS} hours of work.")
         self.help.setWordWrap(True)
         aufbau = QVBoxLayout(self)
         aufbau.addWidget(self.help)
@@ -220,7 +231,19 @@ class RecruitPanel(QWidget):
             self.rank_combos[job] = box
             raster.addWidget(QLabel(job), 0, i + 1)
             raster.addWidget(box, 1, i + 1)
-        raster.setColumnStretch(len(JOBS) + 1, 1)
+        self.idle_spin = QSpinBox()
+        self.idle_spin.setRange(1, 99)
+        self.idle_spin.setSuffix("% cheaper")
+        wert = str(extras.settings().value(_IDLE_KEY, advice.IDLE_FROM))
+        self.idle_spin.setValue(int(wert) if wert.isdigit() else advice.IDLE_FROM)
+        self.idle_spin.setToolTip(
+            "Your own workers: from this difference on, the note says to leave a worker idle\n"
+            "and let the cheaper one do the work. A lower number saves more gold, a higher\n"
+            "one gets the work done sooner.")
+        self.idle_spin.valueChanged.connect(self._schwelle_geaendert)
+        raster.addWidget(QLabel("Leave idle if another is"), 0, len(JOBS) + 1)
+        raster.addWidget(self.idle_spin, 1, len(JOBS) + 1)
+        raster.setColumnStretch(len(JOBS) + 2, 1)
         return raster
 
     def wanted(self) -> dict[str, int]:
@@ -231,6 +254,12 @@ class RecruitPanel(QWidget):
         extras.settings().setValue(_RANK_KEY + job, self.rank_combos[job].currentData())
         self.overlay.hide()                 # beschreibt noch die alte Auswahl
         self._zeigen()
+
+    def _schwelle_geaendert(self) -> None:
+        extras.settings().setValue(_IDLE_KEY, self.idle_spin.value())
+        self.overlay.hide()
+        self._zeigen()
+        self._on_read()
 
     # --- Taste -------------------------------------------------------------- #
 
@@ -294,9 +323,13 @@ class RecruitPanel(QWidget):
             self.status.setText("No list of workers found. Is the Recruitment or a Workers "
                                 "window open?")
             return
-        self._station = blatt.job if isinstance(blatt, Workers) else ""
+        self._station, self._ores = "", {}
+        if isinstance(blatt, Workers):
+            self._station, self._ores = blatt.job, dict(zip(blatt.recruits, blatt.ores))
         self.recruits = blatt.recruits
         recruit_log.add(self._league(), self.recruits)
+        if any(r.own for r in self.recruits):
+            crew.add(self._league(), crew.from_picture(bild, blatt), blatt.total)
         self._aufheben(bild, blatt)
         unklar = sum(not r.complete for r in self.recruits)
         eigene = sum(r.own for r in self.recruits)
@@ -307,7 +340,9 @@ class RecruitPanel(QWidget):
                             + (f", {unklar} not completely" if unklar else ""))
         self._zeigen()
         self.overlay.pop([(game_capture.game_to_screen(blatt.label_rect(r)),
-                           *self._schild(r)) for r in self.recruits])
+                           *self._schild(r)) for r in self.recruits],
+                         zeilen=4 if isinstance(blatt, Workers) else 3)
+        self._on_read()
 
     @staticmethod
     def _aufheben(bild: QImage, blatt: Sheet | Workers) -> None:
@@ -317,11 +352,15 @@ class RecruitPanel(QWidget):
                  for r in blatt.recruits if not r.complete]
         fehlt += [f"{_name(s)} ({r.row + 1})" for r in blatt.recruits for s in r.skills
                   if s.rank == 5 and not r.own]
+        titel = 0
+        if isinstance(blatt, Workers) and output.UNKNOWN in blatt.ores:
+            # Von Amber und Bismuth fehlen die Namen noch als Vorlage.
+            fehlt, titel = [*fehlt, "ore"], round(110 * blatt.scale)
         if fehlt:
             ganz = QRect()
             for r in blatt.recruits:
                 ganz = ganz.united(blatt.row_rect(r))
-            delve_ocr.keep_image(bild.copy(ganz.adjusted(-12, -12, 12, 12)),
+            delve_ocr.keep_image(bild.copy(ganz.adjusted(-12, -12 - titel, 12, 12)),
                                  fehlt, prefix="recruits")
 
     def _urteil(self, r: Recruit) -> recruit_log.Verdict | None:
@@ -329,45 +368,117 @@ class RecruitPanel(QWidget):
         gesucht = self.wanted()
         return recruit_log.judge(r, self._gesehen, dict.fromkeys(gesucht, 1) if r.own else gesucht)
 
+    def _ertrag(self, r: Recruit, skill: Skill) -> output.Output | None:
+        """An der Station mit dem Erz, an dem der Arbeiter dort arbeitet, sonst
+        mit Verisium."""
+        if skill.job == self._station and r in self._ores:
+            return output.output(skill.job, skill.rank, self._ores[r])
+        return output.output(skill.job, skill.rank)
+
+    def _menge(self, r: Recruit, skill: Skill, preis: float) -> str:
+        """Was er schafft und was das kostet. Wo es keine zählbare Menge gibt,
+        steht der Lohn je Arbeitsstunde."""
+        ertrag = self._ertrag(r, skill)
+        if ertrag is None:
+            return "" if r.own and skill.job in advice.RISK else f"{_gold(preis)} gold per work-hour"
+        if not ertrag.what:
+            return f"about {_gold(round(ertrag.value, -3))} value/h"
+        gold = f"{_gold(ertrag.per_thousand(r.wage))} gold/1k"
+        if r.own and not self._station:     # das schmale Schild bei Raulf
+            return f"{gold} {ertrag.what}"
+        return f"{_gold(ertrag.per_hour)} {ertrag.what}/h, {gold}"
+
+    def _einsatz(self, r: Recruit, skill: Skill, kurz: bool = False) -> tuple[str, bool]:
+        """Für einen eigenen: arbeiten lassen oder nicht, verglichen mit den
+        anderen eigenen (Peter, 2026-12-27: "lieber weniger Gold ausgeben und
+        dafür länger im Hintergrund arbeiten lassen")."""
+        if skill.job == self._station and self._ores.get(r) == output.NOTHING:
+            return "no ore left, costs nothing", True
+        return advice.advise(skill, advice.place(r, skill, self._eigene), self.idle_spin.value(),
+                             kurz)
+
+    def _angebot(self, r: Recruit) -> tuple[recruit_log.Verdict, str, bool] | None:
+        """Für einen von Raulf: Beruf, Vergleich mit dem billigsten eigenen und ob
+        er sich lohnt. Es zählt der Beruf, bei dem die Kosten zuerst wieder drin
+        sind; bringt keiner etwas, der nach den Preisen übliche."""
+        urteil = self._urteil(r)
+        if urteil is None:
+            return None
+        gesucht = self.wanted()
+        schnellste = None
+        for s in r.skills:
+            einzeln = recruit_log.judge(r, self._gesehen, {s.job: gesucht.get(s.job, _NICHT)})
+            spart = einzeln and advice.saving(r, s, self._eigene)
+            if (spart and spart[0] >= 0.5 and r.cost is not None
+                    and not advice.riskier(s, spart[1])):
+                stunden = r.cost / spart[0]
+                if schnellste is None or stunden < schnellste[0]:
+                    schnellste = stunden, spart[0], einzeln
+        if schnellste and (schnellste[0] <= advice.PAYBACK_HOURS or schnellste[2].skill == urteil.skill):
+            stunden, gold, einzeln = schnellste
+            return (einzeln, f"saves {_gold(gold)}/h, cost back after {_gold(math.ceil(stunden))} h",
+                    stunden <= advice.PAYBACK_HOURS)
+        spart = advice.saving(r, urteil.skill, self._eigene)
+        if spart is None:
+            return urteil, compared(urteil), urteil.good
+        if spart[0] >= 0.5:
+            return urteil, f"saves {_gold(spart[0])}/h, but more risk", False
+        return urteil, f"no better than yours at {_gold(spart[1].wage)}/h", False
+
     def _schild(self, r: Recruit) -> tuple[str, bool]:
-        """Text und ob der Rahmen grün wird: bei Raulf für einen günstigen
-        Arbeiter, an einer Station für einen, der hierher gehört."""
+        """Text und ob der Rahmen grün wird: bei Raulf für einen, der Gold spart,
+        bei den eigenen für einen, der arbeiten soll. Der gelesene Lohn steht
+        immer da, daran sieht man, ob richtig gelesen wurde (Peter, 2026-12-27)."""
+        if r.wage is None:
+            return "the wage could not be read", False
+        lohn = f"{_gold(r.wage)}/h"
         urteil = self._urteil(r)
         hier = (recruit_log.judge(r, self._gesehen, {self._station: 1})
                 if self._station else None)
-        if hier is not None:
-            passt = urteil is None or urteil.skill.job == self._station
-            return (f"<b>{_name(hier.skill)}</b><br>{_gold(hier.price)} gold per work-hour<br>"
-                    + ("best used here" if passt else
-                       f"better used for {_name(urteil.skill)}"), passt)
-        if self._station and r.complete:
-            return (f"cannot do {self._station}"
+        if self._station and hier is None and r.complete:
+            return (f"{lohn}<br>cannot do {self._station}"
                     + (f"<br>best used for {_name(urteil.skill)}" if urteil else ""), False)
-        if urteil is not None:
-            return (f"<b>{_name(urteil.skill)}</b><br>{_gold(urteil.price)} gold per work-hour<br>"
-                    f"{html.escape(compared(urteil, kurz=True))}", urteil.good)
-        if r.wage is None:
-            return "the wage could not be read", False
+        if r.own and (hier or urteil):
+            gemeint = hier or urteil
+            text, gut = self._einsatz(r, gemeint.skill, kurz=not self._station)
+            zeilen = [f"<b>{_name(gemeint.skill)}</b> · {lohn}",
+                      self._menge(r, gemeint.skill, gemeint.price), text]
+            if not gut and urteil and urteil.skill.job != gemeint.skill.job:
+                zeilen.append(f"better used for {_name(urteil.skill)}")
+            return "<br>".join(filter(None, zeilen)), gut
+        if angebot := self._angebot(r):
+            gemeint, text, gut = angebot
+            return (f"<b>{_name(gemeint.skill)}</b> · {lohn}<br>"
+                    f"{self._menge(r, gemeint.skill, gemeint.price)}<br>{html.escape(text)}", gut)
         if not r.complete:
-            return "a job symbol could not be read", False
-        return "none of the jobs you need" if r.own else "not what you are looking for", False
+            return f"{lohn}<br>a job symbol could not be read", False
+        return (f"{lohn}<br>" + ("none of the jobs you need" if r.own
+                                 else "not what you are looking for"), False)
 
     # --- Anzeige ---------------------------------------------------------------- #
 
     def _zeigen(self) -> None:
         liga = self._league()
         self._gesehen = [r for name, r in recruit_log.load() if name == liga]
+        self._eigene = crew.load(liga).workers
         self.table.setRowCount(len(self.recruits))
         for i, r in enumerate(self.recruits):
-            urteil = self._urteil(r)
+            angebot = None if r.own else self._angebot(r)
+            urteil = angebot[0] if angebot else self._urteil(r)
+            ertrag = self._ertrag(r, urteil.skill) if urteil else None
+            neben = angebot[1:] if angebot else self._einsatz(r, urteil.skill) if urteil else ("", False)
             texte = (", ".join(map(_name, r.skills)), "yours" if r.own else _gold(r.cost),
                      _gold(r.wage),
                      _name(urteil.skill) if urteil else "",
+                     f"{_gold(ertrag.per_hour)} {ertrag.what}" if ertrag and ertrag.what else "",
+                     _gold(ertrag.per_thousand(r.wage)) if ertrag and ertrag.what else "",
+                     f"{ertrag.per_gold(r.wage):.0f}" if ertrag else "",
                      _gold(urteil.price) if urteil else "",
-                     compared(urteil) if urteil else self._schild(r)[0])
+                     compared(urteil) if urteil else self._schild(r)[0].split("<br>")[-1],
+                     neben[0])
             for col, text in enumerate(texte):
-                self._zelle(self.table, i, col, text, rechts=col in (1, 2, 4),
-                            fett=bool(urteil and urteil.good))
+                self._zelle(self.table, i, col, text, rechts=col in (1, 2, 4, 5, 6, 7),
+                            fett=neben[1])
         for i, job in enumerate(JOBS):
             preise = recruit_log.prices(self._gesehen, job)
             texte = (job, str(len(preise)), _gold(preise[0]) if preise else "",

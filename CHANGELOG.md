@@ -47,6 +47,19 @@ nach [SemVer](https://semver.org/lang/de/).
   für schreiben"). Und im Workers-Fenster einer Station zeigt Grün, wer
   dorthin gehört; bei den anderen steht, was sie besser können. Erprobt in
   2560×1440.
+- **Kingsmarch: Tabelle der eigenen Arbeiter** (Peter: "eine Tabelle mit
+  unseren aktuell rekrutierten Arbeitern"). Neuer Reiter "Your workers",
+  gefüllt aus Raulfs rechter Liste und den Workers-Fenstern, je Liga: Name
+  (als Bild), Berufe, Lohn, wo zuletzt gesehen, wofür am besten, Menge je
+  Stunde, Gold je 1.000 Barren und wer zuerst arbeiten soll. Entlassene
+  verschwinden, sobald alle übrigen einmal neu gelesen sind.
+- **Kingsmarch: Wer arbeiten und wer lieber idlen soll** (Peter: "so wenig
+  Gold wie möglich auszugeben um den maximalen Ertrag zu bekommen"). Jedes
+  Schild zeigt den gelesenen Lohn, die Menge je Stunde und was 1.000 Barren
+  an Lohn kosten. Die eigenen Arbeiter bekommen je Beruf eine Reihenfolge;
+  wer deutlich teurer ist als der billigste (einstellbar, Vorgabe 15 %),
+  soll idlen. Bei Raulf steht, was ein Neuer gegenüber dem billigsten
+  eigenen spart und wann seine Kosten wieder drin sind.
 
 - **Spalte "Dust" in der Item-Liste** (Peter: "Wir könnten den Dustwert ja
   dann eigentlich auch für alle Items bestimmen"). Uniques und alle

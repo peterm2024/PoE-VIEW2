@@ -560,6 +560,23 @@ actually available.
   135 × 2.72 = 367 (assuming both jobs share the base rate).
   Farming fits as well (2026-12-27): one rank IV farmer grows 245 Blue
   Zanthimum per hour, 90 × 2.72 = 245.
+- **Mining, smelting and farming rates in Kingsmarch** (read off the game's own
+  "Production Rate" and tooltips, 2026-12-21 and 2026-12-27). Per hour for a
+  rank I worker: Crimson Iron 540, Orichalcum 448, Amber 360, Bismuth about
+  225, Verisium 135, Blue Zanthimum 90. Times the rank factor above this gives
+  every displayed rate within 0.3 %: smelting Crimson Iron 1,470 (IV) and
+  1,110 (III), Orichalcum 1,216 and 918, Amber 980 and 740, Verisium 367 (IV).
+  Bismuth is derived from remaining times. Mining was only seen for Verisium;
+  one "all work complete in" over all five ores fits the same rates within
+  1.5 %.
+- **A smelter whose ore has run out takes the most valuable ore left**, in the
+  order Verisium, Bismuth, Amber, Orichalcum, Crimson Iron [the maintainer;
+  matches the stocks seen over one night].
+- **What a wage buys**, in shipment value (values per unit [wiki:
+  [poewiki.net](https://www.poewiki.net/wiki/Kingsmarch)]): smelting adds bar
+  minus ore. A rank IV smelter at 840 per hour adds 30 per gold with Verisium,
+  but only 21 with Crimson Iron; the best farmers and miners seen bring 18 to
+  33. Workers paid for another job bring 2 to 11.
 - **Kingsmarch workers cost gold only while there is work** (2026-12-27): with
   18 workers hired, 16 of them idle, one assigned to a mine without ore and
   one smelting, the town's wage was exactly the smelter's 840 per hour. A

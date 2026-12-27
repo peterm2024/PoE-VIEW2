@@ -14,13 +14,15 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen
 
 from poe_view import config, extras
 from poe_view.extras import kingsmarch
+from poe_view.extras.kingsmarch import output as out
 from poe_view.extras.kingsmarch import recruit_log as rl
 from poe_view.extras.kingsmarch import recruit_panel as rp
 from poe_view.extras.kingsmarch import recruits as r
 from poe_view.extras.kingsmarch import workers as w
 from poe_view.extras.kingsmarch.recruits import Recruit, Skill
-from poe_view.extras.kingsmarch.worker_patterns import (JOB_PATTERNS, RANK_PATTERNS,
-                                                               STATION_PATTERNS)
+from poe_view.extras.kingsmarch.worker_patterns import (JOB_PATTERNS, ORE_NAME_PATTERNS,
+                                                         ORE_TITLE_PATTERNS, RANK_PATTERNS,
+                                                         STATION_PATTERNS)
 from poe_view.services import delve_digits, delve_ocr
 from poe_view.ui import game_capture as gc
 from poe_view.ui.theme import DASH_OK
@@ -228,18 +230,42 @@ HIER = [((("Smelting", 4), ("Shipping", 2), ("Mining", 2)), 840),
         ((("Smelting", 3), ("Farming", 1)), 581)]
 
 
-def _fenster(titel: str, frei=(), hier=(), versatz: int = 0) -> QImage:
-    """``titel``: Beruf der Station; was es nicht gibt, wird ein fremdes Wort."""
+def _raster(maler, muster: str, spalten: int, x: int, y: int, farbe: int = TINTE) -> None:
+    for k, wert in enumerate(muster):
+        for n in range(int(wert)):
+            maler.fillRect(x + k % spalten * 3 + n % 3, y + k // spalten * 3 + n // 3, 1, 1,
+                           _grau(farbe))
+
+
+def _fenster(titel: str, frei=(), hier=(), versatz: int = 0, vorrat=(), erz: int | None = None,
+             namen=()) -> QImage:
+    """``titel``: Beruf der Station; was es nicht gibt, wird ein fremdes Wort.
+    ``erz``: das im Titel. ``vorrat``: je Erz die Menge, am linken Rand der
+    Karte; mit ``namen`` (das Auswahlfeld je Karte) in der Stadt, wo hinter dem
+    Fenster nur die erste Ziffer hervorschaut."""
     bild = QImage(2560, 1440, QImage.Format.Format_RGB32)
     bild.fill(_grau(30))
     maler = QPainter(bild)
     maler.fillRect(860, 230, 840, 940, _grau(PAPIER))
     muster = STATION_PATTERNS.get(titel) or STATION_PATTERNS["Disenchanting"][::-1]
-    spalten = len(muster) // 9
-    for k, wert in enumerate(muster):
-        for n in range(int(wert)):
-            maler.fillRect(1000 + k % spalten * 3 + n % 3, 247 + k // spalten * 3 + n // 3, 1, 1,
-                           _grau(TINTE))
+    _raster(maler, muster, len(muster) // 9, 1000, 247)
+    if erz is not None:
+        _raster(maler, ORE_TITLE_PATTERNS[erz], 14, 1000 + {"Smelting": 67, "Mining": 54}[titel], 247)
+    if vorrat and namen:
+        maler.fillRect(740, 620, 112, 270, _grau(PAPIER))
+        for i, menge in enumerate(vorrat):
+            _ziffer(maler, str(menge)[0], 833, 641 + 53 * i)
+    elif vorrat:
+        maler.fillRect(90, 620, 290, 180, _grau(PAPIER))
+        for i, menge in enumerate(vorrat):
+            for rechts, zahl in ((160, menge if titel == "Smelting" else 0),
+                                 (280, menge if titel == "Mining" else 0)):
+                _zahl(maler, zahl, rechts, (639, 673, 707, 741, 774)[i] - 6)
+    for zeile, name in enumerate(namen):
+        y = 349 + round(zeile * 136.75)
+        maler.fillRect(901, y + 43, 272, 36, _grau(5))
+        _raster(maler, ORE_NAME_PATTERNS[name] if name in ORE_NAME_PATTERNS
+                else ORE_NAME_PATTERNS[0][::-1], 14, 946, y + 48, 230)
     for strich, mitte, karten in ((1470, 63.0, frei), (1054, 62.3, hier)):
         for zeile, (skills, lohn) in enumerate(karten):
             y = 349 + round(zeile * 136.75)
@@ -272,6 +298,53 @@ def test_a_symbol_two_pixels_beside_its_place_is_still_read(versatz) -> None:
     aus einem verschobenen III wurde sonst eine II."""
     fenster = w.read_workers(_fenster("Smelting", FREI, HIER, versatz))
     assert fenster.recruits == _eigene(FREI, False) + _eigene(HIER, True)
+
+
+VORRAT = (378, 1462, 1862, 492, 0)              # Peters Schmelze, 2026-12-27
+
+
+@pytest.mark.parametrize(("job", "erz", "vorrat", "dran"), [
+    ("Smelting", 4, VORRAT, 3),                         # kein Verisium mehr: das nächste darunter
+    ("Smelting", 4, (378, 1462, 0, 0, 0), 1),
+    ("Smelting", 0, VORRAT, 0),                         # das gewählte ist noch da
+    ("Mining", 4, (379, 524, 282, 1303, 370), 4),
+    ("Mining", 4, (0, 0, 0, 0, 0), out.NOTHING),
+    ("Smelting", None, VORRAT, out.UNKNOWN),            # Titel ohne Vorlage: Amber oder Bismuth
+    ("Smelting", None, (0, 0, 0, 492, 0), 3),           # dann bleibt nur dieses
+])
+def test_the_ore_a_worker_works_on(job, erz, vorrat, dran) -> None:
+    fenster = w.read_workers(_fenster(job, FREI, HIER, vorrat=vorrat, erz=erz))
+    assert set(fenster.ores) == {dran} and len(fenster.ores) == len(FREI + HIER)
+
+
+def test_at_the_blacksmith_every_worker_has_an_ore_of_their_own() -> None:
+    """Peter, 2026-12-27: Dannigs Fenster hat je Karte ein Auswahlfeld, und
+    wer Verisium hat, schmilzt das wertvollste, das noch da ist."""
+    hier = [*HIER, FREI[0], FREI[1]]
+    fenster = w.read_workers(_fenster("Smelting", (), hier, vorrat=(309, 1461, 544, 0, 0),
+                                      erz=0, namen=(0, 1, 4, 0)))
+    assert fenster.ores == (0, 1, 2, 0)
+    assert w.read_workers(_fenster("Smelting", (), hier, vorrat=(309, 1461, 544, 92, 0), erz=0,
+                                   namen=(0, 1, 4, 3))).ores == (0, 1, 3, out.UNKNOWN)
+
+
+def test_no_ore_where_none_is_worked() -> None:
+    assert w.read_workers(_fenster("Farming", FREI, HIER, vorrat=VORRAT)).ores == ()
+
+
+@pytest.mark.parametrize(("job", "rang", "erz", "je_stunde"), [
+    ("Mining", 1, 4, 135), ("Smelting", 4, 4, 367), ("Smelting", 4, 0, 1470),
+    ("Smelting", 3, 0, 1110), ("Smelting", 4, 1, 1216), ("Smelting", 3, 1, 918),
+    ("Smelting", 4, 2, 980), ("Smelting", 3, 2, 740), ("Farming", 4, 4, 245)])
+def test_the_rates_are_those_the_game_shows(job, rang, erz, je_stunde) -> None:
+    """Peters Bilder, 2026-12-21 und 2026-12-27; das Spiel rundet anders."""
+    assert out.output(job, rang, erz).per_hour == pytest.approx(je_stunde, rel=0.006)
+
+
+def test_smelting_counts_only_what_the_bar_adds() -> None:
+    assert out.output("Smelting", 1).value == 135 * (90 - 22)
+    assert out.output("Mining", 1).value == 135 * 22
+    assert out.output("Shipping", 5) is out.output("Mapping", 5) is None
 
 
 def test_a_ship_has_a_name_of_its_own() -> None:
@@ -423,7 +496,11 @@ def test_one_press_reads_remembers_and_labels_the_rows(panel) -> None:
     assert panel.table.rowCount() == 3 and "3 workers read" in panel.status.text()
     assert len(rl.load()) == 3
     assert not panel.overlay.isHidden() and len(panel.overlay.labels) == 3
-    assert "<b>Mining V</b><br>240 gold per work-hour" in panel.overlay.labels[0].text()
+    # Der Lohn als Beleg, dass richtig gelesen wurde (Peter, 2026-12-27).
+    assert ("<b>Mining V</b> · 840/h<br>472 Verisium/h, 1,778 gold/1k<br>"
+            "only 1 other seen so far"
+            == panel.overlay.labels[0].text())
+    assert [panel.table.item(0, col).text() for col in (4, 5, 6)] == ["472 Verisium", "1,778", "12"]
     # Das Schild liegt rechts neben den Symbolen und vor den Kosten.
     schild = panel.overlay.labels[1].geometry().translated(panel.overlay.geometry().topLeft())
     assert LINKS + 130 < schild.left() and schild.right() < LINKS + 423
@@ -439,7 +516,9 @@ def test_own_workers_get_labels_whatever_rank_is_wanted(panel, welt) -> None:
     panel.read_now()
     assert "5 workers read, 2 of them yours" in panel.status.text()
     assert len(rl.load()) == 3 and panel.table.item(4, 1).text() == "yours"
-    assert "<b>Farming I</b>" in panel.overlay.labels[4].text()
+    farmer = panel.overlay.labels[4]
+    assert farmer.text() == "<b>Farming I</b> · 117/h<br>1,300 gold/1k Zanthimum<br>use first"
+    assert DASH_OK in farmer.styleSheet()
     # Es endet vor dem "Idling" der rechten Liste.
     schild = panel.overlay.labels[4].geometry().translated(panel.overlay.geometry().topLeft())
     assert LINKS + 756 + 130 < schild.left() and schild.right() < LINKS + 756 + 355
@@ -449,20 +528,54 @@ def test_own_workers_get_labels_whatever_rank_is_wanted(panel, welt) -> None:
 
 
 def test_at_a_station_green_marks_who_belongs_there(panel, welt) -> None:
-    welt["bild"] = _fenster("Smelting", FREI, HIER)
+    welt["bild"] = _fenster("Smelting", FREI, HIER, vorrat=VORRAT, erz=4)
     panel.read_now()
     assert "6 workers read for Smelting" in panel.status.text()
     emelie, stefaan, adam, barnaby, sebire, arjan = panel.overlay.labels
     assert "better used for Shipping V" in emelie.text() and DASH_OK not in emelie.styleSheet()
-    assert "<b>Smelting IV</b>" in emelie.text()        # was der Einsatz HIER kostet
-    for passt in (stefaan, sebire, arjan):
-        assert "best used here" in passt.text() and DASH_OK in passt.styleSheet()
-    assert "cannot do Smelting<br>best used for Mining V" in adam.text()
+    assert "<b>Smelting IV</b> · 957/h<br>612 Bismuth/h" in emelie.text()     # was er HIER schafft
+    assert "leave idle, 581/h is 19% cheaper" in emelie.text()
+    for passt, rat in ((arjan, "use first"), (stefaan, "use 2nd, 581/h is 2% cheaper"),
+                       (sebire, "use 3rd, 581/h is 8% cheaper")):
+        assert rat in passt.text() and DASH_OK in passt.styleSheet()
+        assert "better used" not in passt.text()
+    assert "461 Bismuth/h, 1,260 gold/1k" in arjan.text()
+    assert "366/h<br>cannot do Smelting<br>best used for Mining V" in adam.text()
     assert "cannot do Smelting" in barnaby.text()
     assert rl.load() == []                              # die eigenen werden nicht gemerkt
     welt["bild"] = _bild(ZEILEN)                        # danach wieder bei Raulf
     panel.read_now()
     assert "cannot do" not in panel.overlay.labels[1].text()
+
+
+def test_who_costs_more_than_they_bring_should_idle(panel, welt) -> None:
+    """Peter, 2026-12-27: "so wenig Gold wie möglich auszugeben um den
+    maximalen Ertrag zu bekommen"."""
+    teuer = ((("Farming", 3),), 417)
+    welt["bild"] = _fenster("Farming", [teuer, FREI[3]], ())
+    panel.read_now()
+    lang, gut = panel.overlay.labels
+    assert "leave idle, 319/h is 42% cheaper" in lang.text() and DASH_OK not in lang.styleSheet()
+    assert "use first" in gut.text() and DASH_OK in gut.styleSheet()
+    panel.idle_spin.setValue(43)
+    assert panel.overlay.isHidden()                     # die Schilder galten der alten Grenze
+    panel.read_now()
+    assert "use 2nd, 319/h is 42% cheaper" in panel.overlay.labels[0].text()
+    assert rp.RecruitPanel(lambda: "Covens", lambda: "", lambda: None).idle_spin.value() == 43
+
+
+def test_without_ore_a_worker_costs_nothing(panel, welt) -> None:
+    welt["bild"] = _fenster("Mining", FREI[2:3], (), vorrat=(0, 0, 0, 0, 0), erz=4)
+    panel.read_now()
+    assert "no ore left, costs nothing" in panel.overlay.labels[0].text()
+
+
+def test_an_unknown_ore_shows_no_made_up_amount(panel, welt) -> None:
+    welt["bild"] = _fenster("Smelting", (), HIER, vorrat=VORRAT)
+    panel.read_now()
+    assert "about 23,000 value/h" in panel.overlay.labels[0].text()
+    [bild] = delve_ocr.unread_dir().glob("*.png")       # daraus kommt die nächste Vorlage
+    assert QImage(str(bild)).height() > 122 + 137 + 110
 
 
 def test_a_click_takes_the_labels_away(panel, welt) -> None:
@@ -507,7 +620,7 @@ def test_what_is_not_needed_is_said_and_remembered(panel, welt) -> None:
 def test_a_row_says_what_could_not_be_read(panel) -> None:
     assert panel._schild(_miner(5)._replace(wage=None))[0] == "the wage could not be read"
     unklar = Recruit(0, (Skill("", 4),), 300, 100)
-    assert panel._schild(unklar)[0] == "a job symbol could not be read"
+    assert panel._schild(unklar)[0] == "100/h<br>a job symbol could not be read"
 
 
 def test_pictures_are_kept_only_when_they_teach_something(panel, welt) -> None:

@@ -155,7 +155,7 @@ PoE-VIEW2/
 │   │   └── item_compare.py     # Vergleich mit dem angelegten Teil (§4.68)
 │   ├── extras/                 # abschaltbare Module (§4.76)
 │   │   ├── __init__.py         # Extra, ExtraContext, an/aus in den Einstellungen
-│   │   ├── kingsmarch/         # Dust-Wert der Uniques (§4.82), Arbeiter (§4.84)
+│   │   ├── kingsmarch/         # Dust-Wert der Uniques (§4.82), Arbeiter (§4.84–4.86)
 │   │   └── client_log/         # Client.txt-Viewer (§4.76.1)
 │   │       ├── parse.py        # Zeilen einordnen, Datei nachlesen
 │   │       └── window.py       # Tabelle, Kästchen, Suche
@@ -12127,11 +12127,33 @@ eng, der Schein von IV sieht verschoben aus wie der Ring von V. Welcher Beruf ge
 Titels ("Smelting Verisium", "Map Device 1"), verglichen als Raster. Schiffe
 haben Eigennamen; ein fremder Titel gilt als Schiff, wenn alle an Bord und der
 erste der Liste Shipping können (das Spiel sortiert passende nach oben).
-**Grün heißt hier: gehört an diese Station**, nicht: günstig. Wer etwas
-anderes besser kann, bekommt trotzdem den Preis für die Arbeit hier genannt.
-Die Schilder stehen neben dem Fenster, in den Karten ist kein Platz. An sieben
-Bildern in 2560×1440 (41 Karten) stimmt alles, ebenso an zehn, die das
+**Grün heißt hier: soll an dieser Station arbeiten** (§4.86). Bei den übrigen
+steht dabei, was sie besser können.
+Die Schilder stehen neben dem Fenster, in den Karten ist kein Platz. An zehn
+Bildern in 2560×1440 (61 Karten) stimmt alles, ebenso an zehn, die das
 Programm beim ersten Versuch im Spiel selbst aufgehoben hat.
+
+**Was es bringt** (`output.py`; Peter, 2026-12-27: "ob sich das rentiert mit
+diesem Arbeiter oder ob der Arbeiter lieber idlen soll"). Der gemeinsame
+Maßstab ist der Shipment Value, denn verschickt wird am Ende alles; beim
+Schmelzen zählt nur, was der Barren mehr wert ist als das Erz. Geteilt durch
+den Lohn ergibt das eine Zahl, die quer über Schürfen, Schmelzen und Ernten
+gilt: Gute Arbeiter bringen um die 30 je Gold, Fehlbesetzte 2 bis 11. Anschaulicher
+ist, was 1.000 Barren an Lohn kosten; das steht auf den Schildern ("gold/1k"),
+beides steht in den Tabellen. Wer arbeiten soll, entscheidet keine feste
+Grenze, sondern der Vergleich unter den eigenen (§4.86). Fürs Segeln,
+Kartenlaufen und Entzaubern gibt es keine solche Zahl. Der gelesene Lohn steht auf
+jedem Schild als Beleg, dass richtig gelesen wurde.
+
+Die Menge hängt am Erz: 1.470 Crimson Iron, aber 367 Verisium je Stunde. Über
+die Karte geöffnet, gilt für alle das Erz im Titel; beim Schmied in der Stadt
+hat jede Karte ein eigenes Auswahlfeld. Ist es aufgebraucht, nimmt das Spiel
+das wertvollste, das noch da ist, deshalb liest das Programm auch den Vorrat,
+auf der Karte am linken Rand, in der Stadt an den Ziffern, die hinter dem
+Fenster hervorschauen (die erste genügt: 0 oder nicht). **Amber und Bismuth
+kennt es als Wort noch nicht.** Führt der Vorrat trotzdem auf ein einziges
+Erz, gilt das; sonst steht statt einer Menge "about 23,000 value/h", und das
+Bild wird für die nächste Vorlage aufgehoben.
 
 **Eine 1 ist höchstens 12 Zeilen hoch.** Von einer blassen 3 blieb umgerechnet
 nur der senkrechte Teil, 319 wurde 119. Die 3 reicht unter die Zeile und ist
@@ -12147,7 +12169,8 @@ Arbeitern, die man selbst schon gelesen hat (`kingsmarch-recruits.jsonl`, je
 Liga, jeder einmal), und zwar der Lohn für gleich viel Arbeit: geteilt durch
 1 / 1,5 / 2,05 / 2,72 / 3,5 je Rang (poewiki.net, dort für Farmer und
 Disenchanter belegt; beim Schmelzen passt Rang IV). Unter fünf anderen gibt es
-kein Urteil, grün ist das billigste Viertel. Jeder Arbeiter tut immer nur
+kein Urteil, grün ist das billigste Viertel, solange man selbst noch niemanden
+mit dem Beruf hat (sonst gilt §4.86). Jeder Arbeiter tut immer nur
 eins, also zählt sein bester gesuchter Beruf. Bei Shipping und Mapping senkt
 der Rang das Risiko, dafür gibt es den Mindestrang je Beruf.
 
@@ -12160,6 +12183,68 @@ Programm nicht von selbst.
 `KalguuranSettlersLeague`) gehört sie der Liste, solange deren Fenster offen
 ist, sonst dem Ring (`DelveWindow.key_free`). Ohne bekanntes Gebiet bekommt
 sie, wer zuerst da ist; der andere sagt es in der Zeile neben der Auswahl.
+
+### 4.85 Die eigenen Arbeiter als Tabelle (`extras/kingsmarch/crew.py`, `crew_panel.py`)
+
+Peter, 2026-12-27: "Wir sollten in PV auch eine Tabelle mit unseren aktuell
+rekrutierten Arbeitern anzeigen". Die API kennt sie nicht. Die Liste wächst
+deshalb aus denselben Tastendrücken wie die Schilder (§4.84), je Liga in
+`kingsmarch-workers.json`: Raulfs rechte Liste und die Workers-Fenster der
+Stationen zeigen sechs bis sieben auf einmal.
+
+**Der Name ist ein Bild.** Er steht in Handschrift da, und gelesen wird sie
+nicht; aufgehoben wird der Ausschnitt (rund 3 KB je Arbeiter).
+Wiedererkannt wird ein Arbeiter an Berufen, Rängen und Lohn. Stehen auf einem
+Bild zwei gleiche, sind es zwei; stehen sie auf verschiedenen, hält das
+Programm sie für denselben.
+
+**Wer entlassen ist, zeigt sich nur an der Gesamtzahl.** Dass jemand auf einem
+Bild fehlt, sagt nichts. Über der Liste steht aber "18/90": Sind so viele
+innerhalb von 15 Minuten gelesen, gelten die übrigen als gegangen. Sie bleiben
+in der Datei (`gone`) und kommen zurück, sobald sie wieder auf einem Bild
+stehen. In Raulfs Fenster ist diese Zahl größer gesetzt als die Löhne und wird
+vor dem Vergleich auf deren Größe verkleinert. Ist sie nicht zu lesen, gilt die
+letzte.
+
+**Wo jemand arbeitet**, wissen nur die Workers-Fenster: Wer der Station
+zugeteilt ist, steht rechts, und bei den anderen verrät die Breite der grauen
+Schrift, ob dort "Idling" steht. In Raulfs Liste ist dieselbe Schrift zu blass
+dafür, dort bleibt der letzte bekannte Ort stehen. Deshalb heißt die Spalte
+"Last seen at".
+
+Menge und Wert rechnen mit dem wertvollsten Erz (Verisium); welches gerade
+dran ist, steht nur auf den Schildern. Eine unlesbare Datei wird nicht
+überschrieben. An zehn Bildern kamen genau die 18 Arbeiter heraus, die das
+Spiel nannte.
+
+### 4.86 Wer arbeiten soll (`extras/kingsmarch/advice.py`)
+
+Peter, 2026-12-27: "Für mich ist nur von Interesse, so wenig Gold wie möglich
+auszugeben um den maximalen Ertrag zu bekommen, zumal die Arbeiter mehr Idle
+sind als arbeiten". Aus einem Erz wird immer ein Barren, ein höherer Rang ist
+nur schneller fertig, und wer nichts tut, kostet nichts. Also soll der
+arbeiten, bei dem dieselbe Arbeit am wenigsten kostet. Eine feste Grenze ("ab
+15 Shipment Value je Gold") gab es nur einen Abend lang: Sie sagte nichts
+darüber, ob ein billigerer danebensteht.
+
+**Die eigenen** bekommen eine Reihenfolge je Beruf ("use first", "use 2nd,
+581/h is 2% cheaper"). Ab 15 % Unterschied, einstellbar, heißt es "leave
+idle". Statt des Namens steht der Lohn des Billigeren da, Namen liest das
+Programm nicht. Beim Segeln und Kartenlaufen senkt der Rang das Risiko, nicht
+die Dauer: Dort zählt der Lohn selbst, und nur gegen Arbeiter mit mindestens
+demselben Rang. Auf Schiffe braucht man mehrere, deshalb sagt das Programm
+dort nie "leave idle".
+
+**Raulfs Angebote** messen sich am billigsten eigenen: Was spart jede Stunde,
+die der Neue statt seiner arbeitet, für dieselbe Menge, und nach wie vielen
+Arbeitsstunden sind die Kosten wieder drin? Grün wird es bis 24 Stunden. Der
+Reroll (2.000 oder 16.000 Gold) steckt nicht darin, der ist beim Lesen schon
+bezahlt. Ein billigerer Kartenläufer mit niedrigerem Rang wird nicht grün
+("saves 479/h, but more risk").
+
+Verglichen wird mit allen, die einmal gelesen wurden (§4.85). Ob der
+Billigere gerade woanders arbeitet, sagt nur die Tabelle, soweit bekannt
+("now Farming").
 
 ## 5. UI-Konzept (Hauptfenster)
 
