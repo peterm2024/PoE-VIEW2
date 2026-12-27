@@ -587,6 +587,11 @@ actually available.
   2026-12-27). Workers with one job only: Mining I 102 per hour, Farming I 73,
   Mapping II 995. With several jobs the wiki says the best-paid one
   decides.
+- **Places in Kingsmarch** (read off the Workers windows, 2026-12-27, one fully
+  upgraded town): Mining 12, Smelting 6, Disenchanting 6, each farming plot 3,
+  each ship 6, the map device 6; the town holds 90 workers. Raulf's list of
+  your own workers has a door button in each row to release them. Whether that
+  costs or refunds anything is not known; no source says.
 
 ---
 

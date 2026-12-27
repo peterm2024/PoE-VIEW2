@@ -63,6 +63,8 @@ from poe_view.ui.taskbar import show_in_taskbar
 from poe_view.ui.theme import DASH_BAD as BAD_COLOR
 from poe_view.ui.theme import DASH_OK as GOOD_COLOR
 from poe_view.ui.theme import RARITY_COLORS, blend
+from poe_view.ui.tiles import (TILE_BAD, TILE_GOOD, TILE_OK, TILE_WARN, Tile, TileRow,
+                               tone_color)
 from poe_view.ui.window_memory import remember_window
 from poe_view.ui.xp_graph import axis_label as short_number
 from poe_view.ui.zone_table import xp_per_hour_text
@@ -100,7 +102,7 @@ __all__ = [
     "LeagueStats", "Season", "ZoneRecord", "atlas_tier", "experience_multiplier",
     "format_duration", "load_seasons", "season_at", "xp_per_hour_text",
     # Aussehen
-    "BAD_COLOR", "GOOD_COLOR", "LONG_SIDE", "PLACEHOLDER", "RARITY_COLORS", "FilterHeader",
-    "blend", "expression_matches", "file_name", "remember_window", "save_widget_image",
-    "short_number", "show_in_taskbar",
+    "BAD_COLOR", "GOOD_COLOR", "LONG_SIDE", "PLACEHOLDER", "RARITY_COLORS", "TILE_BAD",
+    "TILE_GOOD", "TILE_OK", "TILE_WARN", "FilterHeader", "Tile", "TileRow", "blend", "expression_matches", "file_name", "remember_window", "save_widget_image",
+    "short_number", "show_in_taskbar", "tone_color",
 ]

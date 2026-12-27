@@ -11409,6 +11409,14 @@ rechts (`normalGeometry` 300 → 382), auch ohne jedes Speichern. Er wächst
 durch Schließen und Öffnen nicht an. In den Tests zählen nur Oberkante und
 Höhe: Der Offscreen-Bildschirm ist 800 breit, die Fenster sind breiter.
 
+### 4.92 Kacheln (`ui/tiles.py`)
+
+Eine Reihe Kacheln, große Zahl mit Beschriftung, dazu drei Stufen in Farbe
+(gut, Warnung, schlecht; auf hellem und dunklem Grund mindestens 4,5 : 1).
+Gebaut für das Delve-Fenster, seit 2026-12-27 hier und über `extras/api.py`
+für alle Module: Kingsmarch zeigt dieselben, und ein Modul darf nichts aus
+einem anderen holen.
+
 ## 5. UI-Konzept (Hauptfenster)
 
 Ein Hauptfenster: Navigation links (Charaktere + Stash getrennt), Items
