@@ -6073,6 +6073,7 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
                      kills_reminder_enabled=False, lab_board_enabled=True,
                      lab_stopwatch_enabled=False, lab_splits_enabled=True,
                      find_overlay_enabled=True, go_session=False, extras=None,
+                     open_extras_folder=None,
                      compact_window_enabled=False, setup_addons=None):
             pass
 
@@ -6157,6 +6158,7 @@ def test_settings_dialog_does_not_save_when_cancelled(qapp, monkeypatch) -> None
                      kills_reminder_enabled=False, lab_board_enabled=True,
                      lab_stopwatch_enabled=False, lab_splits_enabled=True,
                      find_overlay_enabled=True, go_session=False, extras=None,
+                     open_extras_folder=None,
                      compact_window_enabled=False, setup_addons=None):
             pass
 

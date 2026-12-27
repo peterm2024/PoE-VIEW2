@@ -754,7 +754,10 @@ they read Path of Exile's own `Client.txt`.
 
 Below a line in the same menu sit the **optional extras**. Each can be
 switched off under **Settings → Extras**; it then disappears from the
-menu and stops running.
+menu and stops running. Extras can also be separate downloads: put the
+`.pvx` file into the folder that **Open extras folder** on the same tab
+opens and restart PoE-VIEW2. It asks once per file before running anything
+from it, and it never downloads extras by itself.
 
 - **Atlas** (🧰 Extras → 🧭 Atlas): your atlas as a picture — every map
   at its place with the lines between them and its tier, green when it

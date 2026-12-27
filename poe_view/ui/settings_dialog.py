@@ -29,6 +29,7 @@ verrutscht sie beim nächsten neuen Feld wieder."""
 
 from __future__ import annotations
 
+from typing import NamedTuple
 from urllib.parse import unquote
 
 from PySide6.QtCore import Qt
@@ -56,6 +57,17 @@ def _separator_example(schreibweise) -> str:
     return unquote(schreibweise("Jeweller's Orb"))
 
 
+class ExtraRow(NamedTuple):
+    """Eine Zeile im Reiter "Extras". ``locked``: nicht ladbar, ``note``
+    sagt dann, warum."""
+
+    key: str
+    text: str
+    enabled: bool
+    note: str = ""
+    locked: bool = False
+
+
 class SettingsDialog(QDialog):
     def __init__(self, entries: list[ToolEntry], column_config: list[tuple[str, bool]],
                 zone_watcher_enabled: bool, zone_watcher_path: str,
@@ -64,13 +76,15 @@ class SettingsDialog(QDialog):
                 lab_stopwatch_enabled: bool = False,
                 lab_splits_enabled: bool = True,
                 find_overlay_enabled: bool = True, go_session: bool = False,
-                extras: list[tuple[str, str, bool]] | None = None,
+                extras: list[ExtraRow] | None = None,
+                open_extras_folder=None,
                 compact_window_enabled: bool = False,
                 edge_finder=compact_browser.find_edge,
                 setup_addons=None) -> None:
         super().__init__(parent)
         self._edge_finder = edge_finder
         self._setup_addons = setup_addons
+        self._open_extras_folder = open_extras_folder
         self.setWindowTitle("PoE-VIEW2 — Settings")
         self.resize(720, 420)
 
@@ -407,20 +421,41 @@ class SettingsDialog(QDialog):
 
     # --- Reiter "Extras" (§4.76) ------------------------------------------ #
 
-    def _build_extras_tab(self, extras: list[tuple[str, str, bool]]) -> QWidget:
-        """Ein Häkchen je Modul: ``(Schlüssel, Beschreibung, an)``."""
+    def _build_extras_tab(self, extras: list[ExtraRow]) -> QWidget:
+        """Ein Häkchen je Modul, darunter Fassung und Datei (§4.88)."""
         tab = QWidget()
         layout = QVBoxLayout(tab)
         layout.addWidget(QLabel(
             "Optional tools under 🧰 Extras. An extra you switch off disappears "
             "from the menu\nand stops running; its window closes."))
         self._extra_checks: dict[str, QCheckBox] = {}
-        for key, beschreibung, an in extras:
-            box = QCheckBox(beschreibung)
-            box.setChecked(an)
+        for zeile in (ExtraRow(*e) for e in extras):
+            box = QCheckBox(zeile.text)
+            box.setChecked(zeile.enabled)
+            box.setEnabled(not zeile.locked)
             layout.addWidget(box)
-            self._extra_checks[key] = box
+            if zeile.note:
+                notiz = QLabel(zeile.note)
+                notiz.setTextFormat(Qt.TextFormat.PlainText)
+                notiz.setWordWrap(True)
+                notiz.setIndent(24)
+                layout.addWidget(notiz)
+            if not zeile.locked:
+                self._extra_checks[zeile.key] = box
         layout.addStretch(1)
+        if self._open_extras_folder is not None:
+            hinweis = QLabel(
+                "More extras are separate downloads: put the .pvx file into the extras folder and "
+                "restart PoE-VIEW2. To remove one, delete its file while PoE-VIEW2 is closed; what "
+                "it collected stays. PoE-VIEW2 never downloads extras by itself.")
+            hinweis.setWordWrap(True)
+            layout.addWidget(hinweis)
+            knopf = QPushButton("Open extras folder")
+            knopf.clicked.connect(self._open_extras_folder)
+            zeile_knopf = QHBoxLayout()
+            zeile_knopf.addWidget(knopf)
+            zeile_knopf.addStretch(1)
+            layout.addLayout(zeile_knopf)
         return tab
 
     def result_extras_enabled(self) -> dict[str, bool]:

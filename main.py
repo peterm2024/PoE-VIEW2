@@ -10,6 +10,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import TextIO
 
+from PySide6.QtCore import QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
@@ -112,6 +113,8 @@ def main() -> int:
     window = MainWindow(progress=splash.step, progress_fraction=splash.fraction)
     window.show()
     splash.finish()
+    # Erst wenn das Fenster steht: Die Frage hält sonst den Start an.
+    QTimer.singleShot(0, window.ask_about_new_extras)
     code = app.exec()
     log.info("PoE-VIEW2 beendet (Code %s)", code)
     _close_crash_logging()

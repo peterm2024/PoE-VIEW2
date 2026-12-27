@@ -89,13 +89,22 @@ class Extra:
     close: Callable[[], None]   # beim Abschalten: offene Fenster schließen
     # Ob die Lese-Taste gerade diesem Modul gehört, nicht dem Delve-Ring.
     wants_key: Callable[[], bool] = lambda: False
+    # Ein Kapitel im Hilfe-Fenster (HTML, englisch); leer = keins.
+    help_html: str = ""
+
+
+def builtin_extras() -> list[Extra]:
+    """Die Module, die im Programm stecken. Ausdrücklich importiert, damit
+    PyInstaller sie in die .exe packt (kein Suchen im Ordner)."""
+    from poe_view.extras import atlas, client_log, kingsmarch
+    return [atlas.EXTRA, kingsmarch.EXTRA, client_log.EXTRA]
 
 
 def all_extras() -> list[Extra]:
-    """Alle Module, in der Reihenfolge des Menüs. Ausdrücklich importiert,
-    damit PyInstaller sie in die .exe packt (kein Suchen im Ordner)."""
-    from poe_view.extras import atlas, client_log, kingsmarch
-    return [atlas.EXTRA, kingsmarch.EXTRA, client_log.EXTRA]
+    """Alle Module, in der Reihenfolge des Menüs: die eingebauten, dann die
+    aus Dateien geladenen (§4.88)."""
+    from poe_view.extras import loader
+    return builtin_extras() + loader.loaded()
 
 
 def key_wanted() -> bool:

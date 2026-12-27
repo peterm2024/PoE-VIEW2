@@ -8,6 +8,15 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Neu
 
+- **Extras zum Dazulegen** (Peter: "Ich möchte, dass PV die Basis ist …
+  schlicht, ohne andere Tools", andere Tools soll jeder selbst hinzunehmen
+  können). Eine `.pvx`-Datei in den Ordner legen, den Settings → Extras →
+  „Open extras folder“ öffnet, PoE-VIEW2 neu starten und die Frage mit Ja
+  beantworten: Das Extra steht im Extras-Menü und in den Einstellungen,
+  mit Version und Datei. Ohne das Ja läuft nichts daraus, und eine
+  geänderte Datei fragt neu. Passt ein Extra nicht zur Programmversion,
+  sagt das Menü warum. PoE-VIEW2 lädt Extras nie selbst herunter.
+
 - **Atlas als Bild** (Peter, 2026-12-23: "danach als neues Modul den
   Atlas in einem eigenen Release"; zum Entwurf: "Entwurf passt"). Unter
   Extras → 🧭 Atlas jede Karte an ihrer Stelle, mit Linien und Stufe:

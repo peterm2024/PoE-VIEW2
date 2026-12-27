@@ -476,6 +476,13 @@ line, <b>Enter</b> to the next older one, <b>Shift+Enter</b> back. New
 lines come in at the top while you play, and what you are reading stays
 where it is. Like every optional extra, it can be switched off under
 <b>Settings → Extras</b>.</p>
+<p><b>More extras</b> are separate downloads, files ending in <code>.pvx</code>.
+Put one into the folder that <b>Settings → Extras → Open extras folder</b>
+opens and restart PoE-VIEW2. It asks once before it loads the file, and again
+when the file has changed; an extra is a program, so only say yes if you know
+where it comes from. If one does not fit this version, the menu shows it as
+<i>not loaded</i> and says why. To remove one, delete its file while PoE-VIEW2
+is closed.</p>
 <p><b>Chamber times:</b> moving on to the next chamber shows, for six
 seconds at the top left, how long the last one took against your best
 in that very chamber (<i>best 0:27 · +0:02</i>, gold for a new best),
@@ -1037,13 +1044,16 @@ class HelpDialog(QDialog):
     """Themenliste links, Text rechts. Bewusst nicht modal aufgebaut wie
     ein Assistent — man soll nachschlagen und weiterarbeiten können."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None,
+                 extra_topics: tuple[tuple[str, str], ...] = ()) -> None:
+        """``extra_topics``: Kapitel geladener Module (§4.88), am Ende."""
         super().__init__(parent)
+        self.topics = (*TOPICS, *extra_topics)
         self.setWindowTitle("PoE-VIEW2 — Help")
         self.resize(760, 560)
 
         self._topics = QListWidget()
-        self._topics.addItems([title for title, _ in TOPICS])
+        self._topics.addItems([title for title, _ in self.topics])
         self._topics.setMaximumWidth(200)
 
         self._text = QTextBrowser()
@@ -1068,5 +1078,5 @@ class HelpDialog(QDialog):
         self._topics.setCurrentRow(0)
 
     def _show_topic(self, row: int) -> None:
-        if 0 <= row < len(TOPICS):
-            self._text.setHtml(TOPICS[row][1])
+        if 0 <= row < len(self.topics):
+            self._text.setHtml(self.topics[row][1])

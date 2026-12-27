@@ -12256,8 +12256,8 @@ ein eigenes Repo und als Dateien, die jeder Nutzer selbst dazulegt, in den
 Datenordner. Von den vier Einwänden gegen Download-Plugins (§4.76) bleibt
 der wichtigste gewahrt: PoE-VIEW2 lädt nie selbst Code aus dem Netz.
 
-Gebaut ist bisher nur die Vorbereitung, ohne sichtbare Änderung; die Module
-stecken weiter in der .exe:
+Die Vorbereitung dafür, noch ohne sichtbare Änderung (das Laden selbst:
+§4.88). Bis zum Umzug stecken die Module weiter in der .exe:
 
 - **`extras/api.py` ist die einzige Tür.** Ein Modul importiert von
   PoE-VIEW2 nur, was dort in `__all__` steht. Liegt es erst als Datei bei
@@ -12273,6 +12273,46 @@ stecken weiter in der .exe:
 `tests/test_extras_api.py` prüft die ersten beiden Punkte am Quelltext, auch
 Importe innerhalb von Funktionen. Tests, die etwas vom Bildschirm ersetzen,
 müssen es an `api` tun: Dort holt das Modul es ab.
+
+### 4.88 Module aus Dateien (`poe_view/extras/loader.py`, `contract.py`)
+
+Eine `.pvx` ist eine ZIP-Datei im Ordner `extras` des Datenordners, mit
+`extra.json` (Schlüssel, Titel, Beschreibung, Version, Schnittstelle,
+`page`) und genau einem Paket `pvx_<key>`, dessen `EXTRA` der Eintrag ist.
+Der Ordner liegt im Datenordner statt neben der .exe: Dort finden ihn .exe
+und Start aus dem Quellcode, und eine .exe im Download-Ordner sammelt keine
+Module ein, die zufällig daneben landen.
+
+**Kein Code ohne Ja.** Ein Modul darf alles, was PoE-VIEW2 darf; prüfen
+lässt sich das nicht, also entscheidet der Nutzer. Vorher wird nur
+`extra.json` gelesen. Gemerkt wird der SHA-256 der Datei, jede andere Fassung
+fragt neu. Auch das Nein wird gemerkt und lässt sich über das Häkchen unter
+Settings → Extras zurücknehmen. Die Texte aus der Datei stehen als reiner,
+einzeiliger Text in der Frage, damit sie dort nichts vortäuschen. Gefragt
+wird erst, wenn das Fenster steht (`main.py`), sonst hinge der Start.
+
+**Ausgeführt wird aus dem Speicher**, über einen eigenen Importer statt
+`zipimport`: Was läuft, sind genau die Bytes, deren Prüfsumme bekannt ist.
+Und die Module importieren ihre Fenster erst beim Öffnen; wäre die Datei
+bis dahin durch eine neue ersetzt, mischten sich zwei Fassungen.
+
+**Die Schnittstelle hat eine eigene Nummer** (`contract.API_VERSION`),
+unabhängig von der Programmversion: Kommt in `api.py` etwas dazu, steigt die
+zweite Zahl; fällt etwas weg oder ändert sich, die erste. Passt ein Modul
+nicht, steht es mit dem Grund im Menü ("⚠ …: not loaded") und in den
+Einstellungen, statt wortlos zu fehlen.
+
+**Bibliotheken:** PyInstaller packt nur ein, was das Programm selbst
+importiert, und sieht ein Modul von außen nie. `contract.STDLIB` und `QT`
+sind die Zusage, `PoE-VIEW2.spec` nimmt sie als `hiddenimports`, und ein Test
+hält die Module daran. Mit einer echten .exe geprüft (2026-12-27): ein
+Probe-Modul findet alle 98 zugesagten Teile, eines, das beim Laden
+abstürzt, hält den Start nicht auf. Die .exe wächst um 0,3 MB.
+
+**Fehler im Modul bleiben im Modul:** `open`, `close` und `wants_key`
+laufen durch `_geschuetzt`. `close` ruft das Hauptfenster beim Beenden,
+`wants_key` mehrmals in der Sekunde. Entfernt wird ein Modul nur von Hand,
+durch Löschen der Datei; seine Daten bleiben.
 
 ## 5. UI-Konzept (Hauptfenster)
 

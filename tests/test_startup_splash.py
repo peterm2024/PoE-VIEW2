@@ -128,6 +128,9 @@ def test_main_shows_the_splash_until_the_window_stands(monkeypatch) -> None:
         def show(self):
             ablauf.append("show")
 
+        def ask_about_new_extras(self):
+            ablauf.append("extras")
+
     class App:
         def __init__(self, argv):
             pass
@@ -149,9 +152,11 @@ def test_main_shows_the_splash_until_the_window_stands(monkeypatch) -> None:
     # Der Umzug in ``cache`` kommt zuerst: Das Fenster liest beim Aufbau
     # schon daraus (§cache_folder).
     monkeypatch.setattr(main.cache_folder, "move_old_caches", lambda: ablauf.append("umzug"))
+    # Die Frage nach neuen Extras hielte den Start an, deshalb zuletzt (§4.88).
+    monkeypatch.setattr(main.QTimer, "singleShot", lambda ms, aufruf: aufruf())
     assert main.main() == 0
     assert ablauf == ["umzug", "splash", "step:Loading saved data…", "fraction:0.5",
-                      "show", "finish"]
+                      "show", "finish", "extras"]
 
 
 def test_the_bar_fills_by_fraction_and_starts_over_with_each_step(qapp) -> None:

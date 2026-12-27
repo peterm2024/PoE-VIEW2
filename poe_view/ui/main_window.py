@@ -37,6 +37,7 @@ from poe_view.services import (atlas, cache_backup, cache_writer, data_cache, de
                                lab_runs, league_log, poe2_probe, price_cache,
                                season_log, xp_history, zone_catalog)
 from poe_view import extras
+from poe_view.extras import loader as extra_files
 from poe_view.services.delve_map import MapStore
 from poe_view.services.dust import dust_cell
 from poe_view.services.experience import (death_loss, experience_multiplier, penalty_caption,
@@ -99,7 +100,7 @@ from poe_view.ui import leveling_view
 from poe_view.ui.leveling_view import LevelingWindow
 from poe_view.ui.passive_tree_dialog import PassiveTreeDialog
 from poe_view.ui.priority_column import PriorityDelegate
-from poe_view.ui.settings_dialog import SettingsDialog
+from poe_view.ui.settings_dialog import ExtraRow, SettingsDialog
 from poe_view.ui.rate_limit_dashboard import RateLimitDashboard
 from poe_view.ui.raw_data_viewer import RawDataViewer
 from poe_view.ui.slot_priorities import WishDialog
@@ -662,6 +663,7 @@ class MainWindow(QMainWindow):
         # Hilfe-Fenster: einmal gebaut, danach wiederverwendet
         # (nicht modal, siehe _open_help_dialog).
         self._help_dialog: HelpDialog | None = None
+        self._help_kapitel: tuple[tuple[str, str], ...] = ()    # aus Modulen (§4.88)
         self._bulk_progress: BulkProgress | None = None  # letzter Tick, für den Sekunden-Countdown
         # Aufschlüsselung der Abruf-Gesamtzahl (§_bulk_breakdown). Einmal
         # beim Öffnen des Dialogs berechnet: Die Zusammensetzung steht bei
@@ -1526,13 +1528,12 @@ class MainWindow(QMainWindow):
         self._extras_menu.addSeparator()
         self._extra_actions: dict[str, QAction] = {}
         self._compact_browser: compact_browser.CompactBrowser | None = None
+        self._extra_files = extra_files.load_accepted()     # .pvx-Dateien (§4.88)
         for extra in extras.all_extras():
-            aktion = QAction(extra.title, self)
-            aktion.setToolTip(extra.tooltip)
-            aktion.triggered.connect(lambda _c=False, e=extra: e.open(self._extra_context()))
-            aktion.setVisible(extras.is_enabled(extra.key))
-            self._extras_menu.addAction(aktion)
-            self._extra_actions[extra.key] = aktion
+            self._add_extra_action(extra)
+        for datei in self._extra_files:
+            if datei.problem:
+                self._add_extra_problem(datei)
 
         self._extras_button = QToolButton()
         self._extras_button.setText("🧰 Extras")
@@ -8057,8 +8058,13 @@ class MainWindow(QMainWindow):
         neben dem Fenster stehen bleiben können, während man das Erklärte
         ausprobiert. Die Instanz hängt deshalb am Fenster — ohne die
         Referenz würde Python sie sofort wieder einsammeln."""
-        if self._help_dialog is None:
-            self._help_dialog = HelpDialog(self)
+        kapitel = tuple((e.title, e.help_html) for e in extras.all_extras()
+                        if e.help_html and extras.is_enabled(e.key))
+        if self._help_dialog is None or self._help_kapitel != kapitel:
+            if self._help_dialog is not None:
+                self._help_dialog.close()
+                self._help_dialog.deleteLater()
+            self._help_dialog, self._help_kapitel = HelpDialog(self, kapitel), kapitel
         self._help_dialog.show()
         self._help_dialog.raise_()
         self._help_dialog.activateWindow()
@@ -8091,8 +8097,8 @@ class MainWindow(QMainWindow):
                                 lab_splits_enabled=self._load_lab_setting(self._LAB_SPLITS_KEY),
                                 find_overlay_enabled=self._load_find_overlay_enabled(),
                                 go_session=self._go_session,
-                                extras=[(e.key, e.description, extras.is_enabled(e.key))
-                                        for e in extras.all_extras()],
+                                extras=self._extra_rows(),
+                                open_extras_folder=self._open_extras_folder,
                                 compact_window_enabled=self._load_compact_window_enabled(),
                                 setup_addons=self._open_compact_addon_setup)
         if dialog.exec() == QDialog.DialogCode.Accepted:
@@ -8159,9 +8165,96 @@ class MainWindow(QMainWindow):
             self._ensure_prices_loaded(liga)
         return self._price_indexes.get(liga)
 
+    # --- Module aus Dateien (§4.88) ----------------------------------------- #
+
+    def _add_extra_action(self, extra: extras.Extra) -> None:
+        aktion = QAction(extra.title, self)
+        aktion.setToolTip(extra.tooltip)
+        aktion.triggered.connect(lambda _c=False, e=extra: e.open(self._extra_context()))
+        aktion.setVisible(extras.is_enabled(extra.key))
+        self._extras_menu.addAction(aktion)
+        self._extra_actions[extra.key] = aktion
+
+    def _add_extra_problem(self, datei: extra_files.ExtraFile) -> None:
+        """Ein Modul, das gestern noch da war, soll nicht wortlos fehlen."""
+        aktion = QAction(f"⚠ {datei.name}: not loaded…", self)
+        aktion.setToolTip(datei.problem)
+        aktion.triggered.connect(lambda _c=False: QMessageBox.information(
+            self, datei.name, f"{datei.path.name} was not loaded.\n\n{datei.problem}"))
+        self._extras_menu.addAction(aktion)
+
+    def ask_about_new_extras(self) -> None:
+        """Einmal je neuer Datei, nach dem Start (main.py). Erst nach Ja
+        läuft Code daraus."""
+        for datei in self._extra_files:
+            if extra_files.decision(datei) == extra_files.NEW:
+                if self._confirm_extra(datei):
+                    self._start_extra(datei)
+                else:
+                    extra_files.decline(datei)
+
+    def _confirm_extra(self, datei: extra_files.ExtraFile) -> bool:
+        vorher = extra_files.accepted_version(datei.key)
+        was = (f"{datei.name} has changed: version {vorher} → {datei.version}." if vorher
+               else f"New extra found: {datei.name} {datei.version}")
+        frage = QMessageBox(
+            QMessageBox.Icon.Question, "Load this extra?",
+            f"{was}\n\n{datei.description}\n\nFile: {datei.path}\n\n"
+            "An extra is a program: it can do everything on this PC that you can. "
+            "Only load it if you know where the file comes from.\n\nLoad it?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+        frage.setDefaultButton(QMessageBox.StandardButton.No)
+        # Name und Beschreibung stammen aus der Datei: kein HTML daraus.
+        frage.setTextFormat(Qt.TextFormat.PlainText)
+        return frage.exec() == QMessageBox.StandardButton.Yes
+
+    def _start_extra(self, datei: extra_files.ExtraFile) -> None:
+        extra_files.accept(datei)
+        grund = extra_files.load(datei)
+        if grund:
+            QMessageBox.warning(self, datei.name, f"{datei.path.name} was not loaded.\n\n{grund}")
+            return
+        self._add_extra_action(next(e for e in extra_files.loaded() if e.key == datei.key))
+
+    def _open_extras_folder(self) -> None:
+        ordner = extra_files.folder()
+        ordner.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(ordner)))
+
+    def _extra_rows(self) -> list[ExtraRow]:
+        """Die Zeilen für Settings > Extras, mit frischem Blick in den Ordner."""
+        self._extra_files = extra_files.scan()
+        jetzt = {d.key: d for d in self._extra_files if not d.problem}
+        zeilen = []
+        for extra in extras.all_extras():
+            datei, notiz = extra_files.loaded_file(extra.key), ""
+            if datei is not None:
+                notiz = f"Version {datei.version} · {datei.path.name}"
+                neu = jetzt.get(extra.key)
+                if neu is None:
+                    notiz += " · file removed, gone after a restart"
+                elif neu.sha256 != datei.sha256:
+                    notiz += f" · restart PoE-VIEW2 for version {neu.version}"
+            zeilen.append(ExtraRow(extra.key, extra.description, extras.is_enabled(extra.key), notiz))
+        for d in self._extra_files:
+            if d.problem:
+                zeilen.append(ExtraRow(d.path.name, d.name, False,
+                                       f"{d.path.name} · not loaded: {d.problem}", True))
+            elif extra_files.loaded_file(d.key) is None:
+                zeilen.append(ExtraRow(
+                    d.key, d.description, False,
+                    f"Version {d.version} · {d.path.name} · not loaded. Tick it to load it; an extra "
+                    "can do everything on this PC that you can."))
+        return zeilen
+
     def _apply_extras_enabled(self, enabled: dict[str, bool]) -> None:
         """Häkchen aus Settings > Extras: merken, Menüeintrag zeigen oder
-        verbergen, ein abgeschaltetes Modul schließt sein Fenster."""
+        verbergen, ein abgeschaltetes Modul schließt sein Fenster. Ein
+        Häkchen an einer noch nicht geladenen Datei ist das Ja zu ihr."""
+        for datei in self._extra_files:
+            if (not datei.problem and enabled.get(datei.key)
+                    and datei.key not in self._extra_actions):
+                self._start_extra(datei)
         for extra in extras.all_extras():
             if extra.key not in enabled:
                 continue

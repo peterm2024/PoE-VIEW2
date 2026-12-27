@@ -12,6 +12,9 @@ Versionsstand in `CHANGELOG.md` und in `poe_view/__init__.py`
    trägt die saubere Nummer).
 2. `CHANGELOG.md`: Abschnitt `[Unveröffentlicht]` in `## [X.Y.Z] - JJJJ-MM-TT`
    umbenennen, neuen leeren `[Unveröffentlicht]`-Abschnitt darüber anlegen.
+   Hat sich `poe_view/extras/api.py` geändert, `API_VERSION` in
+   `extras/contract.py` anpassen: etwas dazu = zweite Zahl, etwas weg oder
+   anders = erste Zahl (ARCHITEKTUR §4.88).
 3. Tests ausführen (`python tools/run_tests.py`). Nur bei vollständig grüner Suite weitermachen.
 4. Hat sich die Oberfläche seit dem letzten Release sichtbar geändert:
    `python tools/make_screenshots.py`. Das Skript erzeugt die neun

@@ -27,6 +27,9 @@ in der Build-.venv liegen. Die Modulnamen stehen zusätzlich als
 hiddenimports da: `delve_ocr` importiert sie erst beim ersten Lesen und
 fragt vorher nur `find_spec`.
 """
+import os
+import runpy
+
 from PyInstaller.utils.hooks import collect_all
 
 datas = [('assets/PoE-VIEW2.ico', 'assets'), ('assets/PoE-VIEW2.png', 'assets')]
@@ -35,6 +38,10 @@ hiddenimports = ['keyring.backends.Windows',
                  'winrt.windows.media.ocr', 'winrt.windows.graphics.imaging',
                  'winrt.windows.storage.streams', 'winrt.windows.foundation',
                  'winrt.windows.foundation.collections', 'winrt.windows.globalization']
+# Was ein Modul von außen (.pvx, §4.88) importieren darf, sieht PyInstaller
+# nirgends. Die Schnittstelle selbst benutzt das Programm nur über Module.
+zusagen = runpy.run_path(os.path.join(SPECPATH, 'poe_view', 'extras', 'contract.py'))
+hiddenimports += [*zusagen['STDLIB'], *zusagen['QT'], 'poe_view.extras.api']
 tmp_ret = collect_all('keyring')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 
