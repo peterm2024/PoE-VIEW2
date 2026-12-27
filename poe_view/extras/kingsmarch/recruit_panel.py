@@ -3,7 +3,8 @@
 Ablauf: Raulfs Fenster ist offen, die Taste wird gedrückt, PoE-VIEW2 liest
 ein Bild und schreibt neben jeden Arbeiter, wofür er sich am ehesten lohnt,
 links die angebotenen, rechts die eigenen (Peter, 2026-12-27: "Da könntest du
-ja auch ein Overlay für schreiben").
+ja auch ein Overlay für schreiben"). Dieselbe Taste liest das Workers-Fenster
+einer Station; dort sagt das Schild, ob jemand an DIESE Station gehört.
 Die Taste gehört uns nur in Kingsmarch, solange das Fenster offen ist und
 das Spiel vorn; überall sonst bleibt sie beim Delve-Ring (dieselbe
 Vorgabe "^").
@@ -30,6 +31,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QGridLayout, QHBoxL
 from poe_view import extras
 from poe_view.extras.kingsmarch import recruit_log
 from poe_view.extras.kingsmarch.recruits import (JOBS, RANKS, Recruit, Sheet, Skill, read_recruits)
+from poe_view.extras.kingsmarch.workers import Workers, read_workers
 from poe_view.services import delve_ocr
 from poe_view.ui import game_capture
 from poe_view.ui.delve_ring import hide_from_capture
@@ -66,8 +68,8 @@ def _gold(zahl: float | None) -> str:
 
 
 class RecruitOverlay(QWidget):
-    """Ein Schild je Zeile, rechts neben den Symbolen. Lässt jeden Klick
-    durch und fehlt auf unseren eigenen Bildern."""
+    """Ein Schild je Arbeiter. Lässt jeden Klick durch und fehlt auf unseren
+    eigenen Bildern."""
 
     def __init__(self) -> None:
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
@@ -84,8 +86,8 @@ class RecruitOverlay(QWidget):
         self._klick.setInterval(40)
         self._klick.timeout.connect(self._geklickt)
 
-    def pop(self, schilder: list[tuple[QRect, str, bool, bool]]) -> None:
-        """``(Zeile auf dem Bildschirm, Text, lohnt sich, eigener)`` je Schild."""
+    def pop(self, schilder: list[tuple[QRect, str, bool]]) -> None:
+        """``(Platz auf dem Bildschirm, Text, lohnt sich)`` je Schild."""
         for label in self.labels:
             label.deleteLater()
         self.labels = []
@@ -93,22 +95,17 @@ class RecruitOverlay(QWidget):
             self.hide()
             return
         ganz = QRect(schilder[0][0])
-        for zeile, *_rest in schilder:
-            ganz = ganz.united(zeile)
+        for platz, _text, _gut in schilder:
+            ganz = ganz.united(platz)
         self.setGeometry(ganz)
-        for zeile, text, gut, eigener in schilder:
+        for platz, text, gut in schilder:
             label = QLabel(text, self)
             label.setTextFormat(Qt.TextFormat.RichText)
-            hoch = zeile.height()
             label.setStyleSheet(
                 f"background: #14181d; color: #ffffff; padding: 1px 6px;"
-                f" font-size: {max(9, round(hoch * 0.17))}px;"
+                f" font-size: {max(9, round(platz.height() * 0.193))}px;"
                 f" border: 2px solid {DASH_OK if gut else '#5b6470'}; border-radius: 3px;")
-            # Frei ist die Zeile zwischen dem dritten Symbol und den Kosten,
-            # bei den eigenen bis zu dem Wort, was sie gerade tun ("Idling").
-            platz = QRect(round(zeile.width() * 0.30), round(hoch * 0.06),
-                          round(zeile.width() * (0.30 if eigener else 0.415)), round(hoch * 0.88))
-            label.setGeometry(platz.translated(zeile.topLeft() - ganz.topLeft()))
+            label.setGeometry(platz.translated(-ganz.topLeft()))
             label.show()
             self.labels.append(label)
         self.show()
@@ -140,6 +137,7 @@ class RecruitPanel(QWidget):
         super().__init__(parent)
         self._league, self._area, self._grab = league, area, grab
         self.recruits: tuple[Recruit, ...] = ()
+        self._station = ""                  # Beruf der gelesenen Station
         self.overlay = RecruitOverlay()
         self._hotkey = GlobalHotkey(self.read_now, _HOTKEY_ID)
         self._wache = QTimer(self)
@@ -150,6 +148,8 @@ class RecruitPanel(QWidget):
             "Open Raulf's Recruitment window in Kingsmarch and press the key: PoE-VIEW2 takes one "
             "picture, reads both lists and writes next to each worker, on offer or already yours, "
             "what they are best used for. Scroll your own list and press again for the rest. "
+            "It works the same in the Workers window of a station on the Kingsmarch map: there a "
+            "green note marks who belongs at this station. "
             "The notes disappear with your next click, because the list may change with it.\n"
             "A work-hour is what a rank I worker does in one hour; a higher rank does "
             "1.5, 2.05, 2.72 or 3.5 times as much (poewiki.net). A low price per work-hour "
@@ -287,24 +287,30 @@ class RecruitPanel(QWidget):
         """Ein Tastendruck, ein Bild."""
         self.overlay.hide()
         bild = self._grab()
-        blatt = read_recruits(bild) if bild is not None else None
+        # Das Workers-Fenster zuerst: Es steht fest in der Mitte und ist
+        # schnell ausgeschlossen.
+        blatt = (read_workers(bild) or read_recruits(bild)) if bild is not None else None
         if blatt is None:
-            self.status.setText("Recruitment window not found. Is Raulf's list open?")
+            self.status.setText("No list of workers found. Is the Recruitment or a Workers "
+                                "window open?")
             return
+        self._station = blatt.job if isinstance(blatt, Workers) else ""
         self.recruits = blatt.recruits
         recruit_log.add(self._league(), self.recruits)
         self._aufheben(bild, blatt)
         unklar = sum(not r.complete for r in self.recruits)
         eigene = sum(r.own for r in self.recruits)
         self.status.setText(f"{len(self.recruits)} workers read"
-                            + (f", {eigene} of them yours" if eigene else "")
+                            + (f", {eigene} of them yours"
+                               if eigene and not isinstance(blatt, Workers) else "")
+                            + (f" for {self._station}" if self._station else "")
                             + (f", {unklar} not completely" if unklar else ""))
         self._zeigen()
-        self.overlay.pop([(game_capture.game_to_screen(blatt.row_rect(r)),
-                           *self._schild(r), r.own) for r in self.recruits])
+        self.overlay.pop([(game_capture.game_to_screen(blatt.label_rect(r)),
+                           *self._schild(r)) for r in self.recruits])
 
     @staticmethod
-    def _aufheben(bild: QImage, blatt: Sheet) -> None:
+    def _aufheben(bild: QImage, blatt: Sheet | Workers) -> None:
         """Was nicht zu lesen war, und jeden neuen Arbeiter mit Rang V: Dessen
         Ring war bisher nur an zwei Symbolen zu messen."""
         fehlt = [f"{'worker' if r.own else 'recruit'} {r.row + 1}"
@@ -324,7 +330,19 @@ class RecruitPanel(QWidget):
         return recruit_log.judge(r, self._gesehen, dict.fromkeys(gesucht, 1) if r.own else gesucht)
 
     def _schild(self, r: Recruit) -> tuple[str, bool]:
+        """Text und ob der Rahmen grün wird: bei Raulf für einen günstigen
+        Arbeiter, an einer Station für einen, der hierher gehört."""
         urteil = self._urteil(r)
+        hier = (recruit_log.judge(r, self._gesehen, {self._station: 1})
+                if self._station else None)
+        if hier is not None:
+            passt = urteil is None or urteil.skill.job == self._station
+            return (f"<b>{_name(hier.skill)}</b><br>{_gold(hier.price)} gold per work-hour<br>"
+                    + ("best used here" if passt else
+                       f"better used for {_name(urteil.skill)}"), passt)
+        if self._station and r.complete:
+            return (f"cannot do {self._station}"
+                    + (f"<br>best used for {_name(urteil.skill)}" if urteil else ""), False)
         if urteil is not None:
             return (f"<b>{_name(urteil.skill)}</b><br>{_gold(urteil.price)} gold per work-hour<br>"
                     f"{html.escape(compared(urteil, kurz=True))}", urteil.good)

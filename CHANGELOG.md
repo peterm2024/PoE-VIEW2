@@ -44,7 +44,9 @@ nach [SemVer](https://semver.org/lang/de/).
   nimmt die Schilder weg. In Kingsmarch gehört die Taste diesem Fenster,
   überall sonst dem Delve-Ring. Auch die eigenen Arbeiter rechts im selben
   Fenster bekommen ein Schild (Peter: "Da könntest du ja auch ein Overlay
-  für schreiben"). Erprobt in 2560×1440.
+  für schreiben"). Und im Workers-Fenster einer Station zeigt Grün, wer
+  dorthin gehört; bei den anderen steht, was sie besser können. Erprobt in
+  2560×1440.
 
 - **Spalte "Dust" in der Item-Liste** (Peter: "Wir könnten den Dustwert ja
   dann eigentlich auch für alle Items bestimmen"). Uniques und alle

@@ -63,6 +63,31 @@ EIGENE = {
         (((MA, 1),), 868), (((FA, 1),), 117), (((SH, 1), (MI, 1), (FA, 1)), 111),
         (((MI, 1),), 91)),
 }
+# Das Workers-Fenster einer Station: Beruf (Schiffe haben Eigennamen, davon
+# gibt es keine Vorlage), die verfügbaren Arbeiter, die von hier. Daraus kommt
+# nur das erste Wort des Titels.
+_EMELIE, _KATHERINE = (((SH, 5), (SM, 4), (MI, 4)), 957), (((SH, 4), (FA, 3)), 417)
+_ADAM, _DAVID = (((MI, 5), (SH, 3)), 366), (((SH, 4), (DI, 1)), 284)
+_BRUNHILDA, _BARNABY = (((SH, 3),), 254), (((FA, 4),), 319)
+_LISANNE, _ARJAN = (((SM, 4), (MI, 1)), 835), (((SM, 3), (FA, 1)), 581)
+_STEFAAN, _LANTUUARA = (((SM, 3), (FA, 2), (SH, 1), (MI, 1)), 592), (((MA, 1),), 868)
+_GOSCELIN, _ESILE = (((SH, 1), (MI, 1), (FA, 1)), 111), (((MA, 4), (FA, 3)), 2322)
+STATIONEN = {
+    "2026-12-21-80.png": (MI, (), ((((MI, 1),), 102),)),
+    "2026-12-27-einsatz-schiff.png": (
+        SH, (_EMELIE, _KATHERINE, _DAVID, _ADAM, _BRUNHILDA, (((SH, 3),), 288)), ()),
+    "2026-12-27-einsatz-schmelze.png": (
+        SM, (_EMELIE, _LISANNE, _ARJAN, _STEFAAN, _ADAM, _BARNABY), ((_BURGH, 840),)),
+    "2026-12-27-einsatz-entzaubern.png": (
+        DI, (_DAVID, _ADAM, _BARNABY, _KATHERINE, _BRUNHILDA, _LANTUUARA), ()),
+    "2026-12-27-einsatz-mine.png": (
+        MI, (_ADAM, _EMELIE, _LISANNE, _GOSCELIN, (((MI, 1),), 91), _STEFAAN),
+        ((((MI, 1),), 102),)),
+    "2026-12-27-einsatz-feld.png": (
+        FA, (_KATHERINE, _ESILE, _STEFAAN, (((FA, 1),), 117), _GOSCELIN, _ARJAN), (_BARNABY,)),
+    "2026-12-27-einsatz-karte.png": (
+        MA, ((((MA, 4),), 1789), _LANTUUARA, _ADAM, _KATHERINE, _BRUNHILDA, _EMELIE), (_ESILE,)),
+}
 
 
 def whole_window(pfad: Path, lage: tuple[int, int]) -> QImage:
@@ -83,8 +108,9 @@ def main() -> int:
     QGuiApplication.instance() or QGuiApplication([])
     ordner = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "temp" / "kingsmarch"
     if not ZIEL.exists():
-        ZIEL.write_text("JOB_PATTERNS = {}\nRANK_PATTERNS = {}\n", encoding="utf-8")
+        ZIEL.write_text("JOB_PATTERNS = {}\nRANK_PATTERNS = {}\nSTATION_PATTERNS = {}\n", encoding="utf-8")
     from poe_view.extras.kingsmarch import recruits as r
+    from poe_view.extras.kingsmarch import workers
     berufe: dict[str, list[list[float]]] = {}
     raenge: dict[int, list[list[float]]] = {}
     quellen = [(name, lage, LINKS, [z[0] for z in zeilen])
@@ -114,6 +140,13 @@ def main() -> int:
         zeilen += ["        " + ", ".join(map(str, werte[i:i + breite])) + ","
                    for i in range(0, len(werte), breite)]
         zeilen.append("    ),")
+    zeilen += ["}", "", "# Erstes Wort im Titel des Workers-Fensters, Tinte je 3x3 Pixel",
+               "STATION_PATTERNS: dict[str, str] = {"]
+    titel = {job: name for name, (job, _frei, _hier) in STATIONEN.items() if job != SH}
+    for job, name in titel.items():
+        g = r._Grau(whole_window(ordner / name, (0, 0)))
+        zeilen.append(f'    "{job}":\n        "' + "".join(
+            str(round(9 * w)) for w in workers.title_vector(g, workers.title_start(g, 1280), job)) + '",')
     ZIEL.write_text("\n".join([*zeilen, "}", ""]), encoding="utf-8", newline="\n")
     print("geschrieben:", ZIEL)
     return 0

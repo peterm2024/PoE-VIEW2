@@ -446,6 +446,8 @@ used for and what a <i>work-hour</i> costs with them — the work a rank I
 worker does in one hour. Choose a minimum rank per job above the table. From
 the sixth worker with the same job on it also says how many were more
 expensive; the cheapest quarter gets a green frame. Your own list shows seven at a time: scroll and press the key again.
+The key also works in the <b>Workers</b> window of a station on the Kingsmarch
+map: green marks who belongs there, the others show what they are better at.
 The notes disappear with your
 next click. In Kingsmarch the key belongs to this window, everywhere else to
 the Delve ring.</p>

@@ -558,6 +558,14 @@ actually available.
   farmers and disenchanters"]. One pair of ours fits it for smelting too: a
   rank IV smelter makes 367 Verisium per hour, a rank I miner 135, and
   135 × 2.72 = 367 (assuming both jobs share the base rate).
+  Farming fits as well (2026-12-27): one rank IV farmer grows 245 Blue
+  Zanthimum per hour, 90 × 2.72 = 245.
+- **Kingsmarch workers cost gold only while there is work** (2026-12-27): with
+  18 workers hired, 16 of them idle, one assigned to a mine without ore and
+  one smelting, the town's wage was exactly the smelter's 840 per hour. A
+  farmer on a plot without a crop is free too ("Idling on empty plot"). Mapping,
+  mining, smelting, disenchanting and shipping end by themselves; farming goes
+  on, and costs, as long as a crop is chosen [last sentence: the maintainer].
 - **Wages differ widely for the same rank** (nine workers, 2026-12-21 and
   2026-12-27). Workers with one job only: Mining I 102 per hour, Farming I 73,
   Mapping II 995. With several jobs the wiki says the best-paid one

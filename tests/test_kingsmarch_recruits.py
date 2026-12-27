@@ -17,17 +17,26 @@ from poe_view.extras import kingsmarch
 from poe_view.extras.kingsmarch import recruit_log as rl
 from poe_view.extras.kingsmarch import recruit_panel as rp
 from poe_view.extras.kingsmarch import recruits as r
+from poe_view.extras.kingsmarch import workers as w
 from poe_view.extras.kingsmarch.recruits import Recruit, Skill
-from poe_view.extras.kingsmarch.worker_patterns import JOB_PATTERNS, RANK_PATTERNS
+from poe_view.extras.kingsmarch.worker_patterns import (JOB_PATTERNS, RANK_PATTERNS,
+                                                               STATION_PATTERNS)
 from poe_view.services import delve_digits, delve_ocr
 from poe_view.ui import game_capture as gc
+from poe_view.ui.theme import DASH_OK
 
 PAPIER, TINTE = 150, 20
 LINKS = 605
 
 
+def _muster(ziffer: str):
+    """13 Zeilen hoch, die 1 wie im Spiel niedriger."""
+    hoch = 12 if ziffer == "1" else 13
+    return next(m for m in delve_digits.PATTERNS[ziffer] if len(m[1]) == hoch)
+
+
 def _ziffer(maler, ziffer: str, x: int, y: int) -> int:
-    breite, zeilen = next(m for m in delve_digits.PATTERNS[ziffer] if len(m[1]) == 13)
+    breite, zeilen = _muster(ziffer)
     for j, bits in enumerate(zeilen):
         for i in range(breite):
             if bits >> (breite - 1 - i) & 1:
@@ -42,8 +51,7 @@ def _grau(wert: int) -> QColor:
 def _zahl(maler, zahl: int, rechts: int, y: int) -> None:
     """Rechtsbündig, mit einem Punkt vor den letzten drei Ziffern."""
     text = str(zahl)
-    x = rechts - sum(next(m for m in delve_digits.PATTERNS[z] if len(m[1]) == 13)[0] + 1
-                     for z in text) - (3 if len(text) > 3 else 0)
+    x = rechts - sum(_muster(z)[0] + 1 for z in text) - (3 if len(text) > 3 else 0)
     for i, z in enumerate(text):
         x = _ziffer(maler, z, x, y) + 1
         if len(text) - i == 4:
@@ -168,6 +176,18 @@ def test_a_digit_touching_the_slash_or_a_pale_one_spoils_the_wage() -> None:
     assert [w.wage for w in r.read_recruits(bild).recruits] == [None, None]
 
 
+def test_a_one_as_tall_as_a_three_is_none() -> None:
+    """Umgerechnet blieb von einer blassen 3 nur der senkrechte Teil."""
+    bild = _bild([((("Mining", 1),), 347, 119)])
+    assert r.read_recruits(bild).recruits[0].wage == 119
+    maler = QPainter(bild)
+    for x in range(LINKS + 485, LINKS + 530):           # jede 1 eine Zeile höher
+        if bild.pixelColor(x, r._oben(0) + 52) == _grau(TINTE):
+            maler.fillRect(x, r._oben(0) + 51, 1, 1, _grau(TINTE))
+    maler.end()
+    assert r.read_recruits(bild).recruits[0].wage is None
+
+
 def _erste_luecke(bild: QImage, y: int) -> int:
     """Rechts neben der ersten Ziffer des Lohns."""
     spalten = [any(bild.pixelColor(x, yy).red() < 100 for yy in range(y, y + 13))
@@ -194,6 +214,99 @@ def test_a_glow_around_the_symbol_does_not_hide_the_job() -> None:
     abstand = r.job_distances(g, LINKS + 16, r._oben(0))[0][0]
     assert 0.12 < abstand < 0.2                         # so viel wie auf den echten Bildern
     assert r.read_recruits(bild).recruits[0].skills == (Skill("Farming", 4),)
+
+
+# --- Das Workers-Fenster einer Station ---------------------------------------- #
+
+FREI = [
+    ((("Shipping", 5), ("Smelting", 4), ("Mining", 4)), 957),
+    ((("Smelting", 3), ("Farming", 2), ("Shipping", 1), ("Mining", 1)), 592),
+    ((("Mining", 5), ("Shipping", 3)), 366),
+    ((("Farming", 4),), 319),
+]
+HIER = [((("Smelting", 4), ("Shipping", 2), ("Mining", 2)), 840),
+        ((("Smelting", 3), ("Farming", 1)), 581)]
+
+
+def _fenster(titel: str, frei=(), hier=(), versatz: int = 0) -> QImage:
+    """``titel``: Beruf der Station; was es nicht gibt, wird ein fremdes Wort."""
+    bild = QImage(2560, 1440, QImage.Format.Format_RGB32)
+    bild.fill(_grau(30))
+    maler = QPainter(bild)
+    maler.fillRect(860, 230, 840, 940, _grau(PAPIER))
+    muster = STATION_PATTERNS.get(titel) or STATION_PATTERNS["Disenchanting"][::-1]
+    spalten = len(muster) // 9
+    for k, wert in enumerate(muster):
+        for n in range(int(wert)):
+            maler.fillRect(1000 + k % spalten * 3 + n % 3, 247 + k // spalten * 3 + n // 3, 1, 1,
+                           _grau(TINTE))
+    for strich, mitte, karten in ((1470, 63.0, frei), (1054, 62.3, hier)):
+        for zeile, (skills, lohn) in enumerate(karten):
+            y = 349 + round(zeile * 136.75)
+            maler.fillRect(strich, y + 2, 1, 38, _grau(70))
+            for i, (job, rang) in enumerate(skills):
+                x = strich + mitte + (i - (len(skills) - 1) / 2) * 37.3
+                _symbol(maler, round(x) + versatz, y - 40, job, rang)
+            _zahl(maler, lohn, strich - 59, y + 96)
+            maler.fillRect(strich - 56, y + 93, 2, 20, _grau(TINTE))
+    maler.end()
+    return bild
+
+
+def _eigene(karten, assigned: bool) -> tuple[Recruit, ...]:
+    return tuple(Recruit(i, tuple(Skill(*s) for s in skills), None, lohn, True, assigned)
+                 for i, (skills, lohn) in enumerate(karten))
+
+
+@pytest.mark.parametrize("job", STATION_PATTERNS)
+def test_the_workers_of_a_station_are_read(job) -> None:
+    fenster = w.read_workers(_fenster(job, FREI, HIER))
+    assert fenster.job == job
+    assert fenster.recruits == _eigene(FREI, False) + _eigene(HIER, True)
+
+
+@pytest.mark.parametrize("versatz", [-2, 2])
+def test_a_symbol_two_pixels_beside_its_place_is_still_read(versatz) -> None:
+    """Peter, 2026-12-27: Zwei an der Schmelze waren grau umrandet, ihr Rang
+    III blieb ungelesen. Die Symbole sitzen nicht alle genau am Platz, und
+    aus einem verschobenen III wurde sonst eine II."""
+    fenster = w.read_workers(_fenster("Smelting", FREI, HIER, versatz))
+    assert fenster.recruits == _eigene(FREI, False) + _eigene(HIER, True)
+
+
+def test_a_ship_has_a_name_of_its_own() -> None:
+    assert w.read_workers(_fenster("Seavalour", FREI)).job == "Shipping"
+    assert w.read_workers(_fenster("Seavalour", FREI[3:])).job == ""        # niemand fährt zur See
+    assert w.read_workers(_fenster("Seavalour", FREI, FREI[3:])).job == ""
+
+
+def test_the_notes_stand_beside_the_workers_window() -> None:
+    bild = _fenster("Smelting", FREI, HIER)
+    fenster = w.read_workers(bild.scaledToHeight(2880, Qt.TransformationMode.FastTransformation))
+    assert fenster.scale == 2 and fenster.job == "Smelting"
+    rechts, links = (fenster.label_rect(fenster.recruits[i]) for i in (1, 4))
+    assert rechts.left() > 2 * 1700 and links.right() < 2 * 855
+    zeile = fenster.row_rect(fenster.recruits[1])
+    assert zeile.top() < rechts.top() and rechts.bottom() < zeile.bottom()
+
+
+def test_an_unknown_symbol_on_a_card_hides_none_of_the_others() -> None:
+    """Sonst gälte bei drei Symbolen nur das mittlere."""
+    bild = _fenster("Smelting", FREI[:1])
+    maler = QPainter(bild)
+    maler.fillRect(1498, 351, 34, 34, _grau(TINTE))
+    maler.end()
+    assert w.read_workers(bild) is None                 # sonst steht nichts darauf
+    bild = _fenster("Smelting", FREI[:1], HIER)
+    maler = QPainter(bild)
+    maler.fillRect(1498, 351, 34, 34, _grau(TINTE))
+    maler.end()
+    assert w.read_workers(bild).recruits[0].skills == (Skill("", None),)
+
+
+def test_neither_window_is_taken_for_the_other() -> None:
+    assert w.read_workers(_bild(ZEILEN, eigene=EIGENE)) is None
+    assert r.read_recruits(_fenster("Smelting", FREI, HIER)) is None
 
 
 # --- Merken und bewerten ---------------------------------------------------- #
@@ -335,6 +448,23 @@ def test_own_workers_get_labels_whatever_rank_is_wanted(panel, welt) -> None:
     assert "none of the jobs you need" in panel.overlay.labels[4].text()
 
 
+def test_at_a_station_green_marks_who_belongs_there(panel, welt) -> None:
+    welt["bild"] = _fenster("Smelting", FREI, HIER)
+    panel.read_now()
+    assert "6 workers read for Smelting" in panel.status.text()
+    emelie, stefaan, adam, barnaby, sebire, arjan = panel.overlay.labels
+    assert "better used for Shipping V" in emelie.text() and DASH_OK not in emelie.styleSheet()
+    assert "<b>Smelting IV</b>" in emelie.text()        # was der Einsatz HIER kostet
+    for passt in (stefaan, sebire, arjan):
+        assert "best used here" in passt.text() and DASH_OK in passt.styleSheet()
+    assert "cannot do Smelting<br>best used for Mining V" in adam.text()
+    assert "cannot do Smelting" in barnaby.text()
+    assert rl.load() == []                              # die eigenen werden nicht gemerkt
+    welt["bild"] = _bild(ZEILEN)                        # danach wieder bei Raulf
+    panel.read_now()
+    assert "cannot do" not in panel.overlay.labels[1].text()
+
+
 def test_a_click_takes_the_labels_away(panel, welt) -> None:
     panel.read_now()
     panel.overlay._geklickt()
@@ -356,7 +486,7 @@ def test_no_list_says_so_and_keeps_the_last_one(panel, welt) -> None:
     for nichts in (None, QImage(2560, 1440, QImage.Format.Format_RGB32)):
         welt["bild"] = nichts
         panel.read_now()
-        assert "not found" in panel.status.text() and panel.overlay.isHidden()
+        assert "No list of workers found" in panel.status.text() and panel.overlay.isHidden()
         assert panel.table.rowCount() == 3
 
 

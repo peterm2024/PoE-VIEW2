@@ -12112,6 +12112,31 @@ gilt für sie nicht, er ist fürs Anheuern da; ein Beruf auf "not needed" zählt
 auch hier nicht. Gemerkt werden sie nicht, sie standen ja schon in Raulfs
 Liste, und verglichen wird ohne die Kosten, sonst träfe jeder auf sich selbst.
 
+**Das Workers-Fenster einer Station** (`workers.py`; Peter, 2026-12-27: "Im
+'Workers'-Screen bräuchten wir dann auch ein Overlay") liest dieselbe Taste.
+Symbole und Ziffern sind dieselben, stehen aber in Karten und mittig: Ihre
+Zahl ergibt sich daraus, bei welcher Lage alle erkannt werden und daneben
+nichts mehr steht. In der linken Liste
+sitzen sie knapp einen Pixel weiter links; beim ersten Versuch im Spiel blieb
+dort jeder Rang III ungelesen. Sucht man die Zahl nur einen Pixel weit, wird aus
+einem verschobenen III sogar eine II, deren Striche sich mit zweien davon
+decken. Drei Pixel weit gesucht gewinnt immer III, dafür knapper; die
+gerechnete Lage darf dann um 1,5 Pixel nach beiden Seiten falsch sein, ohne
+dass sich auf den Bildern etwas ändert. Den Ring sucht das Programm weiter nur
+eng, der Schein von IV sieht verschoben aus wie der Ring von V. Welcher Beruf gefragt ist, sagt das erste Wort des
+Titels ("Smelting Verisium", "Map Device 1"), verglichen als Raster. Schiffe
+haben Eigennamen; ein fremder Titel gilt als Schiff, wenn alle an Bord und der
+erste der Liste Shipping können (das Spiel sortiert passende nach oben).
+**Grün heißt hier: gehört an diese Station**, nicht: günstig. Wer etwas
+anderes besser kann, bekommt trotzdem den Preis für die Arbeit hier genannt.
+Die Schilder stehen neben dem Fenster, in den Karten ist kein Platz. An sieben
+Bildern in 2560×1440 (41 Karten) stimmt alles, ebenso an zehn, die das
+Programm beim ersten Versuch im Spiel selbst aufgehoben hat.
+
+**Eine 1 ist höchstens 12 Zeilen hoch.** Von einer blassen 3 blieb umgerechnet
+nur der senkrechte Teil, 319 wurde 119. Die 3 reicht unter die Zeile und ist
+deshalb höher.
+
 **Der Hammer ist Smelting, das runde Symbol Mapping.** Zuerst war es
 umgekehrt eingetragen. Aufgeklärt hat es Peters Bild vom Schmelzofen
 (2026-12-27): Dort arbeitet jemand mit Hammer IV.

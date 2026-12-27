@@ -51,7 +51,8 @@ _EIGENE = 756                   # so weit rechts daneben stehen die eigenen
 _SYMBOL_X, _SYMBOL = 16, 37.3   # erstes Symbol, Abstand
 _MAX_SYMBOLE = 6
 _TINTE = 75                     # dunkler: Symbole
-_SCHWELLEN = (75, 95)           # für die Zahlen
+_SCHWELLEN = (75, 95)           # für die Zahlen: streng, weich
+_EINS_HOECHSTENS = 12           # Zeilen; eine höhere "1" ist eine blasse 3 (13 Zeilen)
 _GOLD_AB = 62                   # im Feld der Kosten beginnt hier das Gold-Symbol
 # Der Kasten eines Symbols, in N x N Felder zu je 3 Pixeln, und die Ecke
 # unten rechts, in der der Rang steht (gehört nicht zum Symbol).
@@ -82,6 +83,7 @@ class Recruit(NamedTuple):
     cost: int | None
     wage: int | None
     own: bool = False           # schon angeheuert, aus der rechten Liste
+    assigned: bool = False      # arbeitet an der offenen Station (``workers``)
 
     @property
     def complete(self) -> bool:
@@ -101,6 +103,15 @@ class Sheet(NamedTuple):
         links = self.own_left if recruit.own else self.left
         return QRect(round(links), round((_ZEILE_0 + recruit.row * _ZEILE) * f),
                      round(_BREIT * f), round(83 * f))
+
+    def label_rect(self, recruit: Recruit) -> QRect:
+        """Frei ist die Zeile zwischen dem dritten Symbol und den Kosten, bei
+        den eigenen bis zu dem Wort, was sie gerade tun ("Idling")."""
+        zeile = self.row_rect(recruit)
+        return QRect(zeile.left() + round(zeile.width() * 0.30),
+                     zeile.top() + round(zeile.height() * 0.06),
+                     round(zeile.width() * (0.30 if recruit.own else 0.415)),
+                     round(zeile.height() * 0.88))
 
 
 class _Grau:
@@ -162,7 +173,7 @@ def _links(g: _Grau, eigene: bool = False, ab_x: int = 0) -> int | None:
                 g(i, y) for y in range(_ZEILE_0 + ab, _ZEILE_0 + 62, 5)))
             zeile = _zeile(g, x - _TRENNER, 0, eigene)
             symbol = any(s.job for s in zeile.skills)
-            if (symbol and (zeile.wage or ab_x)) if eigene else (zeile.wage or zeile.cost or symbol):
+            if (symbol and (zeile.wage or ab_x)) if eigene else (zeile.cost or symbol):
                 return x - _TRENNER
     return None
 
@@ -170,7 +181,8 @@ def _links(g: _Grau, eigene: bool = False, ab_x: int = 0) -> int | None:
 def _zahl(g: _Grau, x: int, y: int, breite: int, hoehe: int, lohn: bool) -> int | None:
     """Die Zahl in einem Feld, sonst nichts. Bei anderen Auflösungen als 1440
     Zeilen ist die Schrift umgerechnet und weicher, deshalb mehrere Schwellen.
-    Widersprechen sie sich, gilt keine: Aus einer blassen 3 wurde sonst eine 1."""
+    Widersprechen sie sich, gilt keine: Aus einer blassen 3 wurde sonst eine 1.
+    """
     zahlen = {_zahl_bei(g, QRect(x, y, breite, hoehe), s, lohn) for s in _SCHWELLEN} - {None}
     return zahlen.pop() if len(zahlen) == 1 else None
 
@@ -183,18 +195,18 @@ def _zahl_bei(g: _Grau, feld: QRect, schwelle: int, lohn: bool) -> int | None:
     hängt eine Ziffer daran, aus 581 wurde 58."""
     maske = [[int(g(xx, yy) < schwelle) for xx in range(feld.left(), feld.right() + 1)]
              for yy in range(feld.top(), feld.bottom() + 1)]
-    teile = []
+    teile, reste = [], []
     for fleck in delve_digits._flecken(maske):
         xs, ys = [p[0] for p in fleck], [p[1] for p in fleck]
         hoch = max(ys) - min(ys) + 1
         if hoch >= 8:
             teile.append((min(xs), max(xs), min(ys), max(ys), fleck))
         elif hoch >= 5 and min(xs) < _GOLD_AB - 10:
-            return None                 # Bruchstück einer Ziffer
+            reste.append(min(xs))       # Bruchstück einer Ziffer, oder schon Gold
     text, ende, strich = "", 0, False
     for x0, x1, y0, y1, fleck in sorted(teile, key=lambda t: t[0]):
         if text and lohn and y1 - y0 + 1 > 16 and x1 - x0 + 1 <= 7:
-            strich = True
+            strich = all(x > x0 for x in reste)
             break
         if not lohn and x0 >= _GOLD_AB:
             break
@@ -204,10 +216,10 @@ def _zahl_bei(g: _Grau, feld: QRect, schwelle: int, lohn: bool) -> int | None:
         for px, py in fleck:
             zeichen[py - y0][px - x0] = 1
         ziffer = delve_digits.digit(zeichen)
-        if ziffer is None:
+        if ziffer is None or (ziffer == "1" and y1 - y0 + 1 > _EINS_HOECHSTENS):
             return None
         text, ende = text + ziffer, x1
-    fertig = strich if lohn else ende >= _GOLD_AB - 14
+    fertig = strich if lohn else ende >= _GOLD_AB - 14 and not reste
     return int(text) if text and fertig else None
 
 
@@ -239,13 +251,13 @@ def _gleichlauf(a: list[float], b: list[float]) -> float:
     return oben / unten if unten else 0.0
 
 
-def _umgebung(x: int, y: int):
-    return ((x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1))
+def _umgebung(x: int, y: int, weite: int = 1):
+    return ((x + dx, y + dy) for dx in range(-weite, weite + 1) for dy in (-1, 0, 1))
 
 
-def job_distances(g: _Grau, x: int, y: int) -> list[tuple[float, str]]:
+def job_distances(g: _Grau, x: int, y: int, weite: int = 1) -> list[tuple[float, str]]:
     abstand = {job: 9.0 for job in JOB_PATTERNS}
-    for px, py in _umgebung(x, y):
+    for px, py in _umgebung(x, y, weite):
         v = job_vector(g, px, py)
         for job, muster in JOB_PATTERNS.items():
             b = [int(z) / 9 for z in muster]
@@ -256,9 +268,9 @@ def job_distances(g: _Grau, x: int, y: int) -> list[tuple[float, str]]:
     return sorted((d, job) for job, d in abstand.items())
 
 
-def rank_scores(g: _Grau, x: int, y: int) -> list[tuple[float, int]]:
+def rank_scores(g: _Grau, x: int, y: int, weite: int = 1) -> list[tuple[float, int]]:
     wert = {rang: -1.0 for rang in RANK_PATTERNS}
-    for px, py in _umgebung(x, y):
+    for px, py in _umgebung(x, y, weite):
         v = rank_vector(g, px, py)
         for rang, muster in RANK_PATTERNS.items():
             wert[rang] = max(wert[rang], _gleichlauf(v, list(muster)))
@@ -270,11 +282,25 @@ def _ring(g: _Grau, x: int, y: int) -> bool:
                >= _RING_MINDESTENS for px, py in _umgebung(x, y))
 
 
-def _rang(g: _Grau, x: int, y: int) -> int | None:
+def _rang(g: _Grau, x: int, y: int, weite: int, vorsprung: float) -> int | None:
     if _ring(g, x, y):
         return 5
-    (bester, rang), (zweiter, _rang2), *_rest = rank_scores(g, x, y)
-    return rang if bester >= _RANG_MINDESTENS and bester - zweiter >= _RANG_VORSPRUNG else None
+    (bester, rang), (zweiter, _rang2), *_rest = rank_scores(g, x, y, weite)
+    return rang if bester >= _RANG_MINDESTENS and bester - zweiter >= vorsprung else None
+
+
+def _beruf(g: _Grau, x: int, y: int, weite: int) -> str:
+    jobs = job_distances(g, x, y, weite)
+    return (jobs[0][1] if jobs[0][0] <= _JOB_HOECHSTENS
+            and jobs[1][0] - jobs[0][0] >= _JOB_VORSPRUNG else "")
+
+
+def skill_at(g: _Grau, x: int, y: int, weite: int = 1, vorsprung: float = _RANG_VORSPRUNG) -> Skill:
+    """``weite``: So viele Pixel neben ``x`` wird die Zahl gesucht, der Beruf nur,
+    wenn er an seinem Platz unklar bleibt. Für den Ring gilt das nicht: Der
+    Schein von IV sieht verschoben aus wie der Ring von V."""
+    job = _beruf(g, x, y, 1) or (weite > 1 and _beruf(g, x, y, weite)) or ""
+    return Skill(job, _rang(g, x, y, weite, vorsprung))
 
 
 def _skills(g: _Grau, x: int, y: int) -> tuple[Skill, ...]:
@@ -283,10 +309,7 @@ def _skills(g: _Grau, x: int, y: int) -> tuple[Skill, ...]:
         sx = x + _SYMBOL_X + round(i * _SYMBOL)
         if sum(job_vector(g, sx, y)) < 3:
             break                               # leeres Papier
-        jobs = job_distances(g, sx, y)
-        job = (jobs[0][1] if jobs[0][0] <= _JOB_HOECHSTENS
-               and jobs[1][0] - jobs[0][0] >= _JOB_VORSPRUNG else "")
-        gefunden.append(Skill(job, _rang(g, sx, y)))
+        gefunden.append(skill_at(g, sx, y))
     return tuple(gefunden)
 
 

@@ -793,7 +793,8 @@ menu and stops running.
   workers beside it, and writes
   next to each worker what they are best used for and what the same amount
   of work costs with them, a higher rank counted as more work. Choose a
-  minimum rank per job, or that you do not need it. Every worker read is
+  minimum rank per job, or that you do not need it. In the *Workers* window
+  of a station the same key marks in green who belongs there. Every worker read is
   remembered per league; from the sixth with the same job on you see how
   many were more expensive, and the cheapest quarter gets a green frame. The
   notes disappear with your next click. The game must run in windowed or
