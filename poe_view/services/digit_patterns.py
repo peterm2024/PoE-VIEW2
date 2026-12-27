@@ -1,4 +1,4 @@
-"""Ziffern 0–9 als Bitmuster für ``delve_digits`` — ERZEUGT von
+"""Ziffern 0–9 als Bitmuster für ``digits`` — ERZEUGT von
 ``tools/make_digit_patterns.py``, nicht von Hand ändern.
 
 Gezeichnet aus Fontin SmallCaps, Fontin Bold, 12–26 px.

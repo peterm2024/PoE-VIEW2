@@ -157,3 +157,17 @@ def test_the_session_path_follows_the_patched_app_data_dir() -> None:
     ``%LOCALAPPDATA%\\PoE-VIEW2`` (CLAUDE.md, "Tests")."""
     from poe_view import config
     assert league_log.sessions_path().parent == config.APP_DATA_DIR
+
+
+def test_the_level_of_a_moment_is_that_of_whoever_played_then() -> None:
+    """Peter, 2026-12-20: "nimm das Level aus der Client.txt". Auch Mitspieler
+    stehen dort; gemeint ist, wer gerade spielte."""
+    def t(sekunden: int) -> datetime:
+        return datetime(2026, 12, 20, 12) + timedelta(seconds=sekunden)
+    aufstiege = [(t(100), "WitchOfPeter", 84), (t(500), "PeterM", 90),
+                 (t(1000), "WitchOfPeter", 85), (t(2000), "WitchOfPeter", 86)]
+    level = league_log.level_timeline(
+        aufstiege, lambda zeit: "PeterM" if zeit > t(5000) else "WitchOfPeter")
+    assert [level(t(s)) for s in (50, 100, 600, 1000, 1999, 3000, 6000)] == [
+        0, 84, 84, 85, 85, 86, 90]
+    assert league_log.level_timeline([], lambda zeit: "x")(t(0)) == 0

@@ -12,11 +12,11 @@ tabs, and keeps the data up to date automatically without exhausting the
 API rate limit. If the GGG API is unreachable, PoE-VIEW2 keeps working
 from the local cache.
 
-Behind the **🧰 Extras** button sit a few windows for looking things up:
+Behind the **🧰 Extras** button sit two windows for looking things up:
 a collection of every mod you have seen, and — read from the game's own
-`Client.txt` rather than the API — a zone table, Labyrinth best times
-and a log of your Delve trips. [More tools](#optional-extras),
-such as a picture of your atlas, are separate downloads.
+`Client.txt` rather than the API — a zone table.
+[More tools](#optional-extras) for the atlas, Delve, the Labyrinth and
+Kingsmarch are separate downloads.
 
 Login runs via OAuth2 directly against GGG (`www.pathofexile.com`). PoE-VIEW2
 never sees your password, and no third party is involved in the login.
@@ -105,22 +105,6 @@ speedruns get a row of their own, counted in whole runs rather than
 chambers.
 
 ![The zone table, with Bazaar and the Azurite Mine expanded into one row per monster level](docs/screenshots/zonen.png)
-
-When Izaro falls, a small window in the top left corner of the game
-shows the run's time, your last ten runs and your best ever for that
-difficulty — all read from the game's own `Client.txt`, so the runs you
-did before installing PoE-VIEW2 are already in it.
-
-![The Labyrinth best-times window after a Merciless run, placed second of thirteen](docs/screenshots/lab-board.png)
-
-The Delve window after a trip: one line per node with a symbol for what
-its name gives away, the tiles on top with time, XP per hour and the
-best depth for the character's level, and the last read stock (flares and
-dynamite turn yellow when not full). The graph shows each node's depth
-against that best range; the mini map on the right is the mine as the
-ring has seen it, greener where the depth pays more.
-
-![The Delve window with one line per node, a depth graph and the mini map of the mine](docs/screenshots/delve.png)
 
 ## Features
 
@@ -603,7 +587,7 @@ ring has seen it, greener where the depth pays more.
   campaign — recognised by a visit to Karui Shores, the epilogue town —
   except the Blood Aqueduct; in maps and everything else always. Moving the mouse more than a few pixels
   removes it. It is never remembered: each session is your own decision.
-  Like the Delve ring, the click is yours and sends exactly one chat
+  The click is yours and sends exactly one chat
   command, as GGG's rules allow.
 - **Offline mode**: during GGG maintenance or a lost connection, the
   app shows the last known state from the cache, clearly marked as such
@@ -645,8 +629,8 @@ ring has seen it, greener where the depth pays more.
 
 Windows for looking things up, behind the **🧰 Extras** button in the
 toolbar. The mod album is described under
-[Mod collection](#mod-collection); the other three need no API at all —
-they read Path of Exile's own `Client.txt`.
+[Mod collection](#mod-collection); the zone table needs no API at all —
+it reads Path of Exile's own `Client.txt`.
 
 - **Zone table** (🧰 Extras → 🗺 Zones): every zone you have ever
   entered, with the monster level the game generated it at — grouped
@@ -703,57 +687,6 @@ they read Path of Exile's own `Client.txt`.
   **Filter fields right under the column names**: type `>=70`, `<45`,
   `=Cells` or any substring and the table filters as you type, with the
   same completion over the column's values as the item list.
-- **Labyrinth best times**: when Izaro falls, a window shows your time,
-  your last 10 runs and your three fastest for that difficulty, with the
-  time of day in large print — these runs go by fast. Read from
-  `Client.txt`, so your earlier runs are already in it; **🧰 Extras → 🏆 Lab**
-  opens the list at any time. An optional stopwatch shows the
-  running time during a run (*Settings > Zone Refresh*). Moving on to
-  the next chamber briefly shows how long the last one took against your
-  best in that chamber.
-- **Delve window** (🧰 Extras → ⛏ Delve), built to find the depth
-  that pays best for your character: easy enough to clear without dying,
-  deep enough for good experience.
-  **One line per node** of your trips into the Azurite Mine in the league
-  you are playing (every league has its own mine; earlier leagues stay
-  selectable under *League*, mini map included): depth, monster level,
-  time, kills, the Azurite it brought, XP, XP per hour and Sulphite. A
-  symbol in front of a node says what its name gives away: ♛ city boss,
-  ⚔ boss, ◆ Azurite, ✦ fossils; hover for the boss. "All events" shows the
-  raw data instead: areas loaded, deaths, vendor stops, `/kills` and XP.
-  Earlier trips come from `Client.txt`; XP is recorded while PoE-VIEW2 is
-  running.
-  **Tiles** at the top sum up the trip: time in the mine, XP per hour,
-  Sulphite spent, deaths and the best depth for your level, next to your
-  last read stock of flares and dynamite (yellow when not full, red below
-  half).
-  **Graphs**: the depth of every node against the range that paid best at
-  your level back then (experience per monster after the level penalty,
-  against its life — it does not know your build), XP per hour by depth
-  from your own nodes, and more: XP per hour, XP per Sulphite, kills and
-  minutes per node, areas per hour, depth per hour. CSV export included.
-  **The ring** (experimental): hold a key of your choice over a node on
-  the Subterranean Chart and double-click it. Pressing the key takes one
-  picture of the game and reads your Sulphite, Azurite, flares, dynamite,
-  the node's name, depth and cost and the paths you have walked; a tick
-  or a cross right of the ring shows at once whether your flares and
-  dynamite are enough for that node. The first click records the node,
-  the second starts the delve. With flares or dynamite short for the trip the
-  ring turns red and holds the second click back — how much may be
-  missing depends on how long the trip is, worked out from the node's cost
-  and depth (short: two flares and one dynamite, medium: one of each,
-  long: nothing). One key press is one picture, as
-  GGG's rules allow; the picture never leaves your computer. So far tried
-  at 2560×1440 with the English game client only.
-  **Mini map** at the right edge: your own mine, grown from the ring's
-  pictures, with depth and monster level; the greener the ground, the more
-  experience that depth promises at your level. Each league's mine is
-  its own file; to start one over, close PoE-VIEW2 and delete
-  `delve-map-<account>-<league>.json` in the data folder.
-  Without the ring, type your Sulphite and depth under **Add reading…**:
-  two readings in one trip show how much XP each Sulphite brought.
-  Right-click the graph or the mini map to **save it as a picture** (PNG,
-  in Documents\PoE-VIEW2 unless you pick another folder).
 
 ### Optional extras
 
@@ -762,10 +695,16 @@ Pictures and details are on their own page,
 [PoE-VIEW2-extras](https://github.com/peterm2024/PoE-VIEW2-extras):
 
 - **Atlas**: your atlas as a picture, with every map done, entered or open.
-- **Client log**: Path of Exile's `Client.txt` as a searchable table
-  (part of PoE-VIEW2 up to v0.35.0).
+- **Client log**: Path of Exile's `Client.txt` as a searchable table.
+- **Delve**: your trips into the Azurite Mine node by node, the depth that
+  pays best for your level, and a map of your mine.
 - **Kingsmarch**: the dust your uniques give, and which workers are worth
   their wage.
+- **Lab**: your Labyrinth best times when Izaro falls, and an optional
+  stopwatch.
+
+Client log, Delve and Lab were part of PoE-VIEW2 up to v0.35.0. What they
+recorded stays in the data folder, and the extras continue with it.
 
 To add one, put its `.pvx` file into the folder that **Settings → Extras →
 Open extras folder** opens and restart PoE-VIEW2. An extra is a program:
@@ -827,10 +766,11 @@ compact Edge window shows the page exactly as the site serves it,
 nothing is hidden or changed. The quick-link icons are read from that
 window's own Edge profile, not downloaded.
 
-One feature looks at the game's screen, the Delve ring: one picture per
-key press, read on your computer with the text recognition built into
-Windows. The numbers in a node's tooltip are checked a second time
-against the digits of the game's own typeface, Fontin by Jos Buivenga
+PoE-VIEW2 itself never looks at the game's screen. Two of the optional
+extras do, Delve and Kingsmarch: one picture per key press, read on your
+computer. PoE-VIEW2 brings what they need for it, the text recognition
+built into Windows and a comparison with the digits of the game's own
+typeface, Fontin by Jos Buivenga
 ([exljbris](https://www.exljbris.com)); PoE-VIEW2 carries only small
 digit shapes drawn from it, not the font. The picture is never sent
 anywhere; only pictures that could not be read completely are kept, the
@@ -880,7 +820,7 @@ data and does not come back.
   [pydantic v2](https://docs.pydantic.dev/) (data models),
   [keyring](https://pypi.org/project/keyring/) (token storage),
   Windows' built-in text recognition via
-  [winrt](https://pypi.org/project/winrt-Windows.Media.Ocr/) (Delve ring)
+  [winrt](https://pypi.org/project/winrt-Windows.Media.Ocr/) (Delve extra)
 - OAuth2 with PKCE against the official GGG API (no client secret
   required)
 
@@ -892,7 +832,7 @@ cd PoE-VIEW2
 python -m venv .venv
 .venv\Scripts\activate          # Linux/Mac: source .venv/bin/activate
 pip install -r requirements.txt
-pip install -r requirements-ocr.txt   # optional, Windows: the Delve ring
+pip install -r requirements-ocr.txt   # optional, Windows: for the Delve extra
 python main.py
 ```
 
@@ -952,10 +892,8 @@ the worker, and the UI logic. It requires no network access.
 PoE-VIEW2 is in daily use. Login, stash and character views, search,
 filters, CSV export, refresh modes, price display, levelling display,
 the mod collection with its album, the zone table, the passive tree
-window, priorities per slot, the Labyrinth and Delve windows, the optional
-extras and offline mode all work; the Delve ring is still experimental. The project is
-developed by a single person
-and makes no claim to completeness compared to the official PoE website.
+window, priorities per slot, the optional extras and offline mode all
+work. The project is developed by a single person and makes no claim to completeness compared to the official PoE website.
 Bug reports and pull requests are welcome. If the program ever closes on
 its own, `logs\crash.log` in `%LOCALAPPDATA%\PoE-VIEW2` records what it
 was doing at that moment — please attach it to the report.

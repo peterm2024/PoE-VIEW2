@@ -5,7 +5,6 @@ import pytest
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt
 from PySide6.QtGui import QGuiApplication, QKeyEvent, QPixmap
 
-from poe_view.services import delve_ocr
 from poe_view.ui import game_capture as gc
 
 
@@ -32,7 +31,7 @@ def test_only_the_corner_is_taken(qapp, monkeypatch, faktor, erwartet) -> None:
     monkeypatch.setattr(gc.kills_reminder, "game_window_rect",
                         lambda: QRect(-2560, 0, 2560, 1440))
     monkeypatch.setattr(QGuiApplication, "screenAt", staticmethod(lambda punkt: schirm))
-    bild = gc.grab_game_window(delve_ocr.corner_rect)
+    bild = gc.grab_game_window(lambda breite, hoehe: QRect(breite - 580, 0, 580, 360))
     assert schirm.aufnahmen == [erwartet]
     assert (bild.width(), bild.height()) == (580, 360)
 

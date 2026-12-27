@@ -2,11 +2,12 @@
 benutzt, prüft das Extras-Repo."""
 
 import ast
+import inspect
 from pathlib import Path
 
 import poe_view
-from poe_view import extras
-from poe_view.extras import Extra, api, loader
+from poe_view import config, extras
+from poe_view.extras import Extra, ExtraListener, ExtraSwitch, api, loader, moved
 
 
 def test_the_program_knows_no_module_by_name() -> None:
@@ -46,3 +47,49 @@ def test_an_extra_is_on_until_switched_off() -> None:
     assert extras.is_enabled("a")
     extras.set_enabled("a", False)
     assert not extras.is_enabled("a") and extras.is_enabled("b")
+
+
+def test_a_switch_keeps_its_default_until_it_is_set() -> None:
+    an, aus = ExtraSwitch("probe/an", "", True), ExtraSwitch("probe/aus", "", False)
+    assert extras.switch_on(an) and not extras.switch_on(aus)
+    extras.set_switch("probe/an", False)
+    extras.set_switch("probe/aus", True)
+    assert not extras.switch_on(an) and extras.switch_on(aus)
+
+
+def test_events_reach_only_switched_on_modules_and_a_crash_stops_nobody(monkeypatch, caplog) -> None:
+    class Kaputt(ExtraListener):
+        def counts_kills(self, series: str) -> bool:
+            raise RuntimeError("kaputt")
+
+    class Zaehlt(ExtraListener):
+        def counts_kills(self, series: str) -> bool:
+            return series == "Delve"
+
+    monkeypatch.setattr(loader, "loaded", lambda: [
+        _modul("ohne"), _modul("a", listener=Kaputt()), _modul("b", listener=Zaehlt()),
+        _modul("c", listener=ExtraListener())])
+    assert extras.tell("counts_kills", "Delve") == [True, False]
+    assert "Extra a: counts_kills" in caplog.text
+    extras.set_enabled("b", False)
+    assert extras.tell("counts_kills", "Delve") == [False]
+
+
+def test_the_base_listener_accepts_every_event() -> None:
+    """Sonst bräche ein neues Ereignis alle Module, die es nicht kennen."""
+    basis = ExtraListener()
+    for name in ("zone_changed", "xp_gained", "level_up", "kills_reported", "izaro_defeated",
+                 "switched", "counts_kills"):
+        anzahl = len(inspect.signature(getattr(basis, name)).parameters)
+        assert not getattr(basis, name)(*[None] * anzahl)
+
+
+def test_only_who_used_it_is_told_where_it_went(tmp_path) -> None:
+    assert moved.missing(set()) == []                       # neuer Nutzer
+    config.APP_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    (config.APP_DATA_DIR / "lab-runs-TestAccount_1234.json").write_text("{}")
+    (config.APP_DATA_DIR / "delve-map-TestAccount_1234-Covens.json").write_text("{}")
+    assert [m.key for m in moved.missing(set())] == ["lab", "delve"]
+    assert [m.key for m in moved.missing({"lab"})] == ["delve"]
+    moved.hide("delve")
+    assert [m.key for m in moved.missing(set())] == ["lab"]

@@ -71,7 +71,7 @@ def test_it_sits_centred_under_the_mouse(knopf) -> None:
     assert knopf.isVisible()
     assert knopf.geometry().center().x() in (999, 1000, 1001)
     assert knopf.geometry().center().y() in (599, 600, 601)
-    assert knopf.height() == go_button.HOEHE == go_button.RING_PX
+    assert knopf.height() == go_button.HOEHE
 
 
 def test_it_stays_inside_the_screen(knopf) -> None:

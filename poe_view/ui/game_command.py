@@ -6,7 +6,7 @@ Peter, 2026-12-20: "Dürfen wir nach Betätigen des Ring Buttons auch ein
 und "sending a single chat message or command counts as one action".
 
 Deshalb gibt es hier bewusst keine Funktion für beliebige Befehle. Die
-Aufrufer sind Klicks: auf den Ring (§delve_ring) und auf den GO-Knopf
+Aufrufer sind Klicks: auf den Ring des Moduls Delve und auf den GO-Knopf
 unter der Maus (§go_button, 2026-12-21) — nie ein Timer, nie das Log,
 nie ein gelesenes Bild, und nur, wenn der Spieler es eingeschaltet hat.
 

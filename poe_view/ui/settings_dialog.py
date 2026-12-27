@@ -59,22 +59,22 @@ def _separator_example(schreibweise) -> str:
 
 class ExtraRow(NamedTuple):
     """Eine Zeile im Reiter "Extras". ``locked``: nicht ladbar, ``note``
-    sagt dann, warum."""
+    sagt dann, warum. ``switches``: eigene Häkchen des Moduls, je
+    (Schlüssel, Text, an)."""
 
     key: str
     text: str
     enabled: bool
     note: str = ""
     locked: bool = False
+    switches: tuple[tuple[str, str, bool], ...] = ()
 
 
 class SettingsDialog(QDialog):
     def __init__(self, entries: list[ToolEntry], column_config: list[tuple[str, bool]],
                 zone_watcher_enabled: bool, zone_watcher_path: str,
                 parent=None, *, update_check_enabled: bool = True,
-                kills_reminder_enabled: bool = False, lab_board_enabled: bool = True,
-                lab_stopwatch_enabled: bool = False,
-                lab_splits_enabled: bool = True,
+                kills_reminder_enabled: bool = False,
                 find_overlay_enabled: bool = True, go_session: bool = False,
                 extras: list[ExtraRow] | None = None,
                 open_extras_folder=None,
@@ -93,9 +93,8 @@ class SettingsDialog(QDialog):
         tabs.addTab(self._build_tools_tab(entries, compact_window_enabled), "External Tools")
         tabs.addTab(self._build_columns_tab(column_config), "Columns")
         tabs.addTab(self._build_zone_refresh_tab(zone_watcher_enabled, zone_watcher_path,
-                                                 kills_reminder_enabled, lab_board_enabled,
-                                                 lab_stopwatch_enabled, lab_splits_enabled,
-                                                 find_overlay_enabled, go_session),
+                                                 kills_reminder_enabled, find_overlay_enabled,
+                                                 go_session),
                     "Zone Refresh")
         tabs.addTab(self._build_updates_tab(update_check_enabled), "Updates")
         tabs.addTab(self._build_extras_tab(extras or []), "Extras")
@@ -282,8 +281,6 @@ class SettingsDialog(QDialog):
     # --- Reiter "Zone Refresh" ------------------------------------------ #
 
     def _build_zone_refresh_tab(self, enabled: bool, path: str, kills_reminder: bool = False,
-                                lab_board: bool = True, lab_stopwatch: bool = False,
-                                lab_splits: bool = True,
                                 find_overlay: bool = True,
                                 go_session: bool = False) -> QWidget:
         tab = QWidget()
@@ -334,21 +331,6 @@ class SettingsDialog(QDialog):
         self._go_session_check.setChecked(go_session)
         layout.addWidget(self._go_session_check)
 
-        # Labyrinth (§lab_board): hängt ebenfalls an der Client.txt.
-        self._lab_board_check = QCheckBox(
-            "Show the Labyrinth best times when Izaro falls")
-        self._lab_board_check.setChecked(lab_board)
-        layout.addWidget(self._lab_board_check)
-        self._lab_splits_check = QCheckBox(
-            "Show each Labyrinth chamber's time against your best there "
-            "when moving on")
-        self._lab_splits_check.setChecked(lab_splits)
-        layout.addWidget(self._lab_splits_check)
-        self._lab_stopwatch_check = QCheckBox(
-            "Show a stopwatch during Labyrinth runs")
-        self._lab_stopwatch_check.setChecked(lab_stopwatch)
-        layout.addWidget(self._lab_stopwatch_check)
-
         # Gute Funde (§good_find_overlay): kommen mit dem Abruf beim
         # Zonenwechsel und gehen beim nächsten — deshalb auch hier.
         self._find_overlay_check = QCheckBox(
@@ -386,15 +368,6 @@ class SettingsDialog(QDialog):
     def result_find_overlay_enabled(self) -> bool:
         return self._find_overlay_check.isChecked()
 
-    def result_lab_board_enabled(self) -> bool:
-        return self._lab_board_check.isChecked()
-
-    def result_lab_stopwatch_enabled(self) -> bool:
-        return self._lab_stopwatch_check.isChecked()
-
-    def result_lab_splits_enabled(self) -> bool:
-        return self._lab_splits_check.isChecked()
-
     def result_zone_watcher_config(self) -> tuple[bool, str]:
         return self._zone_enabled_check.isChecked(), self._zone_path_edit.text().strip()
 
@@ -430,6 +403,7 @@ class SettingsDialog(QDialog):
             "from the menu\nand stops running; its window closes."
             if extras else "No extras yet."))
         self._extra_checks: dict[str, QCheckBox] = {}
+        self._extra_switches: dict[str, QCheckBox] = {}
         for zeile in (ExtraRow(*e) for e in extras):
             box = QCheckBox(zeile.text)
             box.setChecked(zeile.enabled)
@@ -443,11 +417,21 @@ class SettingsDialog(QDialog):
                 layout.addWidget(notiz)
             if not zeile.locked:
                 self._extra_checks[zeile.key] = box
+            for key, text, an in zeile.switches:
+                schalter = QCheckBox(text)
+                schalter.setChecked(an)
+                schalter.setEnabled(zeile.enabled)
+                box.toggled.connect(schalter.setEnabled)
+                reihe = QHBoxLayout()
+                reihe.addSpacing(24)
+                reihe.addWidget(schalter)
+                layout.addLayout(reihe)
+                self._extra_switches[key] = schalter
         layout.addStretch(1)
         if self._open_extras_folder is not None:
             hinweis = QLabel(
-                "Extras are separate downloads: a picture of your atlas, a viewer for the game log, "
-                "dust values and workers in Kingsmarch. Get the .pvx files from "
+                "Extras are separate downloads: Delve, Labyrinth best times, a picture of your atlas, "
+                "a viewer for the game log, dust values and workers in Kingsmarch. Get the .pvx files from "
                 "<a href='https://github.com/peterm2024/PoE-VIEW2-extras/releases'>their own page</a>, put them into "
                 "the extras folder and restart PoE-VIEW2.<br>To remove one, delete its file while "
                 "PoE-VIEW2 is closed; what it collected stays. PoE-VIEW2 never downloads extras by itself.")
@@ -465,3 +449,6 @@ class SettingsDialog(QDialog):
 
     def result_extras_enabled(self) -> dict[str, bool]:
         return {key: box.isChecked() for key, box in self._extra_checks.items()}
+
+    def result_extra_switches(self) -> dict[str, bool]:
+        return {key: box.isChecked() for key, box in self._extra_switches.items()}

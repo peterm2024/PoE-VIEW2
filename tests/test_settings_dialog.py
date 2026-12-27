@@ -213,16 +213,21 @@ def test_the_kills_reminder_box_shows_and_returns_the_choice(qapp) -> None:
         an.deleteLater()
 
 
-def test_the_lab_boxes_show_and_return_the_choice(qapp) -> None:
-    from poe_view.ui.settings_dialog import SettingsDialog
-    vorgabe = SettingsDialog([], [], False, "")
-    anders = SettingsDialog([], [], False, "", lab_board_enabled=False,
-                            lab_stopwatch_enabled=True, lab_splits_enabled=False)
+def test_a_module_has_its_own_boxes_and_they_go_grey_with_it(qapp) -> None:
+    from poe_view.ui.settings_dialog import ExtraRow, SettingsDialog
+    dialog = SettingsDialog([], [], False, "", extras=[
+        ExtraRow("lab", "Lab", True, switches=(("lab/board", "Board", True),
+                                               ("lab/stopwatch", "Stopwatch", False))),
+        ExtraRow("aus", "Aus", False, switches=(("aus/x", "X", True),))])
     try:
-        assert (vorgabe.result_lab_board_enabled(), vorgabe.result_lab_stopwatch_enabled(),
-                vorgabe.result_lab_splits_enabled()) == (True, False, True)
-        assert (anders.result_lab_board_enabled(), anders.result_lab_stopwatch_enabled(),
-                anders.result_lab_splits_enabled()) == (False, True, False)
+        assert dialog.result_extra_switches() == {"lab/board": True, "lab/stopwatch": False,
+                                                  "aus/x": True}
+        assert dialog._extra_switches["lab/board"].isEnabled()
+        assert not dialog._extra_switches["aus/x"].isEnabled()
+        dialog._extra_checks["lab"].setChecked(False)
+        assert not dialog._extra_switches["lab/board"].isEnabled()
+        dialog._extra_switches["lab/stopwatch"].setChecked(True)
+        assert dialog.result_extra_switches()["lab/stopwatch"] is True
+        assert dialog.result_extras_enabled() == {"lab": False, "aus": False}
     finally:
-        vorgabe.deleteLater()
-        anders.deleteLater()
+        dialog.deleteLater()

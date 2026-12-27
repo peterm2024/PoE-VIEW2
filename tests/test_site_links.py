@@ -177,7 +177,7 @@ def test_the_settings_dialog_refreshes_the_buttons(win, monkeypatch) -> None:
         def __getattr__(self, name):
             werte = {"result_entries": [], "result_column_config": win._load_column_config(),
                      "result_zone_watcher_config": win._load_zone_watcher_config(),
-                     "result_extras_enabled": {}}
+                     "result_extras_enabled": {}, "result_extra_switches": {}}
             return lambda: werte.get(name, False)
 
     monkeypatch.setattr("poe_view.ui.main_window.SettingsDialog", _Fake)

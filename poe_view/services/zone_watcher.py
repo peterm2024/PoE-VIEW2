@@ -203,7 +203,7 @@ _INVENTORY_LINES = (
 _DEATH_LINE = re.compile(r": (.+) has been slain\.\s*$")
 
 # Izaros Tod im Endkampf des Labyrinths — Ende eines Runs für die
-# Bestenliste (§lab_runs, dort auch, wie die Zeilen ausgezählt sind).
+# Bestenliste (Modul Lab; dort auch, wie die Zeilen ausgezählt sind).
 DEATH_LINES = frozenset({
     "I die for the Empire!",
     "Triumphant at last!",
@@ -483,7 +483,7 @@ class ZoneWatcher(QObject):
     death_seen = Signal(str, object)
     # Ablesung von "/kills": (Zähler, Zeitpunkt aus der Zeile) — §kills_log.
     kills_reported = Signal(int, object)
-    # Izaro ist im Endkampf gefallen (§lab_runs): Zeitpunkt aus der Zeile.
+    # Izaro ist im Endkampf gefallen (für das Modul Lab): Zeitpunkt aus der Zeile.
     izaro_defeated = Signal(object)
     # Levelaufstieg: (Name, neuer Level) — §_LEVEL_LINE.
     level_up = Signal(str, int)

@@ -20,11 +20,11 @@ sauber erscheint** — genau die Sorte Unterschied, die erst beim
 manuellen Test der .exe auffällt (RELEASING.md §2). Beide Dateien
 erzeugt `python tools/make_icon.py`.
 
-Die Texterkennung für den Ring im Delve-Fenster (winrt, seit v0.32.0 auch
+Die Texterkennung für das Extra Delve (winrt, seit v0.32.0 auch
 in der .exe) kommt über ihre eigenen PyInstaller-Hooks mit
 (`winrt/__pyinstaller`); dafür müssen die Pakete aus `requirements-ocr.txt`
 in der Build-.venv liegen. Die Modulnamen stehen zusätzlich als
-hiddenimports da: `delve_ocr` importiert sie erst beim ersten Lesen und
+hiddenimports da: `text_recognition` importiert sie erst beim ersten Lesen und
 fragt vorher nur `find_spec`.
 """
 import os

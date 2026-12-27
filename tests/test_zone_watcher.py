@@ -6,7 +6,9 @@ Suite (kein echter Timer/Wait)."""
 
 from datetime import datetime
 
-from poe_view.services.zone_watcher import (ZoneWatcher, is_rest_area,
+import pytest
+
+from poe_view.services.zone_watcher import (ZoneWatcher, is_death_line, is_rest_area,
                                             resolve_client_log_path, zone_stays)
 
 _ZONE_LINE = ('2026/08/01 21:44:37 15181671 cffb0658 [INFO Client 18604] '
@@ -705,3 +707,51 @@ def test_a_level_up_is_emitted_for_the_leveling_plan(tmp_path, qapp) -> None:
     watcher.check_now()
     assert stufen == [("WitchOfPeter", 32), ("PeterM", 100)]
     assert tode == [] and zonen == []
+
+
+# --- Izaros Tod (für das Modul Lab) ----------------------------------- #
+
+# Ausgeschrieben statt aus ``DEATH_LINES`` abgeleitet: Fehlte dort eine,
+# fiele sonst auch ihr Testfall weg. Die sieben aus Peters Log (Extras-Repo, pvx_lab/runs).
+_TODESZEILEN = [
+    "I die for the Empire!",
+    "Triumphant at last!",
+    "You are free!",
+    "Your destination is more dangerous than the journey, ascendant.",
+    "The trap of tyranny is inescapable.",
+    "Delight in your gilded dungeon, ascendant.",
+    "Before your emperor, you are worthy. Before the Goddess of Justice, you are worthy. "
+    "Receive our blessings. Embrace our gifts. And rise, ascendant, for this is the "
+    "ending that we all deserve.",
+]
+
+
+@pytest.mark.parametrize("text", _TODESZEILEN)
+def test_every_death_line_is_recognised(text: str) -> None:
+    assert is_death_line(f"2026/12/18 00:49:23 1 c [INFO Client 1] Izaro: {text}")
+
+
+@pytest.mark.parametrize("zeile", [
+    # Kampfzeilen im Endraum standen in Peters Log nie am Schluss.
+    "2026/12/18 00:49:05 1 c [INFO Client 1] Izaro: An aspirant can afford to be "
+    "promising. An emperor must keep those promises.",
+    "2026/12/18 00:49:11 1 c [INFO Client 1] Izaro: A throne is the most devious trap of them all.",
+    # Ein Mitspieler, der die Zeile zitiert, ist nicht Izaro.
+    "2026/12/18 00:49:23 1 c [INFO Client 1] @From PeterM: Izaro said I die for the Empire!",
+])
+def test_other_lines_are_no_death(zeile: str) -> None:
+    assert not is_death_line(zeile)
+
+
+def test_the_watcher_reports_izaros_death_with_its_time(tmp_path, qapp) -> None:
+    log = tmp_path / "Client.txt"
+    log.write_text("2026/12/18 00:00:00 1 c [INFO Client 1] start\n", encoding="utf-8")
+    watcher = ZoneWatcher(log)
+    gesehen = []
+    watcher.izaro_defeated.connect(gesehen.append)
+    with log.open("a", encoding="utf-8") as f:
+        f.write("2026/12/18 00:49:11 1 c [INFO Client 1] Izaro: A throne is the most devious "
+                "trap of them all.\n")
+        f.write("2026/12/18 00:49:23 1 c [INFO Client 1] Izaro: I die for the Empire!\n")
+    watcher.check_now()
+    assert gesehen == [datetime(2026, 12, 18, 0, 49, 23)]

@@ -74,8 +74,8 @@ weiter voraus.
 Seit v0.32.0 steckt die Texterkennung für den Delve-Ring mit drin
 (winrt, über `requirements-build.txt` → `requirements-ocr.txt`). Fehlen
 die Pakete in der Build-.venv, baut PyInstaller trotzdem, nur ohne Ring:
-Im Delve-Fenster der fertigen .exe muss deshalb "Read from game" und die
-Zeile "Ring key" zu sehen sein.
+Mit `delve.pvx` in der fertigen .exe muss deshalb im Delve-Fenster "Read
+from game" und die Zeile "Ring key" zu sehen sein.
 
 **Extras:** Gehören zum Release auch neue Module, sie im Extras-Repo bauen
 (`tools/build.py`), in den Extras-Ordner der fertigen .exe legen und jedes

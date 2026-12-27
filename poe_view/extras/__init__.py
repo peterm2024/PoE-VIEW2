@@ -12,15 +12,19 @@ Menüeintrag, ein offenes Fenster wird geschlossen (``Extra.close``).
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QWidget
 
 from poe_view import config
+
+log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from poe_view.api.models import Item
@@ -65,6 +69,68 @@ class ExtraContext:
     is_legacy: Callable[[Item], bool] = lambda item: False   # §4.74
     # Gebietskennung aus der Client.txt ("KalguuranSettlersLeague"), "" ohne.
     current_area: Callable[[], str] = lambda: ""
+    # Mit Lab und Delve (§4.89): Liga und Level zu einem früheren Zeitpunkt,
+    # aus der Client.txt. Zwei Schritte, weil der erste sie liest (50 ms) und
+    # der zweite für viele Zeitpunkte gerufen wird; "" und 0 = unbekannt.
+    league_lookup: Callable[[], Callable[[datetime], str]] = lambda: lambda at: ""
+    level_lookup: Callable[[], Callable[[datetime], int]] = lambda: lambda at: 0
+
+
+class ZoneChange(NamedTuple):
+    """Eine Zone wurde betreten. ``area_id`` wie in der Client.txt
+    ("3_Labyrinth_boss_2"), "" wenn sie keine nennt."""
+
+    name: str
+    area_id: str
+    previous_area_id: str
+
+
+class XpGain(NamedTuple):
+    """GGG hat neue Erfahrung veröffentlicht. ``seconds`` ist die Kampfzeit
+    des Abschnitts, ``zones`` verteilt sie: (Name, Kennung, Level, Sekunden).
+    Nur Gemessenes, nie der nachträglich geschätzte Rückblick."""
+
+    character: str
+    level: int
+    gain: float
+    seconds: float
+    zones: tuple[tuple[str, str, int, float], ...]
+
+
+class ExtraListener:
+    """Was ein Modul auch ohne offenes Fenster mitbekommen will: davon
+    ableiten und überschreiben, was gebraucht wird. Gerufen wird nur, solange
+    das Modul eingeschaltet ist; ein Fehler darin hält nichts auf."""
+
+    def zone_changed(self, context: ExtraContext, zone: ZoneChange) -> None:
+        """Nachdem das Hauptfenster selbst fertig ist."""
+
+    def xp_gained(self, context: ExtraContext, gain: XpGain) -> None: ...
+
+    def level_up(self, context: ExtraContext) -> None:
+        """Des eigenen Charakters; das Level sagt ``character_level``."""
+
+    def kills_reported(self, context: ExtraContext, total: int, at: datetime) -> None:
+        """Die Antwort des Spiels auf ``/kills``."""
+
+    def izaro_defeated(self, context: ExtraContext, at: datetime) -> None: ...
+
+    def switched(self, context: ExtraContext) -> None:
+        """OK in den Einstellungen: Eigene Schalter können anders stehen."""
+
+    def counts_kills(self, series: str) -> bool:
+        """Ob das Modul in dieser Serie (``DELVE_SERIES``) gerade selbst
+        ``/kills`` schickt — dann schweigt die Erinnerung daran."""
+        return False
+
+
+class ExtraSwitch(NamedTuple):
+    """Ein eigenes Häkchen unter dem des Moduls in Settings > Extras,
+    gespeichert unter ``key`` (§switch_on)."""
+
+    key: str
+    text: str
+    default: bool
 
 
 @dataclass(frozen=True)
@@ -81,6 +147,8 @@ class Extra:
     wants_key: Callable[[], bool] = lambda: False
     # Ein Kapitel im Hilfe-Fenster (HTML, englisch); leer = keins.
     help_html: str = ""
+    listener: ExtraListener | None = None
+    switches: tuple[ExtraSwitch, ...] = ()
 
 
 def all_extras() -> list[Extra]:
@@ -99,6 +167,31 @@ def settings() -> QSettings:
     """Dieselbe Datei wie das Hauptfenster. Als Funktion, damit die
     Testfixture (gepatchtes ``APP_DATA_DIR``) greift."""
     return QSettings(str(config.APP_DATA_DIR / "ui-settings.ini"), QSettings.Format.IniFormat)
+
+
+def switch_on(schalter: ExtraSwitch) -> bool:
+    wert = str(settings().value(schalter.key, "")).lower()
+    return wert in ("true", "1") or schalter.default and wert not in ("false", "0")
+
+
+def set_switch(key: str, on: bool) -> None:
+    settings().setValue(key, "true" if on else "false")
+
+
+def listeners() -> list[tuple[str, ExtraListener]]:
+    return [(e.key, e.listener) for e in all_extras() if e.listener is not None and is_enabled(e.key)]
+
+
+def tell(event: str, *was: Any) -> list[Any]:
+    """Ein Ereignis (Methode von ``ExtraListener``) an alle eingeschalteten
+    Module; zurück kommen ihre Antworten."""
+    antworten = []
+    for key, zuhoerer in listeners():
+        try:
+            antworten.append(getattr(zuhoerer, event)(*was))
+        except Exception:  # noqa: BLE001 — ein Modul hält das Programm nie auf
+            log.exception("Extra %s: %s", key, event)
+    return antworten
 
 
 def _enabled_key(key: str) -> str:

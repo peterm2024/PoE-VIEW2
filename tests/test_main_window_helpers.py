@@ -6074,9 +6074,7 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
     class _FakeDialog:
         def __init__(self, entries, column_config, zone_watcher_enabled, zone_watcher_path,
                      parent=None, *, update_check_enabled=True,
-                     kills_reminder_enabled=False, lab_board_enabled=True,
-                     lab_stopwatch_enabled=False, lab_splits_enabled=True,
-                     find_overlay_enabled=True, go_session=False, extras=None,
+                     kills_reminder_enabled=False, find_overlay_enabled=True, go_session=False, extras=None,
                      open_extras_folder=None,
                      compact_window_enabled=False, setup_addons=None):
             pass
@@ -6099,15 +6097,6 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
         def result_kills_reminder_enabled(self):
             return True
 
-        def result_lab_board_enabled(self):
-            return False
-
-        def result_lab_stopwatch_enabled(self):
-            return True
-
-        def result_lab_splits_enabled(self):
-            return False
-
         def result_find_overlay_enabled(self):
             return False
 
@@ -6116,6 +6105,9 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
 
         def result_extras_enabled(self):
             return {"client_log": False}
+
+        def result_extra_switches(self):
+            return {"log/colours": False}
 
         def result_compact_window_enabled(self):
             return True
@@ -6129,10 +6121,6 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
     assert win._load_update_check_enabled() is False
     # Die Kill-Erinnerung: standardmäßig aus, nach OK wie gewählt.
     assert win._load_kills_reminder_enabled() is True
-    # Labyrinth: Bestenliste standardmäßig an, Stoppuhr aus — nach OK wie gewählt.
-    assert win._load_lab_setting(win._LAB_BOARD_KEY) is False
-    assert win._load_lab_setting(win._LAB_STOPWATCH_KEY) is True
-    assert win._load_lab_setting(win._LAB_SPLITS_KEY) is False
     # Das Fund-Fenster (§4.66.1): standardmäßig an, nach OK wie gewählt.
     assert win._load_find_overlay_enabled() is False
     # GO-Knopf (§go_button): nur für die Sitzung, nicht gespeichert.
@@ -6140,6 +6128,7 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
     # Extras (§4.76): abgeschaltet, gemerkt, Menüeintrag weg.
     from poe_view import extras
     assert extras.is_enabled("client_log") is False
+    assert not extras.switch_on(extras.ExtraSwitch("log/colours", "", True))
     assert not win._extra_actions["client_log"].isVisible()
     # Schmales Edge-Fenster (§4.78): ab Werk aus, nach OK wie gewählt.
     assert win._load_compact_window_enabled() is True
@@ -6159,9 +6148,7 @@ def test_settings_dialog_does_not_save_when_cancelled(qapp, monkeypatch) -> None
     class _FakeDialog:
         def __init__(self, entries, column_config, zone_watcher_enabled, zone_watcher_path,
                      parent=None, *, update_check_enabled=True,
-                     kills_reminder_enabled=False, lab_board_enabled=True,
-                     lab_stopwatch_enabled=False, lab_splits_enabled=True,
-                     find_overlay_enabled=True, go_session=False, extras=None,
+                     kills_reminder_enabled=False, find_overlay_enabled=True, go_session=False, extras=None,
                      open_extras_folder=None,
                      compact_window_enabled=False, setup_addons=None):
             pass
@@ -11119,7 +11106,7 @@ def test_the_penalty_follows_the_character_that_published_last(qapp) -> None:
         win.worker.wait(5000)
 
 
-def test_a_level_up_in_the_log_counts_at_once(qapp) -> None:
+def test_a_level_up_in_the_log_counts_at_once(qapp, monkeypatch) -> None:
     """Peter, 2026-12-20: "nimm den Aufstieg direkt aus der Client.txt"."""
     win = MainWindow()
     try:
@@ -11129,7 +11116,8 @@ def test_a_level_up_in_the_log_counts_at_once(qapp) -> None:
         win._on_zone_changed("Chateau")
         vorher = win._zone_label.text()
         gezeichnet = []
-        win._refresh_open_delve_window = lambda: gezeichnet.append(win._active_character_level())
+        monkeypatch.setattr("poe_view.extras.tell", lambda was, kontext, *mehr: was == "level_up"
+                            and gezeichnet.append(kontext.character_level()))
         win._update_open_zone_table_level = lambda: gezeichnet.append("Zonen")
         # Auch Mitspieler stehen im Log.
         win._on_level_up("PeterM", 99)
@@ -11689,15 +11677,15 @@ def test_a_broken_atlas_does_not_keep_the_zone_table_from_loading(
         win.worker.wait(5000)
 
 
-def test_mods_zones_lab_and_delve_sit_behind_the_extras_button(qapp) -> None:
-    """Peter, 2026-12-21: die vier Nachschlage-Fenster stehen nicht mehr
+def test_mods_and_zones_sit_behind_the_extras_button(qapp) -> None:
+    """Peter, 2026-12-21: die Nachschlage-Fenster stehen nicht mehr
     einzeln in der Leiste, sondern im Menü hinter "Extras"."""
     from PySide6.QtWidgets import QToolBar, QToolButton
     win = MainWindow()
     try:
-        vier = [win._mod_album_action, win._zones_action, win._lab_action, win._delve_action]
+        feste = [win._mod_album_action, win._zones_action]
         in_leiste = [a for bar in win.findChildren(QToolBar) for a in bar.actions()]
-        assert not set(vier) & set(in_leiste)
+        assert not set(feste) & set(in_leiste)
         knopf = win._extras_button
         assert knopf.menu() is win._extras_menu
         assert knopf.popupMode() == QToolButton.ToolButtonPopupMode.InstantPopup
@@ -11705,105 +11693,12 @@ def test_mods_zones_lab_and_delve_sit_behind_the_extras_button(qapp) -> None:
                    for bar in win.findChildren(QToolBar) for a in bar.actions())
         # Darunter, hinter einem Strich, die abschaltbaren Module (§4.76).
         eintraege = win._extras_menu.actions()
-        assert eintraege[:4] == vier
-        assert eintraege[4].isSeparator()
-        assert eintraege[5:] == list(win._extra_actions.values())
+        assert eintraege[:2] == feste
+        assert eintraege[2].isSeparator()
+        assert eintraege[3:-1] == list(win._extra_actions.values())
+        assert eintraege[-1] is win._extras_notices     # darunter Hinweise, sonst nichts
         assert win._extras_menu.toolTipsVisible()
     finally:
-        win.worker.stop()
-        win.worker.wait(5000)
-
-
-def test_the_delve_window_follows_the_game_and_records_xp(qapp, tmp_path) -> None:
-    """Öffnen, Zonenwechsel, Ablesung und XP über die echte Verdrahtung."""
-    from poe_view.services import delve_log
-    from poe_view.ui.xp_graph import XpPoint
-    log = tmp_path / "Client.txt"
-    eintritte = [("20:00:00", 34, "Delve_Main", "Azurite Mine", "1"),
-                 ("20:00:30", 70, "Delve_Main", "Azurite Mine", "2")]
-    _zonen_log(log, eintritte)
-    win = MainWindow()
-    try:
-        win._client_log_path = log
-        win._account_name = "TestAccount#1234"
-        win._delve_action.trigger()
-        fenster = win._delve_window
-        assert fenster.isVisible() and len(fenster._data.trips[0].delved) == 1
-
-        _zonen_log(log, eintritte + [("20:03:00", 71, "Delve_Main", "Azurite Mine", "3")])
-        win._on_zone_changed("Azurite Mine")
-        assert len(fenster._data.trips[0].delved) == 2
-
-        fenster.add_button.click()
-        fenster.sulphite_edit.setText("5000")
-        fenster.reading_dialog.ok_button.click()
-        assert [r.sulphite for r in fenster._data.readings] == [5000]
-        win._delve_action.trigger()
-        assert win._delve_window is fenster      # kein zweites Fenster
-
-        mine = ("Azurite Mine", "Delve_Main", 70, 150.0)
-        port = ("Port", "MapWorldsPort", 70, 60.0)
-        kurz = ("Port", "MapWorldsPort", 83, 5.0)
-        for zonen, geschaetzt in (((mine,), False), ((mine, port), False), ((), False),
-                                  ((mine,), True), ((mine, kurz), False), ((port,), False)):
-            win._note_delve_xp(XpPoint(at=0.0, seconds=150.0, rate=24_000_000, level=90,
-                                       zones=zonen, estimated=geschaetzt), "WitchOfPeter")
-        gespeichert = delve_log.load(delve_log.data_path("TestAccount#1234")).xp
-        assert [(round(x.gain), x.level, x.character_level, x.character)
-                for x in gespeichert] == [
-            (1_000_000, 70, 90, "WitchOfPeter")] * 2     # allein, und mit fünf Sekunden Map
-        assert len(fenster._data.xp) == 2
-    finally:
-        win._delve_window.close()
-        win.worker.stop()
-        win.worker.wait(5000)
-
-
-def test_the_delve_ring_reads_the_whole_window_the_button_only_the_corner(
-        qapp, tmp_path, monkeypatch) -> None:
-    from poe_view.services import delve_ocr
-    from poe_view.ui import main_window as mw
-    monkeypatch.setattr(delve_ocr, "available", lambda: True)
-    monkeypatch.setattr(delve_ocr, "read_image", lambda bild: ("ganz", bild))
-    monkeypatch.setattr(delve_ocr, "read_corner", lambda bild: ("ecke", bild))
-    monkeypatch.setattr(mw, "grab_game_window", lambda bereich=None: bereich)
-    win = MainWindow()
-    try:
-        win._client_log_path = tmp_path / "Client.txt"
-        win._account_name = "TestAccount#1234"
-        win._open_delve_window()
-        fenster = win._delve_window
-        assert fenster._grab(True) is None and fenster._grab(False) is delve_ocr.corner_rect
-        assert fenster._read("b", True) == ("ganz", "b")
-        assert fenster._read("b", False) == ("ecke", "b")
-        assert fenster._keep is delve_ocr.keep_image       # aufgehoben wird im Fenster
-        assert fenster.hotkey_combo.currentData() == "^"
-        assert fenster._send_kills is mw.send_kills
-        assert fenster._character_level == win._active_character_level
-        assert fenster._read_supplies is delve_ocr.read_supplies
-        assert fenster._league == win._active_league
-        assert fenster._level_lookup == win._delve_level_lookup
-        (tmp_path / "Client.txt").write_text(
-            "2026/12/20 23:03:07 1 ab [INFO Client 1] : WitchOfPeter (Chieftain) "
-            "is now level 88\n", encoding="utf-8")
-        assert win._delve_level_lookup()(datetime(2026, 12, 20, 23, 30)) == 88
-        win._client_log_path = None
-        assert win._delve_league_lookup()(datetime.now()) == ""
-        assert win._delve_level_lookup()(datetime.now()) == 0
-        maus = [None]
-        monkeypatch.setattr(mw, "cursor_in_game", lambda: maus[0])
-        monkeypatch.setattr(delve_ocr, "leads_home", lambda *was: was)
-        assert fenster._leads_home("b") is False            # kein Spielfenster
-        maus[0] = "da"
-        assert fenster._leads_home("b") == ("b", "da")
-        assert not fenster.kills_check.isChecked()         # ab Werk aus
-        fenster.kills_check.setChecked(True)
-        assert win._settings().value("delve/send_kills", False, type=bool) is True
-        fenster._antwort_fehlt.start()
-        win._on_kills_reported(81_507, datetime(2026, 12, 20, 2, 17, 52))
-        assert not fenster._antwort_fehlt.isActive()
-    finally:
-        win._delve_window.close()
         win.worker.stop()
         win.worker.wait(5000)
 
@@ -11822,22 +11717,6 @@ def test_a_death_in_a_map_puts_its_cost_on_the_graph_point(qapp, monkeypatch) ->
     MainWindow._record_xp_point(watch, 400.0)
     assert watch.history[0].lost == 10_135_211
     assert round(watch.history[0].gain) == -135_869
-
-
-def test_every_measured_xp_point_reaches_the_delve_log(qapp, monkeypatch) -> None:
-    from poe_view.ui.xp_graph import XpPoint
-    win = MainWindow()
-    gemeldet = []
-    monkeypatch.setattr(win, "_note_delve_xp", lambda p, wer: gemeldet.append((p, wer)))
-    jetzt = [1000.0]
-    monkeypatch.setattr("poe_view.ui.main_window.time.monotonic", lambda: jetzt[0])
-    for experience in (1_000_000, 2_000_000, 3_000_000):
-        win._on_character_snapshot_xp("WitchOfPeter", 90, experience)
-        jetzt[0] += 120
-    assert gemeldet and all(isinstance(p, XpPoint) and wer == "WitchOfPeter"
-                            for p, wer in gemeldet)
-    win.worker.stop()
-    win.worker.wait(5000)
 
 
 def test_the_open_zone_table_follows_the_character_level(qapp, tmp_path) -> None:
@@ -12577,194 +12456,6 @@ def test_delve_nodes_stay_quiet_after_the_mine_base(qapp, monkeypatch) -> None:
         _schliessen(win)
 
 
-@pytest.mark.parametrize(("aus", "gong"), [
-    (None, False), ("kills_check", True), ("hotkey", True), ("fenster", True)])
-def test_the_mine_stays_quiet_while_the_ring_counts(qapp, monkeypatch, tmp_path, aus, gong) -> None:
-    from poe_view.services import delve_ocr
-    monkeypatch.setattr(delve_ocr, "available", lambda: True)
-    win, gongs = _kill_fenster(qapp, monkeypatch, erinnern=True)
-    try:
-        win._client_log_path = tmp_path / "Client.txt"
-        win._open_delve_window()
-        fenster = win._delve_window
-        fenster.kills_check.setChecked(aus != "kills_check")
-        if aus == "hotkey":
-            fenster.hotkey_combo.setCurrentIndex(0)
-        if aus == "fenster":
-            fenster.close()
-        _betritt_mit_seed(win, "Azurite Mine", "Delve_Main", 34, "base1")
-        assert gongs == ([1] if gong else [])
-        win._kills_speedrun["Delve"] = False        # je Knoten erinnern: auch dann nicht
-        _betritt_mit_seed(win, "Azurite Mine", "Delve_Main", 64, "n1")
-        assert gongs == ([1, 1] if gong else [])
-        _betritt_mit_seed(win, "Atoll", "MapWorldsAtoll", 77, "222")
-        assert len(gongs) == (3 if gong else 1)     # die Map danach wie immer
-    finally:
-        win._delve_window.close()
-        win._kills_popup and win._kills_popup.close()
-        _schliessen(win)
-
-
-# Labyrinth: Stoppuhr und Bestenliste (§MainWindow._track_lab_run,
-# §_on_izaro_defeated).
-
-def test_the_stopwatch_starts_on_leaving_the_plaza_and_goes_on_leaving_the_lab(qapp, monkeypatch) -> None:
-    win, _gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
-    try:
-        win._save_lab_setting(win._LAB_STOPWATCH_KEY, True)
-        _betritt_mit_seed(win, *_PLAZA)
-        assert win._lab_stopwatch is None
-        _betritt_mit_seed(win, "Estate Walkways", "3_Labyrinth_OH_branch_door", 68, "a")
-        assert win._lab_stopwatch.running
-        _betritt_mit_seed(win, "Aspirant's Trial", "3_Labyrinth_boss_2", 68, "b")
-        assert win._lab_stopwatch.running
-        _betritt_mit_seed(win, "Karui Shores", "2_11_endgame_town", 69, "1")
-        assert not win._lab_stopwatch.running
-        assert not win._lab_stopwatch.isVisible()
-        # Ohne die Plaza davor kein neuer Start (Programmstart mitten im Lab).
-        _betritt_mit_seed(win, "Estate Walkways", "3_Labyrinth_OH_branch_door", 68, "c")
-        assert not win._lab_stopwatch.running
-    finally:
-        win._lab_stopwatch and win._lab_stopwatch.close()
-        _schliessen(win)
-
-
-def test_the_stopwatch_starts_after_a_program_start_in_the_plaza(qapp, monkeypatch, tmp_path) -> None:
-    """Peter, 2026-12-18: "Die Stopwatch war nicht sichtbar" — PoE-VIEW2
-    startete um 14:59:09 in der Plaza, die erste Kammer kam 14:59:16. Die
-    vorige Zone kennt dann nur der beim Start nachgetragene Verlauf."""
-    win, _gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
-    try:
-        win._save_lab_setting(win._LAB_STOPWATCH_KEY, True)
-        log = tmp_path / "Client.txt"
-        vorhin = (datetime.now() - timedelta(seconds=40)).strftime("%Y/%m/%d %H:%M:%S")
-        log.write_text(
-            f'{vorhin} 1 c [DEBUG Client 1] Generating level 33 area "Labyrinth_Airlock" with seed 9\n'
-            f"{vorhin} 1 c [INFO Client 1] : You have entered Aspirants' Plaza.\n", encoding="utf-8")
-        win._zone_stays.clear()
-        win._seed_running_stay(log)
-        assert win._lab_previous_area == ""
-        _betritt_mit_seed(win, "Estate Path", "3_Labyrinth_OH_straight", 68, "a")
-        assert win._lab_stopwatch is not None and win._lab_stopwatch.running
-    finally:
-        win._lab_stopwatch and win._lab_stopwatch.close()
-        _schliessen(win)
-
-
-def _lab_log_bis_kammer_zwei(pfad) -> None:
-    """Plaza, Kammer 1 (52 s), jetzt in Kammer 2 — wie die Client.txt in
-    dem Moment aussieht, in dem der Wechsel gemeldet wird."""
-    pfad.write_text("\n".join([
-        '2026/12/18 14:58:31 1 c [DEBUG Client 1] Generating level 33 area "Labyrinth_Airlock" with seed 9',
-        "2026/12/18 14:58:32 1 c [INFO Client 1] : You have entered Aspirants' Plaza.",
-        '2026/12/18 14:59:15 1 c [DEBUG Client 1] Generating level 68 area "3_Labyrinth_OH_straight_bottleneck" with seed 1',
-        "2026/12/18 14:59:16 1 c [INFO Client 1] : You have entered Estate Path.",
-        '2026/12/18 15:00:07 1 c [DEBUG Client 1] Generating level 68 area "3_Labyrinth_RT_branch_bottleneck_2" with seed 2',
-        "2026/12/18 15:00:08 1 c [INFO Client 1] : You have entered Basilica Halls.",
-    ]) + "\n", encoding="utf-8")
-
-
-def test_moving_from_chamber_to_chamber_shows_the_last_chambers_time(qapp, monkeypatch, tmp_path) -> None:
-    win, _gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
-    try:
-        log = tmp_path / "Client.txt"
-        _lab_log_bis_kammer_zwei(log)
-        win._client_log_path = log
-        _betritt_mit_seed(win, *_PLAZA)
-        _betritt_mit_seed(win, "Estate Path", "3_Labyrinth_OH_straight_bottleneck", 68, "1")
-        assert win._lab_split is None                     # aus der Plaza: keine Kammer davor
-        _betritt_mit_seed(win, "Basilica Halls", "3_Labyrinth_RT_branch_bottleneck_2", 68, "2")
-        assert win._lab_split.isVisible()
-        assert win._lab_split.zeit.text() == "0:52"
-        assert win._lab_split._titel.text() == "Estate Path (bottleneck)"
-        assert win._lab_split.vergleich.text() == "first time here"
-    finally:
-        win._lab_split and win._lab_split.close()
-        _schliessen(win)
-
-
-def test_chamber_times_can_be_switched_off(qapp, monkeypatch, tmp_path) -> None:
-    win, _gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
-    try:
-        log = tmp_path / "Client.txt"
-        _lab_log_bis_kammer_zwei(log)
-        win._client_log_path = log
-        assert win._load_lab_setting(win._LAB_SPLITS_KEY) is True
-        win._save_lab_setting(win._LAB_SPLITS_KEY, False)
-        _betritt_mit_seed(win, *_PLAZA)
-        _betritt_mit_seed(win, "Estate Path", "3_Labyrinth_OH_straight_bottleneck", 68, "1")
-        _betritt_mit_seed(win, "Basilica Halls", "3_Labyrinth_RT_branch_bottleneck_2", 68, "2")
-        assert win._lab_split is None
-    finally:
-        _schliessen(win)
-
-
-def test_the_stopwatch_is_off_by_default_and_the_board_on(qapp, monkeypatch) -> None:
-    win, _gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
-    try:
-        assert win._load_lab_setting(win._LAB_STOPWATCH_KEY) is False
-        assert win._load_lab_setting(win._LAB_BOARD_KEY) is True
-        _betritt_mit_seed(win, *_PLAZA)
-        _betritt_mit_seed(win, "Estate Walkways", "3_Labyrinth_OH_branch_door", 68, "a")
-        assert win._lab_stopwatch is None
-    finally:
-        _schliessen(win)
-
-
-def _lab_log(pfad) -> None:
-    pfad.write_text("\n".join([
-        '2026/12/18 00:44:18 1 c [DEBUG Client 1] Generating level 33 area "Labyrinth_Airlock" with seed 9',
-        "2026/12/18 00:44:18 1 c [INFO Client 1] : You have entered Aspirants' Plaza.",
-        '2026/12/18 00:44:41 1 c [DEBUG Client 1] Generating level 68 area "3_Labyrinth_boss_2_end_#" with seed 2',
-        "2026/12/18 00:44:42 1 c [INFO Client 1] : You have entered Aspirant's Trial.",
-        "2026/12/18 00:49:23 1 c [INFO Client 1] Izaro: I die for the Empire!",
-    ]) + "\n", encoding="utf-8")
-
-
-def test_izaros_death_shows_the_board_with_that_run(qapp, monkeypatch, tmp_path) -> None:
-    win, _gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
-    try:
-        log = tmp_path / "Client.txt"
-        _lab_log(log)
-        win._client_log_path = log
-        win._save_lab_setting(win._LAB_STOPWATCH_KEY, True)
-        _betritt_mit_seed(win, *_PLAZA)
-        _betritt_mit_seed(win, "Aspirant's Trial", "3_Labyrinth_boss_2_end_#", 68, "a")
-        from poe_view.ui import lab_board
-        win._lab_split = lab_board.ChamberSplit()
-        win._lab_split.show_split("Mansion Atrium", 25.0, [25.0])
-        win._on_izaro_defeated(datetime(2026, 12, 18, 0, 49, 23))
-        assert win._lab_board.isVisible()
-        assert "4:41" in [l.text() for l in win._lab_board.findChildren(QLabel)]
-        # Alle stehen links — die Stoppuhr geht, die Liste zeigt die Zeit,
-        # und eine noch stehende Kammer-Zeit läge darunter.
-        assert not win._lab_stopwatch.isVisible()
-        assert not win._lab_split.isVisible()
-    finally:
-        win._lab_board and win._lab_board.close()
-        win._lab_stopwatch and win._lab_stopwatch.close()
-        win._lab_split and win._lab_split.close()
-        _schliessen(win)
-
-
-def test_izaro_stops_the_stopwatch_and_the_board_can_be_switched_off(qapp, monkeypatch, tmp_path) -> None:
-    win, _gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
-    try:
-        log = tmp_path / "Client.txt"
-        _lab_log(log)
-        win._client_log_path = log
-        win._save_lab_setting(win._LAB_BOARD_KEY, False)
-        win._save_lab_setting(win._LAB_STOPWATCH_KEY, True)
-        _betritt_mit_seed(win, *_PLAZA)
-        _betritt_mit_seed(win, "Aspirant's Trial", "3_Labyrinth_boss_2_end_#", 68, "a")
-        win._on_izaro_defeated(datetime(2026, 12, 18, 0, 49, 23))   # der Run im Log
-        assert not win._lab_stopwatch.running
-        assert win._lab_board is None
-    finally:
-        win._lab_stopwatch and win._lab_stopwatch.close()
-        _schliessen(win)
-
-
 def test_the_start_area_stays_silent_with_the_reminder_switched_off(qapp, monkeypatch) -> None:
     win, gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
     try:
@@ -13299,46 +12990,218 @@ def test_an_album_with_term_links_is_copied_before_the_cleanup_at_covens_start(q
         win.worker.wait(5000)
 
 
-def test_delve_data_is_loaded_with_the_league_lookup(qapp, tmp_path, monkeypatch) -> None:
-    """Jeder beendete Ausflug hält so seine Liga fest (§delve_log.refresh)."""
-    from poe_view.services import delve_log
-    gerufen = []
-    monkeypatch.setattr(delve_log, "refresh",
-                        lambda pfad, konto, liga=None: gerufen.append((pfad, liga)) or None)
-    win = MainWindow()
-    try:
-        win._load_delve_data()
-        assert gerufen[-1] == (None, None)                 # ohne Client.txt kein Lookup
-        win._client_log_path = tmp_path / "Client.txt"
-        win._client_log_path.write_text("", encoding="utf-8")
-        win._load_delve_data()
-        assert gerufen[-1][0] == win._client_log_path and callable(gerufen[-1][1])
-    finally:
-        win.worker.stop()
-        win.worker.wait(5000)
+# --- Was Module im Hintergrund mitbekommen (§extras.ExtraListener) ------- #
+
+class _Mithoerer:
+    """Merkt sich jedes Ereignis, mit dem, was der Kontext dabei sagt."""
+
+    def __init__(self) -> None:
+        from poe_view import extras
+        self.ereignisse, self.zaehlt = [], ""
+
+        class Zuhoerer(extras.ExtraListener):
+            def __getattribute__(innen, name):  # noqa: N805
+                if name == "counts_kills":
+                    return lambda serie: serie == self.zaehlt
+                return lambda kontext, *was: self.ereignisse.append((name, *was))
+        self.extra = extras.Extra(key="probe", title="", tooltip="", description="",
+                                  open=lambda c: None, close=lambda: None, listener=Zuhoerer())
+
+    def nur(self, name: str) -> list:
+        return [e[1:] for e in self.ereignisse if e[0] == name]
 
 
-def test_the_delve_ring_leaves_the_key_to_an_extra_that_wants_it(
-        qapp, tmp_path, monkeypatch) -> None:
-    """Beide Fenster offen, beide mit "^" (Kingsmarch): Das Modul entscheidet,
-    nach dem Gebiet, das es vom Hauptfenster erfährt."""
-    from poe_view.extras import Extra, loader
-    from poe_view.services import delve_ocr
-    monkeypatch.setattr(delve_ocr, "available", lambda: True)
+@pytest.fixture
+def mithoerer(monkeypatch) -> _Mithoerer:
+    from poe_view.extras import loader
+    m = _Mithoerer()
+    monkeypatch.setattr(loader, "loaded", lambda: [m.extra])
+    return m
+
+
+def test_a_module_hears_of_every_zone_with_the_one_before(
+        qapp, monkeypatch, tmp_path, mithoerer) -> None:
+    """Auch nach einem Programmstart: Peter, 2026-12-18, "Die Stopwatch war
+    nicht sichtbar" — PoE-VIEW2 startete um 14:59:09 in der Plaza, die erste
+    Kammer kam 14:59:16. Die vorige Zone kennt dann nur der beim Start
+    nachgetragene Verlauf."""
+    win, _gongs = _kill_fenster(qapp, monkeypatch, erinnern=False)
+    try:
+        log = tmp_path / "Client.txt"
+        vorhin = (datetime.now() - timedelta(seconds=40)).strftime("%Y/%m/%d %H:%M:%S")
+        log.write_text(
+            f'{vorhin} 1 c [DEBUG Client 1] Generating level 33 area "Labyrinth_Airlock" with seed 9\n'
+            f"{vorhin} 1 c [INFO Client 1] : You have entered Aspirants' Plaza.\n", encoding="utf-8")
+        win._zone_stays.clear()
+        win._seed_running_stay(log)
+        _betritt_mit_seed(win, "Estate Path", "3_Labyrinth_OH_straight", 68, "a")
+        _betritt_mit_seed(win, "Karui Shores", "2_11_endgame_town", 69, "1")
+        assert [tuple(z) for z, in mithoerer.nur("zone_changed")] == [
+            ("Estate Path", "3_Labyrinth_OH_straight", "Labyrinth_Airlock"),
+            ("Karui Shores", "2_11_endgame_town", "3_Labyrinth_OH_straight")]
+        # Auch wenn gerade nicht aktualisiert werden darf.
+        monkeypatch.setattr(win, "_event_refresh_blocked", lambda: True)
+        _betritt_mit_seed(win, *_PLAZA)
+        assert len(mithoerer.nur("zone_changed")) == 3
+    finally:
+        _schliessen(win)
+
+
+def test_a_module_hears_of_kills_and_izaro_through_the_real_watcher(
+        qapp, tmp_path, mithoerer) -> None:
+    log = tmp_path / "Client.txt"
+    log.write_text("", encoding="utf-8")
     win = MainWindow()
     try:
-        gebiet = win._extra_context().current_area
-        modul = Extra(key="x", title="", tooltip="", description="", open=lambda c: None,
-                      close=lambda: None, wants_key=lambda: gebiet() == "Stadt")
-        monkeypatch.setattr(loader, "loaded", lambda: [modul])
-        win._client_log_path = tmp_path / "Client.txt"
-        win._open_delve_window()
-        assert gebiet() == "" and win._delve_window._key_free()        # noch kein Gebiet bekannt
-        for wo, frei in (("Stadt", False), ("Delve_Main", True)):
-            win._zone_stays.append(_ZoneStay(at=0.0, until=None, name="x", area_id=wo,
-                                             instance="", level=1))
-            assert win._delve_window._key_free() is frei
+        win._apply_zone_watcher_config(True, str(log))
+        with log.open("a", encoding="utf-8") as datei:
+            datei.write("2026/12/18 00:49:23 1 c [INFO Client 1] Izaro: I die for the Empire!\n")
+        win._zone_watcher.check_now()
+        wann = datetime(2026, 12, 18, 0, 49, 23)
+        assert mithoerer.nur("izaro_defeated") == [(wann,)]
+        win._on_kills_reported(81_507, wann)
+        assert mithoerer.nur("kills_reported") == [(81_507, wann)]
     finally:
-        if win._delve_window is not None:
-            win._delve_window.close()
         win.close()
+
+
+def test_a_module_hears_of_every_measured_xp_gain(qapp, monkeypatch, mithoerer) -> None:
+    win = MainWindow()
+    try:
+        jetzt = [1000.0]
+        monkeypatch.setattr("poe_view.ui.main_window.time.monotonic", lambda: jetzt[0])
+        for experience in (1_000_000, 2_000_000, 3_000_000):
+            win._on_character_snapshot_xp("WitchOfPeter", 90, experience)
+            jetzt[0] += 120
+        gewinne = [g for g, in mithoerer.nur("xp_gained")]
+        punkte = win._xp_watch["WitchOfPeter"].history
+        assert gewinne and [(g.character, g.level, g.gain, g.seconds, g.zones)
+                            for g in gewinne] == [
+            ("WitchOfPeter", 90, p.gain, p.seconds, p.zones)
+            for p in punkte[-len(gewinne):]]
+    finally:
+        _schliessen(win)
+
+
+def test_a_module_hears_of_changed_settings_after_they_are_saved(qapp, monkeypatch) -> None:
+    """Die laufende Stoppuhr von Lab geht mit ihrem Häkchen weg."""
+    from PySide6.QtWidgets import QDialog
+
+    from poe_view import extras
+    from poe_view.extras import loader
+    from poe_view.ui.settings_dialog import SettingsDialog
+    schalter = extras.ExtraSwitch("probe/x", "", True)
+    gesehen = []
+
+    class Zuhoerer(extras.ExtraListener):
+        def switched(self, context):
+            gesehen.append(extras.switch_on(schalter))
+    monkeypatch.setattr(loader, "loaded", lambda: [extras.Extra(
+        key="probe", title="Probe", tooltip="", description="", open=lambda c: None,
+        close=lambda: None, listener=Zuhoerer(), switches=(schalter,))])
+
+    class Dialog(SettingsDialog):
+        def exec(self):
+            self._extra_switches["probe/x"].setChecked(False)
+            return QDialog.DialogCode.Accepted
+    monkeypatch.setattr("poe_view.ui.main_window.SettingsDialog", Dialog)
+    win = MainWindow()
+    try:
+        win._open_settings_dialog()
+        assert gesehen == [False]
+    finally:
+        _schliessen(win)
+
+
+def test_the_reminder_is_quiet_where_a_module_counts_the_kills(
+        qapp, monkeypatch, mithoerer) -> None:
+    """Peter, 2026-12-20: "Benötigen wir unser Kills-Fenster eigentlich noch
+    beim Betreten von der Mine?\""""
+    win, gongs = _kill_fenster(qapp, monkeypatch, erinnern=True)
+    try:
+        mithoerer.zaehlt = "Delve"
+        _betritt_mit_seed(win, "Azurite Mine", "Delve_Main", 34, "base1")
+        win._kills_speedrun["Delve"] = False        # je Knoten erinnern: auch dann nicht
+        _betritt_mit_seed(win, "Azurite Mine", "Delve_Main", 64, "n1")
+        assert gongs == []
+        _betritt_mit_seed(win, "Atoll", "MapWorldsAtoll", 77, "222")
+        assert len(gongs) == 1                      # die Map danach wie immer
+        mithoerer.zaehlt = ""
+        _betritt_mit_seed(win, "Azurite Mine", "Delve_Main", 34, "base2")
+        assert len(gongs) == 2
+    finally:
+        win._kills_popup and win._kills_popup.close()
+        _schliessen(win)
+
+
+def test_a_module_can_ask_for_league_and_level_of_a_moment(qapp, tmp_path) -> None:
+    win = MainWindow()
+    try:
+        kontext = win._extra_context()
+        damals = datetime(2026, 12, 20, 23, 30)
+        assert (kontext.league_lookup()(damals), kontext.level_lookup()(damals)) == ("", 0)
+        win._client_log_path = tmp_path / "Client.txt"
+        win._client_log_path.write_text(
+            "2026/12/20 23:03:07 1 ab [INFO Client 1] : WitchOfPeter (Chieftain) "
+            "is now level 88\n", encoding="utf-8")
+        assert kontext.level_lookup()(damals) == 88
+        assert kontext.league_lookup()(damals) == "unknown"
+    finally:
+        _schliessen(win)
+
+
+def test_a_module_allowed_just_now_stands_with_the_others_above_the_hints(
+        qapp, monkeypatch) -> None:
+    """Peter, 2026-12-27: "Die Menüpunkte sollten noch in den richtigen
+    Bereich, oder?\""""
+    from poe_view import config, extras
+    from poe_view.extras import loader
+
+    def modul(key: str) -> extras.Extra:
+        return extras.Extra(key=key, title=key, tooltip="", description="",
+                            open=lambda c: None, close=lambda: None)
+    config.APP_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    (config.APP_DATA_DIR / "delve-TestAccount_1234.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(loader, "loaded", lambda: [modul("atlas"), modul("kingsmarch")])
+    win = MainWindow()
+    try:
+        for key in ("lab", "client_log"):
+            win._add_extra_action(modul(key))
+        assert [a.text() for a in win._extras_menu.actions()] == [
+            "📚 Mods", "🗺 Zones", "", "atlas", "client_log", "kingsmarch", "lab", "",
+            "⛏ Delve (now a separate download)…"]
+    finally:
+        _schliessen(win)
+
+
+def test_the_menu_says_where_the_delve_window_went(qapp, monkeypatch) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    from poe_view import config
+    config.APP_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    (config.APP_DATA_DIR / "delve-TestAccount_1234.json").write_text("{}", encoding="utf-8")
+    texte, geoeffnet = [], []
+    druecke = ["Open download page"]
+
+    def exec_(kasten):
+        texte.append(kasten.text())
+        next(k for k in kasten.buttons() if k.text() == druecke[0]).click()
+    monkeypatch.setattr(QMessageBox, "exec", exec_)
+    monkeypatch.setattr("poe_view.ui.main_window.QDesktopServices.openUrl",
+                        lambda url: geoeffnet.append(url.toString()))
+    win = MainWindow()
+    try:
+        [eintrag] = [a for a in win._extras_menu.actions() if "Delve" in a.text()]
+        eintrag.trigger()
+        assert "delve.pvx" in texte[0] and geoeffnet[0].endswith("PoE-VIEW2-extras/releases")
+        assert eintrag.isVisible()
+        druecke[0] = "Hide this entry"
+        eintrag.trigger()
+        assert not eintrag.isVisible() and len(geoeffnet) == 1
+    finally:
+        _schliessen(win)
+    win = MainWindow()
+    try:
+        assert not [a for a in win._extras_menu.actions() if "Delve" in a.text()]
+    finally:
+        _schliessen(win)

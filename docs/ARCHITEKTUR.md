@@ -128,14 +128,9 @@ PoE-VIEW2/
 │   │   ├── experience.py       # Strafformel: was eine Zone noch an XP bringt (§4.56)
 │   │   ├── xp_history.py       # XP-Verlauf über den Neustart (§4.44)
 │   │   ├── kills_log.py        # /kills-Antworten (§4.59)
-│   │   ├── lab_runs.py         # Labyrinth-Runs und Kammerzeiten (§4.71)
-│   │   ├── delve_bosses.py     # Boss zum Namen eines Delve-Knotens (§4.73)
-│   │   ├── delve_depth.py      # Welche Tiefe sich lohnt (§4.73)
-│   │   ├── delve_log.py        # Delve-Ausflüge, XP, Ablesungen (§4.73)
-│   │   ├── delve_map.py        # Gegangene Wege von der Minenkarte (§4.73)
-│   │   ├── delve_ocr.py        # Sulphite/Tiefe aus einem Bild lesen (§4.73)
-│   │   ├── delve_digits.py     # eigener Ziffernvergleich im Tooltip (§4.73)
-│   │   ├── delve_digit_patterns.py  # Ziffernmuster aus Fontin, ERZEUGT (§4.73)
+│   │   ├── text_recognition.py # Texterkennung von Windows, für die Extras (§4.89)
+│   │   ├── digits.py           # eigener Ziffernvergleich, für die Extras (§4.89)
+│   │   ├── digit_patterns.py   # Ziffernmuster aus Fontin, ERZEUGT (§4.89)
 │   │   ├── zone_loot_log.py    # Beute je Zone, nur Entwicklung (§4.56.6)
 │   │   ├── gem_xp_log.py       # Gem-XP-Mitschrift, nur Entwicklung (§4.35)
 │   │   ├── gem_knowledge.py    # was die nächste Gem-Stufe bringt (§4.63)
@@ -153,12 +148,12 @@ PoE-VIEW2/
 │   │   ├── slot_priorities.py  # Prioritätenlisten je Platz (§4.69)
 │   │   ├── priority_score.py   # ein Teil an der Liste messen (§4.69.1)
 │   │   └── item_compare.py     # Vergleich mit dem angelegten Teil (§4.68)
-│   ├── extras/                 # abschaltbare Module (§4.76)
-│   │   ├── __init__.py         # Extra, ExtraContext, an/aus in den Einstellungen
-│   │   ├── kingsmarch/         # Dust-Wert der Uniques (§4.82), Arbeiter (§4.84–4.86)
-│   │   └── client_log/         # Client.txt-Viewer (§4.76.1)
-│   │       ├── parse.py        # Zeilen einordnen, Datei nachlesen
-│   │       └── window.py       # Tabelle, Kästchen, Suche
+│   ├── extras/                 # Module aus Dateien (§4.76, §4.87–4.89)
+│   │   ├── __init__.py         # Extra, ExtraContext, Ereignisse, an/aus
+│   │   ├── api.py              # alles, was ein Modul benutzen darf
+│   │   ├── contract.py         # Nummer der Schnittstelle, zugesagte Bibliotheken
+│   │   ├── loader.py           # .pvx finden, fragen, laden
+│   │   └── moved.py            # Hinweis: Lab und Delve sind jetzt Extras
 │   └── ui/                     # Widgets und Fenster
 │       ├── main_window.py      # Hauptfenster: verdrahtet Worker und Widgets
 │       ├── theme.py            # Farbkonstanten
@@ -191,11 +186,6 @@ PoE-VIEW2/
 │       ├── zone_table.py       # Zonen-Tabelle (§4.56.2)
 │       ├── kills_reminder.py   # Gong und Fenster für /kills (§4.59)
 │       ├── go_button.py        # GO-Knopf für /kills unter der Maus (§4.59.1)
-│       ├── lab_board.py        # Lab-Bestenliste und Stoppuhr (§4.71)
-│       ├── delve_minimap.py    # Mini-Karte am Rand des Delve-Fensters (§4.73)
-│       ├── delve_ring.py       # Ring um den Mauszeiger, Rückmeldung im Spiel (§4.73)
-│       ├── delve_tiles.py      # Kacheln oben im Delve-Fenster (§4.73)
-│       ├── delve_window.py     # Delve-Fenster: Rohdaten und Graph (§4.73)
 │       ├── game_capture.py     # Bild des Spielfensters, globale Taste (§4.73)
 │       ├── game_command.py     # /kills ans Spiel, nach einem Klick (§4.73)
 │       ├── settings_dialog.py  # Settings-Dialog
@@ -10585,112 +10575,10 @@ zuvor offenen Charakters absichtlich weiter, `_on_character_items` setzte
 dabei aber auch die Tabelle auf ihn zurück. Gegenprobe: 17 Sabotagen, alle
 gefangen.
 
-### 4.71 Labyrinth-Bestenliste und Stoppuhr (`services/lab_runs.py`, `ui/lab_board.py`)
+### 4.71 Labyrinth-Bestenliste und Stoppuhr
 
-Peter, 2026-12-18, nach dem ersten Speedrun mit dem Häkchen (§4.59):
-"wenn wir schon einen Speedrun machen, können wir uns ja auch eine
-Tabelle mit den Top-Zeiten machen. Top 10 der letzten Läufe und eine
-All-Time-TopTen oder TopThree … am Ende des Labs die Gesamt-Tabelle. Und
-bitte mit gut sichtbarer Uhrzeit, weil die Zeit vergeht hier bei solchen
-runs sehr schnell." Gemeint ist die echte Uhrzeit; "eine laufende
-Stoppuhr ist eine gute Idee, evtl. optional".
-
-**Der Run aus der Client.txt** (`lab_runs.runs_from_stays`): Beginn =
-Eintritt in die erste Kammer nach der Plaza, Ende = Izaros Todeszeile im
-Endraum (`_end` in der Kennung). Die Schatzkammer danach zählt nicht.
-Ohne Todeszeile ist der Run abgebrochen (ein Tod schickt in die Plaza)
-und fehlt in jeder Liste. Die Lab-Stufe kommt aus dem Präfix der
-Kammer-Kennung (`1_`/`2_`/`3_Labyrinth`, `EndGame_Labyrinth`), nicht aus
-dem Level der Plaza (immer 33). Je Kammer ein Split (Name, Sekunden) —
-gespeichert für die geplante Anzeige beim Kammerwechsel, noch nicht
-angezeigt.
-
-**Die Todeszeilen sind ausgezählt:** poewiki.net sperrt automatische
-Abrufe (Anubis). In Peters Log: 52 Endräume, 48-mal der Kampfbeginn "An
-aspirant can afford to be promising …", danach genau sieben verschiedene
-Schlusszeilen mit zusammen 48 Treffern, keine je außerhalb eines
-Endraums (`zone_watcher.DEATH_LINES`). Sie stehen beim Beobachter, weil
-er sie live meldet (`izaro_defeated`); `lab_runs` importiert sie von
-dort, umgekehrt wäre es ein Ring-Import. An Peters Log: 54 Runs, 48
-beendet (Merciless 35, Normal 5, Cruel 5, Eternal 3).
-
-**Ablage** `lab-runs-<Konto>.json`, nur beendete Runs: Die Client.txt
-gehört dem Spiel, wer sie leert, behält seine Zeiten. `refresh` legt
-Gespeichertes und frisch Gelesenes zusammen (Schlüssel: Beginn + Stufe).
-Gelesen wird die ganze Datei bei Izaros Tod: 0,1 s für 14 MB.
-
-**Fenster** (`LabBoard`): gebaut wie die /kills-Erinnerung — ohne
-Rahmen, oben, ohne Fokus, oben links auf dem Bildschirm des Spiels
-(zuerst oben mittig; Peter: "das stört es momentan beim Loot
-einsammeln" — die Beute liegt nach Izaros Tod in der Raummitte). Die
-letzten zehn stehen nach Zeit sortiert, die schnellste oben. Ist die
-Liste an, verschwindet die Stoppuhr bei Izaros Tod sofort (beide stehen
-links, die Endzeit steht ohnehin groß in der Liste);
-schließt nach 20 s, bei einem Klick oder mit "Close". Die Uhrzeit
-dreifach groß oben rechts, darunter Zeit und Platz ("New best time!" /
-"#4 of 35"), links die letzten zehn, rechts die besten drei, der Run in
-beiden hervorgehoben. Rahmen gold bei neuer Bestzeit, sonst blau.
-Gerechnet gegen den Grund #1e1e1e: Blau #5fb0ff 7,3:1, Gold #fbc02d
-10,1:1. **Falle:** Beim zweiten Anzeigen lagen die alten Zeilen sichtbar
-unter den neuen — `deleteLater` wirkt erst in der nächsten
-Ereignisrunde; die alten Labels werden jetzt sofort versteckt und
-abgehängt.
-
-**Stoppuhr** (`LabStopwatch`, standardmäßig aus): startet beim Schritt
-aus der Plaza in eine Kammer (`MainWindow._track_lab_run`; nicht bei
-einem Programmstart mitten im Lab), steht links im oberen Drittel (oben
-mittig liegt im Kampf Izaros Lebensleiste, oben links die Buffs, oben
-rechts die Minikarte), hält bei Izaros Tod gold an und verschwindet nach
-20 s oder beim Verlassen des Labs — mit eingeschalteter Liste sofort. **Falle
-(Peter: "Die Stopwatch war nicht sichtbar"):** Er hatte PoE-VIEW2 in der
-Plaza neu gestartet; der eigene Merker der vorigen Zone war leer, und
-"aus der Plaza" galt nicht. Jetzt springt der Zonen-Verlauf ein, in den
-`_seed_running_stay` die laufende Zone beim Start nachträgt. Die Bestenliste kommt trotzdem aus dem
-Log, nicht aus der Stoppuhr. Einstellungen `lab/board` (an) und
-`lab/stopwatch` (aus) im Reiter "Zone Refresh"; das normale Fenster
-`LabBoardDialog` hinter "🧰 Extras → 🏆 Lab" startet auf der Stufe des
-jüngsten Runs.
-
-**Kammer-Zeiten** (`ChamberSplit`, Einstellung `lab/splits`, an):
-"Die Tabelle jeweils für die jeweilige Zone, beim wechsle kurz
-einblenden". Beim Schritt von Kammer zu Kammer derselben Stufe (nicht aus
-der Plaza) liest `_show_chamber_split` die Runs aus der Client.txt — der
-Wechsel steht dort schon, die verlassene Kammer ist damit der letzte
-Split des laufenden Runs (`lab_runs.current_split`). Verglichen wird mit
-`chamber_times`: alle Durchgänge dieser Kammer-KENNUNG auf dieser Stufe,
-aus beendeten und abgebrochenen Runs, ohne Endräume (dort endet der
-Split mit Izaros Tod). Die Kennung statt des Namens, weil "Estate Path"
-in Peters Log zwei Kammern heißen (`OH_straight`,
-`OH_straight_bottleneck`); `Split` trägt sie deshalb seit diesem Schritt
-mit, Runs aus der ersten Fassung (nur Name, Sekunden) laden mit leerer
-Kennung. Oben links, 253×111 Pixel nativ, endet damit über der Stoppuhr;
-nach 6 s oder bei Klick weg, beim Erscheinen der Bestenliste sofort. An
-Peters Log: 28 Durchgänge allein für `3_Labyrinth_OH_straight`. 15
-Sabotagen, eine rutschte zunächst durch (Selbstschließen nur am
-laufenden Timer geprüft).
-
-**Falsche Türen** (Peters Log: sieben Kammern mit 2–5 s, als Bestzeit
-unschlagbar; die Kammer davor zerfiel in zwei zu kurze Teile): Eine
-Kammer-Instanz ist (Kennung, Seed) — der Seed bleibt bei der Rückkehr
-gleich. Sie zählt als Split erst, wenn man aus ihr in eine noch nicht
-besuchte Instanz weitergeht, mit der Summe aller Besuche; Reihenfolge
-nach erstem Betreten. Das fängt auch das Hin und Her A → B → A → B ab.
-`LabRun.last_split` ist die Instanz, die der jüngste Schritt verlassen
-hat, und `None` nach einer Rückkehr — dann wird nichts eingeblendet.
-Live bleibt eine Lücke: Beim Schritt IN die falsche Tür ist noch nicht
-bekannt, dass man umkehrt; die Einblendung zeigt dann den ersten Teil
-der Kammer davor. Die Gesamtzeit des Runs ist davon unberührt.
-
-**Zusatz der Kennung** (`variant_of`, `chamber_label`): "bottleneck 1/2",
-"bottleneck", "door" — im Spiel nicht zu sehen, aber vier verschiedene
-"Sepulchre Halls" in Peters Log. Peter: "beschrifte die Kammern
-zusätzlich noch mit dem Zusatz".
-
-Gegenprobe: 22 Sabotagen, alle gefangen. Vier rutschten zunächst durch
-(Hervorhebung nur in einer Liste, Vorwahl der Stufe, Start ohne Plaza,
-Fenster trotz abgeschalteter Liste), eine weitere, weil der Test seine
-Fälle aus der sabotierten Liste selbst ableitete; die Tests sind
-nachgezogen.
+Seit dem 2026-12-27 ein Modul im [Extras-Repo](https://github.com/peterm2024/PoE-VIEW2-extras),
+beschrieben dort in `docs/ARCHITEKTUR.md` unter derselben Nummer.
 
 ### 4.72 Wo liegt das Item im Spiel? (`ui/item_location.py`)
 
@@ -10756,537 +10644,14 @@ Gegenprobe: 8 Sabotagen (Regex-Ersatz, ilvl, 50-Zeichen-Grenze,
 Quad-Größe, Itemgröße, Tooltip-Spalten, Menüplatz, Verdrahtung des
 Fachtyps), alle gefangen.
 
-### 4.73 Delve beobachten (`services/delve_log.py`, `ui/delve_window.py`)
+### 4.73 Delve beobachten
 
-Peter, 2026-12-20: "Kannst du dir nochmal den Delve-Bereich anschauen …
-Momentan fühlt sich das irgendwie leer an", dann: "Wir könnten erstmal ein
-Fenster mit den Rohdaten bauen und Delve beobachten. Also nicht über dem
-Spiel als Hud sondern ein ganz normales Fenster. Meine Idee geht eher
-Richtung Sulphite-Verbrauch und Delve-Geschwindigkeit mit Graph."
-
-**Was die Quellen hergeben** (nachgesehen am 2026-12-20): Die Client.txt
-kennt Laden, Monsterlevel, Tode, Verkäufe und `/kills`, die API den
-XP-Zuwachs. Tiefe, Azurite, Sulphite, Biom und Knotentyp stehen nirgends;
-Niko kommentiert einen Sulphite-Fund, nennt aber keine Menge. Ausrechnen
-lässt sich der Verbrauch nicht, er hängt an Entfernung und Zieltiefe.
-Deshalb trägt der Spieler Stände ein, nach dem Muster von `/kills`: Erst
-zwei Ablesungen ergeben eine Aussage.
-
-**Ausflug** = vom Betreten der Mine bis zur ersten anderen Zone, nur mit
-mindestens einem Abschnitt außerhalb der Basis. Er endet außerdem, wenn das
-Spiel geschlossen wird (letzte Logzeile davor), und nach mehr als einer
-Stunde AFK: In Peters Log stand er über Nacht in der Mine, 1449 Minuten.
-45 Ausflüge seit April, gelesen in 0,12 s. **Abschnitt** = Ladevorgang,
-kein Knoten (poe-verhalten.md).
-
-**XP** schreibt `MainWindow._note_delve_xp` mit, auch bei geschlossenem
-Fenster. Nur Zuwächse, deren Kampfzeit zu mindestens 95 % Delve ist; eine
-Map dazwischen ließe sich nicht abtrennen. Zuerst musste ALLES Delve sein,
-da kosteten elf Sekunden Abstecher in eine Map zehn Minuten Mine (Peters
-erster Ausflug mit dem Fenster, 2026-12-20). Anders als bei der Zonen-Tabelle
-(§4.56) zählen Tode und Verluste mit, es sind Rohdaten.
-
-**Knoten** (`nodes`): die Strecke von einer Ablesung zur nächsten
-DESSELBEN Ausflugs (5 Minuten Spielraum davor und danach). Peter: "Wir
-haben ja jetzt mit dem kills command auch den genauen Start des Delvens
-und beim rausporten auch das Ende." Ein Klick ohne Knoten unter der Maus
-ist nur ein Ende; fehlt das letzte, endet der Knoten mit dem Ausflug.
-Sinkt der Stand nicht, wurde der Knoten nur angesehen. Steigt er, gilt der
-Preis von der Karte, ohne ihn fällt die Strecke weg. Über Ausflüge hinweg
-wird nie gerechnet: Dazwischen liegen Maps, und eine Auffüllung, die
-kleiner ist als der Verbrauch, fiele nicht auf.
-
-**XP je Knoten werden nach Kills verteilt.** GGG veröffentlicht XP erst
-beim nächsten Laden, ein Zuwachs deckt oft mehrere Knoten und das
-Herumstehen dazwischen. Zuerst wurde nach Zeit geteilt: Ein Knoten mit 356
-von 655 Kills bekam 1,5 von 6,75 Mio., jetzt 3,7. Fehlt an einer Grenze
-der Kill-Stand, gilt für den ganzen Zuwachs die Zeit; beides zu mischen
-zählte doppelt. Ungenau bleibt es, ein Kill ist nicht immer gleich viel
-wert, deshalb steht "≈" davor. Solange die XP fehlen, steht nichts da
-statt 0.
-
-**Bosse** (`services/delve_bosses.py`): Der Name eines Knotens verrät bei
-vielen den Boss, Tabelle und Tooltips nennen ihn. Quelle ist poewiki.net,
-im Spiel nicht gegengeprüft.
-
-**Symbole** (`node_kinds`, `NODE_SYMBOLS`; Peter: "mach die Kleinigkeiten:
-… Symbole"): ♛ Stadtboss (die drei aus "Major Bosses"), ⚔ Boss, ◆ Azurite
-(Cavity, Vault, Fissure), ✦ Fossilien (die Biom-Knoten mit "Contains
-Fossils"), alle aus poewiki.net "Delve". Mehr verrät der Name nicht: Was ein
-allgemeiner Knoten wie "Infested Warren" bringt, zeigt das Spiel nur am
-Symbol auf der Karte, und das liest der Ring nicht. Von Peters 35 Knoten in
-Covens (Stand 2026-12-21) bekamen 25 ◆, vier davon ⚔ (zwei Fissures, ein
-Frigid Recess, ein Smuggler's Stash), acht kein Zeichen, vier davon ungelesen.
-
-- Die Knotenspalte zeichnet mit "Segoe UI Symbol" als zweiter Schrift
-  (`SYMBOL_FONT`). Nativ gemessen am 2026-12-21: Ohne sie holt Qt ⚔ aus
-  "Segoe UI Emoji" (bunt, auf hellem Grund blass) und ♛ aus "MS UI Gothic"
-  (bei 9 pt ein Klecks). Ein U+FE0E dahinter änderte nichts.
-- Der Spaltenkopf erklärt die Zeichen (`NODE_LEGEND`). Qt behält die
-  Kopfzellen beim Umbenennen samt Tooltip, unter "All events" wird er
-  deshalb ausdrücklich geleert.
-- Farbig (`SYMBOL_COLORS`, `SymbolDelegate`; Peter: "Kannst du Symbole
-  farbig machen?"): Azurite blau wie im Spiel, Boss rot, Stadtboss gold,
-  Fossilien orange, je Helligkeit ein Satz. Gegen die nativ gemalten
-  Zeilen (dunkel #2d2d2d/#393939, hell #ffffff/#f6f6f6) mindestens 4,8
-  bzw. 4,4 : 1; CIEDE2000 zwischen Gold, Rot und Blau 30–58, Orange zu Gold
-  und Rot nur 15–18, dort trennt die Form. Eine Zelle kennt nur eine
-  Schriftfarbe, deshalb malt ein Delegate die Zeichen einzeln. Eine
-  gewählte Zeile malt weiter der Stil: Windows 11 hell schreibt dort
-  schwarz, nicht in `HighlightedText`, der eigene Weg ergab in der Zeile
-  weiß neben schwarz (nativ gesehen 2026-12-21).
-
-**Eingabe von Hand** (`ReadingDialog`, Peter: "Eingabefelder ins Menü"):
-Sulphite und Tiefe hinter "Add reading…" statt im Kopf, seit der Ring beides
-liest. Nicht modal, damit das Spiel daneben bedienbar bleibt. Enter im Feld
-trägt genau einmal ein; Unsinn lässt den Dialog offen, das Feld markiert.
-
-**Die beste Tiefe** (`services/delve_depth.py`). Peter: "In erster Linie
-zählt momentan für mich die optimale Tiefe fürs Delven herauszufinden, d.h.
-leichte Gegner (keine Tode und schneller Progress) bei vielen XP."
-
-- Gerechnet wird XP je Monster nach der Level-Strafe, geteilt durch sein
-  Leben. Das ergibt einen flachen Gipfel; als guter Bereich gilt alles ab
-  97 % davon: Level 85 → Tiefe 69–89, 86 → 74–113, 88 → 101–145. Tiefer als
-  145 nie, dort wächst nur noch das Leben. Grundwerte von poewiki.net.
-- Graph "Depth, with the best range" (Peters Idee: "die aktuelle Tiefe mit
-  Grenzlinien ober- und unterhalb"): ein Balken je Knoten, der Bereich als
-  Band dahinter, Balken außerhalb grau. Jeder Knoten bekommt den Bereich
-  seines damaligen Levels (`Node.character_level`, aus der XP-Meldung, die
-  ihn abdeckt, sonst der nächsten innerhalb 30 Minuten; Peter: "da ich heute
-  Nacht um 2:00 noch keine 87 war"). Die Bänder stoßen ohne Lücke
-  aneinander, an der Achse stehen die Grenzen des jüngsten. Das Level von
-  damals kommt zuerst aus den Aufstiegen der Client.txt ("… is now level
-  88", `level_timeline`, für den Charakter, der laut Liga-Marken gerade
-  spielte; Peter: "nimm das Level aus der Client.txt"), sonst aus den XP.
-  An Peters 35 Knoten in Covens hatte damit jeder ein Level, vorher fehlte
-  es dem ersten, und das heutige stand als Band daneben (101–145 für 88 an
-  einem Knoten auf Level 84). Ist es unbekannt, gibt es kein Band, der
-  Balken bleibt grau (`Bar.fallback`); nur der Vergleich nach Tiefe nimmt
-  den heutigen. Die Balkenfarbe geht wie der Grund der
-  Mini-Karte mit der dritten Potenz des erwarteten Anteils von Grau nach
-  Grün (`BarChart.colour_of`, Peter: "mach die Balkenfarbe als Verlauf");
-  Grau statt Schwarz, sonst verschwände ein Balken auf dem dunklen Grund.
-  Die Achse beginnt knapp unter dem flachsten Balken oder Band, auf Zehn
-  abgerundet ("die Achse ab 60"): Ab 0 sahen 70 und 80 gleich aus.
-- Graph "XP per hour, by depth": die eigenen Ergebnisse dazu, je
-  Monsterlevel und nur aus der Zeit IN den Knoten, immer über alle
-  Ausflüge. Die Rechnung kennt weder Knotenart noch Boss noch den Schaden,
-  den der Charakter aushält. Ältere Knoten tragen die Strafe ihres
-  damaligen Levels, das ist nicht herausgerechnet.
-- Ohne gelesene Tiefe gilt die Spanne des Monsterlevels im Abschnitt.
-
-**Tabelle: eine Zeile je Knoten** (`node_rows`, Peter: "fang mit einer Zeile
-je Knoten an"). Ein Klick ergab vorher drei Zeilen (Ablesung, Knoten,
-`/kills`), dazu Laden und XP; was ein Knoten gebracht hat, stand im
-Details-Text. Jetzt Spalten für Tiefe, Level, Dauer, Kills, XP, XP/h und
-Sulphite, dazwischen nur Einstieg, Tod, Händler und Ausstieg. Die
-Rohdaten bleiben unter "All events", der CSV-Export schreibt sie immer.
-
-- Grundlage ist `nodes`, das einen Klick ohne Verbrauch überspringt. Das
-  behebt nebenbei den aufgehaltenen Klick: Am 2026-12-20, 20:44 hielt der
-  Ring wegen 2/3 Dynamit auf, nach dem Auffüllen stand derselbe Knoten
-  zweimal in der Tabelle.
-- Den Knoten, in dem man steckt, kennt `nodes` erst nach dem nächsten
-  Klick; `running_node` zeigt ihn vorher als "running".
-- Löschen entfernt beide Ablesungen des Klicks (Stand und Knoten).
-- Spalte *Azurite* (Peter: "die gefarmten Azurite im jeweiligen Abschnitt"):
-  Vorrat beim nächsten Klick minus der beim eigenen, aus dem Text der
-  Ablesung (`azurite_in`). Sinkt er, wurde in der Basis aufgefüllt oder
-  aufgerüstet, dann steht nichts da.
-
-**Je Liga** (`of_league`). Peter fragte, ob die Mine charakterübergreifend
-ist. poewiki.net (Delve): "Progress through the mine is shared among all a
-player's characters in a league; different leagues will have different
-Azurite Mines", ebenso Sulphite und die Tiefe des Schachts. "All 59 trips"
-mischte aber alle Ligen seit April. Jetzt zählen nur Ausflüge der Liga, in
-der gespielt wird (`_active_league`, wie die Mini-Karte), zugeordnet wie in
-der Zonen-Tabelle (`_league_lookup`, rund 50 ms). An Peters Daten: 21 von
-59 Ausflügen in Covens, alle aus dem Dezember dabei. Ein laufender Ausflug
-gehört immer dazu. XP, Tode und der Level sind dagegen Sache des
-Charakters; seit dem 2026-12-20 trägt jeder XP-Eintrag seinen Namen
-(`XpGain.character`). Gefiltert wird danach noch nicht: In Covens spielt
-bisher nur einer.
-
-**Kacheln** (`ui/delve_tiles.py`, Peter: "ja, mach die Kopfzeile mit
-Kacheln"): links der Ausflug (Zeit in der Mine, XP/h, Sulphite, Tode, beste
-Tiefe), rechts der zuletzt gelesene Vorrat. Vorher zwei Textzeilen, in
-denen 3/10 Flares untergingen. Flares und Dynamit werden gelb, sobald etwas
-fehlt, rot unter der Hälfte; Tode rot ab einem. Die Schrift der Stufen ist
-je Helligkeit gewählt und am gemalten Pixel gegen den Grund der Kachel
-gemessen: dunkel 6,0 und 8,1 : 1, hell 6,5 und 6,4 : 1. Die Vorratskacheln
-gibt es nur mit Lese-Knopf, ohne ihn liest niemand den Vorrat.
-
-**Hinweis "nicht aufgefüllt" unter dem Ring** (`restock_html`, Peter,
-2026-12-24: "nicht schnell erfassbar ... bring evtl etwas Farbe da
-rein"). Vorher fünf gleich aussehende weiße Zeilen mit rotem Rahmen.
-Jetzt gegliedert: groß und rot "NOT RESTOCKED", je Vorrat eine Zeile
-(Symbol, Name, Zahl, ✓/✗) in den Stufen der Kacheln, klein und grau der
-Ausweg, darunter das Gelesene mit farbigem ✓/✗. Nur dieser Hinweis ist
-Rich Text; `Notice.text` behält die schlichte Fassung (Tests). Gemalt wird
-sofort (`paint_now`), bis dahin ist er durchsichtig (FALLSTRICKE #132). Farben
-gegen den Grund #14181d gerechnet: Rot #ff7b6b 7,0, Gelb #ffd166 12,4,
-Grün #86d67a 10,1, Grau #aab3bd 8,4 : 1 (DASH_BAD als Schrift nur 4,1).
-
-**Wie voll der Vorrat sein muss, nach der Strecke** (Peter, 2026-12-24:
-"je mehr Sulphite verbraucht wird, desto mehr Abzweigungen sind
-unterwegs, desto mehr Flares benötigen wir. Bei kleinen Strecken ist es
-ja OK wenn ich 10/11 Flares habe"). Die Stufen standen
-zuerst nach festen Sulphite-Grenzen (unter 250 zwei Flares, unter 400
-einer). Das passte nicht: Peter, "da bei niedrigen Tiefen alle Strecken
-unter 250 Sulphite sind und bei hohen Tiefen die kleinen Strecken auch
-über 400". An seinen 44 Knoten gemessen: **Kosten = Grundpreis der Tiefe
-(`delve_depth.base_cost`) × 1,0, 1,9 oder 2,7** (30, 9 und 1 Knoten; dazu
-wenige Ausreißer: flache Tiefen, 1,8× auf Tiefe 92, erkundete Wege für 2
-und 17). Das Wiki bestätigt nur "depends on the distance between the two
-nodes and the depth of the destination node". Der Faktor ist die Länge
-der gestrichelten Linie: Das Spiel wählt selbst den Startpunkt, portet
-dorthin, und die Linie von dort zum Ziel ist die Fahrt (Peter; zuerst
-hatte ich ein Zwischenfeld mitgezählt). Genau auf ihr braucht man die
-Flares. Regel (`_FAHRTEN`, `trip_kind`): unter 1,45× kurz (2 Flares,
-1 Dynamit dürfen fehlen), unter 2,3× mittel (je 1), sonst lang (nichts).
-Dynamit kurz "immer voll", dann eine Stufe sparsamer als die Flares
-(Peter: "Danymite wird in der Regel nur bei Mauern benötigt"). Ohne
-gelesene Kosten oder Tiefe gilt voll. Gemessen
-bisher nur 3 und 4 Flares für einen Knoten zu 323 (Tiefe 78) — der
-Vorrat steht seit dem 2026-12-24 bei jeder Ablesung im Delve-Speicher,
-die Stufen lassen sich also später nachrechnen. Den Vorrat liest
-`_ring_geklickt` sofort, die Kosten erst der Hintergrund (0,7–0,9 s nach
-dem Klick, an den Log-Zeitstempeln gemessen). Daher: Fehlt mehr, als
-irgendeine Strecke erlaubt, warnt der Ring sofort; fehlt wenig, hält er
-in seiner normalen Farbe (`CursorRing.wait`), und `_kosten_entscheiden`
-lässt ihn nach dem Lesen los (`release`) oder färbt ihn rot
-(`confirm_hold`). Hat der Nutzer inzwischen ein zweites Mal geklickt,
-hat der Ring BEIDE Klicks genommen und das Spiel keinen; der Hinweis ist
-dann rot — mit der Warnung, wenn es nicht reicht, sonst mit "click the
-node again to start" (Peter, 2026-12-24: grün angezeigt, "obwohl der
-Start durch fehlen von Explosives verhindert wurde"; zuerst war es hier
-still geblieben).
-
-**Graph** ohne Zeitachse: Zwischen Ausflügen liegen Tage, auf einer echten
-Achse wäre jeder ein Strich. Ausflüge unter zwei Minuten bekommen keinen
-Tempo-Balken (29 Sekunden mit einem Abschnitt ergaben 124 je Stunde).
-
-**Ablage** `delve-<Konto>.json`: beendete Ausflüge (überleben eine geleerte
-Client.txt), XP und Ablesungen. Das Fenster bekommt drei Funktionen statt
-Log und Konto und ist damit ohne Hauptfenster prüfbar.
-
-**Sulphite und Tiefe vom Bildschirm lesen** (`services/delve_ocr.py`,
-`ui/game_capture.py`). Peter: "Wir holen uns den Sulphite-Wert per
-Screencapture direkt aus PoE, falls das erlaubt ist." Das ist es, und
-GGG sagt auch wie: "Reading from the screen or clipboard may only be
-performed once per manual key press", und der Nutzer muss wissen, was mit
-den Daten geschieht (ggg-api.md, "GGGs Regeln für Programme neben dem
-Spiel"). Deshalb:
-
-- nur auf Knopf oder Ring (unten), ein Druck ist EIN Bild. **Laufend mitlesen
-  scheidet damit aus** ("bzw. beobachten", Peters Idee), auch ausgelöst
-  durch das Log oder einen Timer;
-- der Tooltip des Knopfs sagt, was aufgenommen wird und was damit
-  geschieht;
-- das Bild wird nie verschickt. Gespeichert wird es nur, wenn etwas darauf
-  nicht zu lesen war (`keep_image`, seit 2026-12-20, für die Fehlersuche):
-  die letzten 20 in `logs/delve-unread`, der Tooltip sagt es. Darauf ist
-  das ganze Spielfenster samt Chat, also nie ins Repo oder einen Bericht.
-  Was fehlt, entscheidet seit 2026-12-21 das Fenster (`_aufheben`), nicht
-  mehr das Lesen: Beim Heimweg fehlt der Knoten zu Recht (vorher 5 MB je
-  Rückkehr), und bei einem Knoten zählt auch die Karte ("map"). Anlass:
-  Peters erster Lauf mit der v0.32.0-.exe, ein Klick auf Tiefe 2 kam nicht
-  in die Karte, ohne Warnung, und das Bild war weg, weil alle Zahlen
-  gelesen waren. `merge` schreibt seither ins Log, warum ein Bild nicht
-  passte. Ob ein Klick heim führt, prüft das Fenster dafür bei jedem
-  Klick, nicht nur bei knappem Vorrat; außerhalb der Kachel kostet das
-  nichts;
-- das Gelesene löst nie eine Eingabe ans Spiel aus;
-- seit v0.32.0 **auch in der .exe**, als "experimental" (Peter,
-  2026-12-21), nach zwei Tagen im Alltag. Bis dahin hielten `available()`
-  und `excludes` im Build-Rezept es heraus. Erprobt ist es nur an Peters
-  Rechner (2560×1440, englischer Client); Hilfe und README sagen das. Im
-  Quellcode-Betrieb nur mit `requirements-ocr.txt`.
-
-Aufgenommen wird nur die Ecke oben rechts (Peter: "Es würde denke ich
-ausreichen, nur diesen Bereich zu screenshoten"). Beim Klick auf den Ring
-das ganze Fenster: Der Tooltip der Subterranean Chart steht überall
-und nennt als einzige Stelle im Spiel die KOSTEN eines Knotens, dazu
-Tiefe und Monsterlevel. Diese Tiefe ist nicht der Standort, sie bekommt
-eine eigene Ereignisart und zählt nicht für die Tiefe pro Stunde.
-
-Gelesen wird mit der in Windows eingebauten Erkennung, rund 0,2 s je Bild.
-Sie irrt: An Peters Screenshots wurde aus 118 einmal 778 und, mit dem
-Gold-Symbol daneben, 1183. Deshalb liegt das Symbol außerhalb des
-Ausschnitts, jede Stelle wird mehrfach in verschiedenen Größen gelesen,
-und eine Zahl gilt erst ab zwei Stimmen und mit Mehrheit. Gemessen an vier
-Bildern in drei Auflösungen: alle Werte richtig, ein Truhenbild ergibt
-nichts. Im Spiel bestätigt (2026-12-20): 5306, 5089 und 4872 gelesen,
-dazwischen zwei Knoten zu je 217, beide Differenzen genau 217. Nicht
-gemessen: eine volle Säule.
-
-**Der Ring** (`ui/delve_ring.py`, Peters Idee): Solange `^` gehalten wird,
-liegt ein Ring um den Mauszeiger. Der erste Klick trifft ihn und macht das
-Bild, der zweite geht ans Spiel und startet die Delve. Genau dann stehen
-Stand, Tiefe und Kosten zusammen auf dem Bildschirm; wer vor jedem Knoten
-liest, bekommt den Verbrauch je Knoten statt nur je Ausflug. Die XP kommen
-weiter nur beim Laden und werden auf die Knoten verteilt (oben).
-
-- Der Ring ist ein eigenes Fenster ohne Fokus, kein abgefangener Klick
-  (Maus-Hook): Sonst liefe jede Mausbewegung durch Python, und ein Hänger
-  hier hielte die Maus im Kampf an. Im Spiel erprobt (Peter, 2026-12-20):
-  Der Tooltip bleibt stehen, der erste Klick kommt im Spiel nicht an.
-- Aufgenommen wird beim DRÜCKEN (32 ms), weg ist der Ring beim LOSLASSEN,
-  sonst bekäme das Spiel einen halben Klick. Gelesen wird im Hintergrund,
-  der zweite Klick wartet auf nichts.
-- Ring und Rückmeldung fehlen auf der Aufnahme
-  (`WDA_EXCLUDEFROMCAPTURE`, nativ geprüft: 408 Ringpixel gegen 0).
-- Danach steht kurz unter dem Zeiger, was gelesen wurde und was fehlt.
-  Unter, weil der Tooltip über dem Knoten steht. Klicks gehen hindurch.
-- Die Taste (`RegisterHotKey`) gehört PoE-VIEW2 nur, solange das
-  Delve-Fenster offen UND PoE im Vordergrund ist, sonst ließe sich in
-  keinem Programm mehr ein "^" tippen. Windows gibt sie nicht ans Spiel
-  weiter. Gemeint ist ihre Lage links neben der 1, auf englischen
-  Tastaturen "`".
-- Frei wählbar (Peter: "den Hotkey frei belegen lassen … Die F-Tasten würde
-  ich da auch rausnehmen"): "Choose a key…" fragt nach der nächsten Taste
-  samt Ctrl/Shift/Alt (`KeyDialog`) und merkt sie als
-  `key:<Umschalttasten>:<Tastencode>:<Name>`. Abgelehnt sind Enter, Tab,
-  Leertaste, Rücktaste und die Windows-Taste: Ohne sie ginge im Spiel nichts
-  mehr. Früher gespeicherte F-Tasten gelten weiter, stehen aber nicht mehr
-  zur Auswahl. Das "?" daneben erklärt den Ablauf Schritt für Schritt
-  (`RING_HELP`, Peter: "einen expliziten Hilfetext für die Tastenprozedur").
-  Nicht modal und über dem Spiel: Wer die Schritte beim Lesen ausprobiert,
-  hat sie offen, und ein modales Fenster sperrte den Ring ("Da das aber
-  modal ist funktioniert der Doppelklick nicht").
-- Taste, "?" und `/kills` stehen in einem roten Rahmen (Peter: "Das ist
-  wichtig sonst kapiert das niemand"). Farbe je Helligkeit, gegen den
-  gemalten Fenstergrund gemessen: dunkel 4,6 : 1, hell 4,9 : 1.
-
-**Das Bild beim Drücken der Taste** (2026-12-24, Peter: "Wir könnten den
-Sulphite Check ausführen, sobald ich den Hotkey drücke und rechts neben
-dem Ring das Ergebnis anzeigen ... Dadurch müssen wir nicht 1s nach dem
-ersten Klick warten"). Zwei Wege standen zur Wahl: ein Bild beim Hotkey
-und keins mehr beim Klick, oder je eins für Taste und Klick. Peter nahm
-den ersten — er bleibt bei GGGs "only once per manual key press" ohne
-Auslegung —, und er räumte den Einwand aus, die Maus könne nach dem
-Drücken noch zu einem anderen Knoten wandern: "Sobald ich die Maus
-bewege muss ich den Hotkey eh loslassen, da kein Tooltip erscheint, wenn
-er gedrückt ist."
-
-- `CursorRing.start` ruft `started` → `_taste_gedrueckt`: ein `_Druck`
-  mit dem Bild (`read_from_game(whole=True)`), der Vorrat sofort, Knoten
-  und Kosten im Hintergrund. Rechts neben dem Ring `SupplyBadge`
-  (`supply_badge_html`): 🔥/🧨 mit ✓, ✗ oder … (Kosten noch offen).
-  Reicht der Vorrat nicht, ist der Ring schon vor dem Klick rot
-  (`set_blocked`).
-- Der Klick (`_ring_geklickt`) nimmt kein Bild mehr und entscheidet mit
-  dem des Drucks; nur wenn die Kosten noch nicht gelesen sind, wartet er
-  wie zuvor (`wait`/`release`/`confirm_hold`).
-- **Eingetragen wird erst mit dem Klick** (`_druck_eintragen`): Ein Knoten
-  dauert von einem Klick bis zum nächsten, und wer die Taste ohne Klick
-  loslässt, hat keinen gewählt. Jedes Bild trägt seinen Druck
-  (`_Klick.druck`); kommt das Ergebnis eines älteren Drucks, wird es nur
-  eingetragen, wenn er angeklickt wurde — mit seinem eigenen Vorrat —
-  und fasst den laufenden Druck nicht an. Ein Bild ohne Druck (direkter
-  Aufruf) wird wie bisher sofort eingetragen.
-- **Eintragen erst nach dem Loslassen des ersten Klicks**
-  (`_nach_dem_klick`, FALLSTRICKE #125): Mitten im Klick baute das
-  Eintragen das ganze Fenster neu, der Ring verschwand zu spät, und der
-  zweite Klick traf ihn statt das Spiel ("Der Doppelklick funktioniert
-  nicht mehr").
-
-**Flares und Dynamit** (`read_supplies`, Peter: "können wir den Button
-blockieren und eine Meldung anzeigen, wenn man sich versucht in die Mine zu
-porten ohne aufgefüllte Flares und Explosives"). Der Vorrat und das Azurite
-stehen auf der Karte, gelesen wird beim DRÜCKEN des ersten Klicks, rund
-50 ms, fertig vor dem Loslassen. (Seit 2026-12-24 beim Drücken der
-Taste, siehe unten, und jeder Versuch mit dunklem Rand: Ohne ihn blieben
-auf Peters Bildern viermal die Flares und sein 4/4 Dynamit ungelesen,
-FALLSTRICKE #126; 63 ms.) Ist nur eins von beiden gelesen, hebt der Ring
-das Bild auf, und das Schild zeigt "?".
-
-**Wo die Karte liegt** (`chart_middle`, FALLSTRICKE #129): Bei offenem
-Inventar schiebt das Spiel sie 443 Pixel nach links. Abgelesen wird das an
-ihrer Überschrift, 7 ms je Bild; Vorrat, Kachel und Wege zählen ab dort.
-Oben rechts liegt dann das Inventar, deshalb kommt das Sulphite von der
-Säule auf der Karte selbst (`_read_chart_gauge`). Sie ist auch sonst bei
-jedem Bild die Gegenprobe zur Zahl oben rechts (`_beide_saeulen`,
-FALLSTRICKE #136). Unter dem
-Tooltip oder bei zwei verschiedenen Lesungen gilt keine Zahl.
-
-- Fehlt etwas, bleibt der Ring rot stehen und fängt auch den zweiten Klick
-  ab; der nächste geht wieder ans Spiel. Weiterhin nur das eigene Fenster,
-  kein abgefangener Klick und keine Eingabe ans Spiel.
-- Überall, auch in der Mine. Anfangs nur im Lager, weil sich unterwegs
-  nichts auffüllen lässt; dann lief Peter mit 3/9 Flares los ("Wir sollten
-  den Ring-Button auch in der Mine blockieren"): Umkehren geht ja noch.
-- Außer auf dem Heimweg: Steht die Maus auf der Kachel "Visit: Mine
-  Encampment", bleibt der Klick frei (`leads_home`). Im Lager trägt dieselbe
-  Kachel "Visit: The Mine", dort gilt die Sperre. Den langen Namen liest
-  Windows oft nur in Teilen, "The" immer; entschieden wird danach.
-- Einen leeren Vorrat schreibt das Spiel reinrot. In Grau fehlte "0/9", und
-  der Ring hielt gerade dann nicht auf. Bleibt ein Feld leer, wird deshalb
-  nach dem Rotanteil gelesen (`_nur_rot`). "0/9" ist an einem echten Bild
-  geprüft, "0/3" beim Dynamit nur an umgefärbten.
-- Den Schrägstrich liest Windows oft als 1 ("213" = 2/3); an sieben Bildern
-  in drei Auflösungen nie falsch, dreimal fehlte eine Zahl.
-- Stand an jeder Ablesung in der Tabelle ("Details"), der jüngste mit
-  Uhrzeit fest oben rechts als Kacheln (`supply_tiles`; Peter: "Seh ich mein
-  Azurite und Co im PV irgendwo?").
-
-**Verlorene erste Ziffer:** "Cost: 217" kam in zwei von drei Größen als 17
-an und gewann die Abstimmung. Ein Preis unter der Hälfte des Grundpreises
-dieser Tiefe (`delve_depth.base_cost`) zählt nicht mehr. Der Monsterlevel
-folgt aus der Tiefe und wird nicht mehr gelesen.
-
-**Die Mini-Karte** (`services/delve_map.py`, `ui/delve_minimap.py`, Peter:
-"eine Art Mini-Map von unserer Mine […] Reines Eye-Candy", und: "Die
-seitliche Lage der Knoten bekommen wir doch aus der Minenkarte"). Es wird
-kein Verlauf erkannt, sondern Gelb übertragen: Die Karte ist ein Raster,
-auf dem Schacht liegen die Knoten exakt 130 Pixel auseinander (bei 1440
-Pixeln Höhe, herausgezoomt 65), und eine Reihe ist eine Tiefe. Die gelben
-Pixel landen in einem Raster mit zehn Punkten je Tiefe ab Schachtmitte,
-zwei Bilder passen dann unabhängig von Zoom und Ausschnitt aufeinander, und
-Zusammensetzen heißt Vereinigen.
-
-- *Schacht:* die senkrechte Linie, die in gleichen Abständen von Knoten
-  unterbrochen ist. Die Länge der Lücke muss zum Abstand passen, das hält
-  Tooltip-Kanten heraus.
-- *Ohne Schacht* (Karte zur Seite geschoben; Peters letzter Klick eines
-  Ausflugs, dessen Weg deshalb fehlte) bleibt das Bild erst ein `Fragment`
-  in Pixeln. `place` legt es in beiden Richtungen an die bekannten Knoten und
-  Wege an, für beide Zoomstufen. Bedingungen: mindestens 20 Punkte und 40 %
-  des Bildes bekannt, kaum Widerspruch, eine einzige Stelle, nichts über
-  Tiefe 0. Geprüft an echten Bildern mit künstlich weggeschobenem Schacht:
-  elf wurden angelegt, alle neun nachprüfbaren Tiefen stimmten; im Zweifel
-  wird nichts übernommen.
-- *Tiefe:* aus dem Tooltip, sein Knoten liegt genau unter seiner Mitte. Auch
-  ein besuchter Knoten hilft; er nennt keine Kosten (`Tooltip.no_cost`) und
-  zählt nicht als neuer. Ebenso wenig nennt sie ein noch nicht erreichbarer.
-  Was von beidem, sagt die Karte (`_verbunden`, FALLSTRICKE #130): Zum
-  besuchten führt ein gelber Weg, oder er zeigt die goldene Spirale; ein
-  Ring allein beweist nichts, den bekommt beim Zeigen jeder erreichbare.
-  Um einen unerreichbaren liegt keiner; das zählt nur, wenn der Tooltip
-  nicht verschoben sein kann. Nur ein besuchter wird zum Standort, zum
-  anderen führt der Klick nicht. Ohne Tooltip entscheiden die bekannten Seitenwege:
-  der größere Teil muss passen, und zwar nur an einer Stelle. Ein bekannter
-  Weg, der im Bild fehlt, spricht dagegen, außer Tooltip oder Bedienung
-  verdecken ihn. Widersprechen sich beide, wird das Bild verworfen.
-- *Bedienung:* Kerze, Info-Knopf, Vorrat und Säule haben stellenweise
-  dasselbe Gelb. Ihre festen Plätze (`_BEDIENUNG`) werden ausgespart.
-- *Geprüft* (2026-12-20) an elf Bildern: Die Wege lagen deckungsgleich auf
-  den Linien des Screenshots, und die Knoten auf 72, 74 und 75 dort, wo die
-  Ablesungen sie nennen. 30 bis 60 ms je Bild, im Hintergrund. Im ersten
-  Lauf füllte Peter die Karte mit 20 Klicks von Tiefe 0 bis 79.
-- *Skala:* rechts die Tiefe (blaugrün), links der Monsterlevel (rotbraun, Peters
-  Wunsch), in denselben Zeilen.
-- *Grund:* ein Verlauf von Schwarz nach Grün statt eines Bandes (Peters
-  Wunsch). Maßstab ist `delve_depth.shares`, der errechnete Wert einer Tiefe
-  im Verhältnis zur besten, nicht die gemessenen XP/h: Die gibt es nur für
-  Tiefen, auf denen man schon war. Das Grün folgt der dritten Potenz, sonst
-  wären 80 und 100 % kaum zu unterscheiden; die Zahl selbst steht im Tooltip.
-  Es ist satt statt hell, damit die Schrift darauf 4,5 : 1 behält.
-- *Level:* Ein Aufstieg aus der Client.txt zählt sofort
-  (`_active_character_level`), auch für Zonen-Tabelle und Zonen-Anzeige. Aus
-  dem Abruf allein kam er erst mit der nächsten Veröffentlichung.
-  Nach einem Programmstart kennt das Hauptfenster gar keinen Level, bis GGG
-  Erfahrung liefert; das Delve-Fenster nimmt bis dahin den aus den jüngsten
-  Delve-XP (`DelveWindow._stufe`), sonst fehlten Grün und bester Bereich.
-- *Ablage* `delve-map-<Konto>.json`, eine Karte je Liga: der Liga des
-  Charakters, der gerade spielt (`_active_league`), nicht der angezeigten.
-- Der graue Schacht reicht immer von 0 bis zum tiefsten Schachtknoten, auch
-  wo nie ein Bild war. Unter der nötigen Fensterbreite verschwindet die
-  Leiste; sie darf deshalb nicht in die Mindestgröße des Layouts eingehen.
-
-**Verschluckte Buchstaben:** Von "Depth:" und "Cost:" kam einmal nur "D" und
-"C" an, der Knoten war verloren. `_ganze_woerter` stellt beide über ihre
-Lage zu "Level" und "Sulphite" wieder her, die immer lesbar waren. Gesucht
-wird der Tooltip seither zuerst bei anderthalbfacher Größe: In Originalgröße
-drehte Windows das Bild manchmal leicht und verlor ganze Wörter.
-
-**Zahlen, die nicht sein können:** "Depth: 38" kam mehrheitlich als 8 an;
-passt die Tiefe nicht zum gelesenen Monsterlevel, gilt sie als nicht gelesen.
-Und aus 56 Sulphite wurde 567, weil der Ausschnitt zwei Pixel in das
-Gold-Symbol ragte: 116 statt 118 Pixel Breite lasen alle 23 Bilder richtig.
-Die Kehrseite: Eine kurze Zahl wie "99" steht rechtsbündig dicht am Rand und
-kam nur in einer von acht Lesungen an. Fehlt die Zahl, folgt deshalb ein
-zweiter Anlauf in Schwarz-Weiß (`_ZAHL_SW`); an den 28 bisher gelesenen
-Bildern ergab er nie eine andere Zahl.
-
-Umgekehrt das Level falsch (2026-12-21): "Monster Level: 77" kam als 97,
-97, 77 und gar nicht an, "Depth: 74" viermal richtig — die Prüfung strich
-die richtige Tiefe. Passt eine der Level-Lesungen zur Tiefe, gilt seither
-die Tiefe.
-
-**Zweitmeinung: eigener Ziffernvergleich** (`services/delve_digits.py`,
-2026-12-21). Peters Einwand: "Wie kann es passieren, dass eine so
-eindeutige Zahl nicht richtig gelesen wird? Wir haben einen festen
-Bereich, die Zahlen bestehen immer aus dem selben Font, die Position der
-Zahlen zum Tooltip Ursprung ändert sich nicht." Die Windows-Erkennung ist
-für Fließtext gebaut und rät aus dem Zusammenhang; eine allein stehende
-"74" liest sie oft gar nicht. Ein Schwellwert vor der Windows-Erkennung
-half nicht (gemessen: schlechter, er löschte auch die grauen Beschriftungen,
-an denen der Leser die Zahlen zuordnet).
-
-Was trägt:
-- **Stelle:** fest zur "Depth:"-Zeile, in Vielfachen der Zeilenhöhe. Die
-  kommt aus der Bildhöhe (18 px bei 1440), NICHT aus dem Wortkasten: Den
-  maß Windows bei 1,5-facher Vergrößerung 20,7 px hoch, das Feld rutschte
-  nach rechts, und von "68" blieb die "8". Seither macht ein am linken Rand
-  angeschnittenes Zeichen die ganze Zahl ungültig.
-- **Farbe:** Beschriftungen grau (≤127), Zahlen weiß (254), Kosten gold
-  (231, 180, 119). Weiß heißt alle drei Kanäle über 150 — gelbe Kartenwege
-  scheinen durch den Tooltip und haben kaum Blau.
-- **Zeichen:** zusammenhängende Flecken, nicht Spalten; "7" und "4" teilen
-  sich Spalten.
-- **Vergleich:** auf Höhe 16, Seitenverhältnis bleibt, mittig, 3x3
-  weichgezeichnet, mittlere Pixeldifferenz. Ohne die Mitte glich eine
-  schmale "1" eher einer "3".
-- **Vorlagen aus der Schrift:** Peter legte Fontin Regular bei; damit wurde
-  keine einzige Spiel-"1" erkannt (langer Anstrich im Spiel). Fontin
-  SmallCaps und Bold von exljbris: 101 von 102 Spielziffern, die eine war
-  ein abgeschnittener Messausschnitt. `tools/make_digit_patterns.py`
-  zeichnet daraus 300 Muster (12–26 px) nach `delve_digit_patterns.py`.
-  Die Schriftdateien liegen nur lokal in `temp/` (gitignored): Die Lizenz
-  erlaubt die Nutzung in Programmen, nicht die Weitergabe der Schrift.
-
-Zusammengeführt wird in `delve_ocr._zweitmeinung`: Fehlt eine Zahl, gilt
-die andere; widersprechen sie sich, gilt keine (Log-Zeile mit beiden);
-die eigene Lesung muss dieselbe Probe bestehen (Level passt zur Tiefe).
-An Peters 9 Tooltip-Bildern: vorher 4 fehlende Tiefen und ein falsches
-Level, danach eine fehlende Tiefe (dort fand der Tooltip-Finder ein
-"Depth" in Nikos Dialogtext) und nichts Falsches. Zeit: ~25 ms je Tooltip.
-Erprobt nur bei 2560x1440.
-
-Seit 2026-12-26 liest er auch Azurite, Flares und Dynamit auf der Karte mit
-(`read_supply`), weil Windows "11/12" oft ausließ und der Ring dann "?"
-zeigte. Dieselbe Regel: Lücke gefüllt, Widerspruch heißt keine Zahl
-(FALLSTRICKE #137).
-
-**`/kills` mit demselben Klick** (`ui/game_command.py`, Peter: "Dürfen wir
-nach Betätigen des Ring Buttons auch ein /kills an PoE schicken?"). Ab Werk
-aus, Häkchen "Also send /kills". Es ist das Einzige, was PoE-VIEW2 je ans
-Spiel sendet; eine Funktion für beliebige Befehle gibt es bewusst nicht.
-Die Tabelle zeigt den Unterschied zur vorigen Ablesung, also Kills je
-Knoten.
-
-- Reihenfolge: Bild beim Drücken, `/kills` beim Loslassen. So steht der
-  Chat nicht auf dem Bild.
-- Enter, Text, Enter in EINEM `SendInput`, damit sich kein echter
-  Tastendruck dazwischenschiebt. Im Spiel: 9 von 9 beantwortet, nach 0,1 s.
-- Nur mit PoE im Vordergrund und ohne gehaltene Umschalttaste.
-- Durch das Tippen meldete Windows die noch gehaltene Taste als neuen
-  Druck (trotz `MOD_NOREPEAT`), der Ring kam sofort wieder und fing auch
-  den zweiten Klick ab. Er wartet jetzt, bis die Taste wirklich los war.
-- Zählt der Ring selbst, erinnert das Kills-Fenster im Delve nicht mehr
-  (`_kills_reminder_wanted`): weder in der Basis noch je Abschnitt.
-- War der Chat schon offen, schickt das erste Enter den Text darin ab und
-  der Rest landet als Tasten im Spiel (von Peter mit "asdf" erprobt).
-  Erkennen lässt sich das vorher nicht: In der Client.txt steht der Text
-  erst, wenn er weg ist. Kommt binnen fünf Sekunden keine Antwort, sagt es
-  die Rückmeldung.
-
-Gegenprobe: 14 Sabotagen, für das Lesen vom Bildschirm weitere 11, für den
-Ring weitere 17, alle gefangen.
-
----
+Seit dem 2026-12-27 ein Modul im [Extras-Repo](https://github.com/peterm2024/PoE-VIEW2-extras),
+beschrieben dort in `docs/ARCHITEKTUR.md` unter derselben Nummer. Was auch
+andere Module brauchen, blieb hier: Bild des Spielfensters und globale Taste
+(`ui/game_capture.py`), Texterkennung (`services/text_recognition.py`),
+Ziffernvergleich (`services/digits.py`, `digit_patterns.py`) und `/kills` ans
+Spiel (`ui/game_command.py`).
 
 ### 4.74 Legacy-Uniques (`services/unique_variants.py`)
 
@@ -11491,10 +10856,8 @@ Client.txt-Viewer (§4.76.1, Peter: "Dann mach mal das erste Modul").
   neues Modul soll man finden). Aus heißt: kein Menüeintrag, ein offenes
   Fenster geht zu (`Extra.close`), nichts läuft.
 
-Zonenwechsel und Client.txt-Zeilen als Ereignisse an die Module gibt es
-noch nicht. Sie kommen, wenn Lab oder Delve umziehen und sie wirklich
-brauchen; dann ziehen beide einzeln um, je mit eigenem Commit und eigener
-Prüfung (ToDo, "Extras als abschaltbare Module").
+Ereignisse wie Zonenwechsel an die Module kamen erst mit dem Umzug von
+Lab und Delve (§4.89).
 
 #### 4.76.1 Client.txt-Viewer
 
@@ -11716,8 +11079,8 @@ Seite gesucht hat. Kein extra Aufruf."
 
 ### 4.80 Aufgehobene Seasons und gespeicherte Bilder
 
-Der Atlas als Bild ist ein Modul im Extras-Repo (dort §4.80). Hier steht, was
-PoE-VIEW2 dafür und für Delve aufhebt.
+Der Atlas als Bild ist ein Modul im Extras-Repo (dort §4.80), die Delve-Daten
+stehen dort in §4.73. Hier steht, was PoE-VIEW2 für den Atlas aufhebt.
 
 **Aufheben der Punkte** (`services/atlas.remembered_points`,
 `atlas-<Konto>.json`): Bis dahin kamen die Punkte bei jedem Öffnen frisch
@@ -11754,46 +11117,6 @@ wenn sie an war und nur der Pfad nicht stimmte. Jetzt je nach Fall "…
 and the zone watcher is currently off. Turn it on …" oder "… but there
 is no Client.txt at the path set under Settings > Zone Refresh. Point it
 at your Path of Exile folder there".
-
-**Delve: frühere Ligen und Bilder.** Gespeichert war schon alles
-(`delve-<Konto>.json`, `delve-map-<Konto>.json`), das Fenster zeigte aber
-nur die Liga, in der gespielt wird. Jetzt steht links eine Liga-Auswahl
-(laufende oben, folgt ihr; dann jede frühere mit Ausflügen, jüngste
-zuerst; versteckt bei nur einer; unbekannte als "Unknown league"). Die
-Mini-Karte zeigt die Mine der gewählten Liga (`MapStore.load(league)`),
-der Ring schreibt weiter in die laufende.
-
-**Mini-Karte: eine Datei je Liga, Leeren nur von Hand.** Bis 2026-12-25
-standen alle Minen eines Kontos in `delve-map-<Konto>.json` (eine Zeile,
-ein Abschnitt je Liga), und der Rechtsklick bot "Clear this map". Peter:
-"Wir sollten das explizit über eine manuelle Handlung auslösen … Ich bin
-kein Fan davon sowas direkt per Klick löschen zu können." Den Abschnitt
-einer Liga aus einer einzeiligen JSON-Datei zu schneiden, geht leicht
-schief (ein Komma, und alle Minen sind unlesbar); eine Datei zu löschen
-nicht. Deshalb `delve_map.map_path(konto, liga)` →
-`delve-map-<Konto>-<Liga>.json` (Liga wie das Konto auf `[A-Za-z0-9#_-]`
-gebracht, der echte Name steht zusätzlich als `league` in der Datei), und
-`MapStore.clear` gibt es nicht mehr. `split_shared_file` teilt die alte
-Datei bei jedem Zugriff, solange sie noch da ist, auf: Eine schon
-vorhandene Liga-Datei gewinnt, danach wandert die alte nach `backups`
-(`…vor-aufteilung-<Datum>.json`, wie beim Zonen-Katalog vor den
-Lab-Läufen); scheitert das Schreiben, bleibt sie liegen und der nächste
-Zugriff versucht es neu. Eine unlesbare alte Datei wird ebenfalls
-beiseitegelegt. Die Mine liest `load()` bei jedem Zeigen neu von der
-Platte, und `add()` auch — wer die Datei bei laufendem Programm löscht,
-sieht die alte Karte bis zum nächsten Auffrischen, der nächste Ring-Klick
-beginnt aber schon eine neue.
-Damit das über das Season-Ende hält, hat jeder Ausflug ein Feld `league`:
-`delve_log.refresh(…, league_at)` trägt es beim ersten Sehen ein, nur
-echte Namen (nicht `unknown`, nicht "… (earlier)"), und ein Ausflug, den
-die Client.txt neu liefert, behält es. Ohne das hieße "Covens" nach dem
-Ende "Standard (earlier)", und die Mine, gespeichert unter "Covens",
-fände sich nicht mehr. Bei Peter am 2026-12-25: 23 Ausflüge in Covens,
-16 als "SSF Ruthless (earlier)", dazu "Standard (earlier)" und
-unbekannte — die älteren lassen sich nicht mehr genauer benennen. Graph und Mini-Karte speichern
-per Rechtsklick ein PNG (`ui/image_export.save_widget_image`): Dateiname
-mit Art, Liga und Datum, der Dialog beginnt in Dokumente\PoE-VIEW2 wie
-bei den Prioritätenlisten, danach im zuletzt benutzten Ordner.
 
 ### 4.81 Der Ordner `cache` (`services/cache_folder.py`)
 
@@ -11911,9 +11234,9 @@ ein eigenes Repo und als Dateien, die jeder Nutzer selbst dazulegt, in den
 Datenordner. Von den vier Einwänden gegen Download-Plugins (§4.76) bleibt
 der wichtigste gewahrt: PoE-VIEW2 lädt nie selbst Code aus dem Netz.
 
-Atlas, Client log und Kingsmarch liegen seit dem 2026-12-27 im
-[Extras-Repo](https://github.com/peterm2024/PoE-VIEW2-extras), Lab und Delve
-folgen. Das Laden selbst: §4.88.
+Atlas, Client log, Kingsmarch, Lab und Delve liegen seit dem 2026-12-27 im
+[Extras-Repo](https://github.com/peterm2024/PoE-VIEW2-extras). Das Laden
+selbst: §4.88.
 
 - **`extras/api.py` ist die einzige Tür.** Ein Modul importiert von
   PoE-VIEW2 nur, was dort in `__all__` steht. Liegt es erst als Datei bei
@@ -11970,12 +11293,51 @@ laufen durch `_geschuetzt`. `close` ruft das Hauptfenster beim Beenden,
 `wants_key` mehrmals in der Sekunde. Entfernt wird ein Modul nur von Hand,
 durch Löschen der Datei; seine Daten bleiben.
 
+### 4.89 Umzug von Lab und Delve: Ereignisse, eigene Schalter, Hinweis
+
+Peter, 2026-12-27: "Bevor wir veröffentlichen bringen wir Delve und Lab noch
+in dei Extras." Beide arbeiteten im Hauptfenster mit, auch ohne offenes
+Fenster: Die Bestenliste erscheint bei Izaros Tod, die XP der Mine wird
+nebenbei mitgeschrieben. Dafür wuchs die Schnittstelle:
+
+- **`ExtraListener`** mit leeren Methoden je Ereignis (`zone_changed`,
+  `xp_gained`, `level_up`, `kills_reported`, `izaro_defeated`, `switched`).
+  Das Hauptfenster ruft `extras.tell("…")`; das geht nur an eingeschaltete
+  Module, und ein Fehler darin steht im Log, hält aber nichts auf.
+- **`counts_kills(series)`** ist eine Frage statt einer Meldung: Schickt der
+  Delve-Ring `/kills` schon selbst, schweigt die Erinnerung (§4.59).
+- **`XpGain` nennt die Zonen des Abschnitts mit ihrer Kampfzeit** und
+  entscheidet nichts. Ob ein Zuwachs zur Mine zählt, weiß nur das Modul.
+- **`league_lookup` und `level_lookup`** in `ExtraContext` sagen Liga und
+  Level zu einem früheren Zeitpunkt. Zwei Schritte: Der erste liest die
+  Client.txt (50 ms), der zweite wird für viele Zeitpunkte gerufen.
+- **`ExtraSwitch`**: eigene Häkchen, eingerückt unter dem des Moduls in
+  Settings → Extras und grau, wenn es aus ist. Die drei des Labs behielten
+  ihre Schlüssel (`lab/board` …), eingestellt bleibt, was eingestellt war.
+
+**Im Programm blieb, was mehrere Module brauchen:** Bild des Spielfensters
+und Taste (`game_capture`), Texterkennung (`text_recognition`),
+Ziffernvergleich (`digits`), `/kills` ans Spiel (`game_command`). Damit
+bleiben auch die winrt-Pakete im Programm; ein Modul kann keine mitbringen.
+Der Delve-Ring und Kingsmarch lesen mit denselben Ziffernmustern.
+
+**Der Preis des Umzugs:** Solange das Delve-Modul fehlt, schreibt niemand
+die XP der Mine mit, und das lässt sich nicht nachholen (die Client.txt nennt
+keine XP). Ausflüge und Lab-Runs dagegen entstehen beim nächsten Öffnen aus
+der Client.txt. Deshalb **der Hinweis im Extras-Menü** (`extras/moved.py`):
+Liegen Daten von Lab oder Delve da und die Datei des Moduls fehlt, steht dort
+"⛏ Delve (now a separate download)…", mit der Download-Seite und "Hide this
+entry". Wer beides nie benutzt hat, sieht nichts. Hinweise und nicht
+geladene Module stehen unter einem zweiten Strich, die Module darüber nach
+Namen, auch ein eben erst zugelassenes. Die Daten bleiben an ihrem
+Platz und unter ihrem Namen.
+
 ## 5. UI-Konzept (Hauptfenster)
 
 Ein Hauptfenster: Navigation links (Charaktere + Stash getrennt), Items
 rechts, Dashboard unten. Die Skizze ist der ursprüngliche Entwurf und
 zeigt nicht jedes spätere Element (Leveling-Feld, Filterleisten, Knöpfe
-für Zonen, Mods und Lab); die einzelnen Bausteine beschreiben die
+für Zonen und Mods); die einzelnen Bausteine beschreiben die
 Abschnitte in Kapitel 4. `docs/ui-mockup.html` zeigt noch den
 ursprünglichen gemeinsamen Baum.
 
@@ -12026,9 +11388,9 @@ Liga-Wahl, Typ-Filter, Suchfeld und Regex-Umschalter — die Widgets, die am
 ehesten gleichzeitig gebraucht werden und am meisten horizontalen Platz
 beanspruchen.
 
-**Extras-Menü** (Peter, 2026-12-21): Mod-Album, Zonen-Tabelle, Lab-
-Bestenliste und Delve-Fenster stehen nicht mehr als vier Knöpfe in der
-oberen Zeile, sondern im Menü hinter EINEM `QToolButton` "🧰 Extras"
+**Extras-Menü** (Peter, 2026-12-21): Mod-Album, Zonen-Tabelle und die
+geladenen Module (bis v0.35.0 Lab-Bestenliste und Delve-Fenster fest)
+stehen nicht als Knöpfe in der oberen Zeile, sondern im Menü hinter EINEM `QToolButton` "🧰 Extras"
 (`_extras_button`, `InstantPopup`, Menü `_extras_menu` mit
 `setToolTipsVisible(True)`, sonst zeigt ein `QMenu` die Tooltips der
 Aktionen nicht). Anlass war Peters Befund nach v0.32.0, dass Delve und Lab
@@ -12036,8 +11398,9 @@ die API gar nicht nutzen und das Programm vom Hauptvorhaben wegwanderte;
 Mods und Zonen sind nach seinen Worten "im Prinzip reine Statistiken" zum
 Nachschlagen. Entschieden wurde: kein eigenes Programm abspalten (geteilter
 Client.txt-Code, doppelte Pflege), Delve/Lab bekommen nur noch Fixes, die
-Oberfläche stellt die API-Funktionen nach vorn. Die vier `QAction`s
-(`_mod_album_action` usw.) bleiben unter ihren Namen erhalten, nur ihr
+Oberfläche stellt die API-Funktionen nach vorn (seit dem 2026-12-27 sind
+beide Module, §4.89). Die `QAction`s
+(`_mod_album_action`, `_zone_table_action`) bleiben unter ihren Namen erhalten, nur ihr
 Platz ist das Menü.
 
 **Mindestfenstergröße 800x600** (`setMinimumSize`, Peter, 2026-08-01:

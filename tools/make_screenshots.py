@@ -74,8 +74,6 @@ from poe_view.services.zone_catalog import (  # noqa: E402
     DELVE, LAB_RUNS_ID, LAB_RUNS_NAME, LABYRINTH, LeagueStats, LevelStats, MAP,
     REST, SIDE_AREA, STORY, ZoneRecord)
 from poe_view.ui.zone_table import ZoneTableDialog  # noqa: E402
-from poe_view.ui.lab_board import LabBoard  # noqa: E402
-from poe_view.services.lab_runs import MERCILESS, LabRun  # noqa: E402
 from poe_view.ui.favourites import FavouriteRow  # noqa: E402
 from poe_view.ui.item_history import HistoryEntry  # noqa: E402
 from poe_view.ui.main_window import MainWindow, _XpWatch  # noqa: E402
@@ -897,130 +895,6 @@ def _passive_tree(win: MainWindow) -> None:
     dlg.close()
 
 
-def _lab_board() -> None:
-    """Die Bestenliste am Ende eines Lab-Runs (§lab_board): erfundene
-    Merciless-Runs, der jüngste auf Platz 2."""
-    app = QApplication.instance()
-    beginn = datetime(2026, 9, 27, 20, 0)
-    dauern = [412, 389, 455, 371, 402, 366, 430, 395, 381, 449, 377, 359]
-    runs = []
-    for i, sekunden in enumerate(dauern):
-        start = beginn + timedelta(minutes=12 * i)
-        runs.append(LabRun(started=start, difficulty=MERCILESS, level=75,
-                           ended=start + timedelta(seconds=sekunden)))
-    letzter = LabRun(started=beginn + timedelta(hours=3), difficulty=MERCILESS, level=75)
-    letzter.ended = letzter.started + timedelta(seconds=363)
-    runs.append(letzter)
-    brett = LabBoard()
-    brett.show_run(runs, letzter)
-    brett._timer.stop()
-    for _ in range(5):
-        app.processEvents()
-    path = OUT / "lab-board.png"
-    assert brett.grab().save(str(path)), "lab-board.png ließ sich nicht schreiben"
-    print(f"  {path.relative_to(OUT.parent.parent)}  ({path.stat().st_size // 1024} KB)")
-    brett.close()
-
-
-def _demo_mine() -> "MineMap":
-    """Eine erfundene Mine, gebaut wie eine echte (Peters Karte vom
-    2026-12-27 als Vorbild): ein Schacht voller Knoten, oben nur kurze
-    Abstecher, unten verwinkelte Seitengänge. Raster wie delve_map: STEP
-    Punkte je Tiefe, x quer zur Schachtmitte."""
-    from poe_view.services.delve_map import STEP, MineMap
-    zufall = random.Random(11)
-    mine = MineMap()
-    mine.cells.update((0, y) for y in range(0, 111 * STEP + 1))
-    mine.nodes.update((0, t * STEP) for t in range(1, 112) if t == 111 or zufall.random() < 0.75)
-
-    def gang(tiefe: int, seite: int, schritte: int, hoch: int = 1) -> tuple[int, int]:
-        """Rechtwinklig von Knoten zu Knoten, meist nach außen."""
-        x, y = 0, tiefe
-        mine.nodes.add((0, tiefe * STEP))
-        for nr in range(schritte):
-            dx, dy = (seite, 0) if nr == 0 or zufall.random() < 0.6 else (0, zufall.choice((-hoch, 1)))
-            for n in range(STEP + 1):
-                mine.cells.add(((x * STEP + dx * n), (y * STEP + dy * n)))
-            x, y = x + dx, y + dy
-            mine.nodes.add((x * STEP, y * STEP))
-        return x * STEP, y * STEP
-
-    for tiefe, seite, schritte in ((2, 1, 2), (8, 1, 1), (15, 1, 2), (24, -1, 2), (28, 1, 3),
-                                   (31, -1, 1), (35, 1, 2), (40, -1, 4), (45, -1, 1), (58, 1, 5),
-                                   (61, -1, 2), (63, 1, 6), (71, 1, 7), (74, -1, 6), (81, 1, 4),
-                                   (84, -1, 3), (91, 1, 8), (91, -1, 9), (95, -1, 14), (98, 1, 7),
-                                   (103, 1, 9), (104, -1, 8), (108, 1, 4)):
-        gang(tiefe, seite, schritte)
-    mine.here = gang(109, -1, 16)
-    return mine
-
-
-def _delve_window() -> None:
-    """Das Delve-Fenster (§4.73) mit einem erfundenen Ausflug: zehn Knoten
-    um Tiefe 100 für einen Charakter auf Level 88, Ring und Mini-Karte an.
-    Die Ring-Taste meldet sich nicht beim System an (``game_is_foreground``
-    gepatcht): Läuft das Spiel gerade vorn, finge sie sonst ``^`` ab."""
-    from poe_view.services import delve_log as dl
-    from poe_view.services.delve_depth import monster_level
-    from poe_view.services.delve_map import MapStore
-    from poe_view.ui import delve_window as dw
-    from poe_view.ui.game_capture import LEFT_OF_ONE
-    app = QApplication.instance()
-    dw.game_is_foreground = lambda: False
-    beginn = datetime(2026, 12, 21, 20, 0)
-    knoten = [("Azurite Cavity, Fungal Caverns", 96, 410, 9.1),
-              ("Azurite Vault, Frozen Hollow", 97, 655, 12.4),
-              ("Infested Warren, Fungal Caverns", 99, 0, 10.2),
-              ("Azurite Cavity, Sulphur Vents", 100, 380, 11.0),
-              ("Azurite Fissure, Petrified Forest", 102, 912, 16.8),
-              ("Haunted Tomb, Fungal Caverns", 103, 0, 14.1),
-              ("Azurite Vault, Sulphur Vents", 104, 702, 13.5),
-              ("Smuggler's Stash, Frozen Hollow", 106, 0, 15.9),
-              ("Azurite Cavity, Frozen Hollow", 108, 455, 14.4),
-              ("The Grand Architect's Temple, Vaal Outpost", 110, 0, 21.7)]
-    trip = dl.Trip(beginn, None, [dl.Area(beginn, beginn + timedelta(seconds=40), 34),
-                                  dl.Area(beginn + timedelta(seconds=40), None, 83)])
-    readings, xp, sulphite, azurite, sekunde, kills = [], [], 5200, 3100, 60, 0
-    for i, (name, tiefe, gebracht, mio) in enumerate(knoten):
-        at = beginn + timedelta(seconds=sekunde)
-        flares = 9 if i % 4 else 7
-        readings.append(dl.Reading(at, sulphite, note=f"Azurite {azurite:,} · flares "
-                                   f"{flares}/9 · dynamite 3/3"))
-        readings.append(dl.Reading(at, None, tiefe, monster_level(tiefe), 190 + 4 * i, name))
-        trip.kills.append((at + timedelta(seconds=1), kills))
-        dauer = 150 + 17 * (i % 5)
-        if mio:                     # die XP des ganzen Knotens, bis zum nächsten Klick
-            xp.append(dl.XpGain(at + timedelta(seconds=dauer + 20), mio * 1e6, dauer + 20,
-                                monster_level(tiefe), 88, "Demo Ranger"))
-        kills += 260 + 40 * (i % 3)
-        sulphite -= 190 + 4 * i
-        azurite += gebracht or 35 + 13 * i      # kleine Adern am Weg
-        sekunde += dauer + 20
-    # Beendet: Die Kachel "in the mine" zählt nur beendete Ausflüge.
-    trip.ended = beginn + timedelta(seconds=sekunde + 30)
-    trip.areas[-1] = trip.areas[-1]._replace(left=trip.ended)
-    readings.append(dl.Reading(trip.ended - timedelta(seconds=25), sulphite, note=f"Azurite "
-                               f"{azurite:,} · flares 6/9 · dynamite 2/3"))
-    data = dl.DelveData([trip], xp, readings)
-    mine = _demo_mine()
-    karten = MapStore(lambda: "TestAccount#1234", lambda: "Demo League")
-    karten._save(mine)
-    fenster = dw.DelveWindow(lambda: data, lambda r: None, lambda at, k: None,
-                             grab=lambda ganz: None, read=lambda bild, ganz: None,
-                             hotkey=LEFT_OF_ONE, character_level=lambda: 88,
-                             level_lookup=lambda: (lambda at: 88), maps=karten,
-                             league=lambda: "Demo League")     # sonst bleibt die Mini-Karte leer
-    fenster.metric_combo.setCurrentText("Depth, with the best range")
-    fenster.resize(1400, 760)
-    fenster.show()
-    for _ in range(5):
-        app.processEvents()
-    path = OUT / "delve.png"
-    assert fenster.grab().save(str(path)), "delve.png ließ sich nicht schreiben"
-    print(f"  {path.relative_to(OUT.parent.parent)}  ({path.stat().st_size // 1024} KB)")
-    fenster.close()
-
-
 def main() -> None:
     app = QApplication.instance() or QApplication([])
     win = _build_window()
@@ -1033,8 +907,6 @@ def main() -> None:
     _character_history(win)
     _zone_table(win)
     _passive_tree(win)
-    _lab_board()
-    _delve_window()
     win.worker.stop()
     win.worker.wait(5000)
     app.processEvents()

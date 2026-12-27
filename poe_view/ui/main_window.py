@@ -31,14 +31,13 @@ from poe_view import __version__, config
 from poe_view.api.models import (Character, Item, StashTab,
                                  dominant_category, is_ggg_suffix, item_category)
 from poe_view.api.ninja import PriceIndex
-from poe_view.services import (atlas, cache_backup, cache_writer, data_cache, delve_log,
-                               delve_ocr, gem_xp_log,
+from poe_view.services import (atlas, cache_backup, cache_writer, data_cache, gem_xp_log,
                                icon_cache, mod_collection, mod_knowledge,
-                               lab_runs, league_log, poe2_probe, price_cache,
+                               league_log, poe2_probe, price_cache,
                                season_log, xp_history, zone_catalog)
 from poe_view import extras
 from poe_view.extras import loader as extra_files
-from poe_view.services.delve_map import MapStore
+from poe_view.extras import moved
 from poe_view.services.dust import dust_cell
 from poe_view.services.experience import (death_loss, experience_multiplier, penalty_caption,
                                           time_to_next_level)
@@ -73,9 +72,7 @@ from poe_view.ui import go_button, good_find_overlay, good_find_sound
 from poe_view.ui.leveling_panel import LevelingPanel
 from poe_view.ui.mod_album import ModAlbumDialog
 from poe_view.ui.xp_graph import GRAPH_SPAN_S, XpPoint, pace_for_next_level
-from poe_view.ui import kills_reminder, lab_board
-from poe_view.ui.delve_window import DelveWindow
-from poe_view.ui.game_capture import LEFT_OF_ONE, cursor_in_game, grab_game_window
+from poe_view.ui import kills_reminder
 from poe_view.ui.game_command import send_kills
 from poe_view.ui.zone_table import ZoneTableDialog
 from poe_view.ui.column_filter import PLACEHOLDER, FilterBar, FilterHeader
@@ -826,14 +823,6 @@ class MainWindow(QMainWindow):
         # Erinnerungsfenster — gemerkt, solange das Programm läuft.
         self._kills_series: str | None = None
         self._kills_speedrun: dict[str, bool] = {}
-        # Labyrinth (§lab_board): Fenster am Ende, Stoppuhr, und die
-        # Kennung der vorigen Zone — ein Run beginnt beim Schritt aus der
-        # Plaza in eine Kammer.
-        self._lab_board = None
-        self._lab_stopwatch = None
-        self._lab_split = None
-        self._lab_previous_area = ""
-        self._delve_window = None
         # Wann hat GGG fuer diesen Charakter zuletzt etwas
         # veroeffentlicht? Der Anfang des Abschnitts, den die naechste
         # Zeile der Beute-Mitschrift abdeckt (§zone_loot_log.Row.interval).
@@ -1509,23 +1498,12 @@ class MainWindow(QMainWindow):
         self._zones_action.triggered.connect(self._open_zone_table)
         self._extras_menu.addAction(self._zones_action)
 
-        self._lab_action = QAction("🏆 Lab", self)
-        self._lab_action.setToolTip(
-            "Labyrinth best times: your last 10 runs and the fastest three, "
-            "per difficulty, from the game log")
-        self._lab_action.triggered.connect(self._open_lab_board)
-        self._extras_menu.addAction(self._lab_action)
-
-        self._delve_action = QAction("⛏ Delve", self)
-        self._delve_action.setToolTip(
-            "Your Delve trips from the game log: areas, monster levels, XP and "
-            "the Sulphite you spent, with a graph")
-        self._delve_action.triggered.connect(self._open_delve_window)
-        self._extras_menu.addAction(self._delve_action)
-
         # Abschaltbare Module (§4.76, poe_view/extras): unter einem Strich,
         # je eins mit eigenem Häkchen unter Settings > Extras.
         self._extras_menu.addSeparator()
+        # Darunter, unter einem zweiten Strich, was nur ein Hinweis ist. Ohne
+        # Hinweise zeigt Qt den Strich nicht.
+        self._extras_notices = self._extras_menu.addSeparator()
         self._extra_actions: dict[str, QAction] = {}
         self._compact_browser: compact_browser.CompactBrowser | None = None
         self._extra_files = extra_files.load_accepted()     # .pvx-Dateien (§4.88)
@@ -1534,12 +1512,14 @@ class MainWindow(QMainWindow):
         for datei in self._extra_files:
             if datei.problem:
                 self._add_extra_problem(datei)
+        for umgezogen in moved.missing({d.key for d in self._extra_files}):
+            self._add_moved_hint(umgezogen)
 
         self._extras_button = QToolButton()
         self._extras_button.setText("🧰 Extras")
         self._extras_button.setToolTip(
-            "Mod collection, zone table, Labyrinth best times, Delve trips "
-            "and the optional extras (Settings > Extras)")
+            "Mod collection, zone table and the optional extras "
+            "(Settings > Extras)")
         self._extras_button.setAutoRaise(True)
         self._extras_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self._extras_button.setMenu(self._extras_menu)
@@ -4950,7 +4930,7 @@ class MainWindow(QMainWindow):
         # Was mit dem Level rechnet, sofort nachziehen (Peter, 2026-12-20, bei
         # der Mini-Karte der Mine) — GGG liefert ihn erst beim Abruf nach.
         self._update_open_zone_table_level()
-        self._refresh_open_delve_window()
+        extras.tell("level_up", self._extra_context())
         if self._last_zone_name:
             self._zone_label.setText(self._zone_caption(self._last_zone_name))
         if tree_history.leveling(self._trees(), name) is None:
@@ -5124,7 +5104,8 @@ class MainWindow(QMainWindow):
                 watch.uncertain_point = punkt
             elif punkt is not None:
                 self._note_zone_experience(name, punkt)
-                self._note_delve_xp(punkt, name)
+                extras.tell("xp_gained", self._extra_context(), extras.XpGain(
+                    name, punkt.level, punkt.gain, punkt.seconds, punkt.zones))
             self._log_xp_publication(name, watch)
             # ERST den Stand fortschreiben, dann speichern: In die Datei
             # gehört der Stand, der jetzt gilt, nicht der davor.
@@ -6857,12 +6838,12 @@ class MainWindow(QMainWindow):
         return {"series": serie, "speedrun": self._speedrun_on(serie)}
 
     def _kills_reminder_wanted(self, serie: str | None) -> bool:
-        """Eingeschaltet, und der Ring zählt nicht schon selbst. Peter,
+        """Eingeschaltet, und kein Modul zählt hier schon selbst. Peter,
         2026-12-20: "Benötigen wir unser Kills-Fenster eigentlich noch beim
-        Betreten von der Mine?" Mit ihm nicht: Er schickt ``/kills`` am
-        Anfang und Ende jedes Knotens, in der Basis davor stirbt nichts."""
-        fenster = getattr(self, "_delve_window", None)
-        if serie == zone_catalog.DELVE and fenster is not None and fenster.counts_kills():
+        Betreten von der Mine?" Mit dem Ring von Delve nicht: Er schickt
+        ``/kills`` am Anfang und Ende jedes Knotens, in der Basis davor
+        stirbt nichts."""
+        if serie is not None and any(extras.tell("counts_kills", serie)):
             return False
         return self._load_kills_reminder_enabled()
 
@@ -7004,232 +6985,20 @@ class MainWindow(QMainWindow):
                                          kills_reminder.target_screen(self.screen()),
                                          late=True, **self._aqueduct_tick(self._kills_series))
 
-    # --- Labyrinth: Bestenliste und Stoppuhr (§lab_runs, §lab_board) ---- #
-
-    _LAB_BOARD_KEY = "lab/board"
-    _LAB_STOPWATCH_KEY = "lab/stopwatch"
-    _LAB_SPLITS_KEY = "lab/splits"
-    # Bestenliste und Kammer-Zeiten sind an, bis man sie abschaltet (Peters
-    # Wunsch), die Stoppuhr aus, bis man sie will ("evtl. optional").
-    _LAB_DEFAULTS = {_LAB_BOARD_KEY: True, _LAB_STOPWATCH_KEY: False,
-                     _LAB_SPLITS_KEY: True}
-
-    def _load_lab_setting(self, key: str) -> bool:
-        wert = str(self._settings().value(key, "")).lower()
-        if wert in ("true", "1"):
-            return True
-        if wert in ("false", "0"):
-            return False
-        return self._LAB_DEFAULTS[key]
-
-    def _save_lab_setting(self, key: str, enabled: bool) -> None:
-        self._settings().setValue(key, "true" if enabled else "false")
-        if key == self._LAB_STOPWATCH_KEY and not enabled \
-                and getattr(self, "_lab_stopwatch", None) is not None:
-            self._lab_stopwatch.cancel()
-
-    def _track_lab_run(self) -> None:
-        """Stoppuhr starten beim Schritt aus der Plaza in eine Kammer,
-        wegnehmen, sobald man das Labyrinth verlässt."""
-        beobachter = self._zone_watcher
-        if beobachter is None:
-            return
-        area_id = beobachter.last_area_id or ""
-        vorher = getattr(self, "_lab_previous_area", "")
-        # Nach einem Programmstart in der Plaza ist der eigene Merker leer;
-        # der Zonen-Verlauf kennt sie trotzdem — die laufende Zone wird
-        # beim Start aus der Client.txt nachgetragen (§_seed_running_stay).
-        # Peter, 2026-12-18: "Die Stopwatch war nicht sichtbar" — Neustart
-        # um 14:59:09 in der Plaza, Kammer um 14:59:16.
-        verlauf = getattr(self, "_zone_stays", [])
-        if not vorher and len(verlauf) >= 2:
-            vorher = verlauf[-2].area_id or ""
-        self._lab_previous_area = area_id
-        uhr = getattr(self, "_lab_stopwatch", None)
-        stufe = lab_runs.difficulty_of(area_id)
-        if stufe is not None and lab_runs.difficulty_of(vorher) == stufe:
-            self._show_chamber_split()
-        if stufe is not None:
-            if vorher.strip().lower() == "labyrinth_airlock" \
-                    and self._load_lab_setting(self._LAB_STOPWATCH_KEY):
-                if uhr is None:
-                    uhr = self._lab_stopwatch = lab_board.LabStopwatch()
-                uhr.start(datetime.now(), kills_reminder.target_screen(self.screen()))
-            return
-        if uhr is not None and uhr.running:
-            uhr.cancel()
-
-    def _show_chamber_split(self) -> None:
-        """Von Kammer zu Kammer: die Zeit der eben verlassenen gegen die
-        eigene Bestzeit dort (§lab_board.ChamberSplit). Aus der Client.txt,
-        in der der Wechsel schon steht — 0,1 s."""
+    def _league_lookup_now(self) -> Callable[[datetime], str]:
+        """Für Module: wie bei der Zonen-Tabelle; 50 ms auf Peters Log."""
         pfad = self._client_log_path
-        if pfad is None or not self._load_lab_setting(self._LAB_SPLITS_KEY):
-            return
-        runs = lab_runs.refresh(pfad, self._account_name or "")
-        jetzt = lab_runs.current_split(runs)
-        if jetzt is None:
-            return
-        run, teil = jetzt
-        if getattr(self, "_lab_split", None) is None:
-            self._lab_split = lab_board.ChamberSplit()
-        self._lab_split.show_split(
-            lab_runs.chamber_label(teil), teil.seconds,
-            lab_runs.chamber_times(runs, teil.area_id, run.difficulty),
-            kills_reminder.target_screen(self.screen()))
+        return self._league_lookup(pfad) if pfad is not None else (lambda zeit: "")
 
-    def _on_izaro_defeated(self, at: datetime) -> None:
-        """Izaro ist gefallen: Stoppuhr anhalten, Bestenliste zeigen. Die
-        Liste kommt aus der Client.txt (0,1 s), nicht aus der Stoppuhr —
-        die weiß nur, was seit dem Programmstart lief."""
-        uhr = getattr(self, "_lab_stopwatch", None)
-        if uhr is not None and uhr.running:
-            uhr.stop(at)
-        pfad = self._client_log_path
-        if pfad is None or not self._load_lab_setting(self._LAB_BOARD_KEY):
-            return
-        runs = lab_runs.refresh(pfad, self._account_name or "")
-        run = next((r for r in reversed(runs) if r.ended == at), None)
-        if run is None:
-            return
-        if getattr(self, "_lab_board", None) is None:
-            self._lab_board = lab_board.LabBoard()
-        self._lab_board.show_run(runs, run, kills_reminder.target_screen(self.screen()))
-        # Alle stehen jetzt links; die Endzeit steht groß in der Liste,
-        # die angehaltene Stoppuhr darunter wäre doppelt, die letzte
-        # Kammer-Zeit läge unter der Liste.
-        if uhr is not None:
-            uhr.cancel()
-        if getattr(self, "_lab_split", None) is not None:
-            self._lab_split.hide()
-
-    # --- Delve beobachten (§delve_log, §delve_window) ------------------- #
-
-    def _open_delve_window(self) -> None:
-        if self._client_log_path is None:
-            QMessageBox.information(
-                self, "Delve",
-                "Your Delve trips are read from Path of Exile's Client.txt, "
-                f"{self._client_log_problem()}; "
-                "the window then "
-                "fills itself from your game log, including every trip you "
-                "made before.")
-            return
-        if self._delve_window is not None and self._delve_window.isVisible():
-            # Kein zweites: Die Lese-Taste kann nur einem gehören.
-            self._delve_window.showNormal()
-            self._delve_window.raise_()
-            self._delve_window.activateWindow()
-            return
-        self._delve_window = DelveWindow(
-            self._load_delve_data,
-            lambda ablesung: delve_log.add_reading(self._account_name or "", ablesung),
-            lambda at, knoten: delve_log.remove_reading(self._account_name or "", at, knoten),
-            self,
-            grab=self._grab_delve_screen if delve_ocr.available() else None,
-            read=self._read_delve_image,
-            hotkey=str(self._settings().value(self._DELVE_HOTKEY_KEY, LEFT_OF_ONE)),
-            save_hotkey=lambda name: self._settings().setValue(self._DELVE_HOTKEY_KEY, name),
-            send_kills=send_kills,
-            kills_on=self._settings().value(self._DELVE_KILLS_KEY, False, type=bool),
-            save_kills_on=lambda an: self._settings().setValue(self._DELVE_KILLS_KEY, an),
-            character_level=self._active_character_level,
-            read_supplies=delve_ocr.read_supplies, leads_home=self._delve_click_leads_home,
-            keep=delve_ocr.keep_image,
-            league=self._active_league, league_lookup=self._delve_league_lookup,
-            level_lookup=self._delve_level_lookup,
-            maps=MapStore(lambda: self._account_name or "", self._active_league),
-            key_free=lambda: not extras.key_wanted())
-        self._delve_window.show()
-
-    _DELVE_HOTKEY_KEY = "delve/hotkey"
-    _DELVE_KILLS_KEY = "delve/send_kills"
-    # So viel der Kampfzeit muss Delve sein, damit ein Zuwachs dazu zählt.
-    _DELVE_MIN_SHARE = 0.95
-
-    @staticmethod
-    def _grab_delve_screen(ganz: bool) -> QImage | None:
-        """Nur die Ecke oben rechts, außer der Knoten soll mit."""
-        return grab_game_window(None if ganz else delve_ocr.corner_rect)
-
-    @staticmethod
-    def _delve_click_leads_home(bild: QImage) -> bool:
-        maus = cursor_in_game()
-        return maus is not None and delve_ocr.leads_home(bild, maus)
-
-    @staticmethod
-    def _read_delve_image(bild: QImage, ganz: bool) -> delve_ocr.ScreenReading:
-        """Läuft im Hintergrund (§delve_window)."""
-        return (delve_ocr.read_image if ganz else delve_ocr.read_corner)(bild)
-
-    def _delve_level_lookup(self):
+    def _level_lookup_now(self) -> Callable[[datetime], int]:
         """Das Level aus den Aufstiegen der Client.txt, für den Charakter,
         der gerade spielte (dieselben Marken wie beim Liga-Filter)."""
         pfad = self._client_log_path
         if pfad is None:
             return lambda zeit: 0
         marken = sorted(league_log.load_sessions() + league_log.marks_from_log(pfad))
-        return delve_log.level_timeline(league_log.level_ups_from_log(pfad),
-                                        lambda zeit: league_log.character_at(zeit, marken))
-
-    def _delve_league_lookup(self):
-        """Wie bei der Zonen-Tabelle (§_league_lookup); 50 ms auf Peters Log."""
-        pfad = self._client_log_path
-        return self._league_lookup(pfad) if pfad is not None else (lambda zeit: "")
-
-    def _load_delve_data(self) -> delve_log.DelveData:
-        # Mit Liga-Lookup: Jeder beendete Ausflug hält seine Liga fest
-        # (§delve_log.refresh), damit frühere Ligen ansehbar bleiben.
-        return delve_log.refresh(self._client_log_path, self._account_name or "",
-                                 self._delve_league_lookup()
-                                 if self._client_log_path is not None else None)
-
-    def _refresh_open_delve_window(self) -> None:
-        """Bei jedem Zonenwechsel und jedem Delve-Zuwachs. Ein Fehler hier
-        darf beides nicht aufhalten (wie bei der Zonen-Tabelle)."""
-        fenster = getattr(self, "_delve_window", None)
-        if fenster is None or not fenster.isVisible():
-            return
-        try:
-            fenster.refresh()
-        except Exception:  # noqa: BLE001 — siehe Docstring
-            log.exception("Delve-Fenster: Aktualisieren fehlgeschlagen")
-
-    def _note_delve_xp(self, point: XpPoint, character: str = "") -> None:
-        """Einen XP-Zuwachs aus Delve mitschreiben — auch bei geschlossenem
-        Fenster, er lässt sich nicht nachholen. Lag eine Map dazwischen, ist
-        er nicht teilbar und fällt weg, außer sie war nur ein Abstecher
-        (``_DELVE_MIN_SHARE``): Am 2026-12-20 kosteten elf Sekunden Crystal
-        Ore sonst 17,1 Mio. aus zehn Minuten Mine. Anders als bei der
-        Zonen-Tabelle zählen Abschnitte mit Tod und Verlust: Rohdaten."""
-        mine = [zone for zone in point.zones if delve_log.is_delve(zone[1])]
-        gesamt = sum(zone[3] for zone in point.zones)
-        if (point.estimated or not mine or point.seconds <= 0
-                or sum(zone[3] for zone in mine) < gesamt * self._DELVE_MIN_SHARE):
-            return
-        try:
-            delve_log.add_xp(self._account_name or "", delve_log.XpGain(
-                datetime.now().replace(microsecond=0), point.gain, point.seconds,
-                max(zone[2] for zone in mine), point.level, character))
-        except Exception:  # noqa: BLE001 — die XP-Rechnung geht vor
-            log.exception("Delve-XP nicht gespeichert")
-            return
-        self._refresh_open_delve_window()
-
-    def _open_lab_board(self) -> None:
-        pfad = self._client_log_path
-        if pfad is None:
-            QMessageBox.information(
-                self, "Labyrinth Best Times",
-                "The best times are read from Path of Exile's Client.txt, "
-                f"{self._client_log_problem()}; "
-                "the list then "
-                "fills itself from your game log, including every run you "
-                "played before.")
-            return
-        runs = lab_runs.refresh(pfad, self._account_name or "")
-        self._lab_board_dialog = lab_board.LabBoardDialog(runs, self)
-        self._lab_board_dialog.show()
+        return league_log.level_timeline(league_log.level_ups_from_log(pfad),
+                                         lambda zeit: league_log.character_at(zeit, marken))
 
     def _active_character_name(self) -> str:
         """Wie ``_active_character_level``: der Charakter mit der jüngsten
@@ -7249,9 +7018,7 @@ class MainWindow(QMainWindow):
         nächsten Zeile. Liest man im Hideout ab, deckt die Zeile alles."""
         if getattr(self, "_kills_popup", None) is not None:
             self._kills_popup.hide()
-        if getattr(self, "_delve_window", None) is not None:
-            self._delve_window.kills_answered()
-            self._refresh_open_delve_window()
+        extras.tell("kills_reported", self._extra_context(), total, at)
         beobachter = self._zone_watcher
         aktuell = self._last_zone_name or ""
         in_kampfzone = beobachter is not None and not is_rest_area(
@@ -7730,7 +7497,8 @@ class MainWindow(QMainWindow):
         self._zone_watcher.inventory_event.connect(self._on_inventory_event)
         self._zone_watcher.death_seen.connect(self._on_death_seen)
         self._zone_watcher.kills_reported.connect(self._on_kills_reported)
-        self._zone_watcher.izaro_defeated.connect(self._on_izaro_defeated)
+        self._zone_watcher.izaro_defeated.connect(
+            lambda at: extras.tell("izaro_defeated", self._extra_context(), at))
         self._zone_watcher.level_up.connect(self._on_level_up)
         # Dreimal wird hier die Client.txt gelesen — im Startfenster (§4.64)
         # je ein Drittel des Balkens.
@@ -7850,7 +7618,6 @@ class MainWindow(QMainWindow):
         if self._zone_watcher is not None:
             self._note_campaign_done(self._zone_watcher.last_area_id)
         self._refresh_open_zone_table()
-        self._refresh_open_delve_window()
         # VOR den Abbruchbedingungen: Für die Messung zählt, dass ein
         # Zonenwechsel stattgefunden hat — nicht, ob daraufhin ein
         # Refresh lief (§_PublishWatch, gleiche Begründung wie beim
@@ -7875,7 +7642,7 @@ class MainWindow(QMainWindow):
         self._last_zone_name = zone_name
         self._note_zone_stay(zone_name, jetzt)
         self._maybe_remind_kills(zone_name)
-        self._track_lab_run()
+        self._tell_extras_zone(zone_name)
         if self._event_refresh_blocked() or self._trigger_budget_spent():
             return
         if self._refresh_current_view():
@@ -7883,6 +7650,15 @@ class MainWindow(QMainWindow):
         # Beim Zonenwechsel veröffentlicht GGG die Erfahrung (§4.34) —
         # genau dann den angepinnten Charakter holen (§4.65).
         self._fetch_pinned_character()
+
+    def _tell_extras_zone(self, zone_name: str) -> None:
+        """Die vorige Zone kommt aus dem Verlauf, nicht aus dem letzten
+        Aufruf: Nach einem Programmstart ist die laufende dort schon aus der
+        Client.txt nachgetragen (§_seed_running_stay)."""
+        verlauf = self._zone_stays
+        extras.tell("zone_changed", self._extra_context(), extras.ZoneChange(
+            zone_name, verlauf[-1].area_id or "",
+            (verlauf[-2].area_id or "") if len(verlauf) >= 2 else ""))
 
     def _zone_caption(self, zone_name: str) -> str:
         """"Chateau (Lv 68 · 14% XP)" — was in der Toolbar steht.
@@ -8092,9 +7868,6 @@ class MainWindow(QMainWindow):
                                 *self._load_zone_watcher_config(), self,
                                 update_check_enabled=self._load_update_check_enabled(),
                                 kills_reminder_enabled=self._load_kills_reminder_enabled(),
-                                lab_board_enabled=self._load_lab_setting(self._LAB_BOARD_KEY),
-                                lab_stopwatch_enabled=self._load_lab_setting(self._LAB_STOPWATCH_KEY),
-                                lab_splits_enabled=self._load_lab_setting(self._LAB_SPLITS_KEY),
                                 find_overlay_enabled=self._load_find_overlay_enabled(),
                                 go_session=self._go_session,
                                 extras=self._extra_rows(),
@@ -8113,13 +7886,12 @@ class MainWindow(QMainWindow):
             self._apply_zone_watcher_config(zone_enabled, zone_path)
             self._save_update_check_enabled(dialog.result_update_check_enabled())
             self._save_kills_reminder_enabled(dialog.result_kills_reminder_enabled())
-            self._save_lab_setting(self._LAB_BOARD_KEY, dialog.result_lab_board_enabled())
-            self._save_lab_setting(self._LAB_STOPWATCH_KEY,
-                                   dialog.result_lab_stopwatch_enabled())
-            self._save_lab_setting(self._LAB_SPLITS_KEY, dialog.result_lab_splits_enabled())
             self._save_find_overlay_enabled(dialog.result_find_overlay_enabled())
             self._set_go_session(dialog.result_go_session())
             self._apply_extras_enabled(dialog.result_extras_enabled())
+            for key, an in dialog.result_extra_switches().items():
+                extras.set_switch(key, an)
+            extras.tell("switched", self._extra_context())
 
     def _extra_context(self) -> extras.ExtraContext:
         return extras.ExtraContext(
@@ -8134,7 +7906,8 @@ class MainWindow(QMainWindow):
             league_items=self._league_item_places,
             price_index=self._price_index_of,
             is_legacy=lambda item: self._legacy_of(item) is not None,
-            current_area=self._current_area_id)
+            current_area=self._current_area_id,
+            league_lookup=self._league_lookup_now, level_lookup=self._level_lookup_now)
 
     def _current_area_id(self) -> str:
         return self._zone_stays[-1].area_id if self._zone_stays else ""
@@ -8172,7 +7945,11 @@ class MainWindow(QMainWindow):
         aktion.setToolTip(extra.tooltip)
         aktion.triggered.connect(lambda _c=False, e=extra: e.open(self._extra_context()))
         aktion.setVisible(extras.is_enabled(extra.key))
-        self._extras_menu.addAction(aktion)
+        # Nach Namen, auch das eben erst zugelassene: Es steht gleich dort,
+        # wo es nach dem nächsten Start steht.
+        danach = min((key for key in self._extra_actions if key > extra.key), default=None)
+        self._extras_menu.insertAction(
+            self._extra_actions[danach] if danach else self._extras_notices, aktion)
         self._extra_actions[extra.key] = aktion
 
     def _add_extra_problem(self, datei: extra_files.ExtraFile) -> None:
@@ -8182,6 +7959,28 @@ class MainWindow(QMainWindow):
         aktion.triggered.connect(lambda _c=False: QMessageBox.information(
             self, datei.name, f"{datei.path.name} was not loaded.\n\n{datei.problem}"))
         self._extras_menu.addAction(aktion)
+
+    def _add_moved_hint(self, umgezogen: moved.Moved) -> None:
+        aktion = QAction(f"{umgezogen.title} (now a separate download)…", self)
+        aktion.triggered.connect(lambda: self._show_moved_hint(umgezogen, aktion))
+        self._extras_menu.addAction(aktion)
+
+    def _show_moved_hint(self, umgezogen: moved.Moved, aktion: QAction) -> None:
+        kasten = QMessageBox(
+            QMessageBox.Icon.Information, umgezogen.title,
+            f"{umgezogen.title} is no longer part of PoE-VIEW2 itself. It is an extra you can add:\n\n"
+            f"1. Download {umgezogen.key}.pvx.\n2. Put it into the extras folder "
+            "(Settings > Extras opens it).\n3. Restart PoE-VIEW2.\n\n"
+            "Everything it recorded so far is still there, and it goes on from there.",
+            QMessageBox.StandardButton.Close, self)
+        laden = kasten.addButton("Open download page", QMessageBox.ButtonRole.AcceptRole)
+        weg = kasten.addButton("Hide this entry", QMessageBox.ButtonRole.DestructiveRole)
+        kasten.exec()
+        if kasten.clickedButton() is laden:
+            QDesktopServices.openUrl(QUrl(moved.PAGE))
+        elif kasten.clickedButton() is weg:
+            moved.hide(umgezogen.key)
+            aktion.setVisible(False)
 
     def ask_about_new_extras(self) -> None:
         """Einmal je neuer Datei, nach dem Start (main.py). Erst nach Ja
@@ -8235,7 +8034,9 @@ class MainWindow(QMainWindow):
                     notiz += " · file removed, gone after a restart"
                 elif neu.sha256 != datei.sha256:
                     notiz += f" · restart PoE-VIEW2 for version {neu.version}"
-            zeilen.append(ExtraRow(extra.key, extra.description, extras.is_enabled(extra.key), notiz))
+            zeilen.append(ExtraRow(
+                extra.key, extra.description, extras.is_enabled(extra.key), notiz,
+                switches=tuple((s.key, s.text, extras.switch_on(s)) for s in extra.switches)))
         for d in self._extra_files:
             if d.problem:
                 zeilen.append(ExtraRow(d.path.name, d.name, False,

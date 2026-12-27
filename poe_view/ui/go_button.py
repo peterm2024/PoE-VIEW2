@@ -40,7 +40,6 @@ from PySide6.QtGui import QColor, QCursor, QFont, QGuiApplication, QPainter, QPe
 from PySide6.QtWidgets import QWidget
 
 from poe_view.services import zone_catalog
-from poe_view.ui.delve_ring import RING_PX
 
 # Das Blood Aqueduct: immer (Peter: "schöne Farm-Gegend"). Kennungen aus
 # Peters Client.txt (59 Besuche, Gebietsstufe 61).
@@ -51,8 +50,8 @@ KARUI_SHORES = "2_11_endgame_town"
 # So weit darf die Maus zittern, bevor der Knopf geht.
 WACKEL_PX = 3
 
-HOEHE = RING_PX
-BREITE = round(RING_PX * 2.2)
+HOEHE = 76                  # wie der Ring des Delve-Moduls
+BREITE = round(HOEHE * 2.2)
 RAHMEN_PX = 3
 # Hellgrün auf Schwarz: 15,6:1 — gerechnet, nicht geschätzt.
 FARBE = "#7cf27c"

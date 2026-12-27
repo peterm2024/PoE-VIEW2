@@ -1,27 +1,25 @@
-"""Eigene Ziffernerkennung für die Zahlen im Tooltip der Subterranean Chart.
+"""Eigene Ziffernerkennung für die Zahlen, die das Spiel zeichnet.
 
-Die Windows-Texterkennung (``delve_ocr``) ist für Fließtext gebaut und
-rät aus dem Zusammenhang. Eine einzelne kurze Zahl gibt ihr wenig zum
+Die Windows-Texterkennung (``text_recognition``) ist für Fließtext gebaut
+und rät aus dem Zusammenhang. Eine einzelne kurze Zahl gibt ihr wenig zum
 Raten: "Monster Level: 77" kam am 2026-12-20 als 97, 97, 77 und gar nicht
-an, "Depth: 38" als 8 oder 37, und manchmal fehlt eine Zahl ganz.
+an.
 
 Peters Einwand (2026-12-21): "Wir haben einen festen Bereich, die Zahlen
 bestehen immer aus dem selben Font, die Position der Zahlen zum Tooltip
-Ursprung ändert sich nicht." Genau das nutzt dieses Modul:
+Ursprung ändert sich nicht." Wo eine Zahl steht, weiß das Modul, das sie
+liest (Delve, Kingsmarch); hier steht, wie aus Pixeln Ziffern werden:
 
-- **Stelle:** fest zur "Depth:"-Zeile des Tooltips (``read_tooltip``),
-  in Vielfachen der Zeilenhöhe, damit es nicht an 2560x1440 hängt.
-- **Farbe:** Die Beschriftungen sind grau (höchstens 127), die Zahlen
-  weiß (254), die Kostenzeile gold (231, 180, 119). Gelbe Wege der Karte
-  scheinen durch den halb durchsichtigen Tooltip; sie haben kaum Blau.
+- **Farbe:** weiß (254) oder das Gold der Kosten (231, 180, 119).
+  Beschriftungen sind grau (höchstens 127).
 - **Zeichen:** zusammenhängende Flecken statt Spalten — "7" und "4"
   greifen ineinander.
 - **Vergleich:** mit den Ziffern der Schrift selbst (Fontin SmallCaps und
-  Bold, ``delve_digit_patterns``), auf eine feste Höhe gebracht, mittig,
+  Bold, ``digit_patterns``), auf eine feste Höhe gebracht, mittig,
   leicht weichgezeichnet.
 
 Gemessen an 102 Ziffern aus Peters Bildern: 101 richtig, die eine falsche
-war ein abgeschnittener Ausschnitt der Messung. Im Tooltip lag der
+war ein abgeschnittener Ausschnitt der Messung. Im Tooltip der Mine lag der
 Abstand der richtigen Ziffer höchstens bei 0,062, ihr Vorsprung vor der
 zweitbesten mindestens bei 0,033 — daran hängen ``HOECHSTENS`` und
 ``VORSPRUNG``. Zweifelt der Vergleich, liefert er nichts: Lieber keine
@@ -31,15 +29,11 @@ Zahl als eine falsche.
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QRect
 from PySide6.QtGui import QImage
 
-from poe_view.services.delve_digit_patterns import PATTERNS
-
-if TYPE_CHECKING:
-    from poe_view.services.delve_ocr import Tooltip
+from poe_view.services.digit_patterns import PATTERNS
 
 # Weiß: alle drei Kanäle darüber. Auch die Schwelle, mit der
 # ``tools/make_digit_patterns.py`` die Schrift binarisiert.
@@ -189,79 +183,3 @@ def read_number(bild: QImage, stelle: QRect, schrift: float, gold: bool = False)
     if not ziffern or None in ziffern:
         return None
     return int("".join(ziffern))
-
-
-# Der Vorrat auf der Karte, bei 1440 Bildzeilen: Ziffern sind 12 bis 14
-# Pixel hoch, der Schrägstrich 19, zwischen zwei Zeichen liegen höchstens 7
-# (in "4.956" steht dort der Punkt). Gemessen an Peters Bildern vom
-# 2026-12-24 und 2026-12-26.
-_VORRAT_ZEICHEN = 8          # niedriger: Punkt, Reste
-_VORRAT_STRICH = 17          # höher: der Schrägstrich
-_VORRAT_LUECKE = 11
-
-
-def read_supply(bild: QImage, faktor: float) -> str | None:
-    """"4956" oder "11/12" aus dem Ausschnitt EINER Vorratszeile. Dort steht
-    sonst nichts Weißes; was nicht als Zeichen dieser Zahl durchgeht, macht
-    sie deshalb ungültig, statt übergangen zu werden wie in ``glyphs``."""
-    teile = []
-    for fleck in blobs(mask(bild, bild.rect())):
-        xs, ys = [p[0] for p in fleck], [p[1] for p in fleck]
-        if max(ys) - min(ys) + 1 >= _VORRAT_ZEICHEN * faktor:
-            teile.append((min(xs), max(xs), min(ys), max(ys), fleck))
-    teile.sort(key=lambda t: t[0])
-    if not teile or teile[0][0] == 0:
-        return None                 # am Rand angeschnitten
-    if any(b[0] - a[1] > _VORRAT_LUECKE * faktor for a, b in zip(teile, teile[1:])):
-        return None
-    text = ""
-    for x0, x1, y0, y1, fleck in teile:
-        if y1 - y0 + 1 > _VORRAT_STRICH * faktor:
-            text += "/"
-            continue
-        g = [[0] * (x1 - x0 + 1) for _ in range(y1 - y0 + 1)]
-        for x, y in fleck:
-            g[y - y0][x - x0] = 1
-        ziffer = digit(g)
-        if ziffer is None:
-            return None
-        text += ziffer
-    return text
-
-
-# Zeilenhöhe der Tooltip-Schrift bei 1440 Bildzeilen. Die Oberfläche des
-# Spiels skaliert mit der Bildhöhe.
-ZEILE_BEI_1440 = 18
-
-
-def line_height(bild: QImage) -> float:
-    """Aus der Bildhöhe, NICHT aus dem Wortkasten: Den misst die
-    Windows-Erkennung je nach Vergrößerung verschieden (2026-12-21: 20,7
-    statt 18 px bei 1,5-fach), und die Felder rutschten mit."""
-    return ZEILE_BEI_1440 * bild.height() / 1440
-
-
-def read_tooltip(bild: QImage, tooltip: Tooltip) -> dict[str, int | None]:
-    """``node_depth``, ``node_level`` und (nur unbesucht) ``node_cost``.
-
-    Die Abstände zur "Depth:"-Zeile, gemessen bei 2560x1440 an acht
-    Tooltips (Zeilenhöhe 18 px): Die Tiefe beginnt 82 px rechts vom Anfang
-    der Zeile, das Level 181 px rechts und 39 px tiefer, die Kosten 67 px
-    rechts vom Anfang der "Cost:"-Zeile. "Depth:" und "Monster Level:"
-    sind grau und fallen durch die Maske — diese Felder beginnen deshalb
-    großzügig davor. "Cost:" aber ist gold wie die Zahl, dort muss das
-    Feld zwischen Doppelpunkt und Zahl anfangen."""
-    d = tooltip.depth
-    h = line_height(bild)
-
-    def feld(x: float, y: float, breite: float) -> QRect:
-        return QRect(round(x), round(y - 0.3 * h), round(breite * h), round(1.6 * h))
-
-    gelesen: dict[str, int | None] = {
-        "node_depth": read_number(bild, feld(d.x + 2 * h, d.y, 7), h),
-        "node_level": read_number(bild, feld(d.x + 5 * h, d.y + 2.17 * h, 8.5), h),
-    }
-    if not tooltip.no_cost:
-        c = tooltip.last
-        gelesen["node_cost"] = read_number(bild, feld(c.x + 3.4 * h, c.y, 6.7), h, gold=True)
-    return gelesen

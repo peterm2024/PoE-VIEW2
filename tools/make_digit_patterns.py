@@ -1,4 +1,4 @@
-"""Erzeugt ``poe_view/services/delve_digit_patterns.py``: die Ziffern 0–9
+"""Erzeugt ``poe_view/services/digit_patterns.py``: die Ziffern 0–9
 als kleine Bitmuster, gezeichnet aus der Schrift, die Path of Exile für
 Zahlen benutzt.
 
@@ -18,7 +18,7 @@ Bold 102 von 102. Mit beiden zusammen und allen Größen von 12 bis 26 px
 lag die richtige Ziffer im Tooltip am deutlichsten vorn.
 
 Gezeichnet wird weiß auf schwarz mit Kantenglättung und danach mit
-derselben Schwelle binarisiert wie das Spielbild (``delve_digits.SCHWELLE``)
+derselben Schwelle binarisiert wie das Spielbild (``digits.SCHWELLE``)
 — so sehen die Muster aus wie das, womit sie verglichen werden.
 """
 
@@ -32,11 +32,11 @@ sys.path.insert(0, str(ROOT))
 
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QImage, QPainter  # noqa: E402
 
-from poe_view.services.delve_digits import SCHWELLE  # noqa: E402
+from poe_view.services.digits import SCHWELLE  # noqa: E402
 
 SCHNITTE = ("Fontin-SmallCaps.ttf", "Fontin-Bold.ttf")
 GROESSEN = range(12, 27)
-ZIEL = ROOT / "poe_view" / "services" / "delve_digit_patterns.py"
+ZIEL = ROOT / "poe_view" / "services" / "digit_patterns.py"
 
 
 def zeichne(familie: str, fett: bool, ziffer: str, groesse: int) -> tuple[int, tuple[int, ...]]:
@@ -81,7 +81,7 @@ def main() -> None:
                 m = zeichne(familie, fett, ziffer, groesse)
                 if m not in muster[ziffer]:
                     muster[ziffer].append(m)
-    zeilen = ['"""Ziffern 0–9 als Bitmuster für ``delve_digits`` — ERZEUGT von',
+    zeilen = ['"""Ziffern 0–9 als Bitmuster für ``digits`` — ERZEUGT von',
               "``tools/make_digit_patterns.py``, nicht von Hand ändern.",
               "",
               f"Gezeichnet aus {', '.join(f + (' Bold' if b else '') for f, b in familien)}, "

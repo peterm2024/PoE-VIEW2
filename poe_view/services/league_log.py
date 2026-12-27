@@ -57,7 +57,8 @@ from __future__ import annotations
 import json
 import logging
 import re
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
@@ -238,3 +239,21 @@ def league_at(moment: datetime, marks: list[Mark],
     if trusted_since is not None and moment < trusted_since:
         return liga + EARLIER_SUFFIX
     return liga
+
+
+def level_timeline(level_ups: list[tuple[datetime, str, int]],
+                   character_at: Callable[[datetime], str]) -> Callable[[datetime], int]:
+    """Zeitpunkt → Level des Charakters, der da spielte: sein letzter
+    Aufstieg davor laut Client.txt ("… is now level 88"). Genau auch für
+    Knoten ohne XP und Ausflüge ohne laufendes PoE-VIEW2 (Peter,
+    2026-12-20: "nimm das Level aus der Client.txt"). 0 vor dem ersten
+    Aufstieg im Log oder ohne Charakter."""
+    je_name: dict[str, list[tuple[datetime, int]]] = {}
+    for at, name, level in sorted(level_ups):
+        je_name.setdefault(name, []).append((at, level))
+
+    def level(moment: datetime) -> int:
+        aufstiege = je_name.get(character_at(moment), [])
+        i = bisect_right(aufstiege, (moment, 10**6)) - 1
+        return aufstiege[i][1] if i >= 0 else 0
+    return level

@@ -14,7 +14,7 @@ API_VERSION = (1, 0)
 # von außen sieht es nicht; was hier fehlt, fiele erst beim Nutzer auf.
 STDLIB = (
     "abc", "base64", "bisect", "calendar", "collections", "collections.abc", "colorsys",
-    "contextlib", "copy", "csv", "ctypes", "ctypes.wintypes", "dataclasses", "datetime",
+    "concurrent.futures", "contextlib", "copy", "csv", "ctypes", "ctypes.wintypes", "dataclasses", "datetime",
     "decimal", "difflib", "enum", "fnmatch", "fractions", "functools", "hashlib", "heapq",
     "html", "html.parser", "io", "itertools", "json", "logging", "math", "operator", "os",
     "pathlib", "random", "re", "statistics", "string", "struct", "sys", "textwrap", "threading",

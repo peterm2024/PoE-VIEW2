@@ -9,7 +9,7 @@ import pytest
 
 from poe_view import config
 from poe_view.services import (
-    atlas, cache_backup, cache_folder, data_cache, delve_map, gem_knowledge, icon_cache,
+    atlas, cache_backup, cache_folder, data_cache, gem_knowledge, icon_cache,
     mod_collection, mod_knowledge, passive_tree as pt, price_cache, unique_variants, update_check)
 from poe_view.ui import compact_browser, site_links
 
@@ -52,7 +52,7 @@ def test_what_can_be_fetched_again_lies_in_the_cache_folder_and_nothing_else() -
         assert cache in pfad.parents
     for pfad in (data_cache.path_for("TestAccount#1234"), pt._archive_dir("x"),
                  cache_backup.directory(), mod_collection.path_for("TestAccount#1234"),
-                 atlas.store_path("TestAccount#1234"), delve_map.map_path("TestAccount#1234", "Covens")):
+                 atlas.store_path("TestAccount#1234")):
         assert cache not in pfad.parents
 
 
