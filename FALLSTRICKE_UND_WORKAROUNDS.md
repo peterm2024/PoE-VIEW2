@@ -3255,3 +3255,21 @@ behauptete, die Zahl komme aus `_tab_positions`.
 
 **Behoben (2026-12-26):** Sie kommt jetzt wirklich von dort, wie überall
 sonst. Sektionen tragen die Nummer ihres Fachs.
+
+## 139. Nach "Log out" waren Atlas und Delve leer
+
+**Symptom:** Peter, 2026-12-27, beim Login-Test: "Atlas und Delve
+funktionieren noch nicht im Offline-Modus". Der Atlas meldete "No atlas
+points yet", Delve zeigte Ausflüge aller Ligen, aber weder Ablesungen noch
+XP und keine Mine. Nach einem Start ohne Anmeldung ging beides.
+
+**Ursache:** `_on_logout_clicked` leerte den Speicher und setzte
+`_account_name` auf "". Alles, was seine Daten je Konto ablegt, legte still
+neue Dateien `…-unknown.json` an, und ohne Charaktere hatte kein Zeitpunkt
+eine Liga. Die Zonen-Tabelle traf es genauso, seit es sie gibt.
+
+**Behoben:** "Log out" entfernt nur noch das Token (ARCHITEKTUR §4.24).
+
+**Wie vermeiden:** "Offline" hat vier Wege: Start ohne Anmeldung, Token
+abgelaufen, GGG nicht erreichbar, selbst abgemeldet. Ein Fenster, das ohne
+API auskommt, muss in allen vieren dasselbe zeigen.

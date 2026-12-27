@@ -2885,8 +2885,8 @@ einziger Button, ein einziger `clicked`-Handler für beide Zustände;
 `_on_login_required` hängt das Menü wieder ab (`setMenu(None)`,
 `DelayedPopup`) und setzt den Text zurück auf "🔑 Log in".
 
-**Logout ist bewusst ein ANDERER Codepfad als ein unfreiwilliger
-Token-Ablauf**, obwohl beide am Ende `_on_login_required` durchlaufen
+**Logout und unfreiwilliger Token-Ablauf** durchlaufen beide am Ende
+`_on_login_required`
 (über `LogoutJob` → `token_store.delete_token()` → `login_required`-
 Signal — dieser Worker-seitige Teil existierte als totes, nie
 ausgelöstes Gerüst schon vor diesem Feature, siehe `api_worker.py`
@@ -2894,13 +2894,17 @@ ausgelöstes Gerüst schon vor diesem Feature, siehe `api_worker.py`
 ein stiller Auto-Refresh-Tick, der auf einmal 401 bekommt) darf die
 sichtbare Ansicht NICHT wegreißen — der Nutzer hat ja nichts getan, der
 Cache-Stand bleibt so lange gültig, bis er sich aktiv neu anmeldet.
-Ein bewusster Klick auf "Log out" ist dagegen ein Session-SCHNITT: der
-Nutzer will explizit weg von diesem Konto, potenziell um sich mit einem
-anderen anzumelden. `_on_logout_clicked` submitted `LogoutJob` (Token
-weg) UND ruft sofort, synchron, `_reset_session_data()` (siehe unten) —
-nicht erst wenn das `login_required`-Signal vom Worker-Thread
-zurückkommt, sonst wäre die sichtbare Ansicht für einen Wimpernschlag
-noch die alte.
+
+**Seit dem 2026-12-27 lässt auch "Log out" die Ansicht stehen.** Vorher
+leerte er den Speicher und setzte `_account_name` auf "". Alles, was seine
+Daten je Konto ablegt, arbeitete danach mit `…-unknown.json` und ohne Liga:
+Peter meldete sich ab, und Atlas und Delve waren leer ("funktionieren noch
+nicht im Offline-Modus"), nach einem Neustart ohne Anmeldung aber wieder da.
+Das Leeren schützte also nichts, und die Trennung der Konten hängt nicht
+daran: Meldet sich ein anderes an, verwirft `_on_logged_in` das alte
+(Mismatch-Erkennung, unten). Offen bleibt, wie bisher nach einem
+Neustart, dass die Daten eines abgemeldeten Kontos auf diesem PC sichtbar
+sind.
 
 **Cache-Trennung: eine Datei je Konto statt einer gemeinsamen**
 (`services/data_cache.py`, `path_for(account_name)` —
@@ -2978,8 +2982,7 @@ vorhanden, sonst leer). Der ÜBERWIEGEND häufige Fall — dieselbe Person,
 dasselbe Konto — durchläuft diesen Zweig gar nicht, `account_name`
 stimmt schon überein.
 
-**`_reset_session_data()`** ist der gemeinsame Kern für Logout UND
-Mismatch-Kontowechsel: leert alle konto-/liga-gebundenen Felder
+**`_reset_session_data()`** ist der Kern des Kontowechsels: leert alle konto-/liga-gebundenen Felder
 (`_stash_trees`, `_items`, `_last_loaded`, `_all_characters`,
 `_character_items`, `_character_items_loaded`, `_leaf_stashes`,
 `_current_league`/`_current_stash_id`/`_current_character_name`/
@@ -2992,16 +2995,13 @@ Rate-Limit-Budget) sowie `_offline`/`_live_leagues` (Spielzustand ohne
 Konto-Bezug).
 
 **`_persist_cache()` schreibt nichts ohne aktives Konto** (`if not
-self._account_name: return`). Ohne dieses Gate könnte ein spät
-eintreffender Job — eine Antwort, die kurz nach einem Logout eintrifft,
-weil sie schon vor dem Logout-Klick unterwegs war — eine FAST LEERE
-`CachedData` über einen bestehenden, guten Kontostand schreiben und ihn
-damit zerstören. Da `_account_name` nach einem Logout sofort auf `""`
-steht, wird so ein verspäteter Persist-Versuch zuverlässig übersprungen.
+self._account_name: return`): Ohne Konto gibt es keine Datei dafür. Eine
+Antwort, die erst nach einem Logout eintrifft, gehört noch zum
+abgemeldeten Konto und wird normal gesichert.
 
 **Nachtrag 2026-08-03 — der Logout löschte indirekt doch Daten.**
-`_on_logout_clicked` leert den Speicher und setzt `_account_name` auf
-leer. Die Weiche in `_on_logged_in` prüfte zusätzlich auf einen
+`_on_logout_clicked` leerte damals den Speicher und setzte `_account_name`
+auf leer. Die Weiche in `_on_logged_in` prüfte zusätzlich auf einen
 gesetzten `_account_name` und griff deshalb ausgerechnet dann nicht,
 wenn keiner gesetzt war: Nach einem Logout wurde beim erneuten Anmelden
 nichts von der Platte nachgeladen, und der nächste `_persist_cache()`
@@ -3027,8 +3027,8 @@ verwaister Konten bleiben liegen, bis der Nutzer sie selbst entfernt.
 
 **Bewusst nicht gelöst:** Der Zonenwechsel-Trigger/"Auto"-Modus
 refreshen weiterhin nur das zuletzt einzeln gewählte Fach im
-Hintergrund (`_current_stash_id`) — das bleibt nach einem Logout
-`None`, nach einem Kontowechsel ebenfalls (`_reset_session_data`), sie
+Hintergrund (`_current_stash_id`) — das ist nach einem Kontowechsel
+`None` (`_reset_session_data`), sie
 laufen also einfach ins Leere, bis der Nutzer wieder etwas auswählt.
 Kein Sonderfall nötig.
 
@@ -3298,7 +3298,7 @@ Behoben über `_session_fetched_chars`: Der erste Abruf eines Charakters
 IN DIESER SITZUNG setzt nur die Vergleichsbasis und protokolliert
 nichts — dieselbe Regel, die für den allerersten Abruf überhaupt schon
 galt (`previous_items=None`), nur konsequent auf "aus der Datei geladen"
-ausgeweitet. Beim Logout wird die Menge geleert, sonst gälte der Stand
+ausgeweitet. Beim Kontowechsel wird die Menge geleert, sonst gälte der Stand
 des abgemeldeten Kontos als Basis für das nächste.
 
 Nachtrag vom 2026-08-05: Derselbe Vergleich speist eine zweite Anzeige,

@@ -19,7 +19,7 @@ from poe_view.api.ninja import PriceIndex
 from poe_view.services import mod_knowledge, price_cache, zone_loot_log
 from poe_view.services.api_worker import (FetchModKnowledgeJob, FetchPricesJob,
                                           FetchStashListJob, LOGIN_EXPIRED,
-                                          LOGIN_NO_TOKEN)
+                                          LOGIN_LOGGED_OUT, LOGIN_NO_TOKEN)
 from poe_view.services.poe2_probe import Probe, ProbeCall
 from poe_view.ui import external_tools, mod_bar, xp_graph
 from poe_view.ui.item_table import CONFIGURABLE_COLUMNS, POSITION_COL
@@ -2254,11 +2254,11 @@ def test_login_button_reverts_after_logout(qapp) -> None:
     win.worker.wait(5000)
 
 
-def test_logout_clears_in_memory_session_data(qapp, monkeypatch) -> None:
-    """Peter, 2026-08-02: fehlender Logout war "für ein öffentliches
-    Werkzeug eine Sackgasse". Ein Logout muss die im Speicher gehaltenen
-    Fach-/Item-/Charakterdaten leeren, damit nach einem Login mit einem
-    ANDEREN Konto nichts vom alten sichtbar bleibt oder sich vermischt."""
+def test_logout_keeps_everything_until_another_account_logs_in(qapp, monkeypatch) -> None:
+    """Peter, 2026-12-27: "Atlas und Delve funktionieren noch nicht im
+    Offline-Modus" — nach "Log out" suchten sie unter einem Konto ohne
+    Namen. Nach dem Login mit einem ANDEREN Konto darf dagegen nichts vom
+    alten sichtbar bleiben oder sich vermischen."""
     win = MainWindow()
     win._on_logged_in("PeterM")
     win._current_league = "Standard"
@@ -2268,10 +2268,19 @@ def test_logout_clears_in_memory_session_data(qapp, monkeypatch) -> None:
     win._items["Standard"] = {"t1": [Item.model_validate({"typeLine": "Chaos Orb"})]}
     win._all_characters = [make_char("WitchOfPeter", "Standard")]
     win._character_items["WitchOfPeter"] = [Item.model_validate({"typeLine": "Chaos Orb"})]
+    win.character_list.set_characters(win._all_characters)
     win._filter_edit.setText("chaos")
     monkeypatch.setattr(win.worker, "submit", lambda job: None)
 
     win._on_logout_clicked()
+    win._on_login_required("Logged out.", LOGIN_LOGGED_OUT)
+
+    assert win._items["Standard"]["t1"] and win.character_list.count() == 1
+    assert win._filter_edit.text() == "chaos"
+    kontext = win._extra_context()
+    assert kontext.account_name() == "PeterM" and kontext.current_league() == "Standard"
+
+    win._on_logged_in("OtherAccount#9999")
 
     assert win._stash_trees == {}
     assert win._items == {}
@@ -2279,7 +2288,7 @@ def test_logout_clears_in_memory_session_data(qapp, monkeypatch) -> None:
     assert win._character_items == {}
     assert win._leaf_stashes == []
     assert win._current_league == ""
-    assert win._account_name == ""
+    assert win._account_name == "OtherAccount#9999"
     assert win._filter_edit.text() == ""
     assert win.tree.topLevelItemCount() == 0
     assert win.character_list.count() == 0
@@ -2485,13 +2494,11 @@ def test_restore_cached_data_falls_back_to_legacy_when_account_file_is_missing(
     win.worker.wait(5000)
 
 
-def test_logging_in_again_after_a_logout_reloads_the_account_cache(qapp, monkeypatch) -> None:
-    """Realer Datenverlust bei Peter, 2026-08-03 (FALLSTRICKE #62): nach
-    einem Logout ist der Speicher absichtlich leer UND ``_account_name``
-    zurückgesetzt. Meldet man sich danach mit DEMSELBEN Konto wieder an,
-    muss der Stand von der Platte zurückkommen — sonst bleibt der
-    Speicher leer und der nächste ``_persist_cache()`` überschreibt die
-    gefüllte Cache-Datei mit dem Nichts."""
+def test_logging_in_without_an_active_account_loads_its_cache(qapp, monkeypatch) -> None:
+    """Realer Datenverlust bei Peter, 2026-08-03 (FALLSTRICKE #62): Ist kein
+    Konto aktiv (damals nach jedem Logout) und der Speicher leer, muss der
+    Stand bei der Anmeldung von der Platte kommen — sonst überschreibt der
+    nächste ``_persist_cache()`` die gefüllte Cache-Datei mit dem Nichts."""
     from poe_view.services import data_cache
 
     stored = data_cache.CachedData()
@@ -2502,11 +2509,9 @@ def test_logging_in_again_after_a_logout_reloads_the_account_cache(qapp, monkeyp
 
     win = MainWindow()
     monkeypatch.setattr(win.worker, "submit", lambda job: None)
-    win._on_logged_in("TestAccount#1234")
-    win._on_logout_clicked()
-    assert win._stash_trees == {} and win._account_name == ""  # Logout wirkt
+    assert win._stash_trees == {} and win._account_name == ""
 
-    win._on_logged_in("TestAccount#1234")  # dieselbe Person meldet sich neu an
+    win._on_logged_in("TestAccount#1234")
 
     assert [c.name for c in win._all_characters] == ["RichChar"]
     assert "Standard" in win._stash_trees
@@ -8145,9 +8150,9 @@ def test_a_cached_inventory_does_not_light_up_the_table_either(qapp) -> None:
     win.worker.wait(5000)
 
 
-def test_the_history_baseline_resets_on_logout(qapp, monkeypatch) -> None:
-    """Nach einem Logout faengt alles von vorn an — sonst gaelte der Stand
-    des abgemeldeten Kontos als Vergleichsbasis fuer das naechste."""
+def test_the_history_baseline_resets_for_another_account(qapp, monkeypatch) -> None:
+    """Sonst gaelte der Stand des abgemeldeten Kontos als Vergleichsbasis
+    fuer das naechste."""
     win = MainWindow()
     monkeypatch.setattr(win.worker, "submit", lambda job: None)
     win._on_logged_in("TestAccount#1234")
@@ -8156,6 +8161,7 @@ def test_the_history_baseline_resets_on_logout(qapp, monkeypatch) -> None:
     assert "WitchOfPeter" in win._session_fetched_chars
 
     win._on_logout_clicked()
+    win._on_logged_in("OtherAccount#9999")
 
     assert win._session_fetched_chars == set()
 

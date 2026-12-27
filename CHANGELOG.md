@@ -45,6 +45,12 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Behoben
 
+- **Nach „Log out“ waren Zonen, Atlas und Delve leer** (Peter: "Atlas und
+  Delve funktionieren noch nicht im Offline-Modus"). Abmelden entfernt
+  jetzt nur noch die Anmeldung; alles Geladene bleibt sichtbar, wie nach
+  einem Neustart ohne Anmeldung. Meldet sich ein anderes Konto an, sieht es
+  weiterhin nur seine eigenen Daten.
+
 - **Falsche Fachnummer in der Suche.** Die Spalte Position zählte in der
   liga-weiten Suche und unter "All Tabs" jede Sektion von Map- und
   Unique-Tab als eigenes Fach; aus #94 wurde #145. Jetzt steht dort

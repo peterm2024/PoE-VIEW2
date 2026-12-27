@@ -637,8 +637,8 @@ class MainWindow(QMainWindow):
         # Konto-Trennung (Peter, 2026-08-02: "Wenn ich den Account wechsle,
         # habe ich dann meine eigenen Daten?"): `_account_name` ist doppelt
         # belegt — Anzeigename UND Schlüssel, unter dem `_persist_cache`
-        # sichert (`data_cache.path_for`). "" bedeutet "kein Konto aktiv",
-        # sowohl direkt nach dem Start als auch nach einem Logout.
+        # sichert (`data_cache.path_for`). "" bedeutet "auf diesem Rechner
+        # war noch nie jemand angemeldet"; ein Logout ändert ihn nicht.
         self._account_name: str = ""
         # Umfang dessen, was für dieses Konto auf der Platte liegt (Maß
         # siehe `_cache_scale`). Grundlage des Überschreibschutzes in
@@ -1325,10 +1325,8 @@ class MainWindow(QMainWindow):
 
         Zwei Schutzstufen, beide aus echten Datenverlusten entstanden:
 
-        1. **Kein aktives Konto** (frisch ausgeloggt) → gar nichts
-           schreiben. Sonst könnte ein Job, der kurz nach dem Logout noch
-           sein Ergebnis liefert, eine leere Datei über den Kontostand
-           legen (siehe ``_on_logout_clicked``).
+        1. **Kein aktives Konto** (noch nie angemeldet) → gar nichts
+           schreiben, es gibt keine Datei dafür.
         2. **Kein Einbruch des Umfangs** (FALLSTRICKE #62). Beide
            Datenverluste dieser Woche entstanden nicht beim Lesen, sondern
            dadurch, dass ein magerer Speicherstand einen reichen
@@ -3084,9 +3082,9 @@ class MainWindow(QMainWindow):
         * **Kontowechsel** — der Stand des ALTEN Kontos wird verworfen,
           nicht vermischt (Peter, 2026-08-02: "Wenn ich den Account
           wechsle, habe ich dann meine eigenen Daten?").
-        * **Anmeldung, während gar kein Konto aktiv ist** — insbesondere
-          nach einem Logout, der den Speicher absichtlich geleert hat
-          (``_on_logout_clicked``). Hier MUSS von der Platte nachgeladen
+        * **Anmeldung, während gar kein Konto aktiv ist** — bis zum
+          2026-12-27 auch nach jedem Logout, der den Speicher damals
+          leerte. Hier MUSS von der Platte nachgeladen
           werden. Die frühere Fassung prüfte zusätzlich auf
           ``self._account_name`` und übersprang den Zweig deshalb genau
           dann, wenn nichts geladen war — der leere Speicher blieb leer,
@@ -3221,9 +3219,9 @@ class MainWindow(QMainWindow):
 
         Ändert BEWUSST NICHTS an ``self._account_name`` oder den geladenen
         Fach-/Item-/Charakterdaten — ein unfreiwilliger Token-Ablauf soll
-        die gerade sichtbare (Cache-)Ansicht nicht wegreißen. Ein echter
-        Kontowechsel läuft stattdessen über ``_on_logout_clicked`` (bewusst
-        vom Nutzer ausgelöst) oder wird in ``_on_logged_in`` erkannt.
+        die gerade sichtbare (Cache-)Ansicht nicht wegreißen, ein
+        ausdrücklicher Logout ebenso wenig. Einen Kontowechsel erkennt
+        ``_on_logged_in``.
 
         ``kind`` unterscheidet die drei Anlässe (§4.47): Programmstart
         ohne Token, Ablauf mitten in der Sitzung, ausdrücklicher Logout.
@@ -3252,26 +3250,19 @@ class MainWindow(QMainWindow):
         """Nutzer wählt "Log out" im Konto-Menü (Peter, 2026-08-02, zum
         fehlenden Logout: "Für ein öffentliches Werkzeug eine Sackgasse").
 
-        Anders als ein unfreiwilliger Token-Ablauf (``_on_login_required``,
-        der die sichtbare Ansicht bewusst NICHT anfasst) ist das ein
-        gewollter Session-Schnitt: die im Speicher gehaltenen Fach-/Item-/
-        Charakterdaten dieses Kontos werden geleert, NICHT von der Platte
-        gelöscht (Peters Entscheidung: "zu gefährlich, das kann der Nutzer
-        über den Explorer erledigen") — nach einem Login mit einem ANDEREN
-        Konto bleibt dadurch nichts vom alten sichtbar oder vermischt sich
-        damit. Das eigentliche Token-Löschen + der UI-Rücksprung auf
-        "🔑 Log in" laufen über den Worker (``LogoutJob`` → ``login_
-        required``-Signal → ``_on_login_required``), exakt wie bei jedem
-        anderen Abmelde-Grund."""
+        Nur das Token geht; Konto und Ansicht bleiben, wie bei einem
+        abgelaufenen Token (``_on_login_required``) und wie nach einem
+        Neustart ohne Anmeldung. Bis zum 2026-12-27 wurde hier alles
+        geleert: Zonen, Atlas und Delve suchten danach unter einem Konto
+        ohne Namen und waren leer (Peter: "funktionieren noch nicht im
+        Offline-Modus"). Meldet sich ein ANDERES Konto an, verwirft
+        ``_on_logged_in`` das alte."""
         self.worker.submit(LogoutJob())
-        self._reset_session_data()
-        self._account_name = ""
-        self._rebuild_league_combo(None)
 
     def _reset_session_data(self) -> None:
         """Leert alle konto-/liga-gebundenen Daten im Speicher UND die
-        sichtbaren Widgets — geteilt von ``_on_logout_clicked`` und
-        ``_switch_active_account_data``. Absichtlich NICHT betroffen:
+        sichtbaren Widgets, beim Kontowechsel
+        (``_switch_active_account_data``). Absichtlich NICHT betroffen:
         ``_price_indexes`` (poe.ninja-Preise gelten pro Liga, nicht pro
         Konto, ein Neuabruf nur wegen des Kontowechsels wäre verschwendet)
         und ``_offline``/``_live_leagues`` (Spielzustand, kein Konto-Bezug).
