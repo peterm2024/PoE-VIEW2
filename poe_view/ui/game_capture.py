@@ -1,7 +1,7 @@
 """Ein Bild des Spielfensters und eine Taste, die es auslöst (§delve_ocr).
 
 Für Lese-Knopf und Ring (§delve_ring) des Delve-Fensters und Raulfs
-Arbeiterliste in Kingsmarch (§4.84). Die Taste gehört, solange
+Arbeiterliste (Modul Kingsmarch, §4.84). Die Taste gehört, solange
 sie angemeldet ist, PoE-VIEW2: Windows gibt sie NICHT ans Spiel weiter.
 Gesendet wird von hier aus nichts (dafür §game_command).
 """

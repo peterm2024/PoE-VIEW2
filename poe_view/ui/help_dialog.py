@@ -420,67 +420,14 @@ medium ones a flare and a dynamite, long ones nothing. <b>Going back to the camp
 point at <i>Visit: Mine Encampment</i>, hold the ring key and
 double-click. That click ends or pauses the delve; without it the last
 node has no end. The <b>?</b> next to the key explains it step by step.</p>
-<p><b>Extras → 🧭 Atlas</b> draws your atlas: every map at its place with
-its tier and the lines between them — green with an atlas point, yellow
-entered without one, hollow still open — and the count on top. Unique maps,
-guardians, bosses and league areas are diamonds, filled once entered this
-season. Hover a map for visits, deaths, average time and XP per hour; the
-mouse wheel zooms, dragging moves, a double-click shows the whole atlas,
-right-click saves the whole atlas as a large picture. Pick an earlier league under
-<i>League</i>: every atlas point is kept with the league it came in, also
-after the game truncates its log.</p>
-<p><b>Extras → ⚓ Kingsmarch</b> lists the uniques of the league you are
-playing in with the Thaumaturgic Dust they give when Rog disenchants
-them, next to their price; the cheapest dust is on top. Other leagues can
-be chosen above the table. Only loaded stash
-tabs and character inventories count, and nothing a character wears. Every
-column sorts and filters. Select rows to see their dust, price and slots
-added up — Rog's window holds 120. <i>(legacy)</i> marks old versions: they
-can be worth more than the price shown. Right-click copies the search text
-for the game's stash search.</p>
-<p>Its <b>Recruits</b> tab helps you hire: open Raulf's Recruitment window in
-Kingsmarch and press the key (<b>^</b> unless you choose another one).
-PoE-VIEW2 takes one picture and writes next to each worker, on offer or
-already yours, what they are best
-used for and what a <i>work-hour</i> costs with them — the work a rank I
-worker does in one hour. Choose a minimum rank per job above the table. From
-the sixth worker with the same job on it also says how many were more
-expensive; as long as you have nobody for that job yourself, the cheapest
-quarter gets a green frame. Your own list shows seven at a time: scroll and press the key again.
-The key also works in the <b>Workers</b> window of a station on the Kingsmarch
-map: green marks who belongs there, the others show what they are better at.
-Every note repeats the wage as PoE-VIEW2 read it. For miners, smelters and
-farmers it adds what they make per hour and what 1,000 bars, ore or crops
-cost in wages (<i>gold/1k</i>). A higher rank only gets the same work done
-sooner, and idle workers cost nothing. So your own are put in order: <i>use
-first</i> is whoever does the same work for the least gold, and from the
-difference set under <i>Leave idle if another is</i> on, the note says
-<i>leave idle</i>. In Raulf's window there is less room: <i>best −8%</i> means
-your cheapest costs 8% less. A new worker is measured against your cheapest: <i>saves 38/h, cost
-back after 14 h</i> counts hours of work, and up to 24 the frame is green. For
-Shipping and Mapping only workers of at least the same rank are compared,
-because the rank lowers the risk.
-All your own workers read this way are listed in the tab <b>Your workers</b>.
-To fill it, untick <i>Show Idle Only</i> in Raulf's window and press the key
-once per page. PoE-VIEW2 compares the number the game shows above the list:
-as soon as that many have been read within 15 minutes, the others count as gone.
-The notes disappear with your
-next click. In Kingsmarch the key belongs to this window, everywhere else to
-the Delve ring.</p>
-<p><b>Extras → 📜 Client log</b> shows Path of Exile's <code>Client.txt</code>
-as one table, newest line first: zone changes, deaths, level-ups,
-<code>/kills</code>, atlas points, trades, whispers, NPC lines and system
-messages. The tick boxes above it show or hide each type; technical lines
-start hidden. The search does not filter — it jumps to the newest matching
-line, <b>Enter</b> to the next older one, <b>Shift+Enter</b> back. New
-lines come in at the top while you play, and what you are reading stays
-where it is. Like every optional extra, it can be switched off under
-<b>Settings → Extras</b>.</p>
-<p><b>More extras</b> are separate downloads, files ending in <code>.pvx</code>.
+<p><b>More extras</b> are separate downloads, files ending in <code>.pvx</code>:
+a picture of your atlas, a viewer for the game log, dust values and workers in
+Kingsmarch. You find them on
+<a href="https://github.com/peterm2024/PoE-VIEW2-extras/releases">their own page</a>.
 Put one into the folder that <b>Settings → Extras → Open extras folder</b>
 opens and restart PoE-VIEW2. It asks once before it loads the file, and again
 when the file has changed; an extra is a program, so only say yes if you know
-where it comes from. If one does not fit this version, the menu shows it as
+where it comes from. Each brings its own chapter to this help. If one does not fit this version, the menu shows it as
 <i>not loaded</i> and says why. To remove one, delete its file while PoE-VIEW2
 is closed.</p>
 <p><b>Chamber times:</b> moving on to the next chamber shows, for six

@@ -64,11 +64,6 @@ def test_a_place_on_the_picture_is_found_on_the_screen(qapp, monkeypatch, faktor
     assert gc.cursor_in_game() == QPoint(650, 200)
 
 
-def test_two_keys_do_not_share_a_registration() -> None:
-    from poe_view.extras.kingsmarch import recruit_panel
-    assert gc.GlobalHotkey(lambda: None)._id != recruit_panel._HOTKEY_ID
-
-
 @pytest.mark.parametrize("fenster", [None, QRect(-32000, -32000, 160, 28)])
 def test_no_picture_without_a_visible_game(qapp, monkeypatch, fenster) -> None:
     monkeypatch.setattr(gc.kills_reminder, "game_window_rect", lambda: fenster)

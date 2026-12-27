@@ -160,7 +160,6 @@ def scan() -> list[ExtraFile]:
         log.exception("Extras-Ordner nicht lesbar")
         return []
     dateien = [_ansehen(p) for p in pfade if p.is_file()]
-    eingebaut = {e.key for e in extras.builtin_extras()}
     ladbar = sorted((d for d in dateien if not d.problem),
                     key=lambda d: _zahlen(d.version), reverse=True)
     beste: dict[str, ExtraFile] = {}
@@ -170,8 +169,6 @@ def scan() -> list[ExtraFile]:
     def einordnen(d: ExtraFile) -> ExtraFile:
         if d.problem:
             return d
-        if d.key in eingebaut:
-            return d._replace(problem="This PoE-VIEW2 already contains it, the file is not needed.")
         if beste[d.key] is not d:
             return d._replace(problem=f"{beste[d.key].path.name} is used instead.")
         return d

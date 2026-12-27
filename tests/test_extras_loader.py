@@ -3,7 +3,6 @@ Modul hält das Programm auf."""
 
 from __future__ import annotations
 
-import ast
 import json
 import re
 import sys
@@ -152,7 +151,6 @@ def test_a_late_import_comes_from_the_checked_file(tmp_path) -> None:
     ({"key": "../x"}, "not allowed"),
     ({"mehr": {"json.py": "x"}}, "do not belong"),
     ({"mehr": {"../../x.py": "x"}}, "do not belong"),
-    ({"key": "atlas"}, "already contains it"),
 ])
 def test_an_unsuitable_file_says_why(angaben, grund) -> None:
     _pvx(**angaben)
@@ -303,7 +301,7 @@ def test_an_extra_that_does_not_fit_stays_visible_as_not_loaded(fenster, monkeyp
     zeilen = win._extra_rows()
     assert ["older PoE-VIEW2" in z.note for z in zeilen if z.locked] == [True]
     dialog = SettingsDialog([], [], False, "", extras=zeilen)
-    assert set(dialog.result_extras_enabled()) == {e.key for e in extras.builtin_extras()}
+    assert dialog.result_extras_enabled() == {}
     [box] = [b for b in dialog.findChildren(QCheckBox) if b.text() == "🧪 Probe"]
     assert not box.isEnabled()
 
@@ -381,20 +379,6 @@ def test_the_folder_button_creates_the_folder(fenster, monkeypatch) -> None:
 
 # --- Zusagen ---------------------------------------------------------------------- #
 
-def test_the_modules_only_need_libraries_the_exe_is_sure_to_have() -> None:
-    """Ein Modul sieht PyInstaller nicht. Was es braucht, muss in
-    ``contract.py`` stehen, sonst fehlt es erst beim Nutzer."""
-    erlaubt = {*contract.STDLIB, *contract.QT, "__future__"}
-    ordner = Path(poe_view.__file__).parent / "extras"
-    fehlt = set()
-    for pfad in ordner.glob("*/**/*.py"):
-        for knoten in ast.walk(ast.parse(pfad.read_text(encoding="utf-8"))):
-            namen = ([n.name for n in knoten.names] if isinstance(knoten, ast.Import)
-                     else [knoten.module] if isinstance(knoten, ast.ImportFrom) else [])
-            fehlt |= {n for n in namen if n not in erlaubt and n.split(".")[0] != "poe_view"}
-    assert fehlt == set()
-
-
 def test_the_exe_is_built_with_everything_promised() -> None:
     import importlib
     for name in (*contract.STDLIB, *contract.QT):
@@ -402,3 +386,15 @@ def test_the_exe_is_built_with_everything_promised() -> None:
     spec = (Path(poe_view.__file__).parent.parent / "PoE-VIEW2.spec").read_text(encoding="utf-8")
     assert re.search(r"hiddenimports \+= \[\*zusagen\['STDLIB'\], \*zusagen\['QT'\], "
                      r"'poe_view\.extras\.api'\]", spec)
+
+
+def test_without_extras_the_settings_say_where_to_get_them(qapp) -> None:
+    from PySide6.QtWidgets import QLabel
+
+    from poe_view.ui.settings_dialog import SettingsDialog
+    dialog = SettingsDialog([], [], False, "", extras=[], open_extras_folder=lambda: None)
+    texte = [b for b in dialog.findChildren(QLabel)]
+    assert any(b.text() == "No extras yet." for b in texte)
+    [hinweis] = [b for b in texte if ".pvx" in b.text()]
+    assert "github.com/peterm2024/PoE-VIEW2-extras/releases" in hinweis.text()
+    assert hinweis.openExternalLinks()

@@ -5,8 +5,9 @@ Die Module sollen als eigene Dateien außerhalb der .exe liegen können
 Dann bricht jede Änderung an dem, was sie benutzen, womöglich ein Modul,
 das schon bei jemandem liegt. Deshalb steht hier vollständig, was sie
 benutzen: Ein Modul importiert nur aus dieser Datei, und was hier nicht
-steht, darf sich in PoE-VIEW2 jederzeit ändern. Beides prüft
-``tests/test_extras_api.py``.
+steht, darf sich in PoE-VIEW2 jederzeit ändern. Das prüft das Extras-Repo
+(``tests/test_modules.py`` dort). Ändert sich etwas hier, steigt
+``contract.API_VERSION``.
 
 Was unter welchem Namen wo liegt, ist nur hier bekannt. Zieht etwas um,
 ändert sich diese Datei und kein Modul.

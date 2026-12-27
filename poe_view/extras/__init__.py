@@ -1,20 +1,10 @@
-"""Abschaltbare Extras: Module, die sich über eine kleine, feste
-Schnittstelle ins Hauptfenster hängen (ARCHITEKTUR §4.76).
+"""Extras: Module, die der Nutzer als Dateien dazulegt (ARCHITEKTUR §4.76,
+§4.88). Hier steht, was ein Modul ist (``Extra``) und was es beim Öffnen vom
+Hauptfenster bekommt (``ExtraContext``); was es sonst von PoE-VIEW2 benutzen
+darf, steht in ``api.py``.
 
-Peter, 2026-12-22: Lab und Delve als Plugins? Entschieden wurde gegen
-Download-Plugins (fremder Code zum Ausführen, kaum Größengewinn,
-Versionspflege) und für Module im Programm, je eins in einem eigenen
-Ordner, in den Einstellungen einzeln abschaltbar ("Ja, Module klingen
-gut"). Seit 2026-12-27 sollen sie als eigene Dateien außerhalb der .exe
-liegen können (§4.87, ``extras/api.py``). Gebaut wird die Schnittstelle
-mit dem ersten neuen Extra, nicht auf Vorrat — das ist der
-Client.txt-Viewer (``client_log``).
-
-Was ein Modul heute bekommt, ist genau das, was der Viewer braucht:
-einen Menüeintrag unter Extras, ein Häkchen im Reiter "Extras" der
-Einstellungen und beim Öffnen einen ``ExtraContext``. Zonenwechsel und
-Client.txt-Zeilen als Ereignisse kommen dazu, wenn Lab oder Delve
-umziehen und sie wirklich brauchen.
+Peter, 2026-12-27: PoE-VIEW2 ist die Basis, "schlicht, ohne andere Tools".
+Die Module liegen im Repo PoE-VIEW2-extras.
 
 Ein abgeschaltetes Modul taucht nirgends auf und läuft nicht: kein
 Menüeintrag, ein offenes Fenster wird geschlossen (``Extra.close``).
@@ -93,18 +83,10 @@ class Extra:
     help_html: str = ""
 
 
-def builtin_extras() -> list[Extra]:
-    """Die Module, die im Programm stecken. Ausdrücklich importiert, damit
-    PyInstaller sie in die .exe packt (kein Suchen im Ordner)."""
-    from poe_view.extras import atlas, client_log, kingsmarch
-    return [atlas.EXTRA, kingsmarch.EXTRA, client_log.EXTRA]
-
-
 def all_extras() -> list[Extra]:
-    """Alle Module, in der Reihenfolge des Menüs: die eingebauten, dann die
-    aus Dateien geladenen (§4.88)."""
+    """Alle geladenen Module, in der Reihenfolge des Menüs."""
     from poe_view.extras import loader
-    return builtin_extras() + loader.loaded()
+    return loader.loaded()
 
 
 def key_wanted() -> bool:

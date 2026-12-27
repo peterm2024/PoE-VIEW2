@@ -427,7 +427,8 @@ class SettingsDialog(QDialog):
         layout = QVBoxLayout(tab)
         layout.addWidget(QLabel(
             "Optional tools under 🧰 Extras. An extra you switch off disappears "
-            "from the menu\nand stops running; its window closes."))
+            "from the menu\nand stops running; its window closes."
+            if extras else "No extras yet."))
         self._extra_checks: dict[str, QCheckBox] = {}
         for zeile in (ExtraRow(*e) for e in extras):
             box = QCheckBox(zeile.text)
@@ -445,9 +446,13 @@ class SettingsDialog(QDialog):
         layout.addStretch(1)
         if self._open_extras_folder is not None:
             hinweis = QLabel(
-                "More extras are separate downloads: put the .pvx file into the extras folder and "
-                "restart PoE-VIEW2. To remove one, delete its file while PoE-VIEW2 is closed; what "
-                "it collected stays. PoE-VIEW2 never downloads extras by itself.")
+                "Extras are separate downloads: a picture of your atlas, a viewer for the game log, "
+                "dust values and workers in Kingsmarch. Get the .pvx files from "
+                "<a href='https://github.com/peterm2024/PoE-VIEW2-extras/releases'>their own page</a>, put them into "
+                "the extras folder and restart PoE-VIEW2.<br>To remove one, delete its file while "
+                "PoE-VIEW2 is closed; what it collected stays. PoE-VIEW2 never downloads extras by itself.")
+            hinweis.setTextFormat(Qt.TextFormat.RichText)
+            hinweis.setOpenExternalLinks(True)
             hinweis.setWordWrap(True)
             layout.addWidget(hinweis)
             knopf = QPushButton("Open extras folder")

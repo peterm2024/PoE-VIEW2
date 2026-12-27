@@ -6060,6 +6060,10 @@ def test_settings_entries_round_trip_through_qsettings(qapp) -> None:
 def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
     from PySide6.QtWidgets import QDialog
 
+    from poe_view.extras import Extra, loader
+    monkeypatch.setattr(loader, "loaded", lambda: [Extra(
+        key="client_log", title="Log", tooltip="", description="", open=lambda c: None,
+        close=lambda: None)])
     win = MainWindow()
     new_entries = [external_tools.ToolEntry("Accepted Tool", "https://example.test/{slug}")]
     # Voller Satz wie ihn der echte Dialog liefert (alle konfigurierbaren
@@ -13314,29 +13318,27 @@ def test_delve_data_is_loaded_with_the_league_lookup(qapp, tmp_path, monkeypatch
         win.worker.wait(5000)
 
 
-def test_in_kingsmarch_the_key_reads_the_recruits_not_the_delve_node(
+def test_the_delve_ring_leaves_the_key_to_an_extra_that_wants_it(
         qapp, tmp_path, monkeypatch) -> None:
-    """Beide Fenster offen, beide mit "^" (§4.84): Das Gebiet entscheidet."""
-    from poe_view.extras import kingsmarch
-    from poe_view.extras.kingsmarch import recruit_panel
-    from poe_view.extras import api
+    """Beide Fenster offen, beide mit "^" (Kingsmarch): Das Modul entscheidet,
+    nach dem Gebiet, das es vom Hauptfenster erfährt."""
+    from poe_view.extras import Extra, loader
     from poe_view.services import delve_ocr
     monkeypatch.setattr(delve_ocr, "available", lambda: True)
-    monkeypatch.setattr(recruit_panel.RecruitPanel, "start", lambda self: None)
-    monkeypatch.setattr(api, "game_is_foreground", lambda: True)
     win = MainWindow()
     try:
+        gebiet = win._extra_context().current_area
+        modul = Extra(key="x", title="", tooltip="", description="", open=lambda c: None,
+                      close=lambda: None, wants_key=lambda: gebiet() == "Stadt")
+        monkeypatch.setattr(loader, "loaded", lambda: [modul])
         win._client_log_path = tmp_path / "Client.txt"
         win._open_delve_window()
-        assert win._extra_context().current_area() == ""        # noch kein Gebiet bekannt
-        kingsmarch.open_window(win._extra_context())
-        for gebiet, frei in ((recruit_panel.AREA_ID, False), ("Delve_Main", True)):
-            win._zone_stays.append(_ZoneStay(at=0.0, until=None, name="x", area_id=gebiet,
+        assert gebiet() == "" and win._delve_window._key_free()        # noch kein Gebiet bekannt
+        for wo, frei in (("Stadt", False), ("Delve_Main", True)):
+            win._zone_stays.append(_ZoneStay(at=0.0, until=None, name="x", area_id=wo,
                                              instance="", level=1))
-            assert win._extra_context().current_area() == gebiet
             assert win._delve_window._key_free() is frei
     finally:
-        kingsmarch.close_window()
         if win._delve_window is not None:
             win._delve_window.close()
         win.close()

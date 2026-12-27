@@ -1,66 +1,22 @@
-"""Module benutzen von PoE-VIEW2 nur, was in ``extras/api.py`` steht, und
-PoE-VIEW2 kennt kein Modul beim Namen (ARCHITEKTUR §4.87). Beides muss
-gelten, bevor ein Modul als eigene Datei außerhalb der .exe liegen kann."""
+"""Die Schnittstelle für Module (ARCHITEKTUR §4.87). Dass ein Modul nur sie
+benutzt, prüft das Extras-Repo."""
 
 import ast
-import dataclasses
 from pathlib import Path
-
-import pytest
 
 import poe_view
 from poe_view import extras
-from poe_view.extras import api
-
-_PAKET = Path(poe_view.__file__).parent
-_MODULE = sorted(p.name for p in (_PAKET / "extras").iterdir() if (p / "__init__.py").is_file())
-
-
-def _importe(pfad: Path):
-    """(Modul, Name oder ``None``) je Import, auch die in Funktionen."""
-    baum = ast.parse(pfad.read_text(encoding="utf-8"))
-    for knoten in ast.walk(baum):
-        if isinstance(knoten, ast.Import):
-            yield from ((n.name, None) for n in knoten.names)
-        elif isinstance(knoten, ast.ImportFrom):
-            assert knoten.level == 0, f"{pfad}: relativer Import"
-            yield from ((knoten.module, n.name) for n in knoten.names)
-
-
-def test_there_are_modules_to_check() -> None:
-    assert {"atlas", "client_log", "kingsmarch"} <= set(_MODULE)
-
-
-@pytest.mark.parametrize("modul", _MODULE)
-def test_a_module_only_uses_what_the_interface_offers(modul: str) -> None:
-    eigen = f"poe_view.extras.{modul}"
-    verstoesse = []
-    for pfad in (_PAKET / "extras" / modul).glob("**/*.py"):
-        for quelle, name in _importe(pfad):
-            if quelle.split(".")[0] != "poe_view" or quelle == eigen or quelle.startswith(eigen + "."):
-                continue
-            erlaubt = ((quelle, name) == ("poe_view.extras", "api")
-                       or quelle == "poe_view.extras.api" and name in api.__all__)
-            if not erlaubt:
-                verstoesse.append(f"{pfad.name}: {quelle} {name or ''}")
-        for knoten in ast.walk(ast.parse(pfad.read_text(encoding="utf-8"))):
-            if (isinstance(knoten, ast.Attribute) and isinstance(knoten.value, ast.Name)
-                    and knoten.value.id == "api" and knoten.attr not in api.__all__):
-                verstoesse.append(f"{pfad.name}: api.{knoten.attr}")
-    assert verstoesse == [], "gehört in poe_view/extras/api.py"
+from poe_view.extras import Extra, api, loader
 
 
 def test_the_program_knows_no_module_by_name() -> None:
+    """``pvx_…`` ist der Name jedes Modul-Pakets (§loader)."""
     treffer = []
-    for pfad in _PAKET.rglob("*.py"):
-        teile = pfad.relative_to(_PAKET).parts
-        # Nur die Liste der eingebauten Module darf sie nennen.
-        if teile == ("extras", "__init__.py") or teile[0] == "extras" and teile[1] in _MODULE:
-            continue
-        for quelle, name in _importe(pfad):
-            if any(quelle.startswith(f"poe_view.extras.{m}") or (quelle, name) == ("poe_view.extras", m)
-                   for m in _MODULE):
-                treffer.append(f"{pfad.name}: {quelle} {name or ''}")
+    for pfad in Path(poe_view.__file__).parent.rglob("*.py"):
+        for knoten in ast.walk(ast.parse(pfad.read_text(encoding="utf-8"))):
+            namen = ([n.name for n in knoten.names] if isinstance(knoten, ast.Import)
+                     else [knoten.module or ""] if isinstance(knoten, ast.ImportFrom) else [])
+            treffer += [f"{pfad.name}: {n}" for n in namen if n.startswith("pvx_")]
     assert treffer == []
 
 
@@ -73,9 +29,20 @@ def test_the_data_folder_follows_the_test_setup(tmp_path) -> None:
     assert tmp_path in api.data_dir().parents
 
 
+def _modul(key: str, **mehr) -> Extra:
+    return Extra(key=key, title=key, tooltip="", description="", open=lambda c: None,
+                 close=lambda: None, **mehr)
+
+
 def test_the_key_belongs_to_whichever_module_wants_it(monkeypatch) -> None:
-    alle = extras.all_extras()
-    assert not extras.key_wanted()                          # kein Fenster offen
-    fremd = dataclasses.replace(alle[-1], key="other", wants_key=lambda: True)
-    monkeypatch.setattr(extras, "all_extras", lambda: [*alle, fremd])
+    assert not extras.key_wanted()                          # kein Modul da
+    monkeypatch.setattr(loader, "loaded", lambda: [_modul("a")])
+    assert not extras.key_wanted()
+    monkeypatch.setattr(loader, "loaded", lambda: [_modul("a"), _modul("b", wants_key=lambda: True)])
     assert extras.key_wanted()
+
+
+def test_an_extra_is_on_until_switched_off() -> None:
+    assert extras.is_enabled("a")
+    extras.set_enabled("a", False)
+    assert not extras.is_enabled("a") and extras.is_enabled("b")
