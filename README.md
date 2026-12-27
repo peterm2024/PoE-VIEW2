@@ -280,6 +280,13 @@ ring has seen it, greener where the depth pays more.
   property and mod text without the compact detail panel's line
   clipping. Divination cards show their real artwork from GGG's own CDN
   instead of the generic icon the stash API returns for every card.
+- **Dust column**: the Thaumaturgic Dust an item gives when Rog in
+  Kingsmarch disenchants it. Uniques always, except maps and flasks, which
+  he does not take; magic and rare items when the lines on them allow
+  only one result — the API does not name modifier tiers, so PoE-VIEW2
+  works out which modifiers fit. Otherwise, and for influenced or
+  synthesised rares, the cell stays empty. Hover over it for the
+  calculation; hide it under Settings → Columns.
 - **Item value** via poe.ninja prices: a Value column (chaos or divine
   depending on magnitude) plus the total for the visible items in the
   status bar. The row tooltip and the item panel add the price per item
@@ -512,7 +519,8 @@ ring has seen it, greener where the depth pays more.
   expose that inventory. A `≥` marks a
   total that is still missing unloaded tabs. Drag a row to reorder the
   list; it keeps the order you gave it across restarts and is never
-  re-sorted by amount.
+  re-sorted by amount. Every league has its own list; a new league starts
+  with the one you changed last, Ruthless and other leagues kept apart.
 - **Gem progress**: one narrow bar per socketed gem, its filled height
   the gem's **level**, coloured by the attribute it needs — the strip
   reads as a profile of the character, so the short bars are the gems
@@ -774,7 +782,8 @@ menu and stops running.
   marked: the price shown is that of the current version, and
   disenchanting cannot be undone. Right-click copies the search text for
   the game's stash search. Item level, quality, influences and corrupted
-  implicits are counted in; magic and rare items are not covered yet. The
+  implicits are counted in. Magic and rare items are not in this window;
+  their dust is in the *Dust* column of the item table. The
   value per unique comes from
   [poedb.tw](https://poedb.tw/us/Kingsmarch), written into PoE-VIEW2 once
   per season.
@@ -803,8 +812,9 @@ PoE-VIEW2 contacts these hosts, and no others:
   player trading there is no market activity to derive prices from, so
   the Value column stays empty in those leagues.
 - **`repoe-fork.github.io`** — the public RePoE export of the game's
-  mod tables (`mods`, `stat_translations`, `base_items`, about 30 MB),
-  for the real tier ladders in the mod collection, and the gem data
+  mod tables (`mods`, `stat_translations`, `base_items`,
+  `crafting_bench_options`, about 30 MB), for the real tier ladders in the
+  mod collection and the dust of magic and rare items, and the gem data
   (`gems.min.json`, about 14 MB) for what a gem's next level brings.
   Downloaded at start and cached for seven days. The data itself belongs to Grinding Gear
   Games; it is fetched at runtime and never shipped with PoE-VIEW2.

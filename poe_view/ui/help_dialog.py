@@ -510,6 +510,13 @@ none, so they are not tracked at all. The status bar says <b>No prices
 for this league</b> when that is the case. It is a limit of the data
 source, not a fault in PoE-VIEW2 — there is nothing to fix or
 configure.</p>
+<p>The <b>Dust</b> column shows the Thaumaturgic Dust an item gives when Rog
+in Kingsmarch disenchants it. Uniques always have a number, except maps
+and flasks, which Rog does not take. For magic and
+rare items it depends on the tier of every modifier, which the official API
+does not name; PoE-VIEW2 works out which modifiers fit the lines on the
+item. If several results are possible, or the rare is influenced or
+synthesised, the cell stays empty. Hover over it for the calculation.</p>
 <p>Prices are community data, not official, and are cached for up to six
 hours. Next to the total the status bar names how old the current set
 is — <b>poe.ninja 2 h ago</b> — so you can tell a genuinely cheap item
@@ -694,6 +701,8 @@ may be more than it says. An item you own none of shows <b>0</b> rather
 than disappearing — that is the answer you were looking for.
 <b>Drag a row</b> to move it: the list stays in the order you put it in,
 across restarts, and is never re-sorted by amount behind your back.
+<b>Every league has its own list.</b> A new league starts with the one you
+changed last, Ruthless and other leagues kept apart.
 Items lying in the <b>map device</b> are not counted — the official API
 does not expose its contents, so nothing outside the game can see
 them.</p>

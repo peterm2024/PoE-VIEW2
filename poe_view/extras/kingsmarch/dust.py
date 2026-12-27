@@ -10,8 +10,13 @@ das Item-Level) nennt poewiki.net für magische und seltene Items. Nur so
 treffen alle neun Anzeigen von Rog, die Peter am 2026-12-27 verglichen hat.
 Der Aufschlag für Einfluss war nicht darunter.
 
-Nur Uniques: Bei magischen und seltenen Items hängt der Wert an der
-Mindeststufe jedes Mods, und die nennt die API nicht.
+Magische und seltene Items (``rare_dust``): poewiki.net nach Tests von
+Kubuxu, mit Punkten je Mod nach dessen Mindeststufe (§services/affixes.py):
+
+    A    = floor(3 * Punkte * (1 + 0.02 * Qualität))
+    Dust = floor(A * Prozent(iLvl) / 100)
+
+Vier Items gegen Rog geprüft (Peter, 2026-12-27), eines mit Werkbank-Mod.
 """
 
 from __future__ import annotations
@@ -19,20 +24,14 @@ from __future__ import annotations
 import re
 from typing import NamedTuple
 
-from poe_view.api.models import Item, get_property_value, is_map
+from poe_view.api.models import Item, get_property_value, is_map, item_category
+from poe_view.services.affixes import Affixes, identity
 
-_ZAHL = re.compile(r"[+-]?\(\s*[+-]?[\d.]+\s*-\s*[+-]?[\d.]+\s*\)|[+-]?\d+(?:\.\d+)?")
 _FOULBORN = "Foulborn "
 # Trägt eigene Implicits statt derer seiner Basis. Sonst kam unter Peters
 # 12.600 Uniques (2026-12-26) kein fremdes Implicit vor, das nicht aus dem
 # Verderben stammte.
 _EIGENE_IMPLICITS = frozenset({"Eyes of the Greatwolf"})
-
-
-def identity(zeile: str) -> str:
-    """Eine Mod-Zeile ohne ihre Zahlen, aus der API ("+28 to maximum Life")
-    wie aus RePoE ("+(20-30) to maximum Life")."""
-    return _ZAHL.sub("#", zeile).strip()
 
 
 class Dust(NamedTuple):
@@ -66,10 +65,12 @@ def corrupted_implicits(item: Item) -> int:
 
 def dust_for(item: Item) -> Dust | None:
     """``None``, wenn das Item kein Unique mit bekanntem Wert ist — auch
-    unidentifiziert, dann fehlt der Name. Unique-Maps stehen bei poedb mit
-    Wert, aber Rog nimmt keine Maps an (Peter, 2026-12-27)."""
+    unidentifiziert, dann fehlt der Name. Unique-Maps und
+    -Flaschen stehen bei poedb mit Wert, aber Rog nimmt sie nicht an (Peter,
+    2026-12-27)."""
     from poe_view.extras.kingsmarch.dust_table import UNIQUES
-    if item.frameType != 3 or not item.identified or is_map(item):
+    if (item.frameType != 3 or not item.identified or is_map(item)
+            or item_category(item) == "Flask"):
         return None
     wert = UNIQUES.get(item.name)
     if wert is None:
@@ -86,6 +87,49 @@ def dust_for(item: Item) -> Dust | None:
     prozent = 100 + 50 * (n_einfluss + n_verdorben) + 2 * qualitaet
     gesamt = round(500 * wert) * prozent // 100 * stufe // 4
     return Dust(gesamt, wert, stufe, qualitaet, n_einfluss, n_verdorben)
+
+
+class RareDust(NamedTuple):
+    total: int
+    score: int              # Punkte aller Mods
+    level_percent: int      # 50 (bis iLvl 46) bis 500 (ab iLvl 84)
+    quality: int
+
+
+def rare_dust(item: Item, affixes: Affixes | None) -> RareDust | None:
+    """``None``, wenn der Dust nicht feststeht: Die Mods lassen sich nicht
+    eindeutig bestimmen, oder das Item trägt etwas, wovon nicht gemessen ist,
+    wie es zählt (Einfluss, Eldritch-, verdorbene und synthetisierte
+    Implicits)."""
+    if affixes is None or item.frameType not in (1, 2) or not item.identified or is_map(item):
+        return None
+    extra = item.model_extra or {}
+    if (any(extra.get(k) for k in ("influences", "searing", "tangled", "synthesised"))
+            or corrupted_implicits(item)):
+        return None
+    punkte = affixes.score_of(item)
+    if punkte is None:
+        return None
+    stufe = item.ilvl or 0
+    prozent = (50 if stufe <= 46 else 50 + 50 * (stufe - 46) // 22 if stufe < 68
+               else min(500, 100 + 25 * (stufe - 68)))
+    qualitaet = _qualitaet(item)
+    gesamt = 3 * punkte * (100 + 2 * qualitaet) // 100 * prozent // 100
+    return RareDust(gesamt, punkte, prozent, qualitaet)
+
+
+def dust_cell(item: Item, affixes: Affixes | None) -> tuple[int, str] | None:
+    """Zahl und Erklärung für die Dust-Spalte der Item-Liste."""
+    if (unique := dust_for(item)) is not None:
+        return unique.total, explain(unique, item.ilvl)
+    selten = rare_dust(item, affixes)
+    if selten is None:
+        return None
+    text = (f"Dust {selten.total:,} (modifiers: {selten.score} points, "
+            f"item level {item.ilvl or 0}: {selten.level_percent}%")
+    if selten.quality:
+        text += f", quality {selten.quality}%: +{2 * selten.quality}%"
+    return selten.total, text + ")"
 
 
 def explain(dust: Dust, ilvl: int | None) -> str:

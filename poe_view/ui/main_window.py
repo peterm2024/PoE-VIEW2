@@ -37,6 +37,7 @@ from poe_view.services import (atlas, cache_backup, cache_writer, data_cache, de
                                lab_runs, league_log, poe2_probe, price_cache,
                                season_log, xp_history, zone_catalog)
 from poe_view import extras
+from poe_view.extras.kingsmarch.dust import dust_cell
 from poe_view.services.delve_map import MapStore
 from poe_view.services.experience import (death_loss, experience_multiplier, penalty_caption,
                                           time_to_next_level)
@@ -78,7 +79,7 @@ from poe_view.ui.game_command import send_kills
 from poe_view.ui.zone_table import ZoneTableDialog
 from poe_view.ui.column_filter import PLACEHOLDER, FilterBar, FilterHeader
 from poe_view.ui.offline_bar import OfflineBar
-from poe_view.ui.item_table import (COLUMNS, CONFIGURABLE_COLUMNS, ICON_COL,
+from poe_view.ui.item_table import (COLUMNS, CONFIGURABLE_COLUMNS, DUST_COL, ICON_COL,
                                     MODS_COL, POSITION_COL, PRIORITY_COL, TAB_COL,
                                     VALUE_COL, ItemFilterProxy, ItemTableModel,
                                     compile_search, format_chaos_value)
@@ -1774,6 +1775,8 @@ class MainWindow(QMainWindow):
         self.table.setColumnWidth(PRIORITY_COL, 58)
         self._priority_delegate = PriorityDelegate(self.table)
         self.table.setItemDelegateForColumn(PRIORITY_COL, self._priority_delegate)
+        self.table.setColumnWidth(DUST_COL, 64)
+        self.table_model.dust_source = self._dust_of
         self.table_model.rater_source = self._rater_for_view
         self.table_model.tab_type_source = self._tab_type_of
         self.table_model.modelReset.connect(self._show_priority_column)
@@ -2522,36 +2525,61 @@ class MainWindow(QMainWindow):
 
     # --- Beobachtete Stapelgrößen (§4.45) ------------------------------ #
 
-    _FAVOURITES_SETTING_KEY = "favourites/names"
+    # {Liga: [Namen]}, die zuletzt geänderte Liga am Ende.
+    _FAVOURITES_SETTING_KEY = "favourites/by_league"
+    # Bis 2026-12-27 eine Liste für alle; Vorlage für Ligen ohne eigene.
+    _SHARED_FAVOURITES_KEY = "favourites/names"
     # Mehr Zeilen als der Streifen über dem Graphen trägt, ohne ihn zu
     # verdrängen. Wer darüber hinaus will, beobachtet nicht mehr, sondern
     # führt Inventar — dafür ist die Haupttabelle da.
     _MAX_FAVOURITES = 12
 
-    def _favourite_names(self) -> list[str]:
-        """Die beobachteten Namen in der gespeicherten Reihenfolge.
-
-        Als JSON-Liste und nicht als QSettings-Stringliste: Letztere
-        zerlegt einen einzelnen Eintrag beim Zurücklesen je nach
-        Plattform wieder in Zeichen."""
-        stored = self._settings().value(self._FAVOURITES_SETTING_KEY)
-        if not stored:
-            return []
+    def _stored_favourites(self, key: str) -> object:
+        """Als JSON und nicht als QSettings-Stringliste: Letztere zerlegt
+        einen einzelnen Eintrag beim Zurücklesen je nach Plattform wieder in
+        Zeichen."""
         try:
-            roh = json.loads(str(stored))
+            return json.loads(str(self._settings().value(key) or "null"))
         except ValueError:
-            return []
+            return None
+
+    def _clean_favourites(self, roh: object) -> list[str]:
         if not isinstance(roh, list):
             return []
-        namen: list[str] = []
-        for eintrag in roh:
-            if isinstance(eintrag, str) and eintrag and eintrag not in namen:
-                namen.append(eintrag)
-        return namen[:self._MAX_FAVOURITES]
+        namen = [e for e in roh if isinstance(e, str) and e]
+        return list(dict.fromkeys(namen))[:self._MAX_FAVOURITES]
+
+    def _favourite_lists(self) -> dict[str, list[str]]:
+        roh = self._stored_favourites(self._FAVOURITES_SETTING_KEY)
+        if not isinstance(roh, dict):
+            return {}
+        return {liga: self._clean_favourites(namen) for liga, namen in roh.items()}
+
+    def _favourite_names(self) -> list[str]:
+        """Die beobachteten Namen der Liga, in der die Watchlist zählt, in der
+        gespeicherten Reihenfolge.
+
+        Je Liga eine Liste (Peter, 2026-12-27: "In Ruthless will ich andere
+        Währung beobachten als in einer Trade-League"). Eine Liga ohne eigene
+        beginnt mit der zuletzt geänderten ihrer Art (Ruthless oder nicht),
+        damit zum Seasonstart nicht alles neu einzugeben ist."""
+        liga = self._favourites_league()
+        listen = self._favourite_lists()
+        if liga in listen:
+            return listen[liga]
+        ruthless = passive_tree.is_ruthless({}, liga)
+        for andere in reversed(listen):
+            if passive_tree.is_ruthless({}, andere) == ruthless:
+                return listen[andere]
+        return self._clean_favourites(self._stored_favourites(self._SHARED_FAVOURITES_KEY))
 
     def _save_favourite_names(self, names: list[str]) -> None:
+        listen = self._favourite_lists()
+        liga = self._favourites_league()
+        listen.pop(liga, None)
+        listen[liga] = names[:self._MAX_FAVOURITES]
         self._settings().setValue(self._FAVOURITES_SETTING_KEY,
-                                  json.dumps(names[:self._MAX_FAVOURITES]))
+                                  json.dumps(listen, ensure_ascii=False))
 
     def _toggle_favourite(self, name: str) -> None:
         """Aufnehmen oder entlassen. Neue kommen ans Ende, damit die
@@ -2593,6 +2621,10 @@ class MainWindow(QMainWindow):
             self.leveling.set_favourites([])
             return
         liga = self._favourites_league()
+        if liga and liga not in self._favourite_lists():
+            # Die übernommene Liste gehört ab jetzt dieser Liga, sonst
+            # änderte sie sich mit der, von der sie stammt.
+            self._save_favourite_names(namen)
         self.leveling.set_favourites(
             favourite_rows(self._items_of_league(liga), namen,
                            complete=self._league_fully_loaded(liga)),
@@ -2639,17 +2671,24 @@ class MainWindow(QMainWindow):
         return all(stash.id in geladen for stash in blaetter)
 
     def _default_column_config(self) -> list[tuple[str, bool]]:
-        return self._with_priority_column(
-            [(name, name not in self.DEFAULT_HIDDEN_COLUMNS)
-             for name in CONFIGURABLE_COLUMNS if name != "Prio"])
+        return self._with_new_columns([(name, name not in self.DEFAULT_HIDDEN_COLUMNS)
+                                       for name in CONFIGURABLE_COLUMNS
+                                       if name not in self._NEW_COLUMNS])
 
-    @staticmethod
-    def _with_priority_column(config: list[tuple[str, bool]]) -> list[tuple[str, bool]]:
-        """Die Prio-Spalte direkt hinter dem Namen einsetzen — auch in eine
-        gespeicherte Reihenfolge, die sie noch nicht kennt: Ganz rechts
-        hinter den Mods wäre sie meist nicht zu sehen."""
-        stelle = next((i for i, (name, _) in enumerate(config) if name == "Name"), -1) + 1
-        return [*config[:stelle], ("Prio", True), *config[stelle:]]
+    # Später hinzugekommene Spalten und hinter welcher sie stehen: Ganz
+    # rechts hinter den Mods wären sie meist nicht zu sehen.
+    _NEW_COLUMNS = {"Prio": "Name", "Dust": "Value"}
+
+    @classmethod
+    def _with_new_columns(cls, config: list[tuple[str, bool]]) -> list[tuple[str, bool]]:
+        """Einsetzen, was die Reihenfolge — auch eine gespeicherte — noch
+        nicht kennt."""
+        for neu, nachbar in cls._NEW_COLUMNS.items():
+            namen = [name for name, _ in config]
+            if neu not in namen:
+                stelle = namen.index(nachbar) + 1 if nachbar in namen else 0
+                config = [*config[:stelle], (neu, True), *config[stelle:]]
+        return config
 
     def _load_column_config(self) -> list[tuple[str, bool]]:
         """Reihenfolge + Sichtbarkeit als JSON-Liste (Peter, 2026-08-01:
@@ -2668,15 +2707,16 @@ class MainWindow(QMainWindow):
             if order:
                 seen = {name for name, _ in order}
                 order += [(name, True) for name in CONFIGURABLE_COLUMNS
-                          if name not in seen and name != "Prio"]
-                return order if "Prio" in seen else self._with_priority_column(order)
+                          if name not in seen and name not in self._NEW_COLUMNS]
+                return self._with_new_columns(order)
         # Migration von der alten reinen Sichtbarkeits-Einstellung (keine
         # Reihenfolge) — sonst Standardreihenfolge, alles sichtbar außer "Type".
         legacy = self._settings().value("item_table/hidden_columns")
         if legacy is not None:
             hidden = {name for name in str(legacy).split(";") if name}
-            return self._with_priority_column(
-                [(name, name not in hidden) for name in CONFIGURABLE_COLUMNS if name != "Prio"])
+            return self._with_new_columns(
+                [(name, name not in hidden) for name in CONFIGURABLE_COLUMNS
+                 if name not in self._NEW_COLUMNS])
         return self._default_column_config()
 
     def _save_column_config(self, column_config: list[tuple[str, bool]]) -> None:
@@ -3466,6 +3506,12 @@ class MainWindow(QMainWindow):
         if knowledge is not None and dialog is not None and dialog.isVisible():
             dialog.update_knowledge(knowledge)
         self._refresh_priority_views()
+        self.table_model.refresh_dust()
+
+    def _dust_of(self, item: Item) -> tuple[int, str] | None:
+        """Für die Dust-Spalte (§4.83)."""
+        wissen = self._mod_knowledge
+        return dust_cell(item, wissen.affixes if wissen is not None else None)
 
     def _on_unique_variants_loaded(self, varianten) -> None:
         """Die Unique-Fassungen (§4.74) — ``None`` ohne Cache und ohne Netz;
@@ -7356,6 +7402,10 @@ class MainWindow(QMainWindow):
         beobachtet = name in self._favourite_names()
         text = (f"★ Stop watching \"{name}\"" if beobachtet
                 else f"⭐ Watch stack size of \"{name}\"")
+        # Mit angepinntem Charakter gehört die Liste zu dessen Liga.
+        liga = self._favourites_league()
+        if liga != self._current_league:
+            text += f" in {liga}"
         action = menu.addAction(text)
         action.triggered.connect(
             lambda _=False, n=name: self._toggle_favourite(n))

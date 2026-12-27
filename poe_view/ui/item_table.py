@@ -99,7 +99,7 @@ def _type_key(item: Item) -> int:
     return item.frameType if item.frameType in _EXPLICIT_TYPES else OTHER_TYPE
 
 COLUMNS = ("Icon", "Tab", "Position", "Name", "Base", "Type", "Level", "Qual.", "Stack", "iLvl",
-           "Req.Lvl", "Str", "Dex", "Int", "Mods", "Value", "Prio")
+           "Req.Lvl", "Str", "Dex", "Int", "Mods", "Value", "Prio", "Dust")
 ICON_COL = 0
 TAB_COL = 1
 POSITION_COL = 2       # Tab-Nr. + Gitter-Koordinate — unterscheidet gleichnamige Fächer
@@ -112,6 +112,7 @@ VALUE_COL = 15         # poe.ninja-Chaos-Wert × Stack — eigene Spalte NACH Mo
                        # damit alle bestehenden Spalten-Indizes unverändert bleiben
 PRIORITY_COL = 16      # Treffer der Prioritätenliste (§4.69) — hinten angehängt wie
                        # Value; gezeigt wird sie neben dem Namen (MainWindow)
+DUST_COL = 17          # Dust bei Rog in Kingsmarch (§4.83); gezeigt neben Value
 # Spalten vor dem vorgerechneten _rows-Tupel (Icon, Tab, Position) — Offset
 # für den Zugriff _rows[row][col - _ROWS_OFFSET] in display_text().
 _ROWS_OFFSET = 3
@@ -328,6 +329,9 @@ class ItemTableModel(QAbstractTableModel):
         # Hauptfenster, sobald die Unique-Fassungen geladen sind; für das
         # Suchwort "legacy" (§_build_haystack).
         self.legacy_source: Callable[[Item], bool] = lambda item: False
+        # Dust und Erklärung (§4.83), gerechnet erst beim Malen oder Sortieren.
+        self.dust_source: Callable[[Item], tuple[int, str] | None] = lambda item: None
+        self._dust: dict[int, tuple[int, str] | None] = {}
 
     # --- Daten setzen -------------------------------------------------- #
 
@@ -378,6 +382,7 @@ class ItemTableModel(QAbstractTableModel):
         self._leveled_ids = leveled_ids
         self._find_worth = dict(find_worth or {})
         self._rater, self._ratings = self.rater_source(), {}
+        self._dust = {}
         self._rows = [self._precompute(item) for item in items]
         # Einmal pro Ladevorgang statt bei JEDEM Tastendruck neu zusammengebaut
         # (filterAcceptsRow lief vorher pro Zeile UND pro Tastendruck über
@@ -488,6 +493,18 @@ class ItemTableModel(QAbstractTableModel):
             self.dataChanged.emit(self.index(0, PRIORITY_COL),
                                   self.index(len(self._items) - 1, PRIORITY_COL))
 
+    def dust_at(self, row: int) -> tuple[int, str] | None:
+        if row not in self._dust:
+            self._dust[row] = self.dust_source(self._items[row])
+        return self._dust[row]
+
+    def refresh_dust(self) -> None:
+        """Die Mod-Daten sind da (§mod_knowledge)."""
+        self._dust = {}
+        if self._items:
+            self.dataChanged.emit(self.index(0, DUST_COL),
+                                  self.index(len(self._items) - 1, DUST_COL))
+
     def set_find_worth(self, find_worth: dict[str, int]) -> None:
         """Die Fund-Färbung neu setzen, ohne die Tabelle neu aufzubauen —
         nach einer Änderung der Prioritäten (§4.69). Ein Neuaufbau ginge
@@ -564,6 +581,9 @@ class ItemTableModel(QAbstractTableModel):
             rating = self.rating_at(row)
             if rating is not None:
                 return priority_score.explain(rating)
+        elif col == DUST_COL:
+            if (dust := self.dust_at(row)) is not None:
+                return dust[1]
         # Darunter der Preis je Stück, sofern es einen gibt.
         teile = [item_location.tooltip_html(item, self.source_at(row),
                                             self.tab_index_at(row), self.tab_type_at(row)),
@@ -634,6 +654,9 @@ class ItemTableModel(QAbstractTableModel):
         if col == PRIORITY_COL:
             rating = self.rating_at(row)
             return f"{rating.hits}/{len(rating.parts)}" if rating is not None else ""
+        if col == DUST_COL:
+            # Ohne Tausendertrennzeichen: Der Spaltenfilter läse "10,748" als 10,748.
+            return str(dust[0]) if (dust := self.dust_at(row)) is not None else ""
         if col > POSITION_COL:
             return self._rows[row][col - _ROWS_OFFSET]
         return ""
@@ -656,6 +679,9 @@ class ItemTableModel(QAbstractTableModel):
                 # Intensität.
                 rating = self.rating_at(index.row())
                 return (rating.hits, rating.strength) if rating is not None else (-1, 0.0)
+            if col == DUST_COL:
+                dust = self.dust_at(index.row())
+                return dust[0] if dust is not None else -1
             text = self.display_text(index.row(), col)
             if _NUMERIC_FROM_COL <= col < MODS_COL:
                 number = _first_number(text)
@@ -711,7 +737,7 @@ class ItemTableModel(QAbstractTableModel):
             palette = QGuiApplication.palette()
             return QBrush(blend(QColor(colour), palette.color(QPalette.ColorRole.Base), 0.55))
         if role == Qt.ItemDataRole.TextAlignmentRole and (
-                (_NUMERIC_FROM_COL <= col < MODS_COL) or col == VALUE_COL):
+                (_NUMERIC_FROM_COL <= col < MODS_COL) or col in (VALUE_COL, DUST_COL)):
             return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         return None
 

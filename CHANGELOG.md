@@ -27,12 +27,24 @@ nach [SemVer](https://semver.org/lang/de/).
   an. Lass uns Kingsmarch gemeinsam erforschen"). Unter Extras → ⚓
   Kingsmarch steht jedes Unique der gespielten Liga (andere sind wählbar)
   mit dem Thaumaturgic Dust, den Rog dafür gibt, dazu Preis, Dust je Chaos
-  und je Feld, Zahl der Exemplare und Fundort. Oben steht der günstigste Dust, jede Spalte
-  filtert, und die markierten Zeilen werden zusammengezählt (Rogs Fenster
-  hat 120 Felder). Legacy-Fassungen sind gekennzeichnet, Getragenes fehlt.
-  Item-Level, Qualität, Einflüsse und verdorbene Implicits zählen mit,
-  magische und seltene Items noch nicht. Abschaltbar unter Settings →
-  Extras.
+  und je Feld, Zahl der Exemplare und Fundort. Oben steht der günstigste
+  Dust, jede Spalte filtert, und die markierten Zeilen werden
+  zusammengezählt (Rogs Fenster hat 120 Felder). Legacy-Fassungen sind
+  gekennzeichnet, Getragenes fehlt. Item-Level, Qualität, Einflüsse und
+  verdorbene Implicits zählen mit. Abschaltbar unter Settings → Extras.
+
+- **Spalte "Dust" in der Item-Liste** (Peter: "Wir könnten den Dustwert ja
+  dann eigentlich auch für alle Items bestimmen"). Uniques und alle
+  magischen und seltenen Items, bei denen er feststeht. Welche Mods auf dem
+  Item sind, erschließt PoE-VIEW2 aus dessen Zeilen; passen mehrere
+  Möglichkeiten, bleibt die Zelle leer. Der Tooltip zeigt die Rechnung,
+  abschaltbar unter Settings → Columns.
+
+- **Watchlist je Liga** (Peter: "In Ruthless will ich andere Währung
+  beobachten als in einer Trade-League"). Jede Liga hat ihre eigene Liste
+  beobachteter Stapelgrößen. Die bisherige gilt überall als Anfang; eine
+  neue Liga beginnt mit der zuletzt geänderten, Ruthless und die übrigen
+  getrennt.
 
 - **Seasons werden aufgehoben** (Peter: "Ja, Seasons aufheben"). Jeder
   Atlas-Punkt wird mit seiner Liga gespeichert und übersteht so das

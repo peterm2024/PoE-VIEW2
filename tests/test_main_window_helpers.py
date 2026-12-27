@@ -3358,6 +3358,45 @@ def test_column_order_persists_across_restart(qapp) -> None:
     win2.worker.wait(5000)
 
 
+def test_a_saved_column_order_gets_the_dust_column_next_to_value(qapp) -> None:
+    """§4.83 — ans Ende gehängt läge sie hinter den breiten Mods."""
+    win = MainWindow()
+    alt = [("Icon", True), ("Name", True), ("Value", True), ("Mods", False), ("Prio", True)]
+    win._save_column_config(alt)
+    namen = [n for n, _ in win._load_column_config()]
+    assert namen[:5] == ["Icon", "Name", "Value", "Dust", "Mods"]
+    # Einmal abgeschaltet bleibt sie aus.
+    win._save_column_config([(n, n != "Dust") for n in namen])
+    assert dict(win._load_column_config())["Dust"] is False
+    win.worker.stop()
+    win.worker.wait(5000)
+
+
+def test_the_dust_column_uses_the_loaded_mod_data(qapp) -> None:
+    from types import SimpleNamespace
+    from poe_view.ui.item_table import DUST_COL
+    win = MainWindow()
+    teil = Item.model_validate({"name": "Plague Jack", "typeLine": "Full Dragonscale", "ilvl": 81,
+                                "frameType": 2, "identified": True, "explicitMods": ["x"]})
+    unique = Item.model_validate({"name": "Soul Strike", "typeLine": "Spike-Point Arrow Quiver",
+                                  "ilvl": 70, "frameType": 3, "identified": True})
+    win.table_model.set_items([teil, unique])
+    # Uniques brauchen die Mod-Daten nicht.
+    assert [win.table_model.display_text(z, DUST_COL) for z in (0, 1)] == ["", "6037"]
+    affixe = SimpleNamespace(score_of=lambda item: 843)
+
+    class Wissen:
+        affixes = affixe
+
+        def __len__(self) -> int:
+            return 1
+
+    win._on_mod_knowledge_loaded(Wissen())
+    assert win.table_model.display_text(0, DUST_COL) == "10748"
+    win.worker.stop()
+    win.worker.wait(5000)
+
+
 def test_column_config_migrates_the_old_hidden_columns_setting(qapp) -> None:
     """Vor der Reihenfolge-Funktion (Peter, 2026-08-01) gab es nur eine
     reine Sichtbarkeits-Menge ("item_table/hidden_columns"). Bestehende
@@ -10180,6 +10219,52 @@ def test_die_neue_reihenfolge_ueberlebt_den_naechsten_start(qapp, tmp_path,
     assert zweite._favourite_names() == ["Vaal Orb", "Chaos Orb", "Divine Orb"]
     zweite.worker.stop()
     zweite.worker.wait(5000)
+
+
+def test_each_league_watches_its_own_items(qapp, tmp_path, monkeypatch) -> None:
+    """Peter, 2026-12-27: "In Ruthless will ich andere Währung beobachten als
+    in einer Trade-League"."""
+    monkeypatch.setattr("poe_view.config.APP_DATA_DIR", tmp_path / "appdata")
+    win = MainWindow()
+
+    def liga(name: str) -> list[str]:
+        win._current_league = name
+        win._update_favourites()
+        return [z.name for z in win.leveling.favourites.rows()]
+
+    # Die alte gemeinsame Liste gilt anfangs überall.
+    win._settings().setValue("favourites/names", json.dumps(["Chaos Orb", "Vaal Orb"]))
+    assert liga("Covens") == liga("SSF R Covens") == ["Chaos Orb", "Vaal Orb"]
+    win._toggle_favourite("Chaos Orb")
+    win._toggle_favourite("Orb of Binding")
+    assert liga("SSF R Covens") == ["Vaal Orb", "Orb of Binding"]
+    assert liga("Covens") == ["Chaos Orb", "Vaal Orb"]
+    win._toggle_favourite("Divine Orb")
+    # Neue Ligen beginnen mit der zuletzt geänderten Liste ihrer Art und
+    # behalten sie, auch wenn die andere sich danach ändert.
+    assert liga("Mirage") == ["Chaos Orb", "Vaal Orb", "Divine Orb"]
+    assert liga("SSF R Mirage") == ["Vaal Orb", "Orb of Binding"]
+    liga("Covens")
+    for name in ("Chaos Orb", "Vaal Orb", "Divine Orb"):
+        win._toggle_favourite(name)
+    assert liga("Covens") == []                     # leer ist auch eine eigene Liste
+    assert liga("Mirage") == ["Chaos Orb", "Vaal Orb", "Divine Orb"]
+    liga("Covens")
+    win._toggle_favourite("Regal Orb")
+    assert liga("Allflame") == ["Regal Orb"]        # Covens zuletzt geändert, nicht Mirage
+    win.worker.stop()
+    win.worker.wait(5000)
+
+
+def test_a_broken_watchlist_setting_is_an_empty_one(qapp, tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr("poe_view.config.APP_DATA_DIR", tmp_path / "appdata")
+    win = MainWindow()
+    win._current_league = "Covens"
+    for kaputt in ("{", "[1]", '{"Covens": 5}', '{"Covens": [1, "", null]}'):
+        win._settings().setValue("favourites/by_league", kaputt)
+        assert win._favourite_names() == []
+    win.worker.stop()
+    win.worker.wait(5000)
 
 
 def test_das_entlassen_aus_der_tabelle_ist_verdrahtet(qapp, tmp_path, monkeypatch):

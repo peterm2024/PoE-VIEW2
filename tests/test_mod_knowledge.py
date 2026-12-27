@@ -7,6 +7,8 @@ import json
 
 import httpx
 
+from poe_view.api.models import Item
+from poe_view.services import affixes
 from poe_view.services import mod_knowledge as mk
 
 # tests/conftest.py stubbt mk.fetch() global weg, damit kein MainWindow()
@@ -315,6 +317,28 @@ def test_build_produces_a_ladder_sorted_by_required_level(tmp_path, monkeypatch)
     assert (ladder[0].low, ladder[0].high) == (8, 12)
     assert (ladder[1].low, ladder[1].high) == (13, 20)
     assert (ladder[2].low, ladder[2].high) == (30, 35)
+
+
+def test_build_carries_the_affixes_with_and_without_bench_recipes(tmp_path, monkeypatch) -> None:
+    """Für den Dust seltener Items (§4.83). Ein Cache von vor der
+    Werkbank-Datei muss weiter taugen, bis neu geladen ist."""
+    cache_dir = tmp_path / "cache" / "mod-knowledge"
+    monkeypatch.setattr(mk.config, "APP_DATA_DIR", tmp_path)
+    _write_fixture(cache_dir)
+    pfad = cache_dir / "mods.min.json"
+    mods = json.loads(pfad.read_text(encoding="utf-8"))
+    mods["Bench"] = {"domain": "crafted", "generation_type": "suffix", "required_level": 20,
+                     "text": "+(1-5) to Luck", "stats": [], "spawn_weights": []}
+    pfad.write_text(json.dumps(mods), encoding="utf-8")
+    basis = next(b for b in json.loads((cache_dir / "base_items.min.json").read_text(
+        encoding="utf-8")).values() if b.get("item_class") == "Amulet")
+    teil = Item.model_validate({"typeLine": basis["name"], "baseType": basis["name"], "ilvl": 80,
+                                "frameType": 2, "explicitMods": ["+3 to Luck"],
+                                "explicitModsFlags": [["crafted"]]})
+    assert mk.build().affixes.score_of(teil) is None
+    (cache_dir / "crafting_bench_options.min.json").write_text(json.dumps(
+        [{"actions": {"add_explicit_mod": "Bench"}, "item_classes": ["Amulet"]}]), encoding="utf-8")
+    assert mk.build().affixes.score_of(teil) == affixes.score(20)
 
 
 def test_build_converts_values_to_what_the_item_shows(tmp_path, monkeypatch) -> None:

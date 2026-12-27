@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from poe_view.extras.kingsmarch.dust import identity  # noqa: E402
+from poe_view.services.affixes import identity  # noqa: E402
 
 ZIEL = ROOT / "poe_view" / "extras" / "kingsmarch" / "dust_table.py"
 # Ab hier ist die Seite umgebaut worden und die Tabelle unvollständig.

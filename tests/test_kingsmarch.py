@@ -100,7 +100,8 @@ def test_what_has_no_value() -> None:
     assert dust_for(_u("Bloodboil")) is None                       # nicht in der Tabelle
     assert dust_for(_u("", identified=False)) is None
     assert dust_for(_u("Headhunter", frameType=2)) is None
-    # Rog nimmt keine Maps an, auch wenn poedb ihnen einen Wert gibt.
+    # Rog nimmt weder Maps noch Flaschen an, auch wenn poedb ihnen einen Wert gibt.
+    assert "Rotgut" in UNIQUES and dust_for(_u("Rotgut", "Quicksilver Flask")) is None
     assert "Mao Kun" in UNIQUES and dust_for(_u("Mao Kun", "Map (Tier 11)")) is None
     # Foulborn steht nur unter dem gewöhnlichen Namen in der Tabelle.
     assert dust_for(_u("Foulborn Tulborn")).total == dust_for(_u("Tulborn")).total

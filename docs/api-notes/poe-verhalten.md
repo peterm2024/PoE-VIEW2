@@ -534,8 +534,16 @@ actually available.
   36,004 and Doomsower (13.26, level 69, 18 % quality, two corrupted
   implicits) 19,557 — computed in one go they would be 36,007 and 19,558.
   A Foulborn unique counts like the ordinary one (The Aylardex, 3.13, level
-  69: 1,956). Influence is not measured yet. Rog does not take unique maps,
-  although poedb lists a value for them.
+  69: 1,956). Influence is not measured yet. Rog does not take unique maps
+  or flasks, although poedb lists a value for them.
+- **Thaumaturgic Dust of a magic or rare item** [wiki:
+  [poewiki.net](https://www.poewiki.net/wiki/Kingsmarch), tested by Kubuxu]
+  depends on the minimum level of every modifier, the item level and the
+  quality, not on the rolls. Checked against four previews (2026-12-27), all
+  exact: 10,748, 6,996, 2,730 and 924. What our numbers add: the last one
+  carries a **crafted** modifier, which the source does not cover. It counts
+  like any other, with the level of its bench recipe (41 % increased Armour:
+  level 50, 62 points).
 
 ---
 

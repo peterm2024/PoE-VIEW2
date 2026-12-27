@@ -53,12 +53,14 @@ import httpx
 
 from poe_view import config
 from poe_view.api.models import strip_links
+from poe_view.services.affixes import Affixes
 from poe_view.services.mod_collection import mod_identity
 
 log = logging.getLogger(__name__)
 
 _BASE_URL = "https://repoe-fork.github.io"
-_FILES = ("mods.min.json", "stat_translations.min.json", "base_items.min.json")
+_FILES = ("mods.min.json", "stat_translations.min.json", "base_items.min.json",
+          "crafting_bench_options.min.json")
 
 _DIR_NAME = "mod-knowledge"
 
@@ -153,10 +155,10 @@ def _read_manifest() -> dict | None:
 
 
 def fetch(http: httpx.Client | None = None) -> bool:
-    """Lädt alle drei RePoE-Dateien neu. Best-effort wie beim
+    """Lädt alle RePoE-Dateien neu. Best-effort wie beim
     Preis-Cache: Ein Netzwerkfehler darf die App nicht zum Absturz
     bringen, nur den bisherigen Cache unverändert lassen. Schreibt erst
-    dann, wenn alle drei Dateien vollständig da sind — ein Teil-Download
+    dann, wenn alle Dateien vollständig da sind — ein Teil-Download
     (z. B. Abbruch nach `mods.min.json`) darf keinen inkonsistenten
     Stand hinterlassen, in dem eine Datei neuer ist als die anderen."""
     owns_client = http is None
@@ -204,6 +206,16 @@ def _load_raw() -> tuple[dict, list, dict] | None:
         return mods, translations, base_items
     except (OSError, json.JSONDecodeError):
         return None
+
+
+def _load_bench() -> list:
+    """Die Werkbank-Rezepte. Fehlen sie (Cache von vor 2026-12-27, bis zum
+    nächsten Abruf), kennt ``Affixes`` nur keine Werkbank-Mods."""
+    try:
+        roh = json.loads((_cache_dir() / _FILES[3]).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    return roh if isinstance(roh, list) else []
 
 
 # --- Übersetzung stat_id+Wert -> Mod-Identität --------------------------- #
@@ -339,8 +351,12 @@ class Knowledge:
     verwenden lässt."""
 
     def __init__(self, ladders: dict[tuple[str, str], list[TierStep]],
-                 extra: dict[str, list[TierStep]] | None = None) -> None:
+                 extra: dict[str, list[TierStep]] | None = None,
+                 affixes: Affixes | None = None) -> None:
         self._ladders = ladders
+        # Alle Affixe mit ihrer Mindeststufe (§4.83), hier mitgebaut, weil
+        # dieselben 23 MB sonst zweimal gelesen würden.
+        self.affixes = affixes
         # Werkbank- und Veiled-Mods (§4.68): keine Tier-Leiter — die
         # Werkbank-Mods sagen in RePoE nicht, auf welchen Teilen sie gehen
         # (alle Gewichte 0, das steht erst in den Werkbank-Rezepten) —, aber
@@ -518,7 +534,8 @@ def build() -> Knowledge | None:
             _collect_extra(mod, by_id, extra)
 
     return Knowledge({schluessel: _tidy(steps) for schluessel, steps in ladders.items()},
-                     {identitaet: _tidy(steps) for identitaet, steps in extra.items()})
+                     {identitaet: _tidy(steps) for identitaet, steps in extra.items()},
+                     Affixes(mods, base_items, _load_bench()))
 
 
 # Nur als Bezugswert (``Knowledge.best_value``), nie als Tier-Leiter:

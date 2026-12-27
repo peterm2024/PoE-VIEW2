@@ -141,6 +141,7 @@ PoE-VIEW2/
 │   │   ├── gem_knowledge.py    # was die nächste Gem-Stufe bringt (§4.63)
 │   │   ├── mod_collection.py   # die Mod-Sammlung (§4.52)
 │   │   ├── mod_knowledge.py    # echte Tier-Leitern aus RePoE (§4.53)
+│   │   ├── affixes.py          # Affixe eines Items erschließen (§4.83)
 │   │   ├── mod_tiers.py        # Tier-Bänder aus eigenen Belegen (§4.52.4)
 │   │   ├── passive_tree.py     # GGGs Baumdaten, vergebener Baum, Archiv (§4.60)
 │   │   ├── tree_history.py     # Baum je Charakter mit Verlauf (§4.60)
@@ -5687,7 +5688,18 @@ ob ein Generator durchläuft — das fiel bei einer Sabotage mit
 vorgeschaltetem `list(items)` nicht auf und bewies damit nichts über die
 Laufzeit.
 
-Höchstens zwölf Beobachtungen (`_MAX_FAVOURITES`); wie viele davon ohne
+**Je Liga eine eigene Liste** (Peter, 2026-12-27: "In Ruthless will ich
+andere Währung beobachten als in einer Trade-League"), gespeichert unter
+`favourites/by_league`. Welche gilt, sagt `_favourites_league()`, dieselbe
+Liga, in der gezählt wird; aufgenommen wird also in die sichtbare Liste, und
+das Rechtsklick-Menü nennt die Liga, wenn oben eine andere gewählt ist. Eine
+Liga ohne eigene Liste übernimmt die zuletzt geänderte ihrer Art (Ruthless
+oder nicht), sonst die frühere gemeinsame (`favourites/names`, bleibt
+stehen): Zum Seasonstart ist so nichts neu einzugeben. Übernommen heißt
+kopiert, beim ersten Anzeigen — danach ändert sich die eine nicht mehr mit
+der anderen.
+
+Höchstens zwölf Beobachtungen je Liga (`_MAX_FAVOURITES`); wie viele davon ohne
 Scrollen sichtbar sind, ergibt sich aus der Höhe des Textblocks daneben.
 Die Zeilen sind mit 18 px flacher als in der Haupttabelle, damit mehr
 hineinpassen — **das musste dem senkrechten Header abgerungen werden**.
@@ -6827,12 +6839,12 @@ selbst tausende Beobachtungen zu brauchen.
 **Lizenz-Falle, deshalb Laufzeit-Download statt Repo-Bündelung.** RePoEs
 CODE ist MIT, die generierten DATEN gehören laut dessen eigenem
 `LICENSE.md` GGG. Genau wie der poe.ninja-Preis-Cache (`price_cache.py`)
-lädt `mod_knowledge.py` die drei Dateien deshalb zur Laufzeit
+lädt `mod_knowledge.py` die Dateien deshalb zur Laufzeit
 (`fetch()`, TTL 7 Tage — RePoE ändert sich mit Spiel-Patches, nicht mit
 Sitzungen) und hält sie unter `%LOCALAPPDATA%/PoE-VIEW2/cache/mod-knowledge/`
 vor, statt sie mitzuliefern. Ein Teil-Download (Abbruch nach der ersten
-von drei Dateien) darf keinen inkonsistenten Stand hinterlassen — erst
-wenn alle drei da sind, schreibt `fetch()` sie und den Manifest.
+von vieren) darf keinen inkonsistenten Stand hinterlassen — erst
+wenn alle da sind, schreibt `fetch()` sie und den Manifest.
 
 **Die Übersetzung stat_id+Wert → Mod-Identität braucht die
 `index_handlers` (negate, divide_by_X, ...) nicht.** `mod_identity()`
@@ -11990,7 +12002,8 @@ poewikis Formel für seltene Items erst die Aufschläge und dann das
 Item-Level abgerundet werden. Nur Einfluss ist noch nicht nachgesehen. Dass
 Qualität und Implicits erst ab bestimmten Rängen der Disenchanting-Station
 zählen, spielt keine Rolle: Uniques zerlegt erst Rang 11, der letzte.
-Unique-Maps fehlen, obwohl poedb ihnen einen Wert gibt: Rog nimmt keine an.
+Unique-Maps und -Flaschen fehlen, obwohl poedb ihnen einen Wert gibt: Rog
+nimmt sie nicht an. Juwelen sind noch nicht ausprobiert.
 
 **Verdorbene Implicits** zählen je +50 %, die API kennzeichnet sie nicht.
 Gezählt wird, was die Basis laut RePoE nicht von Haus aus hat, und nur bei
@@ -11999,12 +12012,10 @@ alte Basis-Implicits aus Standard. Von 240 so erkannten Implicits kam
 keins auch an einem unverdorbenen Exemplar desselben Uniques vor; einzige
 bekannte Ausnahme ist "Eyes of the Greatwolf" mit eigenen Implicits.
 
-**Nur Uniques:** Für magische und seltene Items nennt poewiki.net eine
-Formel über die Mindeststufe jedes Mods. Die liefert die API nicht, aus dem
-Text ist sie bei Hybrid-Mods nicht eindeutig.
+**Nur Uniques im Fenster.** Den Dust magischer und seltener Items zeigt,
+soweit er feststeht, die Spalte der Item-Liste (§4.83).
 
-**Fenster statt Spalte in der Item-Liste:** Dort stehen schon 17 Spalten,
-und die Summe der Auswahl (Dust, Preis, Felder von 120) braucht einen
+**Fenster statt nur einer Spalte in der Item-Liste:** Die Summe der Auswahl (Dust, Preis, Felder von 120) braucht einen
 eigenen Platz. Sortiert ist nach Dust je Chaos, sonst stünde Headhunter
 oben. "(legacy)" steht am Namen, weil Zerlegen nicht rückgängig zu machen
 ist und der Preis nur für die heutige Fassung gilt. Der Filter vergleicht
@@ -12020,6 +12031,37 @@ Preise lädt das Hauptfenster sonst nur für die gezeigte Liga,
 Sekunden nach, ob sich gespielte Liga oder Preise geändert haben, und liest
 nur dann neu. Ohne Preise ist nach Dust sortiert, bis welche da sind; eine
 selbst gewählte Sortierung bleibt.
+
+### 4.83 Dust-Spalte der Item-Liste (`services/affixes.py`)
+
+Peter, 2026-12-27: "Wir könnten den Dustwert ja dann eigentlich auch für alle
+Items bestimmen und in der Itemliste aufnehmen, oder?" Uniques rechnet
+`dust_for` (§4.82). Bei magischen und seltenen Items zählt die Mindeststufe
+jedes Mods; die Formel steht auf poewiki.net (Tests von Kubuxu) und traf bei
+Rog alle vier verglichenen Items, auch eines mit Werkbank-Mod: Dort zählt die
+Stufe des Rezepts.
+
+**Die Mindeststufe nennt die API nicht.** Die Tier-Leitern (§4.53) helfen nur
+bei Mods mit einer Zeile, die allein auf ihr stehen. `Affixes.score_of` sucht
+deshalb alle Kombinationen aus Präfixen und Suffixen, die auf dieser Basis bei
+diesem Item-Level möglich sind und zusammen genau die Zeilen ergeben. Zuerst
+nur, was von selbst rollt; passt nichts, mit Essenzen und enthüllten Mods;
+zuletzt mit allem. Werkbank-Mods erkennt `explicitModsFlags`, welche es gibt
+und worauf, sagt RePoEs `crafting_bench_options`. Mods aus "Royale" fallen
+weg: Sie liegen nie auf normalen Items, ihre Werte überschneiden sich aber mit
+den echten und machten ein Viertel der Items mehrdeutig.
+
+**Nur was feststeht, wird gezeigt.** Führen mehrere Kombinationen zu
+verschiedenen Punkten, bleibt die Zelle leer. Eindeutig war der Dust
+(Ausrüstung, 2026-12-27) bei 80 % in SSF Ruthless, 76 % in SSF R Allflame,
+66 % in Covens, 50 % in Standard. Leer bleibt sie auch bei Einfluss,
+Eldritch-, synthetisierten und verdorbenen Implicits: Wie die bei seltenen
+Items zählen, ist nicht gemessen.
+
+**Zeit:** unter 1 ms je Item, gerechnet erst beim Malen oder Sortieren und
+gemerkt. Nach `_MAX_SCHRITTE` gibt die Suche auf. Gebaut wird `Affixes` im
+Worker mit den Tier-Leitern (0,1 s). Die Zahl steht ohne Tausendertrennzeichen
+da, sonst läse der Spaltenfilter "10,748" als 10,748.
 
 ## 5. UI-Konzept (Hauptfenster)
 

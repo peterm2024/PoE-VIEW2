@@ -9,6 +9,7 @@ der Character regelmäßig abgefragt werden." """
 from __future__ import annotations
 
 from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QMenu
 
 from poe_view import config
 from poe_view.api.models import Character, Item
@@ -293,6 +294,10 @@ def test_the_watchlist_counts_in_the_league_of_the_pinned_character(qapp, monkey
         assert [z.total for z in win.leveling.favourites.rows()] == [34]
         assert not win.leveling.favourites_league.isHidden()
         assert win.leveling.favourites_league.text() == "League: Covens"
+        # Aufgenommen wird in die gezeigte Liste, das Menü nennt ihre Liga.
+        menu = QMenu()
+        win._add_favourite_action(menu, _orbs(1)[0])
+        assert menu.actions()[0].text().endswith('"Orb of Alchemy" in Covens')
 
         win._current_league = "Covens"                 # oben dieselbe Liga
         win._update_favourites()
