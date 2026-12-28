@@ -267,7 +267,7 @@ def test_a_failing_picture_does_not_stop_kills(qapp, klick, monkeypatch) -> None
 
 def test_the_window_hands_the_check_to_its_button(qapp, klick, monkeypatch) -> None:
     """Ohne diese Verdrahtung fragte der Knopf nie."""
-    klick._go_session, klick._go_button, klick._kills_popup = True, None, None
+    klick._go_on, klick._go_button, klick._kills_popup = True, None, None
     klick._leveling_target, klick._campaign_done = lambda: "", lambda: set()
     klick._go_ready = lambda: False
     klick._the_go_button = lambda: main_window.MainWindow._the_go_button(klick)

@@ -13,9 +13,8 @@ sendet." Und dazu:
   Char jemals in den Karui Shores war, die sind erst nach dem Ende der
   Kampagne erreichbar". Gemerkt vom Hauptfenster
   (``MainWindow._note_campaign_done``).
-- **Je Sitzung bewusst einzuschalten** ("Ich will dass das eine bewusste
-  Entscheidung der jeweiligen Session bleibt"): in den Settings oder im
-  Gong-Fenster. Gespeichert wird nichts.
+- **Ab Werk aus**, einzuschalten in den Settings oder im Gong-Fenster. Bis
+  2026-12-28 galt das nur je Sitzung (``MainWindow._load_go_on``).
 - **Aussehen:** schwarzes Rechteck, hellgrün umrandet, fett und hellgrün
   "GO >>", so hoch wie der Delve-Ring.
 - **Weg, sobald die Maus sich bewusst bewegt:** mehr als ``WACKEL_PX`` vom

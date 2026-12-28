@@ -820,9 +820,7 @@ class MainWindow(QMainWindow):
         self._find_overlay = None           # §_show_good_find_overlay
         self._extra_items_at = float("-inf")        # §_request_items_for_extra
         self._auto_open = auto_open.AutoOpen()
-        # GO-Knopf für /kills (§go_button): je Sitzung bewusst einzuschalten,
-        # deshalb nicht in den Einstellungen gespeichert.
-        self._go_session = False
+        self._go_on = self._load_go_on()    # GO-Knopf für /kills (§go_button)
         self._go_button = None
         self._map_key = MapKey(self._on_map_key, self._map_key_wanted, self._on_status, self)
         self._map_note = None               # §_keep_map_mods
@@ -975,6 +973,8 @@ class MainWindow(QMainWindow):
         self.worker.start()
         schritt("Starting zone tracking…")
         self._apply_zone_watcher_config(*self._load_zone_watcher_config())
+        if self._go_on:
+            self._map_key.start(self._load_map_key())
 
         # Sekündliches Ticken der Countdown-Anzeige — und zugleich der
         # Herzschlag, an dem alle taktenden Modi hängen
@@ -6869,7 +6869,7 @@ class MainWindow(QMainWindow):
             return
         kills_reminder.play_gong()
         self._kills_reminder_popup().pop(zone_name, kills_reminder.target_screen(self.screen()),
-                                         go=self._go_session, **self._aqueduct_tick(serie))
+                                         go=self._go_on, **self._aqueduct_tick(serie))
         self._maybe_pop_go_button(area_id)
 
     def _aqueduct_tick(self, serie: str | None) -> dict:
@@ -6893,7 +6893,7 @@ class MainWindow(QMainWindow):
         if getattr(self, "_kills_popup", None) is None:
             self._kills_popup = kills_reminder.KillsReminder()
             self._kills_popup.speedrun_toggled.connect(self._on_speedrun_toggled)
-            self._kills_popup.go_toggled.connect(self._set_go_session)
+            self._kills_popup.go_toggled.connect(self._set_go_on)
         return self._kills_popup
 
     # --- GO-Knopf (§go_button) ------------------------------------------ #
@@ -6926,18 +6926,28 @@ class MainWindow(QMainWindow):
         self._settings().setValue(self._CAMPAIGN_DONE_KEY, json.dumps(alle))
         log.info("Kampagne abgeschlossen (Karui Shores): %s", ziel)
 
-    def _set_go_session(self, an: bool) -> None:
-        """Gilt ab dem nächsten Gong und nur bis zum Programmende. Die Taste
-        für Karten (§map_key) hängt an derselben Entscheidung."""
-        self._go_session = an
+    _GO_KEY = "kills/go"
+
+    def _load_go_on(self) -> bool:
+        """Ab Werk aus. Anfangs galt das Häkchen je Sitzung ("eine bewusste
+        Entscheidung der jeweiligen Session"); nach einem Neustart fehlte es
+        dann, und die Taste tat ohne Hinweis nichts. Peter, 2026-12-28:
+        "doch besser, sich den Zustand des Go-Häkchens zu merken"."""
+        return str(self._settings().value(self._GO_KEY, "")).lower() in ("true", "1")
+
+    def _set_go_on(self, an: bool) -> None:
+        """Gilt ab dem nächsten Gong und über das Programmende hinaus. Die
+        Taste für Karten (§map_key) hängt an derselben Entscheidung."""
+        self._go_on = an
+        self._settings().setValue(self._GO_KEY, "true" if an else "false")
         self._map_key.start(self._load_map_key() if an else "")
         if not an and self._go_button is not None:
             self._go_button.vanish()
 
     def _maybe_pop_go_button(self, area_id: str) -> None:
-        """Mit dem roten Gong-Fenster, wenn für diese Sitzung eingeschaltet,
+        """Mit dem roten Gong-Fenster, wenn eingeschaltet,
         das Spiel läuft und die Zone passt (§go_button.wanted)."""
-        if not self._go_session or kills_reminder.game_window_rect() is None:
+        if not self._go_on or kills_reminder.game_window_rect() is None:
             return
         ziel = self._leveling_target()
         if not go_button.wanted(area_id, bool(ziel) and ziel in self._campaign_done()):
@@ -7054,7 +7064,7 @@ class MainWindow(QMainWindow):
         self._kills_reminder_popup().pop(zone_name, kills_reminder.target_screen(self.screen()),
                                          series=serie,
                                          speedrun=self._speedrun_on(serie),
-                                         go=self._go_session)
+                                         go=self._go_on)
         beobachter = self._zone_watcher
         self._maybe_pop_go_button(beobachter.last_area_id if beobachter is not None else "")
 
@@ -8014,7 +8024,7 @@ class MainWindow(QMainWindow):
                                 update_check_enabled=self._load_update_check_enabled(),
                                 kills_reminder_enabled=self._load_kills_reminder_enabled(),
                                 find_overlay_enabled=self._load_find_overlay_enabled(),
-                                go_session=self._go_session, map_key=self._load_map_key(),
+                                go_on=self._go_on, map_key=self._load_map_key(),
                                 extras=self._extra_rows(),
                                 open_extras_folder=self._open_extras_folder,
                                 compact_window_enabled=self._load_compact_window_enabled(),
@@ -8033,7 +8043,7 @@ class MainWindow(QMainWindow):
             self._save_kills_reminder_enabled(dialog.result_kills_reminder_enabled())
             self._save_find_overlay_enabled(dialog.result_find_overlay_enabled())
             self._save_map_key(dialog.result_map_key())         # vor dem Einschalten
-            self._set_go_session(dialog.result_go_session())
+            self._set_go_on(dialog.result_go_on())
             self._apply_extras_enabled(dialog.result_extras_enabled())
             for key, an in dialog.result_extra_switches().items():
                 extras.set_switch(key, an)

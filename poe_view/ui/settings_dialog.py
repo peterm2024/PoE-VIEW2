@@ -77,7 +77,7 @@ class SettingsDialog(QDialog):
                 zone_watcher_enabled: bool, zone_watcher_path: str,
                 parent=None, *, update_check_enabled: bool = True,
                 kills_reminder_enabled: bool = False,
-                find_overlay_enabled: bool = True, go_session: bool = False,
+                find_overlay_enabled: bool = True, go_on: bool = False,
                 map_key: str = LEFT_OF_ONE,
                 extras: list[ExtraRow] | None = None,
                 open_extras_folder=None,
@@ -97,7 +97,7 @@ class SettingsDialog(QDialog):
         tabs.addTab(self._build_columns_tab(column_config), "Columns")
         tabs.addTab(self._build_zone_refresh_tab(zone_watcher_enabled, zone_watcher_path,
                                                  kills_reminder_enabled, find_overlay_enabled,
-                                                 go_session, map_key),
+                                                 go_on, map_key),
                     "Zone Refresh")
         tabs.addTab(self._build_updates_tab(update_check_enabled), "Updates")
         tabs.addTab(self._build_extras_tab(extras or []), "Extras")
@@ -285,7 +285,7 @@ class SettingsDialog(QDialog):
 
     def _build_zone_refresh_tab(self, enabled: bool, path: str, kills_reminder: bool = False,
                                 find_overlay: bool = True,
-                                go_session: bool = False,
+                                go_on: bool = False,
                                 map_key: str = LEFT_OF_ONE) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
@@ -328,19 +328,20 @@ class SettingsDialog(QDialog):
             "kills-log.csv)")
         self._kills_reminder_check.setChecked(kills_reminder)
         layout.addWidget(self._kills_reminder_check)
-        # GO-Knopf (§go_button): nur für diese Sitzung, nie gespeichert.
-        self._go_session_check = QCheckBox(
+        # GO-Knopf (§go_button).
+        self._go_check = QCheckBox(
             "With the gong, put a GO >> button under the mouse that sends /kills\n"
-            "(this session only — only in zones that still give experience)")
-        self._go_session_check.setChecked(go_session)
-        layout.addWidget(self._go_session_check)
+            "(in act zones only until your character has finished the campaign)")
+        self._go_check.setChecked(go_on)
+        layout.addWidget(self._go_check)
         # Die Taste dazu (§map_key). Gilt nur, solange GO an ist.
         self._map_key_combo = KeyCombo(map_key)
         self._map_key_combo.setToolTip(
             "Missed the button? In a map this key reads the map mods and sends /kills.\n"
-            "Works while GO >> is on for this session and Path of Exile is in front,\n"
-            "until both are read for that map; the game does not see the key then. It may be the same one as for the\n"
-            "Delve ring or Kingsmarch: in maps it belongs to this.")
+            "Works while GO >> is on and Path of Exile is in front,\n"
+            "until both are read for that map; the game does not see the key then.\n"
+            "It may be the same one as for the Delve ring or Kingsmarch:\n"
+            "in maps it belongs to this.")
         taste = QHBoxLayout()
         taste.setContentsMargins(22, 0, 0, 0)
         taste.addWidget(QLabel("Key that does the same anywhere in a map:"))
@@ -379,8 +380,8 @@ class SettingsDialog(QDialog):
     def result_kills_reminder_enabled(self) -> bool:
         return self._kills_reminder_check.isChecked()
 
-    def result_go_session(self) -> bool:
-        return self._go_session_check.isChecked()
+    def result_go_on(self) -> bool:
+        return self._go_check.isChecked()
 
     def result_map_key(self) -> str:
         return self._map_key_combo.key()

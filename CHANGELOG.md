@@ -25,7 +25,7 @@ nach [SemVer](https://semver.org/lang/de/).
   mit unserem Hotkey die Mods manuell holen und den /kills senden"). In
   einer Karte tut "^" dasselbe wie der Klick, bis Mods und `/kills` dort
   gelesen sind; danach gehört die Taste wieder dem Spiel. Gilt, solange GO
-  für die Sitzung an ist; wählbar unter Settings → Zone Refresh.
+  an ist; wählbar unter Settings → Zone Refresh.
 
 - **Extras zum Dazulegen** (Peter: "Ich möchte, dass PV die Basis ist …
   schlicht, ohne andere Tools", andere Tools soll jeder selbst hinzunehmen
@@ -150,6 +150,10 @@ nach [SemVer](https://semver.org/lang/de/).
   oben unter dem Kopf statt mittig mit einer Lücke darüber.
 
 ### Geändert
+
+- **GO bleibt eingeschaltet** (Peter: "doch besser, sich den Zustand des
+  Go-Häkchens zu merken"). Bisher galt das Häkchen nur bis zum Schließen,
+  danach tat auch die Taste für Karten nichts. Ab Werk bleibt es aus.
 
 - **Gong-Fenster und GO kommen sofort** (Peter: "dass ich die immer wieder
   vergesse und ich schon losrenne"). PoE-VIEW2 bemerkt einen Zonenwechsel

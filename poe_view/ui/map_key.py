@@ -8,7 +8,7 @@ ist ein Bild und ein Befehl, wie beim Klick (§go_button).
 **Wem die Taste gehört.** Ab Werk ist es dieselbe wie beim Ring von Delve
 und bei Kingsmarch ("^"). Windows gibt eine Taste nur einmal her, deshalb
 ist sie hier nur angemeldet, solange das Spiel vorn ist und ``wanted()`` es
-will (GO für diese Sitzung an, in einer Karte, bis dort Mods und ``/kills``
+will (GO an, in einer Karte, bis dort Mods und ``/kills``
 gelesen sind). Den Vorrang vor dem Ring
 meldet ``extras.reserve_key``: Er gibt sie darauf bei seinem nächsten Takt
 her, bis dahin schlägt die Anmeldung fehl und wird wiederholt.

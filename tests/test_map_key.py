@@ -210,8 +210,8 @@ def test_the_main_window_ties_the_key_to_go_and_to_maps(qapp) -> None:
         gestartet: list[str] = []
         win._map_key.start = gestartet.append
         win._save_map_key("key:0:117:F6")
-        win._set_go_session(True)
-        win._set_go_session(False)
+        win._set_go_on(True)
+        win._set_go_on(False)
         assert gestartet == ["key:0:117:F6", ""]
         assert win._map_key_wanted() is False                   # ohne Client.txt
         for area_id, soll in (("MapWorldsPort", True), ("HideoutSlum", False),

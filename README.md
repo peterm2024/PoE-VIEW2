@@ -583,14 +583,13 @@ chambers.
   be reminded in every chamber or node. Farming the **Blood Aqueduct**
   works the same way: one window in the first instance, then quiet until
   you enter another combat zone.
-  **GO >> button** (per session): tick it in the gong window or in
+  **GO >> button**: tick it in the gong window or in
   *Settings > Zone Refresh*, and from then on a green **GO >>** button
   appears under the mouse with each gong — one click sends `/kills` to
   the game. In act zones only until your character has finished the
   campaign — recognised by a visit to Karui Shores, the epilogue town —
   except the Blood Aqueduct; in maps and everything else always. Moving the mouse more than a few pixels
-  removes it. It is never remembered: each session is your own decision.
-  The click is yours and sends exactly one chat
+  removes it. The click is yours and sends exactly one chat
   command, as GGG's rules allow. In a map the same click also reads the
   **map mods** in the top right corner (English client, overlay map
   open) from one picture, which never leaves your computer; the Zones

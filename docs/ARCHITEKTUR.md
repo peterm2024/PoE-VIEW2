@@ -8628,9 +8628,12 @@ PoE sendet.“ Seine Vorgaben nach meinem ersten Vorschlag:
   `_on_zone_changed`), je Konto in `kills/campaign_done`. Ein Charakter,
   der vor dieser Fassung dort war, zählt ab seinem nächsten Besuch —
   bis dahin bekommt er auch in Akt-Zonen den Knopf, was nicht schadet.
-- **Je Sitzung bewusst** („Ich will dass das eine bewusste Entscheidung
-  der jeweiligen Session bleibt“): `MainWindow._go_session`, nie in
-  `ui-settings.ini`. Einzuschalten im Gong-Fenster (Häkchen, gilt ab dem
+- **Ab Werk aus, dann gemerkt** (`MainWindow._go_on`, `kills/go` in
+  `ui-settings.ini`). Bis 2026-12-28 galt das Häkchen nur je Sitzung („eine
+  bewusste Entscheidung der jeweiligen Session“). Nach einem Neustart
+  fehlte es, und die Taste für Karten tat ohne Hinweis nichts; Peter: „doch
+  besser, sich den Zustand zu merken“. Gesendet wird weiterhin nur auf
+  Klick oder Tastendruck. Einzuschalten im Gong-Fenster (Häkchen, gilt ab dem
   nächsten Gong; nicht im gelben Hinweis, dort entscheidet man ohnehin
   selbst) oder unter Settings → Zone Refresh.
 - **Aussehen:** schwarzes Rechteck, 3 px hellgrüner Rahmen, fett
@@ -8697,7 +8700,7 @@ hindurch.
 **Taste, wenn der Knopf verpasst ist** (`ui/map_key.py`, Peter,
 2026-12-28: „falls man den Go Button verpasst hat, mit unserem Hotkey die
 Mods manuell holen und den /kills senden“). Angemeldet nur in Karten, bei
-Spiel im Vordergrund und eingeschaltetem GO der Sitzung. Ab Werk „^“ wie
+Spiel im Vordergrund und eingeschaltetem GO. Ab Werk „^“ wie
 beim Delve-Ring und in Kingsmarch: `extras.reserve_key` meldet den Vorrang
 über dasselbe `key_wanted`, nach dem der Ring sich schon richtet, die
 Module blieben unverändert. Sind keine Mods zu sehen, erscheint die orange

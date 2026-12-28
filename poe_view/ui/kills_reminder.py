@@ -179,7 +179,7 @@ class KillsReminder(QWidget):
 
     # (Serie, an/aus) — das Häkchen "Speedrun" wurde umgestellt.
     speedrun_toggled = Signal(str, bool)
-    # Das Häkchen für den GO-Knopf dieser Sitzung (§go_button).
+    # Das Häkchen für den GO-Knopf (§go_button).
     go_toggled = Signal(bool)
 
     def __init__(self) -> None:
@@ -238,16 +238,15 @@ class KillsReminder(QWidget):
         self.speedrun_check.hide()
         self._serie: str | None = None
         aufbau.addWidget(self.speedrun_check)
-        # GO-Knopf (§go_button), nur für diese Sitzung: Peter will das "eine
-        # bewusste Entscheidung der jeweiligen Session" sein lassen.
-        self.go_check = QCheckBox("GO >> button under the mouse for /kills (this session)")
+        # GO-Knopf (§go_button).
+        self.go_check = QCheckBox("GO >> button under the mouse for /kills")
         self.go_check.setFont(zeile_schrift)
         self.go_check.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.go_check.setToolTip(
             "From the next combat zone on, a GO >> button appears under the mouse\n"
             "with the gong — one click sends /kills to the game. Only in zones that\n"
             "still give experience, and always in the Blood Aqueduct. Moving the\n"
-            "mouse away removes it. Not remembered: tick it again next session.")
+            "mouse away removes it.")
         self.go_check.toggled.connect(self.go_toggled)
         self.go_check.hide()
         aufbau.addWidget(self.go_check)
@@ -294,7 +293,7 @@ class KillsReminder(QWidget):
         oder das Blood Aqueduct selbst (§zone_catalog.series_of). Dann steht das Häkchen "Speedrun" da,
         vorbelegt mit ``speedrun``.
 
-        ``go``: Stand des GO-Knopfs dieser Sitzung (§go_button); ``None``
+        ``go``: Stand des GO-Knopfs (§go_button); ``None``
         blendet das Häkchen aus (gelber Hinweis: dort entscheidet man
         selbst, ob gezählt wird)."""
         self._serie = None

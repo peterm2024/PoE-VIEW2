@@ -2,7 +2,7 @@
 
 Peter, 2026-12-21: "...einen grünen Button 'Go' unter dem Mauscursor
 platzieren, welcher das kills an PoE sendet" — nur solange die Zone XP
-bringt (und im Blood Aqueduct), je Sitzung bewusst einzuschalten, weg,
+bringt (und im Blood Aqueduct), ab Werk aus, weg,
 sobald die Maus mehr als ein Zittern weit wandert."""
 
 from __future__ import annotations
@@ -245,7 +245,7 @@ def test_it_reads_go(knopf) -> None:
 
 # --- Im Gong-Fenster und im Hauptfenster ------------------------------------------------
 
-def test_the_gong_window_offers_it_for_this_session(qapp) -> None:
+def test_the_gong_window_offers_it(qapp) -> None:
     fenster = kills_reminder.KillsReminder()
     try:
         gemeldet: list[bool] = []
@@ -270,7 +270,7 @@ def _hauptfenster(monkeypatch):
     gesendet: list[bool] = []
     monkeypatch.setattr("poe_view.ui.main_window.send_kills",
                         lambda: gesendet.append(True) or "")
-    win._kills_reminder_popup().pop("The Coast", go=win._go_session)
+    win._kills_reminder_popup().pop("The Coast", go=win._go_on)
     return win, gesendet
 
 
@@ -282,7 +282,9 @@ def _zu(win) -> None:
     win.close()
 
 
-def test_off_until_switched_on_in_this_session(qapp, monkeypatch) -> None:
+def test_off_until_switched_on_and_then_remembered(qapp, monkeypatch) -> None:
+    """Peter, 2026-12-28: "doch besser, sich den Zustand des Go-Häkchens zu
+    merken". Mit ihm läuft auch die Taste für Karten wieder an."""
     win, _ = _hauptfenster(monkeypatch)
     try:
         win._maybe_pop_go_button("1_1_2")
@@ -294,16 +296,24 @@ def test_off_until_switched_on_in_this_session(qapp, monkeypatch) -> None:
         _zu(win)
     neu, _ = _hauptfenster(monkeypatch)
     try:
-        assert neu._go_session is False                   # nächste Sitzung: wieder aus
+        assert neu._go_on and neu._map_key._takt.isActive() and neu._map_key._key == "^"
+        neu._maybe_pop_go_button("1_1_2")
+        assert neu._go_button.isVisible()
+        neu._set_go_on(False)
     finally:
         _zu(neu)
+    aus, _ = _hauptfenster(monkeypatch)
+    try:
+        assert not aus._go_on and not aus._map_key._takt.isActive()
+    finally:
+        _zu(aus)
 
 
 def test_after_karui_shores_act_zones_get_no_button(qapp, monkeypatch) -> None:
     win, _ = _hauptfenster(monkeypatch)
     try:
         win._current_character_name = "WitchOfPeter"
-        win._set_go_session(True)
+        win._set_go_on(True)
         win._maybe_pop_go_button("2_10_1")
         assert win._go_button.isVisible()                    # noch in der Kampagne
         win._go_button.vanish()
@@ -333,7 +343,7 @@ def test_the_campaign_is_remembered_per_character(qapp, monkeypatch) -> None:
     try:
         assert neu._campaign_done() == {"WitchOfPeter"}
         neu._current_character_name = "Demo Ranger"
-        neu._set_go_session(True)
+        neu._set_go_on(True)
         neu._maybe_pop_go_button("2_10_1")
         assert neu._go_button.isVisible()                    # Demo Ranger: noch Kampagne
     finally:
@@ -369,7 +379,7 @@ def test_no_button_without_a_running_game(qapp, monkeypatch) -> None:
     win, _ = _hauptfenster(monkeypatch)
     monkeypatch.setattr(kills_reminder, "game_window_rect", lambda: None)
     try:
-        win._set_go_session(True)
+        win._set_go_on(True)
         win._maybe_pop_go_button("1_1_2")
         assert win._go_button is None
     finally:
@@ -379,7 +389,7 @@ def test_no_button_without_a_running_game(qapp, monkeypatch) -> None:
 def test_the_click_sends_kills_to_the_game(qapp, monkeypatch) -> None:
     win, gesendet = _hauptfenster(monkeypatch)
     try:
-        win._set_go_session(True)
+        win._set_go_on(True)
         win._maybe_pop_go_button("1_1_2")
         QTest.mouseClick(win._go_button, Qt.MouseButton.LeftButton)
         assert gesendet == [True]
@@ -391,18 +401,18 @@ def test_the_click_sends_kills_to_the_game(qapp, monkeypatch) -> None:
 def test_switching_it_off_removes_a_shown_button(qapp, monkeypatch) -> None:
     win, _ = _hauptfenster(monkeypatch)
     try:
-        win._set_go_session(True)
+        win._set_go_on(True)
         win._maybe_pop_go_button("1_1_2")
-        win._set_go_session(False)
+        win._set_go_on(False)
         assert not win._go_button.isVisible()
     finally:
         _zu(win)
 
 
-def test_the_settings_dialog_offers_it_for_this_session(qapp) -> None:
+def test_the_settings_dialog_offers_it(qapp) -> None:
     from poe_view.ui.settings_dialog import SettingsDialog
-    dialog = SettingsDialog([], [], False, "", go_session=True)
-    assert dialog.result_go_session()
-    dialog._go_session_check.setChecked(False)
-    assert not dialog.result_go_session()
+    dialog = SettingsDialog([], [], False, "", go_on=True)
+    assert dialog.result_go_on()
+    dialog._go_check.setChecked(False)
+    assert not dialog.result_go_on()
     dialog.deleteLater()
