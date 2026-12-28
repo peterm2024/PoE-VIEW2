@@ -201,9 +201,10 @@ def klick(monkeypatch):
         bilder=[], danach=[], status=[], mods=["A", "B"],
         _zone_watcher=SimpleNamespace(last_area_id="MapWorldsPort", last_area_level=83,
                                       last_area_seed="77"),
-        _last_zone_name="Port", _account_name="TestAccount#1234", _client_log_path="Client.txt",
+        hinweise=[], _last_zone_name="Port", _account_name="TestAccount#1234", _client_log_path="Client.txt",
         _league_lookup=lambda _pfad: (lambda _zeit: COVENS))
     fenster._on_status = fenster.status.append
+    fenster._map_note = SimpleNamespace(pop=fenster.hinweise.append)
     fenster._keep_map_mods = lambda k: main_window.MainWindow._keep_map_mods(fenster, k)
 
     def aufnahme(bereich):
@@ -225,7 +226,9 @@ def test_one_click_takes_one_picture_and_keeps_the_mods(qapp, klick) -> None:
     assert len(klick.bilder) == 1
     klick._zone_watcher.last_area_id = "HideoutSlum"        # inzwischen woanders
     speichern, = klick.danach
+    assert klick.hinweise == []
     speichern()
+    assert klick.hinweise == [2]
     gelesen, = map_mods.load(map_mods.path("TestAccount#1234"))
     assert (gelesen.area_id, gelesen.zone, gelesen.level, gelesen.seed, gelesen.league,
             gelesen.mods) == ("MapWorldsPort", "Port", 83, "77", COVENS, ["A", "B"])

@@ -594,7 +594,8 @@ chambers.
   command, as GGG's rules allow. In a map the same click also reads the
   **map mods** in the top right corner (English client, overlay map
   open) from one picture, which never leaves your computer; the Zones
-  window shows them in that map's tooltip and in the CSV export. If none
+  window shows them in that map's tooltip and in the CSV export. A small
+  "✓ 10 map mods" under the mouse confirms the reading. If none
   are visible, the button turns orange and asks before sending `/kills`.
   **Missed it?** While GO is on, a key (left of `1` by default, your choice
   in the settings) does the same anywhere in a map, until both are read.

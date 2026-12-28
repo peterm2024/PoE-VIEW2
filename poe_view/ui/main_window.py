@@ -77,6 +77,7 @@ from poe_view.ui import kills_reminder
 from poe_view.ui.game_capture import LEFT_OF_ONE, game_is_foreground, grab_game_window
 from poe_view.ui.game_command import send_kills
 from poe_view.ui.map_key import MapKey
+from poe_view.ui.map_note import MapNote
 from poe_view.ui.zone_table import ZoneTableDialog
 from poe_view.ui.column_filter import PLACEHOLDER, FilterBar, FilterHeader
 from poe_view.ui.offline_bar import OfflineBar
@@ -824,6 +825,7 @@ class MainWindow(QMainWindow):
         self._go_session = False
         self._go_button = None
         self._map_key = MapKey(self._on_map_key, self._map_key_wanted, self._on_status, self)
+        self._map_note = None               # §_keep_map_mods
         self._zone_table_timer = QTimer(self)       # §_zone_table_due
         self._zone_table_timer.setSingleShot(True)
         self._zone_table_timer.setInterval(300)
@@ -7023,6 +7025,10 @@ class MainWindow(QMainWindow):
                 log.info("Karten-Mods gelesen: %s, %d Zeilen", karte.zone, zahl)
                 self._on_status(f"Map mods read: {zahl} {'line' if zahl == 1 else 'lines'} "
                                 f"for {karte.zone}")
+                if game_is_foreground():
+                    if self._map_note is None:
+                        self._map_note = MapNote()
+                    self._map_note.pop(zahl)
         except Exception:  # noqa: BLE001 — eine Zugabe, nie ein Hindernis
             log.exception("Karten-Mods: Speichern fehlgeschlagen")
 
@@ -9033,6 +9039,8 @@ class MainWindow(QMainWindow):
         self._map_key.stop()            # gibt die Taste an Windows zurück
         if self._go_button is not None:
             self._go_button.close()
+        if self._map_note is not None:
+            self._map_note.close()
         # Ein offenes Zonen-Fenster geht mit dem Hauptfenster zu, ohne
         # ``finished`` zu senden — sein Stand wird deshalb hier gesichert.
         zonen = getattr(self, "_zone_table_dialog", None)

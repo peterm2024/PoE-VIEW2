@@ -187,6 +187,7 @@ PoE-VIEW2/
 │       ├── zone_table.py       # Zonen-Tabelle (§4.56.2)
 │       ├── kills_reminder.py   # Gong und Fenster für /kills (§4.59)
 │       ├── go_button.py        # GO-Knopf für /kills unter der Maus (§4.59.1)
+│       ├── map_note.py         # „✓ 10 map mods“ nach dem Lesen (§4.59.1)
 │       ├── game_capture.py     # Bild des Spielfensters, globale Taste (§4.73)
 │       ├── game_command.py     # /kills ans Spiel, nach einem Klick (§4.73)
 │       ├── settings_dialog.py  # Settings-Dialog
@@ -8686,6 +8687,12 @@ verbietet GGGs Regel (ein Bild je Druck). Eine weiße Karte löst die Frage
 nicht aus: Sie zeigt den Quantity-Bonus des Atlas (1 % je vier
 Bonusziele, bei Peter 16 % mit 64). Nur wer noch keine vier hat, klickt
 dort zweimal.
+
+**Bestätigung** (`ui/map_note.py`, Peter, 2026-12-28: „eine kurze dezente
+Bestätigung dass die Mods gelesen wurden“): „✓ 10 map mods“ knapp unter der
+Maus, eine Sekunde, dann ausgeblendet. Erst nach dem Speichern, also rund
+0,3 s nach dem Klick; schlägt es fehl, erscheint nichts. Klicks gehen
+hindurch.
 
 **Taste, wenn der Knopf verpasst ist** (`ui/map_key.py`, Peter,
 2026-12-28: „falls man den Go Button verpasst hat, mit unserem Hotkey die
