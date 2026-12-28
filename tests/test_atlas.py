@@ -23,6 +23,7 @@ _NAME_COL = COLUMNS.index("Zone")
 _ATLAS_COL = COLUMNS.index("Atlas")
 _VISITS_COL = COLUMNS.index("Visits")
 _TIER_COL = COLUMNS.index("Tier")
+_PLAYED_COL = COLUMNS.index("Played at")
 
 COVENS = "Covens"
 SSF = "SSF Covens"
@@ -262,6 +263,53 @@ def test_ruthless_leagues_get_no_tier_from_the_list() -> None:
     assert atlas.tier_of("Wasteland", None) is None
 
 
+def _pen(liga: str, level: int = 79) -> list[ZoneRecord]:
+    pen = ZoneRecord(area_id="MapWorldsPen", name="Pen", category=MAP, leagues={
+        liga: LeagueStats(by_level={level: LevelStats(visits=1, seconds=291.0)})})
+    return atlas.annotate([pen], [_punkt("Pen")], lambda _z: liga)
+
+
+def test_the_tier_is_the_maps_own_and_played_at_the_one_you_ran() -> None:
+    """Peter, 2026-12-28: "Mir ist gerade aufgefallen, dass Pen als T12
+    Map zählt, obwohl es eine T11 Map ist" — sein Pen lief auf Level 79.
+    Gefiltert und sortiert wird jede Spalte nach ihrer eigenen Zahl."""
+    model = ZoneTreeModel(_pen(COVENS), league=COVENS)
+    zeile = _zeile_von(model, "Pen")
+    assert model.display_text(zeile, _TIER_COL) == "11"
+    assert model.display_text(zeile, _PLAYED_COL) == "12"
+    assert model.data(model.index(zeile, _TIER_COL), NUMERIC_SORT_ROLE) == 11
+    assert model.data(model.index(zeile, _PLAYED_COL), NUMERIC_SORT_ROLE) == 12
+    offen = _zeile_von(model, "Wasteland")
+    assert model.display_text(offen, _PLAYED_COL) == ""
+    assert model.data(model.index(offen, _PLAYED_COL), NUMERIC_SORT_ROLE) == -1
+
+
+def test_without_a_list_the_tier_stays_the_played_one() -> None:
+    """Ruthless und ältere Ligen: Die Kartenliste ist die des laufenden
+    Atlas und gälte dort nicht."""
+    ruthless = "SSF R Covens"
+    model = ZoneTreeModel(_pen(ruthless), league=ruthless)
+    zeile = _zeile_von(model, "Pen")
+    assert (model.display_text(zeile, _TIER_COL),
+            model.display_text(zeile, _PLAYED_COL)) == ("12", "12")
+
+    alt = _pen(COVENS)
+    alt[0].leagues["Allflame"] = LeagueStats(by_level={70: LevelStats(visits=1)})
+    model = ZoneTreeModel(alt, league="Allflame")
+    assert model.display_text(0, _TIER_COL) == "3"
+    model.set_league(None)
+    assert model.display_text(0, _TIER_COL) == "3–12"
+
+
+def test_the_csv_has_both_tiers(tmp_path) -> None:
+    ziel = tmp_path / "zonen.csv"
+    export_zones(str(ziel), _pen(COVENS), league=COVENS)
+    with open(ziel, encoding="utf-8-sig", newline="") as datei:
+        zeilen = list(csv.DictReader(datei, delimiter=";"))
+    pen = next(z for z in zeilen if z["Zone"] == "Pen")
+    assert (pen["Tier"], pen["Played at"], pen["Monster level"]) == ("11", "12", "79")
+
+
 def test_the_count_leaves_placeholders_out_and_shows_the_atlas(qapp) -> None:
     dialog = ZoneTableDialog(_tabelle(), league=COVENS)
     try:
@@ -290,12 +338,12 @@ def test_placeholders_stay_out_of_the_all_leagues_view(qapp) -> None:
         dialog.deleteLater()
 
 
-def test_the_csv_carries_the_atlas_as_its_last_column(tmp_path) -> None:
+def test_the_csv_keeps_its_old_columns_in_place(tmp_path) -> None:
     ziel = tmp_path / "zonen.csv"
     export_zones(str(ziel), _tabelle(), league=COVENS)
     with open(ziel, encoding="utf-8-sig", newline="") as datei:
         zeilen = list(csv.reader(datei, delimiter=";"))
-    assert zeilen[0][-1] == "Atlas"
-    stand = {z[2]: z[-1] for z in zeilen[1:]}
+    assert zeilen[0][-3:] == ["Atlas", "Played at", "Last map mods"]
+    stand = {z[2]: z[-3] for z in zeilen[1:]}
     # Platzhalter haben keine Stufe und damit keine CSV-Zeile.
     assert stand == {"Academy": "done", "Colonnade": "open", "Backstreet Hideout": ""}

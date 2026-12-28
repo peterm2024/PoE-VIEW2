@@ -591,7 +591,10 @@ chambers.
   except the Blood Aqueduct; in maps and everything else always. Moving the mouse more than a few pixels
   removes it. It is never remembered: each session is your own decision.
   The click is yours and sends exactly one chat
-  command, as GGG's rules allow.
+  command, as GGG's rules allow. In a map the same click also reads the
+  **map mods** in the top right corner (English client, overlay map
+  open) from one picture, which never leaves your computer; the Zones
+  window shows them in that map's tooltip and in the CSV export.
 - **Offline mode**: during GGG maintenance or a lost connection, the
   app shows the last known state from the cache, clearly marked as such
   (📴), with a red bar above the item list that says since when GGG has
@@ -679,8 +682,8 @@ it reads Path of Exile's own `Client.txt`.
   atlas point. The points are stored with their league, so they outlast
   the season and the game truncating its log.
   **Expand a zone** to see one row per monster level, each with its own
-  visits, deaths and average time. A zone does not have a tier — a visit
-  does: maps are numbered items ("Map (Tier 4)") that send you to a map
+  visits, deaths and average time. **Tier** is the map's own tier on this
+  season's atlas, **Played at** the one you were there on: maps are numbered items ("Map (Tier 4)") that send you to a map
   of that tier *or lower*, so the same zone shows up at several levels,
   and averaging across them mixes a tier 1 run with a tier 9 one.
   **Separated by league**, because the atlas is rebuilt every season

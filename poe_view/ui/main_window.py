@@ -44,8 +44,8 @@ from poe_view.services.experience import (death_loss, experience_multiplier, pen
 from poe_view.services.instance_lock import InstanceLock
 from poe_view.services import (find_wishes, good_finds, item_compare, pob_import,
                                priority_score, slot_priorities)
-from poe_view.services import (kills_log, passive_tree, tree_history, update_check,
-                               zone_loot_log)
+from poe_view.services import (kills_log, map_mods, passive_tree, text_recognition,
+                               tree_history, update_check, zone_loot_log)
 from poe_view.services.zone_watcher import (ZoneWatcher, atlas_points, deaths_since,
                                               is_rest_area,
                                               resolve_client_log_path, zone_stays)
@@ -74,6 +74,7 @@ from poe_view.ui.mod_album import ModAlbumDialog
 from poe_view.ui.window_memory import save_open_windows
 from poe_view.ui.xp_graph import GRAPH_SPAN_S, XpPoint, pace_for_next_level
 from poe_view.ui import kills_reminder
+from poe_view.ui.game_capture import game_is_foreground, grab_game_window
 from poe_view.ui.game_command import send_kills
 from poe_view.ui.zone_table import ZoneTableDialog
 from poe_view.ui.column_filter import PLACEHOLDER, FilterBar, FilterHeader
@@ -6930,10 +6931,59 @@ class MainWindow(QMainWindow):
             return
         if self._go_button is None:
             self._go_button = go_button.GoButton(
-                send_kills,
+                self._go_pressed,
                 lambda: self._kills_popup is not None and self._kills_popup.isVisible(),
                 lambda grund: self._on_status(f"/kills not sent: {grund}"))
         self._go_button.pop()
+
+    def _go_pressed(self) -> str:
+        """Ein Klick: erst das Bild mit den Karten-Mods (§map_mods), dann
+        ``/kills``. In dieser Reihenfolge, weil der Befehl den Chat öffnet.
+        Gelesen wird erst nach dem Loslassen: Die Texterkennung braucht
+        rund 0,1 s, und so lange bliebe der Klick hängen."""
+        try:
+            self._grab_map_mods()
+        except Exception:  # noqa: BLE001 — das Bild darf /kills nicht verhindern
+            log.exception("Karten-Mods: Aufnahme fehlgeschlagen")
+        return send_kills()
+
+    def _grab_map_mods(self) -> None:
+        beobachter = self._zone_watcher
+        if (beobachter is None or not text_recognition.available()
+                or zone_catalog.categorise(beobachter.last_area_id) != zone_catalog.MAP
+                or not game_is_foreground()):
+            return
+        hoehen: list[int] = []
+
+        def teil(breite: int, hoehe: int):
+            hoehen.append(hoehe)
+            return map_mods.area(breite, hoehe)
+
+        bild = grab_game_window(teil)
+        if bild is None:
+            return
+        # Der Stand VON JETZT: Bis gelesen ist, kann die Zone gewechselt haben.
+        karte = map_mods.Reading(
+            datetime.now().isoformat(timespec="seconds"), beobachter.last_area_id,
+            self._last_zone_name or "", beobachter.last_area_level or 0,
+            beobachter.last_area_seed, "")
+        QTimer.singleShot(300, lambda: self._read_map_mods(bild, hoehen[0], karte))
+
+    def _read_map_mods(self, bild, hoehe: int, karte: map_mods.Reading) -> None:
+        try:
+            karte.mods = map_mods.read(bild, hoehe)
+            if not karte.mods:
+                self._on_status("No map mods on the screen. They show while the "
+                                "overlay map is open.")
+                return
+            if self._client_log_path is not None:
+                karte.league = self._league_lookup(self._client_log_path)(
+                    datetime.fromisoformat(karte.at)) or ""
+            if map_mods.remember(map_mods.path(self._account_name or ""), karte):
+                log.info("Karten-Mods gelesen: %s, %d Zeilen", karte.zone, len(karte.mods))
+                self._on_status(f"Map mods read: {len(karte.mods)} lines for {karte.zone}")
+        except Exception:  # noqa: BLE001 — eine Zugabe, nie ein Hindernis
+            log.exception("Karten-Mods: Lesen fehlgeschlagen")
 
     def _on_speedrun_toggled(self, serie: str, an: bool) -> None:
         if getattr(self, "_kills_speedrun", None) is None:
@@ -7793,6 +7843,8 @@ class MainWindow(QMainWindow):
                 lambda zeit: liga_je.get(zeit) or liga_von(zeit))
         except Exception:  # noqa: BLE001 — der Atlas darf die Tabelle nicht verhindern
             log.exception("Atlas-Stand nicht ermittelbar")
+        map_mods.annotate(liste, map_mods.load(map_mods.path(self._account_name or "")) or [],
+                          liga_von)
         return liste
 
     def _atlas_points(self, liga_von=None) -> list[atlas.AtlasPoint]:

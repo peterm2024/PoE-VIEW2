@@ -159,7 +159,11 @@ because characters move to the permanent league once a season ends.</p>
 level seen, the experience your character still gets there, the XP and
 kill rates with how long they were measured, and the total time. Hover
 over a column header to read what the column means.</p>
-<p><b>Tier</b>, <b>Deaths</b> and <b>Avg. time</b> come from the same
+<p><b>Tier</b> is the map's own tier on this season's atlas, <b>Played
+at</b> the tier you were there on (monster level minus 67) — a Pen, tier
+11, opened at monster level 79 reads 11 and 12. For Ruthless and older
+leagues that list does not apply, so <b>Tier</b> repeats the played one.</p>
+<p><b>Deaths</b> and <b>Avg. time</b> come from the same
 log. <b>Monsters</b> counts the monsters killed per visit from the answers
 to <code>/kills</code>: two readings with exactly one map in between give
 a pace, and the pace times the average visit gives the number. Readings
@@ -346,6 +350,11 @@ follows (pinned or shown) enters Karui Shores, the epilogue town —
 except in the Blood Aqueduct; in maps and all other areas always. A small jitter while clicking is fine; moving the
 mouse away removes it. It is not remembered: next session, tick it
 again.</p>
+<p><b>Map mods:</b> in a map, the same click also takes one picture of the
+top right corner of the game and reads the map's mods from it, if they
+are on the screen — the game shows them while the overlay map is open.
+The Zones window then lists them in the tooltip of that map. The picture
+is read on your computer and not kept. English client only.</p>
 <p><b>Labyrinth and Delve speedruns:</b> in the Aspirants' Plaza and at
 the base of the Azurite Mine the reminder comes once, with a
 <b>Speedrun</b> tick. While it is ticked, the chambers and nodes stay

@@ -436,6 +436,8 @@ class ZoneRecord:
     # für eine Atlas-Karte, die in der Liga nie betreten wurde.
     atlas: dict[str, str] = field(default_factory=dict)
     placeholder: bool = False
+    # Ebenso: Liga → abgelesene Karten-Mods, jüngste zuerst (§map_mods).
+    map_mods: dict[str, list] = field(default_factory=dict)
 
     def stats(self, league: str | None) -> LeagueStats:
         """Die Zahlen einer Liga, oder — mit ``None`` — aller zusammen.

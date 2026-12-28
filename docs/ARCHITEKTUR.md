@@ -8649,6 +8649,25 @@ PoE sendet.“ Seine Vorgaben nach meinem ersten Vorschlag:
   (ggg-api.md). Der Knopf erscheint dort, wo die Maus steht; PoE-VIEW2
   bewegt sie nie. Ohne Spielfenster erscheint er nicht.
 
+**In einer Karte liest derselbe Klick die Mods** (`services/map_mods.py`,
+Peter, 2026-12-28: „Wenn die Map dann die Infos rechts oben anzeigt,
+können wir das zur Zone-Info hinzufügen“). `MainWindow._go_pressed` nimmt
+erst das Bild auf und schickt dann `/kills`, weil der Befehl den Chat
+öffnet; gelesen wird 300 ms später, damit der Klick nicht an der
+Texterkennung hängt. Die Mod-Zeilen enden 7 bis 9 Pixel vor dem rechten
+Rand (bei 1440 Zeilen) und folgen im Abstand von 27; die Gebietsinfo
+darüber endet bei 21, Item-Schilder bei 0, 4 und 11. Von der Zeile
+„increased Quantity of Items found“ geht es nach oben und unten, bis der
+Abstand nicht mehr passt. In Originalgröße las Windows einmal
+„M2WlNCREASED“ statt „12% increased“, in doppelter alles richtig (zwei
+Bilder, elf Zeilen, auch auf 1080 und 2160 Zeilen umgerechnet).
+
+Aufgehoben wird je Durchgang (Gebiet und Seed) in `map-mods-<Konto>.json`,
+mit der Liga von jetzt: Nach der Season ließe sie sich nicht mehr
+bestimmen (§4.80). Gezeigt wird die jüngste Ablesung im Tooltip der
+Zonen-Tabelle, je Liga und Stufe, und in der CSV. Tests in
+`tests/test_map_mods.py`.
+
 Bewusst in Kauf genommen (mit Peter besprochen): In einer neuen Map
 klickt man fast sofort zum Laufen, der erste Klick trifft dann „GO >>“
 statt den Boden — die Figur bleibt bei diesem einen Klick stehen, und
@@ -10835,7 +10854,18 @@ lieber keine Zahl als eine falsche. Nur die Stufe, kein Monsterlevel
 und keine XP-Tönung: Die übrigen Spalten bleiben gemessenen Werten
 vorbehalten.
 
-Die CSV bekommt "Atlas" als **letzte** Spalte, damit bestehende
+**Zwei Stufen, zwei Spalten** (Peter, 2026-12-28: „Mir ist gerade
+aufgefallen, dass Pen als T12 Map zählt, obwohl es eine T11 Map ist“).
+Sein Pen lief laut Client.txt auf Level 79; 99 der 100 Covens-Karten
+seines Katalogs lagen genau auf ihrer Atlas-Stufe, nur Pen eine darüber.
+„Tier“ ist jetzt die Stufe aus `atlas.TIERS`, „Played at“ die gespielte.
+Die Liste gilt nur für Ligen mit Atlas-Stand (`ZoneRecord.atlas`) und
+nicht für Ruthless; sonst zeigt „Tier“ ebenfalls die gespielte Stufe,
+damit sich die Spalte überall filtern lässt. Kindzeilen tragen nur
+„Played at“.
+
+Die CSV bekam "Atlas" ganz hinten, ebenso später "Played at" und "Last
+map mods", damit bestehende
 Auswertungen ihre Spalten an derselben Stelle finden; Platzhalter haben
 keine Stufe und damit keine CSV-Zeile.
 

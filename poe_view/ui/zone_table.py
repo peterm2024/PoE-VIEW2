@@ -48,7 +48,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFileDialog, QH
                                QMessageBox, QPushButton, QTreeView,
                                QVBoxLayout, QWidget)
 
-from poe_view.services import atlas
+from poe_view.services import atlas, map_mods
 from poe_view.services.csv_export import sanitize_filename
 from poe_view.ui.column_filter import (PLACEHOLDER, FilterBar, FilterHeader,
                                        expression_matches)
@@ -109,17 +109,30 @@ def _league_choices(records: list[ZoneRecord]) -> list[str]:
 # oder "open" (§services/atlas); die Karten, die in der Liga nie betreten
 # wurden, stehen als gedimmte Zeilen dabei — "die geholten Zones als
 # dunkelgraue Zeilen bereits unter Map in der Tabelle anzeigen".
-COLUMNS = ("Group", "Zone", "Atlas", "Tier", "Monster Level", "XP %", "Visits",
+#
+# "Tier" ist die Stufe der Karte auf dem Atlas, "Played at" die Stufe, auf
+# der man dort war (Monsterlevel − 67). Anlass (Peter, 2026-12-28): "Mir
+# ist gerade aufgefallen, dass Pen als T12 Map zählt, obwohl es eine T11
+# Map ist" — sein Pen lief auf Level 79. Dann: "Tier-Spalte umbauen und
+# zusätzliche Spalte "Played at" einfügen, dann haben wir beides sichtbar
+# und können vernünftig filtern" (§_tier_text).
+COLUMNS = ("Group", "Zone", "Atlas", "Tier", "Played at", "Monster Level", "XP %", "Visits",
            "Entries", "Deaths", "Monsters", "XP/h", "Avg. time", "Last seen", "Area id")
-(_GROUP_COL, _NAME_COL, _ATLAS_COL, _TIER_COL, _LEVEL_COL, _SHARE_COL, _VISITS_COL,
- _ENTRIES_COL, _DEATHS_COL, _MONSTERS_COL, _XP_COL, _TIME_COL, _SEEN_COL,
- _ID_COL) = range(14)
+(_GROUP_COL, _NAME_COL, _ATLAS_COL, _TIER_COL, _PLAYED_COL, _LEVEL_COL, _SHARE_COL,
+ _VISITS_COL, _ENTRIES_COL, _DEATHS_COL, _MONSTERS_COL, _XP_COL, _TIME_COL, _SEEN_COL,
+ _ID_COL) = range(15)
 
 _HEADER_TOOLTIPS = {
     _ATLAS_COL: "Maps of this season's atlas: \"done\" once the map gave you an "
                 "atlas point,\n\"open\" otherwise. Grey rows are atlas maps you "
                 "have not entered in this league.\nRead from Client.txt; shown "
                 "for leagues with at least one atlas point.",
+    _TIER_COL: "The map's own tier on this season's atlas.\nFor Ruthless and "
+               "older leagues that list does not apply: there it is the\ntier "
+               "you played at.",
+    _PLAYED_COL: "The tier you actually played there: monster level minus 67.\n"
+                 "Higher than \"Tier\" when the area was a level or more above "
+                 "the map's own,\nfor example opened with a higher map.",
     _VISITS_COL: "Separate runs. Going back into the same map — after a "
                  "vendor trip or a death —\nis still the same visit. "
                  "Hideouts and towns count every entry.",
@@ -412,14 +425,28 @@ class ZoneTreeModel(QAbstractItemModel):
                 if level is not None
                 else self._zone_data(record, index.column(), role))
 
+    def _atlas_tier(self, record: ZoneRecord) -> int | None:
+        """Die feste Stufe der Karte. Die Liste gilt nur für den laufenden
+        Atlas; welche Ligen das sind, sagt der Atlas-Stand, den
+        ``atlas.annotate`` je Liga einträgt."""
+        if self._league is None or self._league not in record.atlas:
+            return None
+        return atlas.tier_of(record.name, self._league)
+
+    def _tier_text(self, record: ZoneRecord) -> str:
+        """Ohne feste Stufe (Ruthless, ältere Ligen, alle zusammen) die
+        gespielte: Eine leere Spalte ließe sich dort nicht filtern."""
+        fest = self._atlas_tier(record)
+        return str(fest) if fest else record.tier_text(self._league)
+
     def _zone_data(self, record: ZoneRecord, col: int, role):
         """Die zusammengefasste Zeile eines Gebiets."""
         if record.placeholder:
             return self._placeholder_data(record, col, role)
         zahlen = record.stats(self._league)
-        tier = record.tier_text(self._league)
         if role == Qt.ItemDataRole.DisplayRole:
-            return (record.category, record.name or "–", self._atlas_text(record), tier,
+            return (record.category, record.name or "–", self._atlas_text(record),
+                    self._tier_text(record), record.tier_text(self._league),
                     record.level_text(self._league),
                     _share_text(self._share(record, self._best_level(record))),
                     str(zahlen.visits), str(zahlen.entries),
@@ -434,6 +461,8 @@ class ZoneTreeModel(QAbstractItemModel):
             # Leere Zellen ganz nach unten statt vorne: Eine Karte ohne
             # Tier ist keine Karte mit Tier 0.
             if col == _TIER_COL:
+                return self._atlas_tier(record) or record.tier(self._league) or -1
+            if col == _PLAYED_COL:
                 return record.tier(self._league) or -1
             if col == _LEVEL_COL:
                 return record.max_level(self._league)
@@ -498,8 +527,16 @@ class ZoneTreeModel(QAbstractItemModel):
             return self._atlas_tooltip(record)
         return None
 
+    def _mods_tooltip(self, record: ZoneRecord, level: int | None) -> str | None:
+        """Die Mods des letzten abgelesenen Durchgangs (§map_mods)."""
+        letzte = map_mods.latest(record, self._league, level)
+        if letzte is None:
+            return None
+        return (f"Map mods on {letzte.at[:16].replace('T', ' ')}, level {letzte.level}:\n"
+                + "\n".join(f"  {mod}" for mod in letzte.mods))
+
     def _row_tooltip(self, record: ZoneRecord, zahlen, by_level: dict,
-                     level_teil: str | None) -> str | None:
+                     level_teil: str | None, level: int | None = None) -> str | None:
         """Derselbe Tooltip über jeder Spalte: Level, XP, Monster und Zeit,
         je ein Absatz, Unbekanntes fehlt. Anfangs hatte jede dieser Spalten
         ihren eigenen, die übrigen keinen — Peter wusste gar nicht, dass es
@@ -509,7 +546,8 @@ class ZoneTreeModel(QAbstractItemModel):
                  _monster_tooltip(zahlen, record.category),
                  (f"{zahlen.visits} visits ({zahlen.entries} entries), "
                   f"{_dauer_text(zahlen.seconds) or '0 s'} in total"
-                  if zahlen.seconds else None)]
+                  if zahlen.seconds else None),
+                 self._mods_tooltip(record, level)]
         zeilen = "\n\n".join(t for t in teile if t).split("\n")
         return "\n".join(textwrap.fill(z, _TOOLTIP_BREITE, subsequent_indent="    ")
                          for z in zeilen) or None
@@ -558,7 +596,7 @@ class ZoneTreeModel(QAbstractItemModel):
 
     def _child_data(self, record: ZoneRecord, level: int, col: int, role):
         """Eine Kindzeile: dieselben Spalten, aber nur die Zahlen DIESER
-        Stufe. Gruppe, Name und Kennung bleiben leer — sie stünden
+        Stufe. Gruppe, Name, Tier und Kennung bleiben leer — sie stünden
         wortgleich in der Elternzeile darüber, und die Einrückung sagt
         bereits, wozu die Zeile gehört."""
         zahlen = record.stats(self._league).by_level.get(level)
@@ -567,7 +605,7 @@ class ZoneTreeModel(QAbstractItemModel):
         tier = (map_tier_from_level(level)
                 if record.category in TIER_CATEGORIES else None)
         if role == Qt.ItemDataRole.DisplayRole:
-            return ("", "", "", str(tier) if tier else "",
+            return ("", "", "", "", str(tier) if tier else "",
                     str(level) if level != NO_LEVEL else "–",
                     _share_text(self._share(record, level)),
                     str(zahlen.visits), str(zahlen.entries),
@@ -579,6 +617,8 @@ class ZoneTreeModel(QAbstractItemModel):
                     zahlen.last_seen.replace("T", " "), "")[col]
         if role == NUMERIC_SORT_ROLE:
             if col == _TIER_COL:
+                return -1
+            if col == _PLAYED_COL:
                 return tier if tier else -1
             if col == _LEVEL_COL:
                 return level
@@ -602,7 +642,7 @@ class ZoneTreeModel(QAbstractItemModel):
             return level
         if role == Qt.ItemDataRole.ToolTipRole:
             return self._row_tooltip(record, zahlen, {level: zahlen},
-                                     self._yield_text(record, level))
+                                     self._yield_text(record, level), level)
         if role == Qt.ItemDataRole.BackgroundRole and col == _LEVEL_COL:
             return self._shade(record, level)
         return None
@@ -785,14 +825,17 @@ def export_zones(path: str, records: list[ZoneRecord],
                             "XP seconds", "Runs counted", "Kills per run",
                             # Hinten angehängt, damit bestehende Auswertungen
                             # ihre Spalten an derselben Stelle finden.
-                            "Atlas"])
+                            "Atlas", "Played at", "Last map mods"])
         for record in records:
             namen = [league] if league is not None else sorted(record.leagues)
             for name in namen:
                 zahlen = record.stats(name)
                 for level, w in sorted(zahlen.by_level.items()):
-                    tier = (map_tier_from_level(level)
-                            if record.category in TIER_CATEGORIES else None)
+                    gespielt = (map_tier_from_level(level)
+                                if record.category in TIER_CATEGORIES else None)
+                    tier = (atlas.tier_of(record.name, name)
+                            if name in record.atlas else None) or gespielt
+                    mods = map_mods.latest(record, name, level)
                     schreiber.writerow([
                         name, record.category, record.name, record.area_id,
                         tier or "", level if level != NO_LEVEL else "",
@@ -808,7 +851,8 @@ def export_zones(path: str, records: list[ZoneRecord],
                         round(w.xp_seconds) if w.xp_seconds else "",
                         w.runs or "",
                         round(w.run_kills / w.runs) if w.runs else "",
-                        record.atlas.get(name, ""),
+                        record.atlas.get(name, ""), gespielt or "",
+                        " | ".join(mods.mods) if mods else "",
                     ])
 
 

@@ -8,6 +8,16 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Neu
 
+- **Zonen: Spalte "Played at"** (Peter: "Mir ist gerade aufgefallen, dass
+  Pen als T12 Map zählt, obwohl es eine T11 Map ist"). "Tier" zeigt jetzt
+  die Stufe der Karte auf dem laufenden Atlas, "Played at" die gespielte
+  (Monsterlevel − 67); beide lassen sich filtern und sortieren.
+
+- **Karten-Mods beim Klick auf GO** (Peter: "Wenn die Map dann die Infos
+  rechts oben anzeigt, können wir das zur Zone-Info hinzufügen"). In einer
+  Karte liest der Klick neben `/kills` die Mods vom Bildschirm und hebt sie
+  je Durchgang auf. Zu sehen im Tooltip der Zonen-Tabelle und in der CSV.
+
 - **Extras zum Dazulegen** (Peter: "Ich möchte, dass PV die Basis ist …
   schlicht, ohne andere Tools", andere Tools soll jeder selbst hinzunehmen
   können). Eine `.pvx`-Datei in den Ordner legen, den Settings → Extras →

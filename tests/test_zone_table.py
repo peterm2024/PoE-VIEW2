@@ -27,6 +27,7 @@ _GROUP_COL = COLUMNS.index("Group")
 _NAME_COL = COLUMNS.index("Zone")
 _ATLAS_COL = COLUMNS.index("Atlas")
 _TIER_COL = COLUMNS.index("Tier")
+_PLAYED_COL = COLUMNS.index("Played at")
 _LEVEL_COL = COLUMNS.index("Monster Level")
 _SHARE_COL = COLUMNS.index("XP %")
 _VISITS_COL = COLUMNS.index("Visits")
@@ -465,16 +466,20 @@ def test_a_child_shows_the_numbers_of_its_own_level(qapp) -> None:
     assert model.data(model.index(0, _DEATHS_COL), Qt.ItemDataRole.DisplayRole) == "1"
 
 
-def test_a_child_carries_its_own_tier_not_the_zones(qapp) -> None:
+def test_a_child_carries_its_own_played_tier_not_the_zones(qapp) -> None:
+    """Die Stufe der Karte selbst steht nur in der Elternzeile."""
     model = ZoneTreeModel([_bazaar()], league=ALLFLAME)
     eltern = model.index(0, 0)
 
-    assert model.data(model.index(0, _TIER_COL, eltern),
+    assert model.data(model.index(0, _PLAYED_COL, eltern),
                       Qt.ItemDataRole.DisplayRole) == "4"       # 71 - 67
-    assert model.data(model.index(1, _TIER_COL, eltern),
+    assert model.data(model.index(1, _PLAYED_COL, eltern),
                       Qt.ItemDataRole.DisplayRole) == "5"       # 72 - 67
-    assert model.data(model.index(0, _TIER_COL),
+    assert model.data(model.index(1, _PLAYED_COL, eltern), NUMERIC_SORT_ROLE) == 5
+    assert model.data(model.index(0, _PLAYED_COL),
                       Qt.ItemDataRole.DisplayRole) == "4–5"
+    assert model.data(model.index(0, _TIER_COL, eltern),
+                      Qt.ItemDataRole.DisplayRole) == ""
 
 
 def test_children_leave_name_group_and_id_empty(qapp) -> None:
@@ -496,10 +501,11 @@ def test_a_story_zone_has_no_tier_on_its_children_either(qapp) -> None:
     model = ZoneTreeModel(zonen, league=ALLFLAME)
     eltern = model.index(0, 0)
 
-    assert model.data(model.index(0, _TIER_COL, eltern),
-                      Qt.ItemDataRole.DisplayRole) == ""
-    assert model.data(eltern.siblingAtColumn(_TIER_COL),
-                      Qt.ItemDataRole.DisplayRole) == ""
+    for spalte in (_TIER_COL, _PLAYED_COL):
+        assert model.data(model.index(0, spalte, eltern),
+                          Qt.ItemDataRole.DisplayRole) == ""
+        assert model.data(eltern.siblingAtColumn(spalte),
+                          Qt.ItemDataRole.DisplayRole) == ""
 
 
 def test_switching_the_league_changes_the_children(qapp) -> None:

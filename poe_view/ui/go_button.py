@@ -21,8 +21,11 @@ sendet." Und dazu:
 - **Weg, sobald die Maus sich bewusst bewegt:** mehr als ``WACKEL_PX`` vom
   Punkt, an dem er erschien. "Leichtes Zittern beim Klicken ist OK."
 
+**In einer Karte gehört ein Bild dazu** (2026-12-28): Vor ``/kills`` nimmt
+derselbe Klick die Karten-Mods auf (§map_mods, ``MainWindow._go_pressed``).
+
 **Warum das GGGs Regeln einhält:** Der Klick ist von Hand, er löst genau
-eine Chat-Nachricht aus (§game_command, ggg-api.md). Der Knopf nimmt dem
+eine Chat-Nachricht und höchstens ein Bild aus (§game_command, ggg-api.md). Der Knopf nimmt dem
 Spiel nie den Fokus, deshalb kommt der Befehl dort an — und erscheint er
 nur unter dem Zeiger, bewegt PoE-VIEW2 die Maus doch nie selbst.
 
