@@ -22,7 +22,8 @@ nach [SemVer](https://semver.org/lang/de/).
 
 - **Taste statt GO-Knopf** (Peter: "falls man den Go Button verpasst hat,
   mit unserem Hotkey die Mods manuell holen und den /kills senden"). In
-  einer Karte tut "^" dasselbe wie der Klick, jederzeit. Gilt, solange GO
+  einer Karte tut "^" dasselbe wie der Klick, bis Mods und `/kills` dort
+  gelesen sind; danach gehört die Taste wieder dem Spiel. Gilt, solange GO
   für die Sitzung an ist; wählbar unter Settings → Zone Refresh.
 
 - **Extras zum Dazulegen** (Peter: "Ich möchte, dass PV die Basis ist …
@@ -148,6 +149,11 @@ nach [SemVer](https://semver.org/lang/de/).
   oben unter dem Kopf statt mittig mit einer Lücke darüber.
 
 ### Geändert
+
+- **Gong-Fenster und GO kommen sofort** (Peter: "dass ich die immer wieder
+  vergesse und ich schon losrenne"). PoE-VIEW2 bemerkt einen Zonenwechsel
+  jetzt nach einer Zehntelsekunde statt nach bis zu zwei Sekunden, meist
+  noch im Ladebildschirm. GO folgt dort kurz der Maus.
 
 - **Delve, Lab und Client log sind jetzt Downloads für sich**
   ([PoE-VIEW2-extras](https://github.com/peterm2024/PoE-VIEW2-extras/releases)),

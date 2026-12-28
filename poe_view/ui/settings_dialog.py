@@ -338,8 +338,8 @@ class SettingsDialog(QDialog):
         self._map_key_combo = KeyCombo(map_key)
         self._map_key_combo.setToolTip(
             "Missed the button? In a map this key reads the map mods and sends /kills.\n"
-            "Works while GO >> is on for this session and Path of Exile is in front;\n"
-            "the game does not see the key then. It may be the same one as for the\n"
+            "Works while GO >> is on for this session and Path of Exile is in front,\n"
+            "until both are read for that map; the game does not see the key then. It may be the same one as for the\n"
             "Delve ring or Kingsmarch: in maps it belongs to this.")
         taste = QHBoxLayout()
         taste.setContentsMargins(22, 0, 0, 0)

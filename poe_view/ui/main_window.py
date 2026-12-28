@@ -824,6 +824,13 @@ class MainWindow(QMainWindow):
         self._go_session = False
         self._go_button = None
         self._map_key = MapKey(self._on_map_key, self._map_key_wanted, self._on_status, self)
+        self._zone_table_timer = QTimer(self)       # §_zone_table_due
+        self._zone_table_timer.setSingleShot(True)
+        self._zone_table_timer.setInterval(300)
+        self._zone_table_timer.timeout.connect(self._zone_table_due)
+        # Die Karte (Gebiet, Seed), in der zuletzt /kills beantwortet bzw.
+        # die Mods gelesen wurden (§_map_key_wanted).
+        self._map_with_kills = self._map_with_mods = ("", "")
         # Speedruns (§_maybe_remind_kills): die Serie der letzten Kampfzone
         # bzw. des letzten Startpunkts, und je Serie das Häkchen im
         # Erinnerungsfenster — gemerkt, solange das Programm läuft.
@@ -6955,9 +6962,17 @@ class MainWindow(QMainWindow):
         self._settings().setValue(self._MAP_KEY_KEY, key)
 
     def _map_key_wanted(self) -> bool:
+        """In einer Karte, bis dort beides gelesen ist (Peter, 2026-12-28):
+        "wenn die Kills und die Mods bereits erfolgreich gelesen wurden
+        könnten wir das Feature für die Map deaktivieren". Danach sieht das
+        Spiel die Taste wieder. Ohne Seed ist die Karte nicht von der
+        nächsten zu unterscheiden, dann bleibt sie an."""
         beobachter = self._zone_watcher
-        return (beobachter is not None
-                and zone_catalog.categorise(beobachter.last_area_id) == zone_catalog.MAP)
+        if (beobachter is None
+                or zone_catalog.categorise(beobachter.last_area_id) != zone_catalog.MAP):
+            return False
+        karte = (beobachter.last_area_id, beobachter.last_area_seed)
+        return not karte[1] or not karte == self._map_with_kills == self._map_with_mods
 
     def _on_map_key(self) -> None:
         self._the_go_button().key_pressed()
@@ -7003,6 +7018,7 @@ class MainWindow(QMainWindow):
                 karte.league = self._league_lookup(self._client_log_path)(
                     datetime.fromisoformat(karte.at)) or ""
             if map_mods.remember(map_mods.path(self._account_name or ""), karte):
+                self._map_with_mods = (karte.area_id, karte.seed)
                 zahl = len(karte.mods)
                 log.info("Karten-Mods gelesen: %s, %d Zeilen", karte.zone, zahl)
                 self._on_status(f"Map mods read: {zahl} {'line' if zahl == 1 else 'lines'} "
@@ -7126,6 +7142,8 @@ class MainWindow(QMainWindow):
         extras.tell("kills_reported", self._extra_context(), total, at)
         beobachter = self._zone_watcher
         aktuell = self._last_zone_name or ""
+        if beobachter is not None:
+            self._map_with_kills = (beobachter.last_area_id, beobachter.last_area_seed)
         in_kampfzone = beobachter is not None and not is_rest_area(
             beobachter.last_area_id, beobachter.last_area_level)
         if in_kampfzone and self._kills_zones and self._kills_zones[-1] == aktuell:
@@ -7686,7 +7704,7 @@ class MainWindow(QMainWindow):
         neuesten Items von GGG-Seite." Derselbe gezielte Einzel-Refresh
         wie beim Zonenwechsel, nur ein anderer Anlass —
         ``_INVENTORY_LINES`` im ZoneWatcher liest ihn aus derselben
-        Client.txt, die ohnehin schon alle 2s auf neue Bytes geprüft wird.
+        Client.txt, die ohnehin laufend auf neue Bytes geprüft wird.
 
         Anders als der Zonenwechsel läuft dieser Trigger NUR innerhalb des
         Burst-Budgets (``_trigger_budget_spent``): Beim Ausräumen des
@@ -7724,7 +7742,7 @@ class MainWindow(QMainWindow):
         self._hide_good_find_overlay()
         if self._zone_watcher is not None:
             self._note_campaign_done(self._zone_watcher.last_area_id)
-        self._refresh_open_zone_table()
+        self._zone_table_timer.start()
         # VOR den Abbruchbedingungen: Für die Messung zählt, dass ein
         # Zonenwechsel stattgefunden hat — nicht, ob daraufhin ein
         # Refresh lief (§_PublishWatch, gleiche Begründung wie beim
@@ -7883,6 +7901,15 @@ class MainWindow(QMainWindow):
             liga_von = self._league_lookup(pfad)
         return atlas.remembered_points(atlas_points(pfad), self._account_name or "", liga_von)
 
+    def _zone_table_due(self) -> None:
+        """Die Tabelle braucht knapp eine halbe Sekunde (2026-12-28), und so
+        lange steht das Programm. Also erst nach dem Gong-Fenster, und nicht,
+        solange der GO-Knopf auf einen Klick wartet."""
+        if self._go_button is not None and self._go_button.isVisible():
+            self._zone_table_timer.start()
+        else:
+            self._refresh_open_zone_table()
+
     def _refresh_open_zone_table(self) -> None:
         """Die Zonen-Tabelle nachziehen, wenn sie offen ist (Peter,
         2026-10-01: "einen aktualisieren Button ... oder eine automatische
@@ -7890,8 +7917,8 @@ class MainWindow(QMainWindow):
 
         Gerufen bei jedem Zonenwechsel: Genau dann endet der Aufenthalt
         davor, und erst ein beendeter Aufenthalt kommt in den Katalog
-        (§zone_catalog.refresh_from_log). Die rund 180 ms fallen in den
-        Ladebildschirm und nur an, solange das Fenster zu sehen ist.
+        (§zone_catalog.refresh_from_log). Die Zeit dafür fällt nur an,
+        solange das Fenster zu sehen ist.
 
         Ein Fehler hier darf den Zonenwechsel nicht abbrechen — an ihm
         hängen der Refresh der Ansicht und die XP-Rechnung."""

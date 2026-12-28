@@ -597,7 +597,7 @@ chambers.
   window shows them in that map's tooltip and in the CSV export. If none
   are visible, the button turns orange and asks before sending `/kills`.
   **Missed it?** While GO is on, a key (left of `1` by default, your choice
-  in the settings) does the same anywhere in a map.
+  in the settings) does the same anywhere in a map, until both are read.
 - **Offline mode**: during GGG maintenance or a lost connection, the
   app shows the last known state from the cache, clearly marked as such
   (📴), with a red bar above the item list that says since when GGG has

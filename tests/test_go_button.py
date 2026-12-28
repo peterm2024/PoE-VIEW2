@@ -82,7 +82,39 @@ def test_it_stays_inside_the_screen(knopf) -> None:
     assert ecke.x() + go_button.BREITE == 1920 and ecke.y() + go_button.HOEHE == 1080
 
 
-def test_moving_the_mouse_away_removes_it(knopf) -> None:
+def test_in_the_loading_screen_it_follows_the_mouse(knopf, monkeypatch) -> None:
+    """Er kommt, bevor die Karte zu sehen ist (§zone_watcher); eine
+    Bewegung dort ist noch keine Absage."""
+    uhr = [1000.0]
+    monkeypatch.setattr(go_button.time, "monotonic", lambda: uhr[0])
+    knopf.pop(QPoint(1000, 600))
+    knopf._pruefen(QPoint(700, 400))
+    assert knopf.isVisible() and abs(knopf.geometry().center().x() - 700) <= 1
+    uhr[0] += go_button.FOLGT_S
+    knopf._pruefen(QPoint(702, 400))            # gezählt ab der neuen Stelle
+    assert knopf.isVisible()
+    knopf._pruefen(QPoint(710, 400))
+    assert not knopf.isVisible()
+
+
+def test_the_question_does_not_follow(knopf) -> None:
+    knopf._ready = lambda: False
+    knopf.pop(QPoint(1000, 600))
+    QTest.mouseClick(knopf, Qt.MouseButton.LeftButton)
+    assert knopf.text().startswith("No mods visible")
+    knopf._pruefen(QPoint(700, 400))
+    assert not knopf.isVisible()
+
+
+def test_without_the_gong_window_it_does_not_follow(knopf) -> None:
+    knopf.pop(QPoint(1000, 600))
+    knopf.offen["gong"] = False
+    knopf._pruefen(QPoint(700, 400))
+    assert not knopf.isVisible()
+
+
+def test_moving_the_mouse_away_removes_it(knopf, monkeypatch) -> None:
+    monkeypatch.setattr(go_button, "FOLGT_S", 0.0)
     knopf.pop(QPoint(1000, 600))
     knopf._pruefen(QPoint(1002, 601))
     assert knopf.isVisible()

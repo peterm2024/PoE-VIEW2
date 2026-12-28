@@ -11581,7 +11581,9 @@ def test_the_open_zone_table_follows_every_zone_change(qapp, tmp_path) -> None:
 
         _zonen_log(log, eintritte + [("20:06:00", 70, "MapWorldsPort", "Port", "77"),
                                      ("20:11:00", 60, "HideoutSlum", "Hideout", "1")])
+        win._zone_table_timer.setInterval(0)
         win._on_zone_changed("Hideout")
+        qapp.processEvents()
 
         port = next(r for r in dialog._model._records if r.area_id == "MapWorldsPort")
         assert (port.stats(None).visits, port.stats(None).entries) == (1, 2)
@@ -11751,8 +11753,42 @@ def test_the_open_zone_table_follows_the_character_level(qapp, tmp_path) -> None
         win.worker.wait(5000)
 
 
+def test_the_zone_table_waits_for_the_gong_window(qapp, tmp_path, monkeypatch) -> None:
+    """Peter, 2026-12-28: "sofort sichtbar". Die Tabelle braucht knapp eine
+    halbe Sekunde und hielt das Fenster so lange auf."""
+    from types import SimpleNamespace
+    log = tmp_path / "Client.txt"
+    _zonen_log(log, [("20:00:00", 70, "MapWorldsPort", "Port", "77"),
+                     ("20:05:00", 60, "HideoutSlum", "Hideout", "1")])
+    win = MainWindow()
+    try:
+        win._client_log_path = log
+        win._open_zone_table()
+        ablauf = []
+        monkeypatch.setattr(win._zone_table_dialog, "refresh", lambda: ablauf.append("tabelle"))
+        monkeypatch.setattr(win, "_maybe_remind_kills", lambda _zone: ablauf.append("gong"))
+        win._zone_table_timer.setInterval(0)
+        win._on_zone_changed("Hideout")
+        assert ablauf == ["gong"]
+        qapp.processEvents()
+        assert ablauf == ["gong", "tabelle"]
+
+        # Solange GO wartet, steht das Programm nicht still.
+        win._go_button = SimpleNamespace(isVisible=lambda: True, close=lambda: None)
+        win._on_zone_changed("Port")
+        qapp.processEvents()
+        assert ablauf == ["gong", "tabelle", "gong"] and win._zone_table_timer.isActive()
+        win._go_button.isVisible = lambda: False
+        qapp.processEvents()
+        assert ablauf == ["gong", "tabelle", "gong", "tabelle"]
+    finally:
+        win._zone_table_dialog.close()
+        win.worker.stop()
+        win.worker.wait(5000)
+
+
 def test_a_closed_zone_table_is_not_refreshed(qapp, tmp_path, monkeypatch) -> None:
-    """Die 180 ms fallen nur an, solange man die Tabelle sieht."""
+    """Die Zeit dafür fällt nur an, solange man die Tabelle sieht."""
     log = tmp_path / "Client.txt"
     _zonen_log(log, [("20:00:00", 70, "MapWorldsPort", "Port", "77"),
                      ("20:05:00", 60, "HideoutSlum", "Hideout", "1")])
@@ -11764,7 +11800,9 @@ def test_a_closed_zone_table_is_not_refreshed(qapp, tmp_path, monkeypatch) -> No
         aufrufe = []
         monkeypatch.setattr(win._zone_table_dialog, "refresh",
                             lambda: aufrufe.append(1))
+        win._zone_table_timer.setInterval(0)
         win._on_zone_changed("Hideout")
+        qapp.processEvents()
         assert aufrufe == []
     finally:
         win.worker.stop()
@@ -11782,12 +11820,18 @@ def test_a_failing_zone_table_refresh_does_not_break_the_zone_change(
         win._client_log_path = log
         win._open_zone_table()
 
+        gerufen = []
+
         def kaputt():
+            gerufen.append(1)
             raise RuntimeError("Absicht")
         monkeypatch.setattr(win._zone_table_dialog, "refresh", kaputt)
         vorher = win._zone_changes
+        win._zone_table_timer.setInterval(0)
         win._on_zone_changed("Hideout")
         assert win._zone_changes == vorher + 1
+        win._refresh_open_zone_table()          # wirft nicht
+        assert gerufen
     finally:
         win._zone_table_dialog.close()
         win.worker.stop()

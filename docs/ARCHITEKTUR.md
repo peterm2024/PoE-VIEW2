@@ -3114,7 +3114,7 @@ FALLSTRICKE #58) hatte in Wahrheit nie ausgelöst — Qts
 `Client.txt` auf Windows nicht. Aufgefallen war es vorher niemandem,
 weil der Trigger rein additiv zum getakteten Refresh ist: der lief
 weiter und aktualisierte die Daten trotzdem, nur langsamer. Seitdem
-trägt ein Poll-Timer (2 s) die Erkennung, der Watcher bleibt als
+trägt ein Poll-Timer (anfangs 2 s, seit 2026-12-28 100 ms, §4.59) die Erkennung, der Watcher bleibt als
 beschleunigende Zugabe daneben. Vollständige Herleitung mit den drei
 Messungen gegen Peters echte Dateien: FALLSTRICKE #61.
 
@@ -4171,7 +4171,7 @@ nicht öfter fragen, sondern **zu den Zeitpunkten fragen, an denen GGG
 Messungen aus §_PublishWatch füttert — ein Händler-Verkauf hat dort nichts
 verloren. Der Refresh selbst ist für beide derselbe
 (`_refresh_current_view`). Kosten: null zusätzliche Datei-Zugriffe, die
-Client.txt wird ohnehin alle 2 s auf neue Bytes geprüft.
+Client.txt wird ohnehin laufend auf neue Bytes geprüft.
 
 **Das Rate-Limit-Problem und Peters Lösung dafür.** Mehr Trigger heißt
 mehr Requests in genau dem 300s-Fenster, das der gleichmäßige Takt
@@ -7927,8 +7927,9 @@ sind beide geworden. Der Dialog bekommt `reload` (=
 `MainWindow._refresh_open_zone_table`, das bei jedem Zonenwechsel läuft,
 solange das Fenster zu sehen ist. Genau dann endet der Aufenthalt davor
 und wird zählbar. Kosten gemessen: 180 ms auf dem 11-MB-Log
-(Aufenthalte 122, Tode 25, Liga-Marken 30), sie fallen in den
-Ladebildschirm. Ein Fehler darin wird geloggt und bricht den Zonenwechsel
+(Aufenthalte 122, Tode 25, Liga-Marken 30), bei 16 MB rund 470 ms; sie
+laufen danach (`_zone_table_due`), damit Gong-Fenster und GO nicht warten.
+Ein Fehler darin wird geloggt und bricht den Zonenwechsel
 nicht ab — daran hängen Ansichts-Refresh und XP-Rechnung.
 `ZoneTableDialog.set_records` hält dabei Liga, Gruppe, Suche,
 Spaltenfilter, Sortierung, aufgeklappte Gebiete, Auswahl und
@@ -8649,6 +8650,22 @@ PoE sendet.“ Seine Vorgaben nach meinem ersten Vorschlag:
   (ggg-api.md). Der Knopf erscheint dort, wo die Maus steht; PoE-VIEW2
   bewegt sie nie. Ohne Spielfenster erscheint er nicht.
 
+**Sofort beim Betreten** (Peter, 2026-12-28: „dass ich die immer wieder
+vergesse und ich schon losrenne“). Die Wartezeit war fast ganz der Takt von
+2 s, mit dem `ZoneWatcher` die Client.txt liest; Gong-Fenster und Knopf
+stehen 6 bis 8 ms nach dem Erkennen. „You have entered“ kommt im Mittel
+187 ms vor dem Ende des Ladebildschirms (4221 Zonenwechsel, 90 % unter
+360 ms), deshalb jetzt 100 ms:
+
+- Der Refresh kommt dadurch nicht zu früh: Bei höchstens 250 ms Abstand
+  brachte er in 24 von 44 Fällen neue Items, später in 38 von 99.
+- Der Knopf folgt der Maus die ersten `FOLGT_S` (0,4 s). Im
+  Ladebildschirm ist eine Bewegung keine Absage.
+- Gelesen werden nur ganze Zeilen. Was das Spiel gerade erst schreibt,
+  kommt beim nächsten Takt.
+- Eine offene Zonen-Tabelle hielt das Fenster rund 470 ms auf. Sie zieht
+  jetzt 300 ms nach dem Zonenwechsel nach, und erst, wenn GO weg ist.
+
 **In einer Karte liest derselbe Klick die Mods** (`services/map_mods.py`,
 Peter, 2026-12-28: „Wenn die Map dann die Infos rechts oben anzeigt,
 können wir das zur Zone-Info hinzufügen“). `MainWindow._go_ready` macht
@@ -8680,6 +8697,12 @@ Module blieben unverändert. Sind keine Mods zu sehen, erscheint die orange
 Frage unter der Maus. Beim Spielen vertreibt die Maus sie sofort, deshalb
 gilt ein zweiter Druck zehn Sekunden lang als Ja. Enthält die Taste Ctrl,
 Shift oder Alt, wartet `/kills`, bis sie los sind.
+
+Sind in einer Karte (Gebiet und Seed) beide gelesen, gibt
+`_map_key_wanted` die Taste ans Spiel zurück (Peter, 2026-12-28). Nur eines
+davon genügt nicht: Nach „go anyway“ ohne Mods bleibt sie an. Gemerkt wird
+die letzte Karte, wie beim Gong; wer zwischendurch in einer anderen war,
+bekommt beides wieder.
 
 Wer später als `_KILL_GRACE_S` (30 s) nach dem Betreten drückt, hat zwei
 Karten zwischen zwei Ablesungen; die Kills der vorigen fallen weg (§4.59.1).

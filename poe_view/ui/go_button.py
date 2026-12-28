@@ -72,6 +72,10 @@ GRUND = "#000000"
 # Sicherheitsnetz: Länger als das Gong-Fenster bleibt er nie.
 MAX_MS = 30_000
 _TAKT_MS = 20
+# So lange nach dem Erscheinen folgt er der Maus, statt zu gehen: Er kommt
+# noch im Ladebildschirm, eine Bewegung dort ist keine Absage. Der ist in
+# neun von zehn Fällen nach 360 ms weg (gemessen, §zone_watcher).
+FOLGT_S = 0.4
 # So lange gilt ein zweiter Druck auf die Taste als Antwort auf die Frage,
 # auch wenn die Maus den Knopf längst vertrieben hat: Man spielt ja.
 FRAGE_S = 10.0
@@ -116,6 +120,7 @@ class GoButton(QWidget):
         self._gesendet = False
         self._per_taste = False     # dann ohne Gong-Fenster (§key_pressed)
         self._gefragt_um = float("-inf")
+        self._folgt_bis = float("-inf")
         self._start = QPoint()
         self._gedrueckt = False
         self._takt = QTimer(self)
@@ -132,6 +137,7 @@ class GoButton(QWidget):
         self._start = QCursor.pos() if zeiger is None else zeiger
         self._gedrueckt = self._gesendet = self._per_taste = False
         self._gefragt_um = float("-inf")        # neue Karte, neue Frage
+        self._folgt_bis = time.monotonic() + FOLGT_S
         self._place(fragt=False)
         self._erscheinen()
 
@@ -188,8 +194,15 @@ class GoButton(QWidget):
         die Taste gedrückt ist, nicht — das Loslassen gehört noch dem Knopf."""
         if self._gedrueckt:
             return
-        if not (self._per_taste or self._still_wanted()) or moved_away(self._start, zeiger or QCursor.pos()):
+        zeiger = zeiger or QCursor.pos()
+        if not (self._per_taste or self._still_wanted()):
             self.vanish()
+        elif moved_away(self._start, zeiger):
+            if self._fragt or time.monotonic() >= self._folgt_bis:
+                self.vanish()
+                return
+            self._start = zeiger
+            self._place(fragt=False)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 — Qt-Name
         event.accept()

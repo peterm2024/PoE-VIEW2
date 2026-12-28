@@ -41,12 +41,14 @@ from poe_view.services.kills_log import parse_kills
 
 log = logging.getLogger(__name__)
 
-# Takt des Poll-Fallbacks. 2 s ist für den Zweck reichlich schnell (der
-# Zonenwechsel-Refresh spart ohnehin Minuten gegenüber dem getakteten
-# Poll) und praktisch kostenlos: ein ``stat()`` plus das Lesen NUR der
-# neu angehängten Bytes, kein erneutes Einlesen der mehrere MB großen
-# Datei.
-_POLL_INTERVAL_MS = 2000
+# Takt des Poll-Fallbacks. Bis 2026-12-28 waren es 2 s, genug für den
+# Refresh. Das Gong-Fenster und GO kamen damit aber bis zu zwei Sekunden zu
+# spät (Peter: "dass ich die immer wieder vergesse und ich schon losrenne").
+# Das Spiel schreibt "You have entered" im Mittel 187 ms, bevor der
+# Ladebildschirm verschwindet (4221 Zonenwechsel) — mit 100 ms steht das
+# Fenster meist schon da. Ein ``stat()`` kostet 4 Mikrosekunden, gelesen
+# werden nur die neu angehängten Bytes.
+_POLL_INTERVAL_MS = 100
 
 # Reales Format aus Client.txt (live geprüft, 2026-08-01):
 # "2026/07/31 00:59:32 15376062 cffb0658 [INFO Client 18604] : You have
@@ -601,7 +603,12 @@ class ZoneWatcher(QObject):
         with self._log_path.open("rb") as f:
             f.seek(self._position)
             new_bytes = f.read()
-            self._position = f.tell()
+        # Nur ganze Zeilen: Das Spiel kann mitten im Schreiben sein. Der
+        # Rest kommt beim nächsten Takt.
+        new_bytes = new_bytes[:new_bytes.rfind(b"\n") + 1]
+        if not new_bytes:
+            return
+        self._position += len(new_bytes)
         zeilen = new_bytes.decode("utf-8", errors="replace").splitlines()
         self.lines_read.emit(zeilen)
         for line in zeilen:

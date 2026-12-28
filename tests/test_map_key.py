@@ -5,6 +5,7 @@ mit unserem Hotkey die Mods manuell holen und den /kills senden"."""
 
 from __future__ import annotations
 
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -215,7 +216,8 @@ def test_the_main_window_ties_the_key_to_go_and_to_maps(qapp) -> None:
         assert win._map_key_wanted() is False                   # ohne Client.txt
         for area_id, soll in (("MapWorldsPort", True), ("HideoutSlum", False),
                               ("Delve_Main", False), ("2_9_1", False)):
-            win._zone_watcher = SimpleNamespace(last_area_id=area_id, stop=lambda: None)
+            win._zone_watcher = SimpleNamespace(last_area_id=area_id, last_area_seed="7",
+                                                stop=lambda: None)
             assert win._map_key_wanted() is soll
         gedrueckt = []
         win._the_go_button().key_pressed = lambda: gedrueckt.append(True)
@@ -226,6 +228,56 @@ def test_the_main_window_ties_the_key_to_go_and_to_maps(qapp) -> None:
         win.close()
         win.worker.stop()
         win.worker.wait(5000)
+
+
+def test_once_both_are_read_the_game_gets_the_key_back(qapp) -> None:
+    """Peter, 2026-12-28: "wenn die Kills und die Mods bereits erfolgreich
+    gelesen wurden könnten wir das Feature für die Map deaktivieren"."""
+    from poe_view.services import map_mods
+    from poe_view.ui.main_window import MainWindow
+    win = MainWindow()
+
+    def betreten(area_id: str, seed: str) -> bool:
+        win._zone_watcher = SimpleNamespace(last_area_id=area_id, last_area_level=83,
+                                            last_area_seed=seed, stop=lambda: None)
+        return win._map_key_wanted()
+
+    def mods(area_id: str, seed: str) -> bool:
+        win._keep_map_mods(map_mods.Reading("2026-12-28T15:00:00", area_id, "Port", 83, seed,
+                                            "Covens", ["A"]))
+        return win._map_key_wanted()
+
+    def kills() -> bool:
+        win._on_kills_reported(100, datetime(2026, 12, 28, 15, 0, 0))
+        return win._map_key_wanted()
+
+    try:
+        assert betreten("MapWorldsPort", "7")
+        assert kills()                                  # "go anyway": Mods fehlen noch
+        assert not mods("MapWorldsPort", "7")
+        assert not betreten("HideoutSlum", "1")
+        assert not betreten("MapWorldsPort", "7")       # durchs Portal zurück
+        assert betreten("MapWorldsPort", "8")           # dieselbe Karte, neu geöffnet
+        assert mods("MapWorldsPort", "8")               # Antwort auf /kills steht aus
+        assert not kills()
+        assert betreten("MapWorldsPier", "8")
+        assert betreten("MapWorldsPort", "")            # ohne Seed nie fertig
+        assert mods("MapWorldsPort", "") and kills()
+    finally:
+        win._zone_watcher = None
+        win.close()
+        win.worker.stop()
+        win.worker.wait(5000)
+
+
+def test_a_failed_save_does_not_count_as_read(qapp, monkeypatch) -> None:
+    from poe_view.services import map_mods
+    from poe_view.ui.main_window import MainWindow
+    monkeypatch.setattr(map_mods, "remember", lambda _datei, _karte: False)
+    fenster = SimpleNamespace(_client_log_path=None, _account_name="", _map_with_mods=("", ""))
+    MainWindow._keep_map_mods(fenster, map_mods.Reading("2026-12-28T15:00:00", "MapWorldsPort",
+                                                        "Port", 83, "7", "", ["A"]))
+    assert fenster._map_with_mods == ("", "")
 
 
 def test_the_settings_carry_the_key(qapp) -> None:

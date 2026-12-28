@@ -359,7 +359,8 @@ mouse and click again, or just click again to go without them.</p>
 <p><b>Missed the button?</b> While GO &gt;&gt; is on for the session, the key
 left of <code>1</code> does the same anywhere in a map: it reads the mods and
 sends <code>/kills</code>. If no mods are visible it asks first; press the key
-again within ten seconds, or click, to go anyway. Pick another key or none on
+again within ten seconds, or click, to go anyway. Once both are read, the key
+goes back to the game until the next map. Pick another key or none on
 this tab. The key may be shared with the Delve ring and Kingsmarch — in maps
 it belongs to this, in the mine and in Kingsmarch to them. Pressed late in a
 map, the kills of the map before can no longer be told apart and are left out.

@@ -139,6 +139,35 @@ def test_the_poll_timer_runs_and_detects_an_append_without_any_watcher_event(
     assert seen == ["The Coast"]
 
 
+def test_the_poll_is_fast_enough_for_the_loading_screen(tmp_path, qapp) -> None:
+    """Peter, 2026-12-28: "sofort sichtbar". Der Ladebildschirm geht im
+    Mittel 187 ms nach der Zeile weg."""
+    log = tmp_path / "Client.txt"
+    _write(log, "")
+    assert ZoneWatcher(log)._poll_timer.interval() <= 150
+
+
+def test_a_half_written_line_waits_for_its_end(tmp_path, qapp) -> None:
+    log = tmp_path / "Client.txt"
+    _write(log, "")
+    watcher = ZoneWatcher(log)
+    seen, zeilen = [], []
+    watcher.zone_changed.connect(seen.append)
+    watcher.lines_read.connect(zeilen.extend)
+    roh = (_OTHER_LINE + _ZONE_LINE.replace("The Coast", "Maelström of Chaos")).encode()
+    schnitt = roh.index("ö".encode()) + 1               # mitten im Umlaut
+    with log.open("ab") as f:
+        f.write(roh[:schnitt])
+    watcher.check_now()
+    watcher.check_now()
+    assert seen == [] and zeilen == [_OTHER_LINE.strip()]
+    with log.open("ab") as f:
+        f.write(roh[schnitt:])
+    watcher.check_now()
+    watcher.check_now()
+    assert seen == ["Maelström of Chaos"] and len(zeilen) == 2
+
+
 def test_a_truncated_or_replaced_file_is_watched_from_the_start_again(tmp_path, qapp) -> None:
     """Peter startet PoE gelegentlich neu — dann kann Client.txt kleiner
     sein als der zuletzt gemerkte Stand. Statt daran hängen zu bleiben,
