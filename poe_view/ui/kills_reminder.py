@@ -246,7 +246,7 @@ class KillsReminder(QWidget):
             "From the next combat zone on, a GO >> button appears under the mouse\n"
             "with the gong — one click sends /kills to the game. Only in zones that\n"
             "still give experience, and always in the Blood Aqueduct. Moving the\n"
-            "mouse away removes it.")
+            "mouse off the button removes it.")
         self.go_check.toggled.connect(self.go_toggled)
         self.go_check.hide()
         aufbau.addWidget(self.go_check)

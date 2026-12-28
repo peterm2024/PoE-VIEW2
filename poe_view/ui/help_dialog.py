@@ -347,15 +347,17 @@ sends <code>/kills</code> to the game — exactly one chat command per click,
 as GGG's rules allow. In act zones it only appears until your character
 has finished the campaign — PoE-VIEW2 notes that when the character it
 follows (pinned or shown) enters Karui Shores, the epilogue town —
-except in the Blood Aqueduct; in maps and all other areas always. A small jitter while clicking is fine; moving the
-mouse away removes it.</p>
+except in the Blood Aqueduct; in maps and all other areas always. It stays while the mouse is on it;
+moving the mouse off it removes it.</p>
 <p><b>Map mods:</b> in a map, the same click also takes one picture of the
 top right corner of the game and reads the map's mods from it, if they
 are on the screen — the game shows them while the overlay map is open. A
 small <i>✓ 10 map mods</i> under the mouse confirms it and fades by itself. If
 none are visible, nothing is sent yet: the button turns orange and asks
 <i>No mods visible, go anyway?</i> Open the overlay map without moving the
-mouse and click again, or just click again to go without them.</p>
+mouse and click again, or just click again to go without them. The button only
+takes the left mouse button; any other one still reaches the game, so an
+overlay map bound to a mouse button works too.</p>
 <p><b>Missed the button?</b> While GO &gt;&gt; is on, the key
 left of <code>1</code> does the same anywhere in a map: it reads the mods and
 sends <code>/kills</code>. If no mods are visible it asks first; press the key

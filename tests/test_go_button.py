@@ -3,7 +3,7 @@
 Peter, 2026-12-21: "...einen grünen Button 'Go' unter dem Mauscursor
 platzieren, welcher das kills an PoE sendet" — nur solange die Zone XP
 bringt (und im Blood Aqueduct), ab Werk aus, weg,
-sobald die Maus mehr als ein Zittern weit wandert."""
+sobald die Maus ihn verlässt."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from poe_view.ui import go_button, kills_reminder
-from poe_view.ui.go_button import GoButton, moved_away, wanted
+from poe_view.ui.go_button import GoButton, wanted
 
 
 # --- Wann er erscheint -------------------------------------------------------------
@@ -38,13 +38,6 @@ def test_maps_and_the_rest_always() -> None:
     for kennung in ("MapWorldsAncientCity", "MapSideAreaX", "Delve_Main",
                     "Labyrinth_1", "HeistMine"):
         assert wanted(kennung, campaign_done=True)
-
-
-def test_jitter_is_fine_moving_away_is_not() -> None:
-    start = QPoint(500, 500)
-    assert not moved_away(start, QPoint(503, 497))
-    assert moved_away(start, QPoint(504, 500))
-    assert moved_away(start, QPoint(500, 496))
 
 
 # --- Der Knopf ------------------------------------------------------------------------
@@ -88,12 +81,14 @@ def test_in_the_loading_screen_it_follows_the_mouse(knopf, monkeypatch) -> None:
     uhr = [1000.0]
     monkeypatch.setattr(go_button.time, "monotonic", lambda: uhr[0])
     knopf.pop(QPoint(1000, 600))
-    knopf._pruefen(QPoint(700, 400))
-    assert knopf.isVisible() and abs(knopf.geometry().center().x() - 700) <= 1
+    knopf._pruefen(QPoint(400, 400))
+    assert knopf.isVisible() and abs(knopf.geometry().center().x() - 400) <= 1
+    knopf._pruefen(QPoint(420, 400))            # auch auf dem Knopf: bleibt mittig
+    assert abs(knopf.geometry().center().x() - 420) <= 1
     uhr[0] += go_button.FOLGT_S
-    knopf._pruefen(QPoint(702, 400))            # gezählt ab der neuen Stelle
-    assert knopf.isVisible()
-    knopf._pruefen(QPoint(710, 400))
+    knopf._pruefen(QPoint(430, 400))
+    assert knopf.isVisible() and abs(knopf.geometry().center().x() - 420) <= 1
+    knopf._pruefen(QPoint(600, 400))
     assert not knopf.isVisible()
 
 
@@ -113,13 +108,78 @@ def test_without_the_gong_window_it_does_not_follow(knopf) -> None:
     assert not knopf.isVisible()
 
 
-def test_moving_the_mouse_away_removes_it(knopf, monkeypatch) -> None:
-    monkeypatch.setattr(go_button, "FOLGT_S", 0.0)
+@pytest.fixture
+def weiter(knopf):
+    gereicht: list[tuple[str, bool]] = []
+    knopf._pass_on = lambda taste, unten: gereicht.append((taste, unten))
     knopf.pop(QPoint(1000, 600))
-    knopf._pruefen(QPoint(1002, 601))
+    return gereicht
+
+
+@pytest.mark.parametrize("taste, name", [(Qt.MouseButton.RightButton, "right"),
+                                         (Qt.MouseButton.MiddleButton, "middle"),
+                                         (Qt.MouseButton.XButton1, "x1"),
+                                         (Qt.MouseButton.XButton2, "x2")])
+def test_other_mouse_buttons_reach_the_game(knopf, weiter, taste, name) -> None:
+    """Peter, 2026-12-28: "in meinem Fall funktioniert das mit dem Map
+    umschalten nicht, da das auf einer Maustaste liegt"."""
+    QTest.mousePress(knopf, taste)
+    assert weiter == [(name, True)]
+    QTest.mouseRelease(knopf, taste)
+    assert weiter == [(name, True), (name, False)]
+    assert knopf.isVisible() and knopf.gesendet == []
+    QTest.mouseDClick(knopf, taste)             # auch schnell hintereinander
+    QTest.mouseRelease(knopf, taste)
+    assert weiter == [(name, True), (name, False)] * 2
+
+
+def test_the_left_button_stays_ours(knopf, weiter) -> None:
+    QTest.mouseDClick(knopf, Qt.MouseButton.LeftButton)
+    assert weiter == []
+    knopf.gesendet.clear()
+    knopf.pop(QPoint(1000, 600))
+    QTest.mouseClick(knopf, Qt.MouseButton.LeftButton)
+    assert weiter == [] and knopf.gesendet == [True]
+
+
+def test_it_waits_for_the_release_and_never_leaves_a_button_held(knopf, weiter, monkeypatch) -> None:
+    knopf._folgt_bis = float("-inf")
+    QTest.mousePress(knopf, Qt.MouseButton.XButton1)
+    knopf._pruefen(QPoint(1200, 600))
     assert knopf.isVisible()
-    knopf._pruefen(QPoint(1010, 600))
-    assert not knopf.isVisible()
+    knopf.vanish()                              # etwa: Gong-Fenster beantwortet
+    assert weiter == [("x1", True), ("x1", False)]
+    QTest.mouseRelease(knopf, Qt.MouseButton.XButton1)
+    knopf.vanish()
+    assert len(weiter) == 2
+
+
+def test_the_window_hands_the_buttons_to_the_game(qapp, monkeypatch) -> None:
+    from poe_view.ui import main_window
+    gereicht = []
+    monkeypatch.setattr(main_window, "pass_mouse", lambda *was: gereicht.append(was))
+    win, _ = _hauptfenster(monkeypatch)
+    try:
+        win._set_go_on(True)
+        win._maybe_pop_go_button("1_1_2")
+        QTest.mouseClick(win._go_button, Qt.MouseButton.MiddleButton)
+        assert gereicht == [("middle", True), ("middle", False)]
+    finally:
+        _zu(win)
+
+
+def test_it_stays_until_the_mouse_leaves_it(knopf, monkeypatch) -> None:
+    """Peter, 2026-12-29: "Sobald sich die Maus außerhalb des Buttons
+    befindet, verschwindet dieser"."""
+    monkeypatch.setattr(go_button, "FOLGT_S", 0.0)
+    for drin, draussen in (("topLeft", QPoint(-1, 0)), ("topLeft", QPoint(0, -1)),
+                           ("bottomRight", QPoint(1, 0)), ("bottomRight", QPoint(0, 1))):
+        knopf.pop(QPoint(1000, 600))
+        ecke = getattr(knopf.geometry(), drin)()
+        knopf._pruefen(ecke)
+        assert knopf.isVisible()
+        knopf._pruefen(ecke + draussen)
+        assert not knopf.isVisible()
     assert knopf.gesendet == []
 
 
@@ -137,7 +197,8 @@ def test_a_click_sends_on_press_and_vanishes_on_release(knopf) -> None:
     QTest.mousePress(knopf, Qt.MouseButton.LeftButton)
     assert knopf.gesendet == [True]
     assert knopf.isVisible()
-    knopf._pruefen(QPoint(1020, 600))                # gezittert beim Drücken: bleibt
+    knopf._folgt_bis = float("-inf")
+    knopf._pruefen(QPoint(1300, 600))                # beim Drücken hinausgerutscht: bleibt
     assert knopf.isVisible()
     QTest.mouseRelease(knopf, Qt.MouseButton.LeftButton)
     assert not knopf.isVisible()
@@ -196,13 +257,13 @@ def test_a_double_click_does_not_answer_the_question(fragend) -> None:
 
 
 def test_the_question_stays_under_the_mouse_and_goes_with_it(fragend) -> None:
-    druck = fragend.mapFromGlobal(QPoint(1003, 600))          # beim Klicken gezittert
+    druck = fragend.mapFromGlobal(QPoint(1060, 600))          # am Rand geklickt
     QTest.mouseClick(fragend, Qt.MouseButton.LeftButton, pos=druck)
     assert fragend.width() == go_button.BREITE_FRAGE
-    assert abs(fragend.geometry().center().x() - 1003) <= 1
-    fragend._pruefen(QPoint(1005, 600))
+    assert abs(fragend.geometry().center().x() - 1060) <= 1
+    fragend._pruefen(QPoint(1180, 600))
     assert fragend.isVisible()
-    fragend._pruefen(QPoint(1010, 600))
+    fragend._pruefen(QPoint(1200, 600))
     assert not fragend.isVisible()
 
 

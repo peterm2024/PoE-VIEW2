@@ -17,8 +17,9 @@ sendet." Und dazu:
   2026-12-28 galt das nur je Sitzung (``MainWindow._load_go_on``).
 - **Aussehen:** schwarzes Rechteck, hellgrün umrandet, fett und hellgrün
   "GO >>", so hoch wie der Delve-Ring.
-- **Weg, sobald die Maus sich bewusst bewegt:** mehr als ``WACKEL_PX`` vom
-  Punkt, an dem er erschien. "Leichtes Zittern beim Klicken ist OK."
+- **Weg, sobald die Maus ihn verlässt** (2026-12-29: "Sobald sich die Maus
+  außerhalb des Buttons befindet, verschwindet dieser"). Vorher genügten
+  mehr als drei Pixel.
 
 **In einer Karte gehört ein Bild dazu** (2026-12-28): Vor ``/kills`` liest
 derselbe Klick die Karten-Mods (§map_mods, ``MainWindow._go_ready``). Sind
@@ -50,14 +51,15 @@ from PySide6.QtWidgets import QWidget
 from poe_view.services import zone_catalog
 from poe_view.ui.game_command import HELD
 
+# Tasten, die ans Spiel weitergehen (§game_command.pass_mouse).
+_ANDERE = {Qt.MouseButton.RightButton: "right", Qt.MouseButton.MiddleButton: "middle",
+           Qt.MouseButton.XButton1: "x1", Qt.MouseButton.XButton2: "x2"}
 # Das Blood Aqueduct: immer (Peter: "schöne Farm-Gegend"). Kennungen aus
 # Peters Client.txt (59 Besuche, Gebietsstufe 61).
 BLOOD_AQUEDUCT = zone_catalog.AQUEDUCT_ID
 # Die Karui Shores, Stadt des Epilogs — erst nach dem Ende der Kampagne
 # erreichbar (196 Besuche, Gebietsstufe 69).
 KARUI_SHORES = "2_11_endgame_town"
-# So weit darf die Maus zittern, bevor der Knopf geht.
-WACKEL_PX = 3
 
 HOEHE = 76                  # wie der Ring des Delve-Moduls
 BREITE = round(HOEHE * 2.2)
@@ -93,20 +95,18 @@ def wanted(area_id: str, campaign_done: bool) -> bool:
     return not (campaign_done and zone_catalog.categorise(area_id) == zone_catalog.STORY)
 
 
-def moved_away(start: QPoint, jetzt: QPoint) -> bool:
-    return max(abs(jetzt.x() - start.x()), abs(jetzt.y() - start.y())) > WACKEL_PX
-
-
 class GoButton(QWidget):
     """Erscheint mittig unter dem Zeiger (``pop``). ``send()`` schickt
     ``/kills`` und nennt den Grund, falls nichts ging; ``still_wanted()``
     sagt, ob das Gong-Fenster noch da ist — geht es, geht der Knopf mit.
     ``ready()`` läuft bei jedem Klick zuerst; sagt es beim ersten Nein,
-    fragt der Knopf nach, statt zu senden."""
+    fragt der Knopf nach, statt zu senden. Er nimmt nur die linke
+    Maustaste; jede andere geht über ``pass_on(taste, gedrückt)`` ans Spiel."""
 
     def __init__(self, send: Callable[[], str], still_wanted: Callable[[], bool],
                  failed: Callable[[str], None] = lambda grund: None,
-                 ready: Callable[[], bool] = lambda: True) -> None:
+                 ready: Callable[[], bool] = lambda: True,
+                 pass_on: Callable[[str, bool], object] = lambda taste, unten: None) -> None:
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
                          | Qt.WindowType.WindowStaysOnTopHint
                          | Qt.WindowType.WindowDoesNotAcceptFocus)
@@ -115,6 +115,8 @@ class GoButton(QWidget):
         self.setFixedSize(BREITE, HOEHE)
         self._send, self._still_wanted, self._failed = send, still_wanted, failed
         self._ready = ready
+        self._pass_on = pass_on
+        self._beim_spiel: set[str] = set()      # weitergereicht, noch gedrückt
         self._fragt = False         # orange: "No mods visible"
         self._gesendet = False
         self._per_taste = False     # dann ohne Gong-Fenster (§key_pressed)
@@ -186,32 +188,46 @@ class GoButton(QWidget):
         self._takt.stop()
         self._frist.stop()
         self._gedrueckt = False
+        # Das Loslassen käme hier nicht mehr an, und das Spiel hielte die
+        # Taste für gedrückt.
+        for taste in sorted(self._beim_spiel):
+            self._pass_on(taste, False)
+        self._beim_spiel.clear()
         self.hide()
 
+    def _an_spiel(self, taste: str | None, unten: bool) -> None:
+        if taste is None or not unten and taste not in self._beim_spiel:
+            return
+        (self._beim_spiel.add if unten else self._beim_spiel.discard)(taste)
+        self._pass_on(taste, unten)
+
     def _pruefen(self, zeiger: QPoint | None = None) -> None:
-        """Bewusst weggezogen oder das Gong-Fenster ist zu: weg. Während
+        """Die Maus ist draußen oder das Gong-Fenster zu: weg. Während
         die Taste gedrückt ist, nicht — das Loslassen gehört noch dem Knopf."""
-        if self._gedrueckt:
+        if self._gedrueckt or self._beim_spiel:
             return
         zeiger = zeiger or QCursor.pos()
         if not (self._per_taste or self._still_wanted()):
             self.vanish()
-        elif moved_away(self._start, zeiger):
-            if self._fragt or time.monotonic() >= self._folgt_bis:
-                self.vanish()
-                return
-            self._start = zeiger
-            self._place(fragt=False)
+        elif not self._fragt and time.monotonic() < self._folgt_bis:
+            if zeiger != self._start:
+                self._start = zeiger
+                self._place(fragt=False)
+        elif not self.geometry().contains(zeiger):
+            self.vanish()
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 — Qt-Name
         event.accept()
-        if event.button() != Qt.MouseButton.LeftButton or self._gedrueckt:
+        if event.button() != Qt.MouseButton.LeftButton:
+            self._an_spiel(_ANDERE.get(event.button()), True)
+            return
+        if self._gedrueckt:
             return
         self._gedrueckt = True
         bereit = self._ready()
         if not bereit and not self._fragt:
-            # Der neue Mittelpunkt ist der Zeiger: Sonst zählte das Zittern
-            # des ersten Klicks beim zweiten noch mit.
+            # Der neue Mittelpunkt ist der Zeiger: gleich viel Platz nach
+            # allen Seiten, auch nach einem Klick am Rand.
             self._start = event.globalPosition().toPoint()
             self._place(fragt=True)
             self._gefragt_um = time.monotonic()
@@ -225,9 +241,11 @@ class GoButton(QWidget):
         """Ein gewohnter Doppelklick beantwortet die Frage nicht, bevor sie
         jemand gelesen hat."""
         event.accept()
+        self._an_spiel(_ANDERE.get(event.button()), True)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 — Qt-Name
         event.accept()
+        self._an_spiel(_ANDERE.get(event.button()), False)
         if event.button() != Qt.MouseButton.LeftButton or not self._gedrueckt:
             return
         self._gedrueckt = False

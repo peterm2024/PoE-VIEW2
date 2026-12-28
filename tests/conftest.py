@@ -33,6 +33,8 @@ def _isolated_local_state(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     # Kein Test tippt je in das laufende Spiel (§game_command).
     monkeypatch.setattr("poe_view.ui.game_command._send",
                         lambda folge: pytest.fail("Ein Test wollte Tasten senden"))
+    monkeypatch.setattr("poe_view.ui.game_command._post_mouse",
+                        lambda *_: pytest.fail("Ein Test wollte eine Maustaste senden"))
     # Und keiner nimmt dem laufenden Spiel eine Taste weg (§map_key).
     monkeypatch.setattr("poe_view.ui.map_key.game_is_foreground", lambda: False)
     monkeypatch.setattr("poe_view.services.data_cache._CACHE_FILE",

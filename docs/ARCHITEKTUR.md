@@ -8639,14 +8639,14 @@ PoE sendet.“ Seine Vorgaben nach meinem ersten Vorschlag:
 - **Aussehen:** schwarzes Rechteck, 3 px hellgrüner Rahmen, fett
   „GO >>“, 76 px hoch wie der Delve-Ring (`RING_PX`), 2,2-mal so breit.
   #7cf27c auf Schwarz 14,9:1.
-- **Weg bei bewusster Bewegung:** mehr als `WACKEL_PX` (3) vom Punkt, an
-  dem er erschien, in x oder y („leichtes Zittern beim Klicken ist OK“);
+- **Weg, sobald die Maus ihn verlässt** (Peter, 2026-12-29; bis dahin mehr
+  als 3 Pixel vom Punkt, an dem er erschien);
   geprüft alle 20 ms über `QCursor.pos()` — über dem Spiel bekommt der
   Knopf keine Mausereignisse. Weg auch, sobald das Gong-Fenster geht
   (Antwort im Log, 30 s, Skip), und nach spätestens 30 s.
 - **Klick wie beim Delve-Ring:** `/kills` beim Drücken, verschwinden beim
   Loslassen — sonst bekäme das Spiel das Loslassen, einen halben Klick.
-  Während die Taste gedrückt ist, verschwindet er auch beim Zittern nicht.
+  Während die Taste gedrückt ist, verschwindet er auch dann nicht.
   Gesendet über `game_command.send_kills` (nur wenn das Spiel vorne ist,
   keine Umschalttaste gehalten); ein Grund, warum nichts ging, landet in
   der Statusleiste.
@@ -8690,6 +8690,16 @@ verbietet GGGs Regel (ein Bild je Druck). Eine weiße Karte löst die Frage
 nicht aus: Sie zeigt den Quantity-Bonus des Atlas (1 % je vier
 Bonusziele, bei Peter 16 % mit 64). Nur wer noch keine vier hat, klickt
 dort zweimal.
+
+**Andere Maustasten gehen ans Spiel** (Peter, 2026-12-28: Seine
+Übersichtskarte liegt auf einer Maustaste, und die schluckte der Knopf). Ein
+Fenster lässt unter Windows alles durch oder nichts, deshalb reicht
+`game_command.pass_mouse` Druck und Loslassen einzeln weiter, als dieselbe
+Nachricht (`WM_XBUTTONDOWN` …), die das Spiel ohne den Knopf bekäme. Solange
+die Taste unten ist, bleibt der Knopf; verschwindet er doch, meldet er sie
+als losgelassen. Dass das Spiel auf Nachrichten hört und nicht auf den
+Tastenzustand, folgt daraus, dass der Knopf sie ihm nehmen konnte. Im Spiel
+noch nicht bestätigt.
 
 **Bestätigung** (`ui/map_note.py`, Peter, 2026-12-28: „eine kurze dezente
 Bestätigung dass die Mods gelesen wurden“): „✓ 10 map mods“ knapp unter der

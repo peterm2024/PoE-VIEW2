@@ -588,8 +588,8 @@ chambers.
   appears under the mouse with each gong — one click sends `/kills` to
   the game. In act zones only until your character has finished the
   campaign — recognised by a visit to Karui Shores, the epilogue town —
-  except the Blood Aqueduct; in maps and everything else always. Moving the mouse more than a few pixels
-  removes it. The click is yours and sends exactly one chat
+  except the Blood Aqueduct; in maps and everything else always. Moving the mouse off
+  the button removes it. The click is yours and sends exactly one chat
   command, as GGG's rules allow. In a map the same click also reads the
   **map mods** in the top right corner (English client, overlay map
   open) from one picture, which never leaves your computer; the Zones

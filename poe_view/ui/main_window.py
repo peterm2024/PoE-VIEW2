@@ -75,7 +75,7 @@ from poe_view.ui.window_memory import save_open_windows
 from poe_view.ui.xp_graph import GRAPH_SPAN_S, XpPoint, pace_for_next_level
 from poe_view.ui import kills_reminder
 from poe_view.ui.game_capture import LEFT_OF_ONE, game_is_foreground, grab_game_window
-from poe_view.ui.game_command import send_kills
+from poe_view.ui.game_command import pass_mouse, send_kills
 from poe_view.ui.map_key import MapKey
 from poe_view.ui.map_note import MapNote
 from poe_view.ui.zone_table import ZoneTableDialog
@@ -6960,7 +6960,7 @@ class MainWindow(QMainWindow):
                 send_kills,
                 lambda: self._kills_popup is not None and self._kills_popup.isVisible(),
                 lambda grund: self._on_status(f"/kills not sent: {grund}"),
-                self._go_ready)
+                self._go_ready, pass_mouse)
         return self._go_button
 
     # --- Taste für Karten (§map_key) ------------------------------------- #

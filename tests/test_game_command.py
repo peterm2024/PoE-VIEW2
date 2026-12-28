@@ -46,6 +46,28 @@ def test_a_refused_input_is_reported(gesendet, monkeypatch) -> None:
     assert "refused" in gk.send_kills()
 
 
+# --- Maustasten weiterreichen ---------------------------------------------------------- #
+
+def test_the_message_is_the_one_windows_would_send() -> None:
+    lage = 200 << 16 | 100
+    assert gk.mouse_message("right", True, 100, 200) == (0x0204, 0x0002, lage)
+    assert gk.mouse_message("right", False, 100, 200) == (0x0205, 0, lage)
+    assert gk.mouse_message("middle", True, 100, 200) == (0x0207, 0x0010, lage)
+    assert gk.mouse_message("x1", True, 100, 200) == (0x020B, 0x0001_0020, lage)
+    assert gk.mouse_message("x2", False, 100, 200) == (0x020C, 0x0002_0000, lage)
+    assert gk.mouse_message("x2", True, 100, 200, shift=True, ctrl=True)[1] == 0x0002_004C
+    assert gk.mouse_message("middle", True, -5, -1)[2] == 0xFFFF_FFFB
+
+
+def test_a_button_only_goes_to_the_game(monkeypatch) -> None:
+    gepostet = []
+    monkeypatch.setattr(gk, "_post_mouse", lambda _fenster, *was: gepostet.append(was) or True)
+    monkeypatch.setattr(gk, "game_is_foreground", lambda: False)
+    assert not gk.pass_mouse("x1", True) and gepostet == []
+    monkeypatch.setattr(gk, "game_is_foreground", lambda: True)
+    assert gk.pass_mouse("x1", True) and gepostet == [("x1", True)]
+
+
 def test_the_structure_has_the_size_windows_expects() -> None:
     """Bei falscher Größe nimmt SendInput nichts an."""
     assert ctypes.sizeof(gk._Input) == (40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28)

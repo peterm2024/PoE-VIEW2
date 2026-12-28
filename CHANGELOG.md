@@ -151,6 +151,14 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Geändert
 
+- **GO bleibt, solange die Maus darauf steht** (Peter: "Sobald sich die Maus
+  außerhalb des Buttons befindet, verschwindet dieser"). Bisher
+  verschwand er schon nach drei Pixeln.
+
+- **GO nimmt nur noch die linke Maustaste** (Peter: "in meinem Fall
+  funktioniert das mit dem Map umschalten nicht, da das auf einer Maustaste
+  liegt"). Jede andere geht ans Spiel weiter.
+
 - **GO bleibt eingeschaltet** (Peter: "doch besser, sich den Zustand des
   Go-Häkchens zu merken"). Bisher galt das Häkchen nur bis zum Schließen,
   danach tat auch die Taste für Karten nichts. Ab Werk bleibt es aus.
