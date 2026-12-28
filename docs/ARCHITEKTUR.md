@@ -8651,16 +8651,24 @@ PoE sendet.“ Seine Vorgaben nach meinem ersten Vorschlag:
 
 **In einer Karte liest derselbe Klick die Mods** (`services/map_mods.py`,
 Peter, 2026-12-28: „Wenn die Map dann die Infos rechts oben anzeigt,
-können wir das zur Zone-Info hinzufügen“). `MainWindow._go_pressed` nimmt
-erst das Bild auf und schickt dann `/kills`, weil der Befehl den Chat
-öffnet; gelesen wird 300 ms später, damit der Klick nicht an der
-Texterkennung hängt. Die Mod-Zeilen enden 7 bis 9 Pixel vor dem rechten
+können wir das zur Zone-Info hinzufügen“). `MainWindow._go_ready` macht
+das Bild und liest es (rund 0,1 s), bevor `/kills` hinausgeht, weil der
+Befehl den Chat öffnet; gespeichert wird 300 ms später. Die Mod-Zeilen enden 7 bis 9 Pixel vor dem rechten
 Rand (bei 1440 Zeilen) und folgen im Abstand von 27; die Gebietsinfo
-darüber endet bei 21, Item-Schilder bei 0, 4 und 11. Von der Zeile
-„increased Quantity of Items found“ geht es nach oben und unten, bis der
-Abstand nicht mehr passt. In Originalgröße las Windows einmal
+darüber endet bei 21, Item-Schilder bei 0, 4 und 11. Von einer
+Zeile mit Quantity, Rarity, Pack size oder Atlas Drops geht es nach oben
+und unten, bis der Abstand nicht mehr passt. In Originalgröße las Windows einmal
 „M2WlNCREASED“ statt „12% increased“, in doppelter alles richtig (zwei
 Bilder, elf Zeilen, auch auf 1080 und 2160 Zeilen umgerechnet).
+
+**Keine Mods zu sehen:** Der Knopf wird orange und fragt „No mods visible,
+go anyway?“ (Peter, 2026-12-28), statt `/kills` zu schicken. Der nächste
+Klick macht ein neues Bild und sendet in jedem Fall; ein schneller
+Doppelklick beantwortet die Frage nicht. Orange vor dem ersten Klick
+verbietet GGGs Regel (ein Bild je Druck). Eine weiße Karte löst die Frage
+nicht aus: Sie zeigt den Quantity-Bonus des Atlas (1 % je vier
+Bonusziele, bei Peter 16 % mit 64). Nur wer noch keine vier hat, klickt
+dort zweimal.
 
 Aufgehoben wird je Durchgang (Gebiet und Seed) in `map-mods-<Konto>.json`,
 mit der Liga von jetzt: Nach der Season ließe sie sich nicht mehr

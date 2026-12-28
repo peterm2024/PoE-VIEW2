@@ -8,8 +8,10 @@ sobald die Maus mehr als ein Zittern weit wandert."""
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import QPoint, QRect, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, Qt
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from poe_view.ui import go_button, kills_reminder
 from poe_view.ui.go_button import GoButton, moved_away, wanted
@@ -108,6 +110,84 @@ def test_a_click_sends_on_press_and_vanishes_on_release(knopf) -> None:
     QTest.mouseRelease(knopf, Qt.MouseButton.LeftButton)
     assert not knopf.isVisible()
     assert knopf.gesendet == [True]                  # genau ein /kills
+
+
+# --- "No mods visible, go anyway?" (Peter, 2026-12-28) ------------------------------
+
+@pytest.fixture
+def fragend(knopf):
+    """In einer Karte: ``sichtbar`` sagt, ob das Bild Mods zeigt."""
+    knopf.sichtbar, knopf.bilder = [False], []
+
+    def bereit() -> bool:
+        knopf.bilder.append(len(knopf.gesendet))
+        return knopf.sichtbar[0]
+
+    knopf._ready = bereit
+    knopf.pop(QPoint(1000, 600))
+    return knopf
+
+
+def test_without_mods_the_first_click_asks_instead_of_sending(fragend) -> None:
+    QTest.mouseClick(fragend, Qt.MouseButton.LeftButton)
+    assert fragend.isVisible() and fragend.gesendet == []
+    assert fragend.text() == "No mods visible,\ngo anyway?"
+    from PySide6.QtGui import QColor
+    bild = fragend.grab().toImage()
+    assert bild.pixelColor(1, go_button.HOEHE // 2) == QColor(go_button.FARBE_FRAGE)
+
+
+def test_the_second_click_sends_with_a_new_picture(fragend) -> None:
+    """Ein Bild je Klick, und erst das Bild, dann ``/kills``."""
+    QTest.mouseClick(fragend, Qt.MouseButton.LeftButton)
+    fragend.sichtbar[0] = True                       # Übersichtskarte eingeblendet
+    QTest.mouseClick(fragend, Qt.MouseButton.LeftButton)
+    assert fragend.bilder == [0, 0] and fragend.gesendet == [True]
+    assert not fragend.isVisible()
+
+
+def test_go_anyway_sends_without_mods(fragend) -> None:
+    QTest.mouseClick(fragend, Qt.MouseButton.LeftButton)
+    QTest.mouseClick(fragend, Qt.MouseButton.LeftButton)
+    assert fragend.gesendet == [True] and not fragend.isVisible()
+
+
+def test_a_double_click_does_not_answer_the_question(fragend) -> None:
+    QTest.mousePress(fragend, Qt.MouseButton.LeftButton)
+    QTest.mouseRelease(fragend, Qt.MouseButton.LeftButton)
+    ereignis = QMouseEvent(QEvent.Type.MouseButtonDblClick, QPointF(5, 5), QPointF(1000, 600),
+                           Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
+                           Qt.KeyboardModifier.NoModifier)
+    QApplication.sendEvent(fragend, ereignis)
+    QTest.mouseRelease(fragend, Qt.MouseButton.LeftButton)
+    assert fragend.gesendet == [] and fragend.isVisible()
+
+
+def test_the_question_stays_under_the_mouse_and_goes_with_it(fragend) -> None:
+    druck = fragend.mapFromGlobal(QPoint(1003, 600))          # beim Klicken gezittert
+    QTest.mouseClick(fragend, Qt.MouseButton.LeftButton, pos=druck)
+    assert fragend.width() == go_button.BREITE_FRAGE
+    assert abs(fragend.geometry().center().x() - 1003) <= 1
+    fragend._pruefen(QPoint(1005, 600))
+    assert fragend.isVisible()
+    fragend._pruefen(QPoint(1010, 600))
+    assert not fragend.isVisible()
+
+
+def test_the_next_map_starts_green_again(fragend) -> None:
+    QTest.mouseClick(fragend, Qt.MouseButton.LeftButton)
+    fragend.vanish()
+    fragend.pop(QPoint(1000, 600))
+    assert fragend.text() == "GO >>" and fragend.width() == go_button.BREITE
+
+
+def test_after_a_sent_map_the_question_stays_again(fragend) -> None:
+    fragend.sichtbar[0] = True
+    QTest.mouseClick(fragend, Qt.MouseButton.LeftButton)
+    fragend.sichtbar[0] = False
+    fragend.pop(QPoint(1000, 600))
+    QTest.mouseClick(fragend, Qt.MouseButton.LeftButton)
+    assert fragend.isVisible() and fragend.gesendet == [True]
 
 
 def test_a_refused_send_is_reported(knopf) -> None:

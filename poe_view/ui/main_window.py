@@ -6931,59 +6931,59 @@ class MainWindow(QMainWindow):
             return
         if self._go_button is None:
             self._go_button = go_button.GoButton(
-                self._go_pressed,
+                send_kills,
                 lambda: self._kills_popup is not None and self._kills_popup.isVisible(),
-                lambda grund: self._on_status(f"/kills not sent: {grund}"))
+                lambda grund: self._on_status(f"/kills not sent: {grund}"),
+                self._go_ready)
         self._go_button.pop()
 
-    def _go_pressed(self) -> str:
-        """Ein Klick: erst das Bild mit den Karten-Mods (§map_mods), dann
-        ``/kills``. In dieser Reihenfolge, weil der Befehl den Chat öffnet.
-        Gelesen wird erst nach dem Loslassen: Die Texterkennung braucht
-        rund 0,1 s, und so lange bliebe der Klick hängen."""
-        try:
-            self._grab_map_mods()
-        except Exception:  # noqa: BLE001 — das Bild darf /kills nicht verhindern
-            log.exception("Karten-Mods: Aufnahme fehlgeschlagen")
-        return send_kills()
-
-    def _grab_map_mods(self) -> None:
+    def _go_ready(self) -> bool:
+        """Vor ``/kills`` die Karten-Mods lesen (§map_mods): ein Klick, ein
+        Bild. ``False`` nur, wenn in einer Karte keine zu sehen sind — dann
+        fragt der Knopf nach. Vor dem Senden, weil der Befehl den Chat
+        öffnet. Ein Fehler darf ``/kills`` nicht verhindern."""
         beobachter = self._zone_watcher
         if (beobachter is None or not text_recognition.available()
                 or zone_catalog.categorise(beobachter.last_area_id) != zone_catalog.MAP
                 or not game_is_foreground()):
-            return
+            return True
         hoehen: list[int] = []
 
         def teil(breite: int, hoehe: int):
             hoehen.append(hoehe)
             return map_mods.area(breite, hoehe)
 
-        bild = grab_game_window(teil)
-        if bild is None:
-            return
-        # Der Stand VON JETZT: Bis gelesen ist, kann die Zone gewechselt haben.
+        try:
+            bild = grab_game_window(teil)
+            if bild is None:
+                return True
+            mods = map_mods.read(bild, hoehen[0])
+        except Exception:  # noqa: BLE001 — siehe Docstring
+            log.exception("Karten-Mods: Lesen fehlgeschlagen")
+            return True
+        if not mods:
+            return False
+        # Der Stand VON JETZT: Bis gespeichert ist, kann die Zone gewechselt
+        # haben. Gespeichert wird erst nach dem Klick, die Liga steht im Log.
         karte = map_mods.Reading(
             datetime.now().isoformat(timespec="seconds"), beobachter.last_area_id,
             self._last_zone_name or "", beobachter.last_area_level or 0,
-            beobachter.last_area_seed, "")
-        QTimer.singleShot(300, lambda: self._read_map_mods(bild, hoehen[0], karte))
+            beobachter.last_area_seed, "", mods)
+        QTimer.singleShot(300, lambda: self._keep_map_mods(karte))
+        return True
 
-    def _read_map_mods(self, bild, hoehe: int, karte: map_mods.Reading) -> None:
+    def _keep_map_mods(self, karte: map_mods.Reading) -> None:
         try:
-            karte.mods = map_mods.read(bild, hoehe)
-            if not karte.mods:
-                self._on_status("No map mods on the screen. They show while the "
-                                "overlay map is open.")
-                return
             if self._client_log_path is not None:
                 karte.league = self._league_lookup(self._client_log_path)(
                     datetime.fromisoformat(karte.at)) or ""
             if map_mods.remember(map_mods.path(self._account_name or ""), karte):
-                log.info("Karten-Mods gelesen: %s, %d Zeilen", karte.zone, len(karte.mods))
-                self._on_status(f"Map mods read: {len(karte.mods)} lines for {karte.zone}")
+                zahl = len(karte.mods)
+                log.info("Karten-Mods gelesen: %s, %d Zeilen", karte.zone, zahl)
+                self._on_status(f"Map mods read: {zahl} {'line' if zahl == 1 else 'lines'} "
+                                f"for {karte.zone}")
         except Exception:  # noqa: BLE001 — eine Zugabe, nie ein Hindernis
-            log.exception("Karten-Mods: Lesen fehlgeschlagen")
+            log.exception("Karten-Mods: Speichern fehlgeschlagen")
 
     def _on_speedrun_toggled(self, serie: str, an: bool) -> None:
         if getattr(self, "_kills_speedrun", None) is None:

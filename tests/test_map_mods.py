@@ -57,9 +57,23 @@ def test_it_finds_the_mods_and_nothing_else() -> None:
     assert map_mods.lines(_bild(), BREITE) == [m.capitalize() for m in MODS]
 
 
-def test_a_map_without_mods_gives_nothing() -> None:
-    """Ohne die Quantity-Zeile stehen dort keine Karten-Mods — auch wenn
-    einmal ein Item-Schild genau am selben Rand endet."""
+def test_a_white_map_still_shows_the_atlas_bonus() -> None:
+    """Peters weiße Marshes: nur der Quantity-Bonus des Atlas."""
+    bonus = "16% INCREASED QUANTITY OF ITEMS FOUND IN THIS AREA"
+    assert map_mods.lines(_bild([bonus]), BREITE) == [bonus.capitalize()]
+
+
+@pytest.mark.parametrize("anker", [m for m in MODS if "%" in m])
+def test_any_reward_line_is_enough_to_find_the_block(anker) -> None:
+    """Ohne vier Bonusziele fehlt der Quantity-Bonus, Mods hat die Karte
+    trotzdem."""
+    mods = ["MONSTERS POISON ON HIT", anker]
+    assert map_mods.lines(_bild(mods), BREITE) == [m.capitalize() for m in mods]
+
+
+def test_nothing_on_screen_gives_nothing() -> None:
+    """Auch dann nicht, wenn einmal ein Item-Schild genau am selben Rand
+    endet."""
     assert map_mods.lines(_bild([]), BREITE) == []
     assert map_mods.lines(_bild([]) + _zeile("HIGHBORN STAFF", 400, 8), BREITE) == []
 
@@ -181,71 +195,81 @@ def test_the_csv_carries_the_mods_of_each_level(tmp_path) -> None:
 
 @pytest.fixture
 def klick(monkeypatch):
-    """``_go_pressed`` an einem Fenster-Ersatz; ``ablauf`` hält fest, was
-    in welcher Reihenfolge geschah."""
-    ablauf: list[str] = []
+    """``_go_ready`` an einem Fenster-Ersatz; ``danach`` hält fest, was auf
+    nach dem Klick verschoben wurde."""
     fenster = SimpleNamespace(
-        ablauf=ablauf, status=[],
+        bilder=[], danach=[], status=[], mods=["A", "B"],
         _zone_watcher=SimpleNamespace(last_area_id="MapWorldsPort", last_area_level=83,
                                       last_area_seed="77"),
         _last_zone_name="Port", _account_name="TestAccount#1234", _client_log_path="Client.txt",
         _league_lookup=lambda _pfad: (lambda _zeit: COVENS))
     fenster._on_status = fenster.status.append
-    fenster._grab_map_mods = lambda: main_window.MainWindow._grab_map_mods(fenster)
-    fenster._read_map_mods = lambda *a: main_window.MainWindow._read_map_mods(fenster, *a)
+    fenster._keep_map_mods = lambda k: main_window.MainWindow._keep_map_mods(fenster, k)
 
     def aufnahme(bereich):
         assert bereich(2560, 1440) == QRect(1552, 0, 1008, 1080)
-        ablauf.append("bild")
+        fenster.bilder.append(True)
         return QImage(1008, 1080, QImage.Format.Format_RGB32)
 
     monkeypatch.setattr(main_window, "grab_game_window", aufnahme)
-    monkeypatch.setattr(main_window, "send_kills", lambda: ablauf.append("kills") or "")
     monkeypatch.setattr(main_window, "game_is_foreground", lambda: True)
     monkeypatch.setattr(main_window.text_recognition, "available", lambda: True)
-    monkeypatch.setattr(main_window.QTimer, "singleShot", lambda _ms, was: ablauf.append(was))
-    monkeypatch.setattr(main_window.map_mods, "read", lambda _bild, _hoehe: ["A", "B"])
-    fenster.druecken = lambda: main_window.MainWindow._go_pressed(fenster)
+    monkeypatch.setattr(main_window.QTimer, "singleShot", lambda _ms, was: fenster.danach.append(was))
+    monkeypatch.setattr(main_window.map_mods, "read", lambda _bild, _hoehe: fenster.mods)
+    fenster.bereit = lambda: main_window.MainWindow._go_ready(fenster)
     return fenster
 
 
-def test_one_click_takes_the_picture_first_then_sends_kills(qapp, klick) -> None:
-    """``/kills`` öffnet den Chat; gelesen wird erst danach."""
-    assert klick.druecken() == ""
-    bild, lesen, kills = klick.ablauf
-    assert (bild, kills) == ("bild", "kills")
+def test_one_click_takes_one_picture_and_keeps_the_mods(qapp, klick) -> None:
+    assert klick.bereit() is True
+    assert len(klick.bilder) == 1
     klick._zone_watcher.last_area_id = "HideoutSlum"        # inzwischen woanders
-    lesen()
+    speichern, = klick.danach
+    speichern()
     gelesen, = map_mods.load(map_mods.path("TestAccount#1234"))
     assert (gelesen.area_id, gelesen.zone, gelesen.level, gelesen.seed, gelesen.league,
             gelesen.mods) == ("MapWorldsPort", "Port", 83, "77", COVENS, ["A", "B"])
     assert klick.status == ["Map mods read: 2 lines for Port"]
 
 
+def test_a_map_without_visible_mods_is_not_ready(qapp, klick) -> None:
+    """Dann fragt der Knopf nach (§go_button)."""
+    klick.mods = []
+    assert klick.bereit() is False
+    assert klick.danach == []
+
+
 @pytest.mark.parametrize("area_id", [zone_catalog.AQUEDUCT_ID, "Delve_Main", "MapSideArea1", ""])
-def test_outside_maps_the_click_takes_no_picture(qapp, klick, area_id) -> None:
-    klick._zone_watcher.last_area_id = area_id
-    klick.druecken()
-    assert klick.ablauf == ["kills"]
+def test_outside_maps_there_is_no_picture_and_no_question(qapp, klick, area_id) -> None:
+    klick._zone_watcher.last_area_id, klick.mods = area_id, []
+    assert klick.bereit() is True and klick.bilder == []
 
 
 def test_another_window_in_front_is_never_photographed(qapp, klick, monkeypatch) -> None:
     monkeypatch.setattr(main_window, "game_is_foreground", lambda: False)
-    klick.druecken()
-    assert klick.ablauf == ["kills"]
+    assert klick.bereit() is True and klick.bilder == []
+
+
+def test_without_text_recognition_it_never_asks(qapp, klick, monkeypatch) -> None:
+    monkeypatch.setattr(main_window.text_recognition, "available", lambda: False)
+    assert klick.bereit() is True and klick.bilder == []
 
 
 def test_a_failing_picture_does_not_stop_kills(qapp, klick, monkeypatch) -> None:
     def kaputt(_bereich):
         raise RuntimeError("kein Bild")
     monkeypatch.setattr(main_window, "grab_game_window", kaputt)
-    klick.druecken()
-    assert klick.ablauf == ["kills"]
+    assert klick.bereit() is True
 
 
-def test_no_mods_on_screen_keeps_nothing(qapp, klick, monkeypatch) -> None:
-    monkeypatch.setattr(main_window.map_mods, "read", lambda _bild, _hoehe: [])
-    klick.druecken()
-    klick.ablauf[1]()
-    assert map_mods.load(map_mods.path("TestAccount#1234")) == []
-    assert "No map mods" in klick.status[0]
+def test_the_window_hands_the_check_to_its_button(qapp, klick, monkeypatch) -> None:
+    """Ohne diese Verdrahtung fragte der Knopf nie."""
+    klick._go_session, klick._go_button, klick._kills_popup = True, None, None
+    klick._leveling_target, klick._campaign_done = lambda: "", lambda: set()
+    klick._go_ready = lambda: False
+    monkeypatch.setattr(main_window.kills_reminder, "game_window_rect", lambda: QRect(0, 0, 9, 9))
+    main_window.MainWindow._maybe_pop_go_button(klick, "MapWorldsPort")
+    try:
+        assert klick._go_button._ready() is False
+    finally:
+        klick._go_button.close()

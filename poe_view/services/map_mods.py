@@ -10,9 +10,13 @@ nennen die Mods einer laufenden Karte nicht.
 auch auf 1080 und 2160 Zeilen umgerechnet): Sie enden 7 bis 9 Pixel vor
 dem rechten Rand und folgen einander im Abstand von 27. Sonst endet dort
 nichts: Die Gebietsinfo darüber endet bei 21, Schilder von Items bei 0, 4
-und 11. Anker ist die Zeile "increased Quantity of Items found", die jede
-Karte mit Mods hat; von ihr aus geht es nach oben und unten weiter, bis
-der Abstand nicht mehr passt.
+und 11. Anker ist eine der Zeilen mit Quantity, Rarity, Pack size oder
+Atlas Drops; von ihr aus geht es nach oben und unten weiter, bis der
+Abstand nicht mehr passt.
+
+**Auch eine weiße Karte zeigt eine Zeile** (Peters Bild, 2026-12-28): den
+Quantity-Bonus des Atlas, 1 % je vier erfüllte Bonusziele. Wer also schon
+vier hat und nichts liest, hat die Übersichtskarte zu (§go_button).
 
 Die Texterkennung liest erst bei doppelter Größe alles richtig: In
 Originalgröße wurde aus "12% increased" einmal "M2WlNCREASED".
@@ -50,7 +54,8 @@ _ABSTAND_SPIEL = 6
 # Weiter auseinander stehen zwei Wörter einer Zeile nie (gemessen: 8).
 # Dahinter beginnt etwas anderes, etwa ein Item-Schild neben der Tafel.
 _WORTLUECKE = 24
-_ANKER = re.compile(r"INCREASED QUANTITY OF ITEMS", re.IGNORECASE)
+_ANKER = re.compile(r"INCREASED (QUANTITY OF ITEMS|RARITY OF ITEMS|PACK SIZE|ATLAS DROPS)",
+                    re.IGNORECASE)
 
 
 def area(breite: int, hoehe: int) -> QRect:
@@ -62,7 +67,7 @@ def area(breite: int, hoehe: int) -> QRect:
 def read(bild: QImage, hoehe: int, erkennen: Recognizer = recognize) -> list[str]:
     """Die Mods auf dem Ausschnitt ``area`` eines ``hoehe`` Zeilen hohen
     Spielfensters, von oben nach unten. Leer, wenn keine zu sehen sind
-    (Karte ohne Mods, Übersichtskarte zu)."""
+    (Übersichtskarte zu)."""
     faktor = _VERGROESSERT * _HOEHE / hoehe
     worte = [Word(w.text, *(wert / _VERGROESSERT for wert in w[1:]))
              for w in erkennen(scaled(bild, faktor))]

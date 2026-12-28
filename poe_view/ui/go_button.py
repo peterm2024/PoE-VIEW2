@@ -21,8 +21,13 @@ sendet." Und dazu:
 - **Weg, sobald die Maus sich bewusst bewegt:** mehr als ``WACKEL_PX`` vom
   Punkt, an dem er erschien. "Leichtes Zittern beim Klicken ist OK."
 
-**In einer Karte gehört ein Bild dazu** (2026-12-28): Vor ``/kills`` nimmt
-derselbe Klick die Karten-Mods auf (§map_mods, ``MainWindow._go_pressed``).
+**In einer Karte gehört ein Bild dazu** (2026-12-28): Vor ``/kills`` liest
+derselbe Klick die Karten-Mods (§map_mods, ``MainWindow._go_ready``). Sind
+keine zu sehen, geht noch nichts hinaus: Der Knopf wird orange und fragt
+"No mods visible, go anyway?" (Peters Wortlaut). Die Übersichtskarte lässt
+sich dabei umschalten, Tasten gehen weiter ans Spiel. Der nächste Klick
+macht ein neues Bild und schickt ``/kills`` auf jeden Fall. Orange VOR dem
+ersten Klick ginge nicht: Dafür müsste PoE-VIEW2 ungefragt lesen.
 
 **Warum das GGGs Regeln einhält:** Der Klick ist von Hand, er löst genau
 eine Chat-Nachricht und höchstens ein Bild aus (§game_command, ggg-api.md). Der Knopf nimmt dem
@@ -55,9 +60,12 @@ WACKEL_PX = 3
 
 HOEHE = 76                  # wie der Ring des Delve-Moduls
 BREITE = round(HOEHE * 2.2)
+BREITE_FRAGE = round(HOEHE * 3.6)
 RAHMEN_PX = 3
 # Hellgrün auf Schwarz: 15,6:1 — gerechnet, nicht geschätzt.
 FARBE = "#7cf27c"
+# Orange auf Schwarz: 10,7:1.
+FARBE_FRAGE = "#ffa630"
 GRUND = "#000000"
 # Sicherheitsnetz: Länger als das Gong-Fenster bleibt er nie.
 MAX_MS = 30_000
@@ -80,10 +88,13 @@ def moved_away(start: QPoint, jetzt: QPoint) -> bool:
 class GoButton(QWidget):
     """Erscheint mittig unter dem Zeiger (``pop``). ``send()`` schickt
     ``/kills`` und nennt den Grund, falls nichts ging; ``still_wanted()``
-    sagt, ob das Gong-Fenster noch da ist — geht es, geht der Knopf mit."""
+    sagt, ob das Gong-Fenster noch da ist — geht es, geht der Knopf mit.
+    ``ready()`` läuft bei jedem Klick zuerst; sagt es beim ersten Nein,
+    fragt der Knopf nach, statt zu senden."""
 
     def __init__(self, send: Callable[[], str], still_wanted: Callable[[], bool],
-                 failed: Callable[[str], None] = lambda grund: None) -> None:
+                 failed: Callable[[str], None] = lambda grund: None,
+                 ready: Callable[[], bool] = lambda: True) -> None:
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
                          | Qt.WindowType.WindowStaysOnTopHint
                          | Qt.WindowType.WindowDoesNotAcceptFocus)
@@ -91,6 +102,9 @@ class GoButton(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setFixedSize(BREITE, HOEHE)
         self._send, self._still_wanted, self._failed = send, still_wanted, failed
+        self._ready = ready
+        self._fragt = False         # orange: "No mods visible"
+        self._gesendet = False
         self._start = QPoint()
         self._gedrueckt = False
         self._takt = QTimer(self)
@@ -100,23 +114,29 @@ class GoButton(QWidget):
         self._frist.setSingleShot(True)
         self._frist.setInterval(MAX_MS)
         self._frist.timeout.connect(self.vanish)
-        schrift = QFont(self.font())
-        schrift.setBold(True)
-        schrift.setPixelSize(round(HOEHE * 0.42))
-        self._schrift = schrift
+        self._schrift = QFont(self.font())
+        self._schrift.setBold(True)
 
     def pop(self, zeiger: QPoint | None = None) -> None:
         self._start = QCursor.pos() if zeiger is None else zeiger
-        self._gedrueckt = False
-        ecke = self._start - QPoint(BREITE // 2, HOEHE // 2)
-        bildschirm = QGuiApplication.screenAt(self._start)
-        if bildschirm is not None:
-            ecke = _inside(ecke, bildschirm.geometry())
-        self.move(ecke)
+        self._gedrueckt = self._gesendet = False
+        self._place(fragt=False)
         self.show()
         self.raise_()
         self._takt.start()
         self._frist.start()
+
+    def _place(self, fragt: bool) -> None:
+        """Mittig unter den Punkt ``_start``, als GO oder als Frage."""
+        self._fragt = fragt
+        breite = BREITE_FRAGE if fragt else BREITE
+        self.setFixedSize(breite, HOEHE)
+        ecke = self._start - QPoint(breite // 2, HOEHE // 2)
+        bildschirm = QGuiApplication.screenAt(self._start)
+        if bildschirm is not None:
+            ecke = _inside(ecke, bildschirm.geometry(), breite)
+        self.move(ecke)
+        self.update()
 
     def vanish(self) -> None:
         self._takt.stop()
@@ -137,25 +157,45 @@ class GoButton(QWidget):
         if event.button() != Qt.MouseButton.LeftButton or self._gedrueckt:
             return
         self._gedrueckt = True
+        bereit = self._ready()
+        if not bereit and not self._fragt:
+            # Der neue Mittelpunkt ist der Zeiger: Sonst zählte das Zittern
+            # des ersten Klicks beim zweiten noch mit.
+            self._start = event.globalPosition().toPoint()
+            self._place(fragt=True)
+            return
+        self._gesendet = True
         if grund := self._send():
             self._failed(grund)
 
+    def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802 — Qt-Name
+        """Ein gewohnter Doppelklick beantwortet die Frage nicht, bevor sie
+        jemand gelesen hat."""
+        event.accept()
+
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 — Qt-Name
         event.accept()
-        if event.button() == Qt.MouseButton.LeftButton and self._gedrueckt:
+        if event.button() != Qt.MouseButton.LeftButton or not self._gedrueckt:
+            return
+        self._gedrueckt = False
+        if self._gesendet:
             self.vanish()
 
     def paintEvent(self, _event) -> None:  # noqa: N802 — Qt-Name
         maler = QPainter(self)
         maler.fillRect(self.rect(), QColor(GRUND))
-        maler.setPen(QPen(QColor(FARBE), RAHMEN_PX))
+        maler.setPen(QPen(QColor(FARBE_FRAGE if self._fragt else FARBE), RAHMEN_PX))
         halb = RAHMEN_PX / 2
         maler.drawRect(self.rect().adjusted(round(halb), round(halb), -round(halb + 0.5),
                                             -round(halb + 0.5)))
+        self._schrift.setPixelSize(round(HOEHE * (0.3 if self._fragt else 0.42)))
         maler.setFont(self._schrift)
-        maler.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "GO >>")
+        maler.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.text())
+
+    def text(self) -> str:
+        return "No mods visible,\ngo anyway?" if self._fragt else "GO >>"
 
 
-def _inside(ecke: QPoint, flaeche: QRect) -> QPoint:
-    return QPoint(max(flaeche.left(), min(ecke.x(), flaeche.left() + flaeche.width() - BREITE)),
+def _inside(ecke: QPoint, flaeche: QRect, breite: int = BREITE) -> QPoint:
+    return QPoint(max(flaeche.left(), min(ecke.x(), flaeche.left() + flaeche.width() - breite)),
                   max(flaeche.top(), min(ecke.y(), flaeche.top() + flaeche.height() - HOEHE)))

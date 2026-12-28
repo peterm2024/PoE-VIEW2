@@ -594,7 +594,8 @@ chambers.
   command, as GGG's rules allow. In a map the same click also reads the
   **map mods** in the top right corner (English client, overlay map
   open) from one picture, which never leaves your computer; the Zones
-  window shows them in that map's tooltip and in the CSV export.
+  window shows them in that map's tooltip and in the CSV export. If none
+  are visible, the button turns orange and asks before sending `/kills`.
 - **Offline mode**: during GGG maintenance or a lost connection, the
   app shows the last known state from the cache, clearly marked as such
   (📴), with a red bar above the item list that says since when GGG has

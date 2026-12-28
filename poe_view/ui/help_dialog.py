@@ -352,7 +352,10 @@ mouse away removes it. It is not remembered: next session, tick it
 again.</p>
 <p><b>Map mods:</b> in a map, the same click also takes one picture of the
 top right corner of the game and reads the map's mods from it, if they
-are on the screen — the game shows them while the overlay map is open.
+are on the screen — the game shows them while the overlay map is open. If
+none are visible, nothing is sent yet: the button turns orange and asks
+<i>No mods visible, go anyway?</i> Open the overlay map without moving the
+mouse and click again, or just click again to go without them.
 The Zones window then lists them in the tooltip of that map. The picture
 is read on your computer and not kept. English client only.</p>
 <p><b>Labyrinth and Delve speedruns:</b> in the Aspirants' Plaza and at
