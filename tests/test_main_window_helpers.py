@@ -6079,7 +6079,7 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
     class _FakeDialog:
         def __init__(self, entries, column_config, zone_watcher_enabled, zone_watcher_path,
                      parent=None, *, update_check_enabled=True,
-                     kills_reminder_enabled=False, find_overlay_enabled=True, go_session=False, extras=None,
+                     kills_reminder_enabled=False, find_overlay_enabled=True, go_session=False, map_key="^", extras=None,
                      open_extras_folder=None,
                      compact_window_enabled=False, setup_addons=None):
             pass
@@ -6108,6 +6108,9 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
         def result_go_session(self):
             return True
 
+        def result_map_key(self):
+            return "key:0:117:F6"
+
         def result_extras_enabled(self):
             return {"client_log": False}
 
@@ -6130,6 +6133,8 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
     assert win._load_find_overlay_enabled() is False
     # GO-Knopf (§go_button): nur für die Sitzung, nicht gespeichert.
     assert win._go_session is True
+    # Die Taste dazu (§map_key): gemerkt und schon beim Einschalten die neue.
+    assert win._load_map_key() == "key:0:117:F6" == win._map_key._key
     # Extras (§4.76): abgeschaltet, gemerkt, Menüeintrag weg.
     from poe_view import extras
     assert extras.is_enabled("client_log") is False
@@ -6153,7 +6158,7 @@ def test_settings_dialog_does_not_save_when_cancelled(qapp, monkeypatch) -> None
     class _FakeDialog:
         def __init__(self, entries, column_config, zone_watcher_enabled, zone_watcher_path,
                      parent=None, *, update_check_enabled=True,
-                     kills_reminder_enabled=False, find_overlay_enabled=True, go_session=False, extras=None,
+                     kills_reminder_enabled=False, find_overlay_enabled=True, go_session=False, map_key="^", extras=None,
                      open_extras_folder=None,
                      compact_window_enabled=False, setup_addons=None):
             pass

@@ -6,8 +6,9 @@ Peter, 2026-12-20: "Dürfen wir nach Betätigen des Ring Buttons auch ein
 und "sending a single chat message or command counts as one action".
 
 Deshalb gibt es hier bewusst keine Funktion für beliebige Befehle. Die
-Aufrufer sind Klicks: auf den Ring des Moduls Delve und auf den GO-Knopf
-unter der Maus (§go_button, 2026-12-21) — nie ein Timer, nie das Log,
+Aufrufer sind Klicks und Tastendrücke: auf den Ring des Moduls Delve, auf
+den GO-Knopf unter der Maus (§go_button, 2026-12-21) und die Taste für
+Karten (§map_key, 2026-12-28) — nie ein Timer, nie das Log,
 nie ein gelesenes Bild, und nur, wenn der Spieler es eingeschaltet hat.
 
 Enter, Text und Enter gehen in EINEM Rutsch hinaus, damit sich kein echter
@@ -77,13 +78,17 @@ def _held_modifier() -> str:
     return next((name for taste, name in _MODIFIERS if zustand(taste) & 0x8000), "")
 
 
+# So endet der Grund, wenn nur eine Umschalttaste im Weg war.
+HELD = " is held down"
+
+
 def send_kills() -> str:
     """EINMAL ``/kills``. Zurück kommt der Grund, falls nichts gesendet
     wurde — sonst landete der Text in einem fremden Fenster."""
     if sys.platform != "win32" or not game_is_foreground():
         return "Path of Exile is not in front"
     if taste := _held_modifier():
-        return f"{taste} is held down"
+        return taste + HELD
     if not _send(key_sequence()):
         log.warning("/kills: Windows hat die Eingabe nicht angenommen")
         return "Windows refused the input"

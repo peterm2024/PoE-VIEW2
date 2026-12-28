@@ -267,6 +267,7 @@ def test_the_window_hands_the_check_to_its_button(qapp, klick, monkeypatch) -> N
     klick._go_session, klick._go_button, klick._kills_popup = True, None, None
     klick._leveling_target, klick._campaign_done = lambda: "", lambda: set()
     klick._go_ready = lambda: False
+    klick._the_go_button = lambda: main_window.MainWindow._the_go_button(klick)
     monkeypatch.setattr(main_window.kills_reminder, "game_window_rect", lambda: QRect(0, 0, 9, 9))
     main_window.MainWindow._maybe_pop_go_button(klick, "MapWorldsPort")
     try:

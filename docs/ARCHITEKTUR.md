@@ -8670,6 +8670,20 @@ nicht aus: Sie zeigt den Quantity-Bonus des Atlas (1 % je vier
 Bonusziele, bei Peter 16 % mit 64). Nur wer noch keine vier hat, klickt
 dort zweimal.
 
+**Taste, wenn der Knopf verpasst ist** (`ui/map_key.py`, Peter,
+2026-12-28: „falls man den Go Button verpasst hat, mit unserem Hotkey die
+Mods manuell holen und den /kills senden“). Angemeldet nur in Karten, bei
+Spiel im Vordergrund und eingeschaltetem GO der Sitzung. Ab Werk „^“ wie
+beim Delve-Ring und in Kingsmarch: `extras.reserve_key` meldet den Vorrang
+über dasselbe `key_wanted`, nach dem der Ring sich schon richtet, die
+Module blieben unverändert. Sind keine Mods zu sehen, erscheint die orange
+Frage unter der Maus. Beim Spielen vertreibt die Maus sie sofort, deshalb
+gilt ein zweiter Druck zehn Sekunden lang als Ja. Enthält die Taste Ctrl,
+Shift oder Alt, wartet `/kills`, bis sie los sind.
+
+Wer später als `_KILL_GRACE_S` (30 s) nach dem Betreten drückt, hat zwei
+Karten zwischen zwei Ablesungen; die Kills der vorigen fallen weg (§4.59.1).
+
 Aufgehoben wird je Durchgang (Gebiet und Seed) in `map-mods-<Konto>.json`,
 mit der Liga von jetzt: Nach der Season ließe sie sich nicht mehr
 bestimmen (§4.80). Gezeigt wird die jüngste Ablesung im Tooltip der

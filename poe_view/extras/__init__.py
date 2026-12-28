@@ -208,10 +208,19 @@ def all_extras() -> list[Extra]:
     return loader.loaded()
 
 
+_reserved = False
+
+
+def reserve_key(on: bool) -> None:
+    """Das Hauptfenster braucht die Lese-Taste selbst (§ui/map_key)."""
+    global _reserved
+    _reserved = on
+
+
 def key_wanted() -> bool:
-    """Ob gerade irgendein Modul die Lese-Taste braucht. Das Hauptfenster
-    muss dafür kein Modul beim Namen kennen."""
-    return any(extra.wants_key() for extra in all_extras())
+    """Ob gerade irgendein Modul oder das Hauptfenster die Lese-Taste
+    braucht. Dafür muss keiner den anderen beim Namen kennen."""
+    return _reserved or any(extra.wants_key() for extra in all_extras())
 
 
 def settings() -> QSettings:

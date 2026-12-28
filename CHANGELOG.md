@@ -20,6 +20,11 @@ nach [SemVer](https://semver.org/lang/de/).
   Sind keine zu sehen, wird der Knopf orange und fragt "No mods visible, go
   anyway?", bevor er `/kills` schickt.
 
+- **Taste statt GO-Knopf** (Peter: "falls man den Go Button verpasst hat,
+  mit unserem Hotkey die Mods manuell holen und den /kills senden"). In
+  einer Karte tut "^" dasselbe wie der Klick, jederzeit. Gilt, solange GO
+  für die Sitzung an ist; wählbar unter Settings → Zone Refresh.
+
 - **Extras zum Dazulegen** (Peter: "Ich möchte, dass PV die Basis ist …
   schlicht, ohne andere Tools", andere Tools soll jeder selbst hinzunehmen
   können). Eine `.pvx`-Datei in den Ordner legen, den Settings → Extras →

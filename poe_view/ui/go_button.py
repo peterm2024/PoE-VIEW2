@@ -41,6 +41,7 @@ das Spiel das Loslassen — einen halben Klick.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer
@@ -48,6 +49,7 @@ from PySide6.QtGui import QColor, QCursor, QFont, QGuiApplication, QPainter, QPe
 from PySide6.QtWidgets import QWidget
 
 from poe_view.services import zone_catalog
+from poe_view.ui.game_command import HELD
 
 # Das Blood Aqueduct: immer (Peter: "schöne Farm-Gegend"). Kennungen aus
 # Peters Client.txt (59 Besuche, Gebietsstufe 61).
@@ -70,6 +72,13 @@ GRUND = "#000000"
 # Sicherheitsnetz: Länger als das Gong-Fenster bleibt er nie.
 MAX_MS = 30_000
 _TAKT_MS = 20
+# So lange gilt ein zweiter Druck auf die Taste als Antwort auf die Frage,
+# auch wenn die Maus den Knopf längst vertrieben hat: Man spielt ja.
+FRAGE_S = 10.0
+# Hält die gewählte Taste Ctrl, Shift oder Alt, hieße das Enter von
+# ``/kills`` etwas anderes (§game_command): warten, bis sie los ist.
+_LOS_MS = 40
+_LOS_VERSUCHE = 50
 
 
 def wanted(area_id: str, campaign_done: bool) -> bool:
@@ -105,6 +114,8 @@ class GoButton(QWidget):
         self._ready = ready
         self._fragt = False         # orange: "No mods visible"
         self._gesendet = False
+        self._per_taste = False     # dann ohne Gong-Fenster (§key_pressed)
+        self._gefragt_um = float("-inf")
         self._start = QPoint()
         self._gedrueckt = False
         self._takt = QTimer(self)
@@ -119,12 +130,40 @@ class GoButton(QWidget):
 
     def pop(self, zeiger: QPoint | None = None) -> None:
         self._start = QCursor.pos() if zeiger is None else zeiger
-        self._gedrueckt = self._gesendet = False
+        self._gedrueckt = self._gesendet = self._per_taste = False
+        self._gefragt_um = float("-inf")        # neue Karte, neue Frage
         self._place(fragt=False)
+        self._erscheinen()
+
+    def _erscheinen(self) -> None:
         self.show()
         self.raise_()
         self._takt.start()
         self._frist.start()
+
+    def key_pressed(self) -> None:
+        """Die Taste statt des Klicks (§map_key), auch lange nach dem Gong.
+        Sind keine Mods zu sehen, fragt der Knopf unter der Maus nach; der
+        nächste Druck oder Klick sendet."""
+        gefragt = time.monotonic() - self._gefragt_um < FRAGE_S
+        if not self._ready() and not gefragt:
+            self._gefragt_um = time.monotonic()
+            self._per_taste = True
+            self._gedrueckt = self._gesendet = False
+            self._start = QCursor.pos()
+            self._place(fragt=True)
+            self._erscheinen()
+            return
+        self._gefragt_um = float("-inf")
+        self.vanish()
+        self._send_released(_LOS_VERSUCHE)
+
+    def _send_released(self, versuche: int) -> None:
+        grund = self._send()
+        if grund.endswith(HELD) and versuche:
+            QTimer.singleShot(_LOS_MS, self, lambda: self._send_released(versuche - 1))
+        elif grund:
+            self._failed(grund)
 
     def _place(self, fragt: bool) -> None:
         """Mittig unter den Punkt ``_start``, als GO oder als Frage."""
@@ -149,7 +188,7 @@ class GoButton(QWidget):
         die Taste gedrückt ist, nicht — das Loslassen gehört noch dem Knopf."""
         if self._gedrueckt:
             return
-        if not self._still_wanted() or moved_away(self._start, zeiger or QCursor.pos()):
+        if not (self._per_taste or self._still_wanted()) or moved_away(self._start, zeiger or QCursor.pos()):
             self.vanish()
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 — Qt-Name
@@ -163,8 +202,10 @@ class GoButton(QWidget):
             # des ersten Klicks beim zweiten noch mit.
             self._start = event.globalPosition().toPoint()
             self._place(fragt=True)
+            self._gefragt_um = time.monotonic()
             return
         self._gesendet = True
+        self._gefragt_um = float("-inf")
         if grund := self._send():
             self._failed(grund)
 

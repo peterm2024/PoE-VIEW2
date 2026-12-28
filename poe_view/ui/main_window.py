@@ -74,8 +74,9 @@ from poe_view.ui.mod_album import ModAlbumDialog
 from poe_view.ui.window_memory import save_open_windows
 from poe_view.ui.xp_graph import GRAPH_SPAN_S, XpPoint, pace_for_next_level
 from poe_view.ui import kills_reminder
-from poe_view.ui.game_capture import game_is_foreground, grab_game_window
+from poe_view.ui.game_capture import LEFT_OF_ONE, game_is_foreground, grab_game_window
 from poe_view.ui.game_command import send_kills
+from poe_view.ui.map_key import MapKey
 from poe_view.ui.zone_table import ZoneTableDialog
 from poe_view.ui.column_filter import PLACEHOLDER, FilterBar, FilterHeader
 from poe_view.ui.offline_bar import OfflineBar
@@ -822,6 +823,7 @@ class MainWindow(QMainWindow):
         # deshalb nicht in den Einstellungen gespeichert.
         self._go_session = False
         self._go_button = None
+        self._map_key = MapKey(self._on_map_key, self._map_key_wanted, self._on_status, self)
         # Speedruns (§_maybe_remind_kills): die Serie der letzten Kampfzone
         # bzw. des letzten Startpunkts, und je Serie das Häkchen im
         # Erinnerungsfenster — gemerkt, solange das Programm läuft.
@@ -6916,8 +6918,10 @@ class MainWindow(QMainWindow):
         log.info("Kampagne abgeschlossen (Karui Shores): %s", ziel)
 
     def _set_go_session(self, an: bool) -> None:
-        """Gilt ab dem nächsten Gong und nur bis zum Programmende."""
+        """Gilt ab dem nächsten Gong und nur bis zum Programmende. Die Taste
+        für Karten (§map_key) hängt an derselben Entscheidung."""
         self._go_session = an
+        self._map_key.start(self._load_map_key() if an else "")
         if not an and self._go_button is not None:
             self._go_button.vanish()
 
@@ -6929,13 +6933,34 @@ class MainWindow(QMainWindow):
         ziel = self._leveling_target()
         if not go_button.wanted(area_id, bool(ziel) and ziel in self._campaign_done()):
             return
+        self._the_go_button().pop()
+
+    def _the_go_button(self) -> go_button.GoButton:
         if self._go_button is None:
             self._go_button = go_button.GoButton(
                 send_kills,
                 lambda: self._kills_popup is not None and self._kills_popup.isVisible(),
                 lambda grund: self._on_status(f"/kills not sent: {grund}"),
                 self._go_ready)
-        self._go_button.pop()
+        return self._go_button
+
+    # --- Taste für Karten (§map_key) ------------------------------------- #
+
+    _MAP_KEY_KEY = "kills/map_key"
+
+    def _load_map_key(self) -> str:
+        return str(self._settings().value(self._MAP_KEY_KEY, LEFT_OF_ONE))
+
+    def _save_map_key(self, key: str) -> None:
+        self._settings().setValue(self._MAP_KEY_KEY, key)
+
+    def _map_key_wanted(self) -> bool:
+        beobachter = self._zone_watcher
+        return (beobachter is not None
+                and zone_catalog.categorise(beobachter.last_area_id) == zone_catalog.MAP)
+
+    def _on_map_key(self) -> None:
+        self._the_go_button().key_pressed()
 
     def _go_ready(self) -> bool:
         """Vor ``/kills`` die Karten-Mods lesen (§map_mods): ein Klick, ein
@@ -7956,7 +7981,7 @@ class MainWindow(QMainWindow):
                                 update_check_enabled=self._load_update_check_enabled(),
                                 kills_reminder_enabled=self._load_kills_reminder_enabled(),
                                 find_overlay_enabled=self._load_find_overlay_enabled(),
-                                go_session=self._go_session,
+                                go_session=self._go_session, map_key=self._load_map_key(),
                                 extras=self._extra_rows(),
                                 open_extras_folder=self._open_extras_folder,
                                 compact_window_enabled=self._load_compact_window_enabled(),
@@ -7974,6 +7999,7 @@ class MainWindow(QMainWindow):
             self._save_update_check_enabled(dialog.result_update_check_enabled())
             self._save_kills_reminder_enabled(dialog.result_kills_reminder_enabled())
             self._save_find_overlay_enabled(dialog.result_find_overlay_enabled())
+            self._save_map_key(dialog.result_map_key())         # vor dem Einschalten
             self._set_go_session(dialog.result_go_session())
             self._apply_extras_enabled(dialog.result_extras_enabled())
             for key, an in dialog.result_extra_switches().items():
@@ -8977,6 +9003,7 @@ class MainWindow(QMainWindow):
             self._kills_popup.close()
         if self._find_overlay is not None:
             self._find_overlay.close()
+        self._map_key.stop()            # gibt die Taste an Windows zurück
         if self._go_button is not None:
             self._go_button.close()
         # Ein offenes Zonen-Fenster geht mit dem Hauptfenster zu, ohne

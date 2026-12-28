@@ -44,6 +44,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
 from poe_view.services.zone_watcher import resolve_client_log_path
 from poe_view.ui import compact_browser
 from poe_view.ui.external_tools import SEPARATORS, ToolEntry
+from poe_view.ui.game_capture import LEFT_OF_ONE
+from poe_view.ui.key_combo import KeyCombo
 
 _COL_ENABLED, _COL_NAME, _COL_TEMPLATE, _COL_SEPARATOR = range(4)
 # Den Schalter darf nur der Nutzer umlegen (§compact_browser).
@@ -76,6 +78,7 @@ class SettingsDialog(QDialog):
                 parent=None, *, update_check_enabled: bool = True,
                 kills_reminder_enabled: bool = False,
                 find_overlay_enabled: bool = True, go_session: bool = False,
+                map_key: str = LEFT_OF_ONE,
                 extras: list[ExtraRow] | None = None,
                 open_extras_folder=None,
                 compact_window_enabled: bool = False,
@@ -94,7 +97,7 @@ class SettingsDialog(QDialog):
         tabs.addTab(self._build_columns_tab(column_config), "Columns")
         tabs.addTab(self._build_zone_refresh_tab(zone_watcher_enabled, zone_watcher_path,
                                                  kills_reminder_enabled, find_overlay_enabled,
-                                                 go_session),
+                                                 go_session, map_key),
                     "Zone Refresh")
         tabs.addTab(self._build_updates_tab(update_check_enabled), "Updates")
         tabs.addTab(self._build_extras_tab(extras or []), "Extras")
@@ -282,7 +285,8 @@ class SettingsDialog(QDialog):
 
     def _build_zone_refresh_tab(self, enabled: bool, path: str, kills_reminder: bool = False,
                                 find_overlay: bool = True,
-                                go_session: bool = False) -> QWidget:
+                                go_session: bool = False,
+                                map_key: str = LEFT_OF_ONE) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
         layout.addWidget(QLabel(
@@ -330,6 +334,19 @@ class SettingsDialog(QDialog):
             "(this session only — only in zones that still give experience)")
         self._go_session_check.setChecked(go_session)
         layout.addWidget(self._go_session_check)
+        # Die Taste dazu (§map_key). Gilt nur, solange GO an ist.
+        self._map_key_combo = KeyCombo(map_key)
+        self._map_key_combo.setToolTip(
+            "Missed the button? In a map this key reads the map mods and sends /kills.\n"
+            "Works while GO >> is on for this session and Path of Exile is in front;\n"
+            "the game does not see the key then. It may be the same one as for the\n"
+            "Delve ring or Kingsmarch: in maps it belongs to this.")
+        taste = QHBoxLayout()
+        taste.setContentsMargins(22, 0, 0, 0)
+        taste.addWidget(QLabel("Key that does the same anywhere in a map:"))
+        taste.addWidget(self._map_key_combo)
+        taste.addStretch(1)
+        layout.addLayout(taste)
 
         # Gute Funde (§good_find_overlay): kommen mit dem Abruf beim
         # Zonenwechsel und gehen beim nächsten — deshalb auch hier.
@@ -364,6 +381,9 @@ class SettingsDialog(QDialog):
 
     def result_go_session(self) -> bool:
         return self._go_session_check.isChecked()
+
+    def result_map_key(self) -> str:
+        return self._map_key_combo.key()
 
     def result_find_overlay_enabled(self) -> bool:
         return self._find_overlay_check.isChecked()
