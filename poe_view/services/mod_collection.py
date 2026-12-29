@@ -315,6 +315,15 @@ def _as_number(wert: float) -> float | int:
     return int(wert) if float(wert).is_integer() else wert
 
 
+def _whole(wert: object) -> int:
+    """Eine Anzahl oder Stufe aus der Datei; was keine Zahl ist, zählt als
+    0 — eine kaputte Stelle darf den Programmstart nicht verhindern."""
+    try:
+        return int(wert) if isinstance(wert, (int, float)) else 0
+    except (OverflowError, ValueError):   # Infinity, NaN
+        return 0
+
+
 @dataclass
 class RaritySpan:
     """Was eine Identität AUF EINER RARITÄT gezeigt hat.
@@ -393,12 +402,13 @@ class RaritySpan:
             werte = row.get(schluessel) or []
             return ([float(w) for w in werte if isinstance(w, (int, float))]
                     if isinstance(werte, list) else [])
-        spanne.count = int(row.get("count") or 0)
+
+        spanne.count = _whole(row.get("count"))
         spanne.lows, spanne.highs = zahlen("lows"), zahlen("highs")
         if len(spanne.lows) != len(spanne.highs):
             spanne.lows = spanne.highs = []
-        spanne.ilvl_low = int(row.get("ilvl_low") or 0)
-        spanne.ilvl_high = int(row.get("ilvl_high") or 0)
+        spanne.ilvl_low = _whole(row.get("ilvl_low"))
+        spanne.ilvl_high = _whole(row.get("ilvl_high"))
         return spanne
 
 
@@ -827,7 +837,7 @@ class ModRecord:
         if not isinstance(identity, str) or not identity or kind not in MOD_KINDS:
             return None
         eintrag = cls(identity=identity, kind=kind,
-                      count=int(row.get("count") or 0),
+                      count=_whole(row.get("count")),
                       example=str(row.get("example") or ""))
         first_seen = row.get("first_seen")
         if isinstance(first_seen, (int, float)) and first_seen > 0:
@@ -1286,7 +1296,7 @@ def load(path: Path) -> ModCollection:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return ModCollection()
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):   # auch: kein UTF-8
         log.warning("Mod-Sammlung %s nicht lesbar — sie wird NICHT überschrieben.",
                     path, exc_info=True)
         sammlung = ModCollection()
@@ -1331,7 +1341,7 @@ def _count_in_file(path: Path) -> int | None:
     gibt oder sie nicht lesbar ist — dann gibt es nichts zu verlieren."""
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):   # auch: kein UTF-8
         return None
     zeilen = payload.get("mods") if isinstance(payload, dict) else None
     return len(zeilen) if isinstance(zeilen, list) else None

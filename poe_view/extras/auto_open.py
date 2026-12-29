@@ -51,17 +51,17 @@ class AutoOpen:
             gebiet, schalter = extra.area, switch_of(extra)
             if gebiet is None or schalter is None:
                 continue
-            if kennung != gebiet.area_id.lower():
-                if not (is_rest_area(kennung, zone.level) or gebiet.includes(kennung)):
-                    self._da.discard(extra.key)
-            elif extra.key not in self._da and is_enabled(extra.key) and switch_on(schalter):
-                self._da.add(extra.key)
-                try:
+            try:
+                if kennung != gebiet.area_id.lower():
+                    if not (is_rest_area(kennung, zone.level) or gebiet.includes(kennung)):
+                        self._da.discard(extra.key)
+                elif extra.key not in self._da and is_enabled(extra.key) and switch_on(schalter):
+                    self._da.add(extra.key)
                     fenster = extra.window()
                     if fenster is None or not fenster.isVisible():
                         extra.open(replace(context, quiet=True))
-                except Exception:  # noqa: BLE001 — ein Modul hält das Programm nie auf
-                    log.exception("Extra %s: von selbst öffnen", extra.key)
+            except Exception:  # noqa: BLE001 — ein Modul hält das Programm nie auf
+                log.exception("Extra %s: von selbst öffnen", extra.key)
 
 
 def show_window(window: QWidget, context: ExtraContext) -> None:

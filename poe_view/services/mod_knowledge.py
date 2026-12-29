@@ -149,9 +149,10 @@ def _read_manifest() -> dict | None:
     if not path.is_file():
         return None
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        roh = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):   # auch: kein UTF-8
         return None
+    return roh if isinstance(roh, dict) else None
 
 
 def fetch(http: httpx.Client | None = None) -> bool:
@@ -204,7 +205,7 @@ def _load_raw() -> tuple[dict, list, dict] | None:
             (cache_dir / "stat_translations.min.json").read_text(encoding="utf-8"))
         base_items = json.loads((cache_dir / "base_items.min.json").read_text(encoding="utf-8"))
         return mods, translations, base_items
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):   # auch: kein UTF-8
         return None
 
 
@@ -213,7 +214,7 @@ def _load_bench() -> list:
     nächsten Abruf), kennt ``Affixes`` nur keine Werkbank-Mods."""
     try:
         roh = json.loads((_cache_dir() / _FILES[3]).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):   # auch: kein UTF-8
         return []
     return roh if isinstance(roh, list) else []
 
@@ -440,7 +441,7 @@ def base_categories() -> dict[str, str]:
     Mod-Tabellen."""
     try:
         base_items = json.loads((_cache_dir() / "base_items.min.json").read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):   # auch: kein UTF-8
         return {}
     ergebnis: dict[str, str] = {}
     for base in base_items.values() if isinstance(base_items, dict) else ():

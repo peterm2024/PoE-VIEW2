@@ -3316,3 +3316,30 @@ eigenen Thread jedes Aktivieren ab (`auto_open._no_activation`).
 wegnehmen darf, misst nativ mit `GetActiveWindow`, `IsIconic` und `IsZoomed`,
 und zwar normal, maximiert und minimiert, jeweils mit einer Gegenprobe, die
 den Fokus nehmen soll.
+
+## 142. Eine kaputte Datei konnte den Programmstart verhindern
+
+**Symptom:** Keins gemeldet, bei der Prüfung vor v0.36.0 gefunden: 6000
+absichtlich beschädigte `.pvx` und Datendateien in 25 Varianten.
+
+**Ursache:** Drei Annahmen darüber, welche Ausnahme "kaputt" bedeutet.
+
+- `zipfile` reicht bei beschädigtem Inhalt `zlib.error` durch, nicht
+  `BadZipFile`. 267 der 6000 `.pvx` beendeten so den Start.
+- `read_text(encoding="utf-8")` wirft bei Datenmüll `UnicodeDecodeError`. Das
+  ist ein `ValueError`, aber kein `JSONDecodeError`.
+- Gültiges JSON kann trotzdem falsch aufgebaut sein: `int("x")` in einer
+  einzigen Zeile der Mod-Sammlung.
+
+Dazu kam: Eine unlesbare Datei galt als "nicht da" und wurde beim nächsten
+Speichern überschrieben.
+
+**Behoben (2026-12-29):** Der Lader fängt je `.pvx` jede Ausnahme. Datendateien
+werden mit `except (OSError, ValueError)` gelesen, Zahlen einzeln geprüft.
+`atomic_json` legt eine Datei, die nicht mit `}` oder `]` endet, als
+`<name>.unreadable` beiseite, statt sie zu ersetzen.
+
+**Wie vermeiden:** Beim Lesen einer JSON-Datei `ValueError` fangen, nie nur
+`JSONDecodeError`. `tests/test_unreadable_files.py` füttert die Leser mit
+leeren, halben, genullten und falsch aufgebauten Dateien; ein neuer Leser
+gehört dort hinein.

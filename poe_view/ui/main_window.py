@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Iterator
 
 from PySide6.QtCore import QByteArray, QRect, QSettings, QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import (QAction, QDesktopServices, QGuiApplication, QImage,
+from PySide6.QtGui import (QAction, QDesktopServices, QGuiApplication,
                            QKeySequence, QMouseEvent, QPixmap, QShortcut)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout,
                                QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressBar,
@@ -723,8 +723,8 @@ class MainWindow(QMainWindow):
         # Einzelklick ausgelöst, siehe _on_character_selected) fertig ist.
         self._paperdoll_pending_char: str | None = None
         self._priorities_pending_char: str | None = None
-        # Divination-Card-Artwork, das noch über FetchIconJob unterwegs ist
         self._copied_mods = CopiedMods()
+        # Divination-Card-Artwork, das noch über FetchIconJob unterwegs ist
         # (URL, Ziel-ItemZoomDialog) — siehe _request_card_art/_on_icon.
         self._pending_card_art: tuple[str, ItemZoomDialog] | None = None
         self._worker_busy = False

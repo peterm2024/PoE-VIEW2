@@ -7,6 +7,7 @@ import json
 import re
 import sys
 import zipfile
+import zlib
 from pathlib import Path
 
 import pytest
@@ -176,6 +177,23 @@ def test_broken_files_do_not_hide_the_good_one() -> None:
     assert "not an extra" in gruende["b.pvx"]
     assert "contains no program" in gruende["c.pvx"]
     assert gruende["probe.pvx"] == ""
+
+
+def test_a_half_downloaded_file_does_not_stop_the_start() -> None:
+    """Ein Bit in den gepackten Daten genügt: ``zipfile`` reicht dann
+    ``zlib.error`` durch, und das Hauptfenster kam gar nicht erst (2026-12-29)."""
+    pfad = loader.folder() / "probe.pvx"
+    pfad.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(pfad, "w", zipfile.ZIP_DEFLATED) as archiv:
+        archiv.writestr("extra.json", json.dumps(dict(key="probe", title="t" * 200, description="d",
+                                                      version="1.0", api="1.0")))
+    roh = bytearray(pfad.read_bytes())
+    stelle = 30 + len("extra.json")             # erstes gepacktes Byte
+    roh[stelle] = 0xFF                          # Blocktyp 3 gibt es nicht
+    pfad.write_bytes(roh)
+    with pytest.raises(zlib.error), zipfile.ZipFile(pfad) as archiv:
+        archiv.read("extra.json")
+    assert "damaged" in _eine().problem
 
 
 def test_of_two_versions_the_newer_one_is_used() -> None:

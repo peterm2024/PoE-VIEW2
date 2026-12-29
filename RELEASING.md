@@ -27,12 +27,15 @@ Versionsstand in `CHANGELOG.md` und in `poe_view/__init__.py`
    README geraten. Es läuft NICHT headless, das Fenster erscheint kurz.
    Danach jedes Bild ansehen: Beim Release v0.36.0 war die Mini-Karte im
    Delve-Bild leer, weil das Skript die neue Liga-Auswahl nicht kannte.
-5. `README.md` gegen den Changelog-Abschnitt lesen: Steht jedes neue
-   nutzersichtbare Feature dort? Die README ist die einzige Beschreibung,
-   die Fremde vor dem Download sehen, und sie wird von keinem Test
-   erfasst. Zweimal hintereinander fehlte dort ein fertiges Feature (der
-   PoB-Export in v0.8.0, das Leveling-Feld in v0.9.0), beide Male fiel es
-   erst nach dem Release auf. Die Feature-Liste im Forumsbeitrag
+5. Changelog-Abschnitt gegen die **Hilfe im Programm**
+   (`ui/help_dialog.py`) lesen: Ist jedes neue Feature dort erklärt, und
+   steht nichts mehr darin, was es nicht mehr gibt? Danach gegen die
+   `README.md`: Sie ist seit dem 2026-12-29 absichtlich kurz und nennt nur,
+   was jemand vor dem Download wissen will. Ein neues Feature bekommt dort
+   höchstens einen Stichpunkt, Einzelheiten nie. Immer prüfen: die Liste der
+   Server, "Privacy" und die Tabelle "Off until you switch them on". In
+   v0.8.0 und v0.9.0 fehlte dort je ein fertiges Feature; vor v0.36.0 stand
+   noch "never looks at the game's screen", als GO es längst tat. Die Feature-Liste im Forumsbeitrag
    (`PoE-VIEW2-Forumbeitrag.txt` außerhalb des Repos) ist derselbe Fall,
    lässt sich aber nur von Hand im Forum nachziehen.
 6. Geänderte Dateien committen (z. B. `Release vX.Y.Z vorbereiten`).

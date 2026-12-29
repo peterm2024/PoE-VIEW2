@@ -58,6 +58,24 @@ def test_write_json_replaces_the_file_completely(tmp_path) -> None:
     assert json.loads(path.read_text(encoding="utf-8")) == {"b": 2}
 
 
+@pytest.mark.parametrize("kaputt", [b'{"a": [1, 2', b"\0" * 200])
+def test_a_damaged_file_is_kept_aside_instead_of_overwritten(tmp_path, kaputt) -> None:
+    """Wer sie las, bekam nichts; ohne die Kopie wäre der Rest endgültig weg."""
+    path = tmp_path / "atlas.json"
+    path.write_bytes(kaputt)
+    atomic_json.write_json(path, {"b": 2})
+    assert (tmp_path / "atlas.json.unreadable").read_bytes() == kaputt
+    assert json.loads(path.read_text(encoding="utf-8")) == {"b": 2}
+
+
+@pytest.mark.parametrize("heil", [b"{}", b'{"a": 1}\r\n', b"[]", b""])
+def test_an_intact_or_empty_file_is_simply_replaced(tmp_path, heil) -> None:
+    path = tmp_path / "atlas.json"
+    path.write_bytes(heil)
+    atomic_json.write_json(path, {"b": 2})
+    assert [p.name for p in tmp_path.iterdir()] == ["atlas.json"]
+
+
 def test_a_failed_write_leaves_the_previous_file_intact(tmp_path, monkeypatch) -> None:
     """Der eigentliche Zweck: Absturz, Stromausfall oder eine zweite
     Instanz mitten im Schreibvorgang dürfen keine abgeschnittene Datei
@@ -94,7 +112,7 @@ def test_two_writers_do_not_share_a_temp_file(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(atomic_json.os, "getpid", lambda: 4711)
     atomic_json.write_json(tmp_path / "cache.json", {"a": 1})
 
-    assert seen == ["cache.json.4711.tmp"]
+    assert seen[0] == "cache.json.4711.tmp"     # danach nur ein Blick auf die alte Datei
 
 
 # --- Wiederholung, wenn ein LESER das Ersetzen blockiert (2026-08-07) ---
@@ -177,7 +195,7 @@ def test_only_the_replace_is_retried_not_the_serialising(tmp_path, monkeypatch) 
     atomic_json.write_json(path, {"a": 1})
 
     assert len(versuche) == 3
-    assert len(schreibvorgaenge) == 1
+    assert sum(name.endswith(".tmp") for name in schreibvorgaenge) == 1
 
 
 def test_the_data_cache_writes_through_the_atomic_path(tmp_path, monkeypatch) -> None:

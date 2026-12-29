@@ -235,7 +235,7 @@ on a picture you are viewing.</p>
 <p><b>Quick links:</b> after you have opened a site this way once, its
 icon appears at the right end of the toolbar, next to the clock, and opens the site's
 front page. Switching its entry off removes the button. An entry
-without <code>{slug}</code> is a favourite: its button is there at once,
+without any placeholder is a favourite: its button is there at once,
 opens exactly the address you entered, and it does not appear in the
 right-click menu.</p>
 """),
@@ -395,14 +395,6 @@ watcher). The game keeps the keyboard and mouse, and a window that would cover
 the game only appears in the taskbar. If you close it yourself, it stays closed
 until you have played somewhere else. To remove one, delete its file while PoE-VIEW2
 is closed.</p>
-<p><b>Chamber times:</b> moving on to the next chamber shows, for six
-seconds at the top left, how long the last one took against your best
-in that very chamber (<i>best 0:27 · +0:02</i>, gold for a new best),
-and its place among all your times there. Chambers that share a name
-but not a layout are kept apart, and the variant the game does not show
-is added to the name, e.g. <i>Sepulchre Halls (bottleneck 2)</i>. A
-wrong door you step through and straight back out of is not counted; the
-chamber you returned to keeps all of its time.</p>
 <p>After a character refresh the table marks what moved:</p>
 {_REFRESH_LEGEND}
 <p>An item that left the inventory stays visible for one more cycle,

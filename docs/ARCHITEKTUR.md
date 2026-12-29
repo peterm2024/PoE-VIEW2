@@ -578,7 +578,9 @@ Datenumfang von einigen hundert Items rechtfertigt keine.
   Der vergleicht gegen den zuletzt GESCHRIEBENEN Umfang, und der ist nach
   einer unlesbaren Datei 0 — die kaputte Datei hätte ihn also stillgelegt,
   statt von ihm aufgefangen zu werden. Derselbe Weg schützt den
-  Preis-Cache (§4.14).
+  Preis-Cache (§4.14). Endet die vorhandene Datei nicht mit `}` oder `]`,
+  ist sie beschädigt und kommt vor dem Ersetzen als `<Name>.unreadable`
+  beiseite (seit 2026-12-29, FALLSTRICKE #142).
 - **Nur eine Instanz je Konto bewirtschaftet die Datei**
   (`services/instance_lock.py`, Peter 2026-08-05: "Zweitstart theoretisch
   ja, aber nur im Offline-Modus bzw. anderer Account"). Der Anspruch gilt

@@ -76,6 +76,14 @@ def test_a_crash_stops_nobody_and_asks_nothing(monkeypatch, caplog) -> None:
     assert "Extra probe: von selbst öffnen" in caplog.text
 
 
+def test_a_crash_while_naming_its_area_stops_nobody_either(monkeypatch, caplog) -> None:
+    def kaputt(area_id: str) -> bool:
+        raise RuntimeError("kaputt")
+    probe = _Probe(monkeypatch, includes=kaputt)
+    assert probe.geh(MAP, HEIM) == 1
+    assert "Extra probe: von selbst öffnen" in caplog.text
+
+
 def test_a_failed_quiet_opening_shows_no_message(monkeypatch, tmp_path) -> None:
     gesagt = []
     monkeypatch.setattr(QMessageBox, "warning", lambda *a: gesagt.append(a))

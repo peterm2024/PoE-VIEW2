@@ -160,7 +160,8 @@ def _read_raw() -> dict:
     if not _cache_file().is_file():
         return {}
     try:
-        return json.loads(_cache_file().read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        roh = json.loads(_cache_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):   # auch: kein UTF-8
         log.exception("Preis-Cache: Lesen fehlgeschlagen — ignoriere Cache-Datei")
         return {}
+    return roh if isinstance(roh, dict) else {}

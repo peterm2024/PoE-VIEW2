@@ -1,6 +1,5 @@
-# Texterkennung für die Extras, zurzeit nur Lese-Knopf und Ring von Delve
-# (docs/ARCHITEKTUR.md §4.89). Ohne diese Pakete fehlen beide, alles andere
-# läuft. Nur Windows.
+# Texterkennung: Karten-Mods nach GO, Ring von Delve, Häfen in Kingsmarch
+# (docs/ARCHITEKTUR.md §4.89). Ohne diese Pakete fehlt genau das. Nur Windows.
 # Die Release-.exe enthält sie (requirements-build.txt).
 winrt-Windows.Media.Ocr
 winrt-Windows.Graphics.Imaging

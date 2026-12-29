@@ -144,6 +144,10 @@ nach [SemVer](https://semver.org/lang/de/).
   wenn er an war und nur der Pfad nicht stimmte. Jetzt steht dort, dass
   unter dem eingestellten Pfad keine Client.txt liegt.
 
+- **Beschädigte Dateien verhindern den Start nicht mehr** und werden nicht
+  überschrieben: Der alte Stand bleibt als `<Name>.unreadable` daneben liegen
+  (FALLSTRICKE #142).
+
 ### Verbessert
 
 - **Gute Funde: eigene Ausrüstung meldet sich nicht mehr** (Peter: "wenn

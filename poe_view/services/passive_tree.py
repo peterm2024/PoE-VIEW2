@@ -74,7 +74,7 @@ def _manifest_path() -> Path:
 def _read_manifest(ordner: Path) -> dict:
     try:
         roh = json.loads((ordner / "manifest.json").read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):   # auch: kein UTF-8
         return {}
     return roh if isinstance(roh, dict) else {}
 
@@ -496,7 +496,7 @@ def load(ruthless: bool, tree_id: str | None = None) -> Tree | None:
         return vorrat[2]
     try:
         roh = json.loads(pfad.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):   # auch: kein UTF-8
         return None
     _LOADED[schluessel] = (pfad, stand, parse_tree(roh, ruthless))
     return _LOADED[schluessel][2]

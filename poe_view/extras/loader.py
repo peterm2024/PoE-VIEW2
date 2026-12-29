@@ -145,7 +145,7 @@ def _ansehen(pfad: Path) -> ExtraFile:
             _pruefen(archiv, daten, seite)
     except _Unbrauchbar as fehler:
         return datei._replace(problem=str(fehler))
-    except (OSError, zipfile.BadZipFile, NotImplementedError, RuntimeError):
+    except Exception:  # noqa: BLE001 — ein beschädigtes ZIP wirft vieles, auch zlib.error
         log.exception("Extra %s nicht lesbar", pfad.name)
         return datei._replace(problem="The file is damaged or cannot be read.")
     return datei

@@ -35,7 +35,6 @@ Preis dafür, dass die Bilder so aussehen wie das Programm.
 
 from __future__ import annotations
 
-import random
 import sys
 import tempfile
 import time
@@ -76,10 +75,12 @@ from poe_view.services.zone_catalog import (  # noqa: E402
 from poe_view.ui.zone_table import ZoneTableDialog  # noqa: E402
 from poe_view.ui.favourites import FavouriteRow  # noqa: E402
 from poe_view.ui.item_history import HistoryEntry  # noqa: E402
+from poe_view.ui.item_table import COLUMNS, POSITION_COL, TAB_COL, VALUE_COL  # noqa: E402
 from poe_view.ui.main_window import MainWindow, _XpWatch  # noqa: E402
 from poe_view.ui.xp_graph import XpPoint  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "docs" / "screenshots"
+STACK_COL, ILVL_COL = COLUMNS.index("Stack"), COLUMNS.index("iLvl")
 LEAGUE = "Demo League"
 ACCOUNT = "Demo#1234"  # kurz genug, dass der Toolbar-Knopf ihn nicht kürzt
 
@@ -113,6 +114,21 @@ _RARES = [
      ["Adds 18 to 340 Lightning Damage", "24% increased Attack Speed"]),
 ]
 
+# Echte Uniques: Nur für sie kennt das Programm den Dust-Wert ohne Netz.
+# Erfunden sind Itemlevel und Preise.
+_UNIQUES = [
+    ("Headhunter", "Leather Belt", 85,
+     ["+52 to Strength", "+48 to Dexterity", "+57 to maximum Life",
+      "24% increased Damage with Hits against Rare monsters",
+      "When you Kill a Rare monster, you gain its Modifiers for 60 seconds"]),
+    ("Kaom's Heart", "Glorious Plate", 84, ["Has no Sockets", "+500 to maximum Life"]),
+    ("The Taming", "Prismatic Ring", 83, ["+27% to all Elemental Resistances"]),
+    ("Tabula Rasa", "Simple Robe", 76, ["Item has no level requirement and Energy Shield"]),
+    ("Goldrim", "Leather Cap", 72,
+     ["+41 to Evasion Rating", "10% increased Rarity of Items found",
+      "+36% to all Elemental Resistances"]),
+]
+
 _CURRENCY = [("Chaos Orb", 42), ("Divine Orb", 3), ("Orb of Alchemy", 88),
              ("Orb of Scouring", 24), ("Orb of Chance", 61), ("Vaal Orb", 12)]
 
@@ -130,7 +146,7 @@ _MAPS = [("Toxic Grove Map", 14), ("Sandy Seabed Map", 11)]
 # CDN-Token, die sich aus einem Item-Namen nicht bauen lassen. Eine
 # eingeschaltete, aber immer leere Spalte sieht nach Defekt aus.
 _COLUMN_CONFIG = [(name, name in ("Position", "Name", "Prio", "Base", "Stack",
-                                  "iLvl", "Mods", "Value"))
+                                  "iLvl", "Mods", "Value", "Dust"))
                   for name in ("Icon", "Position", "Name", "Prio", "Base", "Type", "Level",
                                "Qual.", "Stack", "iLvl", "Req.Lvl", "Str", "Dex",
                                "Int", "Mods", "Value", "Dust")]
@@ -161,14 +177,16 @@ _PRICES = {"Chaos Orb": 1.0, "Divine Orb": 171.2, "Orb of Alchemy": 0.08,
            "Orb of Scouring": 0.26, "Orb of Chance": 0.06, "Vaal Orb": 0.37,
            "Determination": 3.0, "Molten Strike": 1.4, "Anomalous Haste": 22.0,
            "Toxic Grove Map": 2.0, "Sandy Seabed Map": 0.5,
-           "Storm Bite": 14.0, "Beast Coil": 6.5}
+           "Storm Bite": 14.0, "Beast Coil": 6.5,
+           "Headhunter": 5200.0, "Kaom's Heart": 38.0, "The Taming": 64.0,
+           "Tabula Rasa": 9.0, "Goldrim": 1.0}
 
 
 def _rare(name: str, base: str, ilvl: int, mods: list[str], x: int, y: int,
-          implicits: list[str] | None = None) -> Item:
+          implicits: list[str] | None = None, rarity: int = 2) -> Item:
     return Item.model_validate({
         "id": f"rare-{name}", "name": name, "typeLine": base, "baseType": base,
-        "frameType": 2, "ilvl": ilvl, "explicitMods": mods, "x": x, "y": y,
+        "frameType": rarity, "ilvl": ilvl, "explicitMods": mods, "x": x, "y": y,
         "implicitMods": implicits or [],
         "identified": True,
         "requirements": [{"name": "Level", "values": [[str(ilvl - 12), 0]]}],
@@ -207,11 +225,11 @@ def _price_index() -> PriceIndex:
 
 
 def _stashes() -> list[StashTab]:
-    colours = {"Currency": "aa9a68", "Rares": "d4b800", "Gems": "1ba29b",
+    colours = {"Currency": "aa9a68", "Rares": "d4b800", "Uniques": "af6025", "Gems": "1ba29b",
                "Maps": "cc66aa"}
     return [StashTab(id=key.lower(), name=key, type="PremiumStash", index=i,
                      metadata={"colour": colours[key]})
-            for i, key in enumerate(("Currency", "Rares", "Gems", "Maps"), start=1)]
+            for i, key in enumerate(("Currency", "Rares", "Uniques", "Gems", "Maps"), start=1)]
 
 
 def _items_by_tab() -> dict[str, list[Item]]:
@@ -219,6 +237,8 @@ def _items_by_tab() -> dict[str, list[Item]]:
         "currency": [_currency(n, s, i % 4, i // 4) for i, (n, s) in enumerate(_CURRENCY)],
         "rares": [_rare(n, b, lvl, mods, i % 5, i // 5, *rest)
                   for i, (n, b, lvl, mods, *rest) in enumerate(_RARES)],
+        "uniques": [_rare(n, b, lvl, mods, i, 0, rarity=3)
+                    for i, (n, b, lvl, mods) in enumerate(_UNIQUES)],
         "gems": [_gem(n, lv, q, i, 0) for i, (n, lv, q) in enumerate(_GEMS)],
         "maps": [_map_item(n, t, i, 0) for i, (n, t) in enumerate(_MAPS)],
     }
@@ -227,8 +247,8 @@ def _items_by_tab() -> dict[str, list[Item]]:
 def _characters() -> list[Character]:
     return [
         Character.model_validate({"name": "Demo Ranger", "league": LEAGUE, "classId": 5,
-                                  "ascendancyClass": 1, "class": "Deadeye", "level": 96,
-                                  "experience": 4_250_334_444}),
+                                  "ascendancyClass": 1, "class": "Deadeye", "level": 92,
+                                  "experience": 2_006_431_775}),
         Character.model_validate({"name": "Demo Witch", "league": LEAGUE, "classId": 1,
                                   "ascendancyClass": 2, "class": "Occultist", "level": 88,
                                   "experience": 1_998_112_003}),
@@ -443,9 +463,9 @@ def _build_window() -> MainWindow:
     # Mit Monsterlevel und Erfahrungs-Anteil (§4.56) — so steht im Bild,
     # was die Anzeige seit v0.16.0 kann.
     # Die Zahl ist die, die ``experience.penalty_caption`` fuer den
-    # Demo-Ranger (Stufe 96) in einer Zone auf Level 79 ausrechnet —
+    # Demo-Ranger (Stufe 92) in einer Zone auf Level 79 ausrechnet —
     # ein Bild soll nicht behaupten, was das Programm nicht sagen wuerde.
-    win._zone_label.setText("The Demo Sands (Lv 79 · 18% XP)")
+    win._zone_label.setText("The Demo Sands (Lv 79 · 23% XP)")
     win.worker.rate_limiter.update_from_headers({
         "X-Rate-Limit-Policy": "stash-request-limit",
         "X-Rate-Limit-Rules": "Account",
@@ -511,10 +531,21 @@ def _shot(win: MainWindow, name: str) -> None:
 
 
 def _overview(win: MainWindow) -> None:
-    """Liga-weite Suche: alle Fächer und Charaktere in EINER Tabelle."""
+    """Liga-weite Suche: alle Fächer und Charaktere in EINER Tabelle.
+
+    Das erste Bild der README: nach Wert sortiert, unten ein Item und das
+    gefüllte Leveling-Feld, damit keine Hälfte leer steht."""
     win._filter_edit.setText("*")
     win._enter_search_all()
     win._apply_debounced_search_filter()
+    for spalte, breite in ((TAB_COL, 90), (POSITION_COL, 84), (STACK_COL, 56),
+                           (ILVL_COL, 50), (VALUE_COL, 76)):
+        win.table.setColumnWidth(spalte, breite)
+    win.table.sortByColumn(VALUE_COL, Qt.SortOrder.DescendingOrder)
+    zeile = _row_of(win, "Doom Grip")
+    win._on_row_selected(win.proxy.index(zeile, 0), None)
+    win._show_leveling("Demo Ranger")
+    _demo_favourites(win)
     win._note_view_updated()
     win._update_refresh_status()
     _shot(win, "uebersicht.png")
@@ -534,6 +565,7 @@ def _item_details(win: MainWindow) -> None:
     zeile = _row_of(win, "Doom Grip")
     win.table.selectRow(zeile)
     win._on_row_selected(win.proxy.index(zeile, 0), None)
+    _demo_favourites(win)
     win._note_view_updated()
     _shot(win, "item-details.png")
 
@@ -901,6 +933,7 @@ def main() -> None:
     win = _build_window()
     win.show()
     print("Screenshots aus erfundenen Daten:")
+    _demo_leveling(win)
     _overview(win)
     _item_details(win)
     _priorities(win)

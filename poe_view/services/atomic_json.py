@@ -94,6 +94,7 @@ def write_chunks(path: Path, chunks: Iterable[str]) -> None:
         with tmp.open("w", encoding="utf-8") as datei:
             for stueck in chunks:
                 datei.write(stueck)
+        _keep_unreadable(path)
         _replace_with_retries(tmp, path)
     except OSError:
         # Nur die Nebendatei aufräumen — an der eigentlichen Datei wurde
@@ -102,6 +103,27 @@ def write_chunks(path: Path, chunks: Iterable[str]) -> None:
         # verdecken, deshalb missing_ok und kein zweiter try/except.
         tmp.unlink(missing_ok=True)
         raise
+
+
+def _keep_unreadable(path: Path) -> None:
+    """Eine beschädigte Datei beiseitelegen, statt sie zu überschreiben.
+
+    Wer sie las, bekam nichts und schreibt jetzt neu; Atlas-Punkte früherer
+    Ligen oder Delve-XP gibt es aber nur dort. Abgeschnitten oder mit Nullen
+    gefüllt (Stromausfall) endet sie nicht mit einer Klammer, und mehr als
+    das Ende wird nicht angesehen: Der Daten-Cache hat 80 MB."""
+    try:
+        with path.open("rb") as datei:
+            laenge = datei.seek(0, os.SEEK_END)
+            datei.seek(max(0, laenge - 64))
+            ende = datei.read().rstrip()
+        if not laenge or ende.endswith((b"}", b"]")):
+            return
+        ziel = path.with_name(f"{path.name}.unreadable")
+        os.replace(path, ziel)
+    except OSError:
+        return                      # gibt es noch nicht, oder jemand hält sie offen
+    log.warning("%s war beschädigt und liegt jetzt als %s daneben", path.name, ziel.name)
 
 
 def remove_stale_temp(path: Path, min_age_s: float = 3600.0) -> int:

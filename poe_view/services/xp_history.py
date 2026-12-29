@@ -219,7 +219,7 @@ def load_outages(path: Path, *, now_mono: float, now_wall: float,
                  span_s: float) -> list[tuple[float, float]]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):   # auch: kein UTF-8
         return []
     return outages_from_payload(payload, now_mono=now_mono, now_wall=now_wall, span_s=span_s)
 
@@ -259,7 +259,7 @@ def load_last_seen(path: Path, *, max_age_s: float,
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):   # auch: kein UTF-8
         log.warning("XP-Verlauf %s nicht lesbar — kein Rückblick.", path, exc_info=True)
         return {}
     if not isinstance(payload, dict) or payload.get("version") != VERSION:
@@ -289,7 +289,7 @@ def load(path: Path, *, now_mono: float, now_wall: float,
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):   # auch: kein UTF-8
         log.warning("XP-Verlauf %s nicht lesbar — Graph startet leer.",
                     path, exc_info=True)
         return {}

@@ -173,6 +173,23 @@ def test_the_text_survives_a_restart_and_a_rebuilt_item_forgets_it(affixe) -> No
     assert cm.CopiedMods().find(_item()) is None    # kaputt: leer, kein Absturz
 
 
+def test_a_locked_file_is_not_overwritten(monkeypatch) -> None:
+    """Hält ein anderes Programm sie gerade fest, gelten neue Texte nur für
+    diese Sitzung; die alten bleiben auf der Platte."""
+    cm.CopiedMods().add(_item(ilvl=86), TEXT.replace("Level: 85", "Level: 86"))
+    vorher = cm.store_path().read_bytes()
+
+    def gesperrt(*_a, **_k):
+        raise PermissionError("gesperrt")
+    with monkeypatch.context() as m:
+        m.setattr("pathlib.Path.read_text", gesperrt)
+        speicher = cm.CopiedMods()
+        assert speicher.find(_item()) is None
+    speicher.add(_item(), TEXT)
+    assert speicher.find(_item()) is not None
+    assert cm.store_path().read_bytes() == vorher
+
+
 def _text(html: str) -> str:
     return re.sub("<[^>]*>", "", html).replace("\u00a0", "")
 

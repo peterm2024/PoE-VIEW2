@@ -51,7 +51,7 @@ def path_for(account_name: str) -> Path:
 def load(path: Path) -> dict:
     try:
         roh = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):   # auch: kein UTF-8
         return {}
     if not isinstance(roh, dict) or roh.get("version") != VERSION:
         return {}

@@ -359,6 +359,16 @@ def test_one_broken_row_does_not_cost_the_collection(tmp_path) -> None:
     assert sammlung.get("explicitMods", "+5 to maximum Life").count == 3
 
 
+def test_a_broken_number_does_not_cost_the_collection() -> None:
+    spanne = mc.RaritySpan.from_row({"count": "x", "lows": [1], "highs": [2],
+                                     "ilvl_low": [], "ilvl_high": 84})
+    assert (spanne.count, spanne.ilvl_low, spanne.ilvl_high, spanne.lows) == (0, 0, 84, [1.0])
+    for kaputt in ("x", [], {"a": 1}, None, float("nan"), float("inf")):
+        satz = mc.ModRecord.from_row({"identity": "+# to maximum Life",
+                                      "kind": "explicitMods", "count": kaputt})
+        assert satz is not None and satz.count == 0
+
+
 def test_whole_numbers_stay_whole_in_the_file(tmp_path) -> None:
     """Sonst staende in der Datei 96.0 fuer etwas, das im Spiel 96 heisst."""
     sammlung = ModCollection()

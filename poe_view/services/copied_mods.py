@@ -170,6 +170,7 @@ class CopiedMods:
     def __init__(self) -> None:
         self._texte: list[dict] | None = None
         self._items: dict[str, list[tuple[dict, CopiedItem]]] = {}
+        self._gesperrt = False  # Datei da, aber nicht zu öffnen: nicht überschreiben
         self.unbooked = 0       # Texte, die die Mod-Sammlung noch nicht kennt
 
     def _laden(self) -> list[dict]:
@@ -182,6 +183,7 @@ class CopiedMods:
                 eintraege = []
             except (OSError, ValueError, KeyError, TypeError) as fehler:
                 log.warning("Kopierte Mods nicht lesbar: %s", fehler)
+                self._gesperrt = isinstance(fehler, OSError)
                 eintraege = []
             for eintrag in eintraege:
                 if isinstance(eintrag, dict) and isinstance(eintrag.get("text"), str):
@@ -233,6 +235,8 @@ class CopiedMods:
         self._speichern()
 
     def _speichern(self) -> None:
+        if self._gesperrt:
+            return
         try:
             store_path().parent.mkdir(parents=True, exist_ok=True)
             write_json(store_path(), {"version": 1, "items": self._texte})
