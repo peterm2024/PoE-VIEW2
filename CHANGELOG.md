@@ -14,6 +14,10 @@ nach [SemVer](https://semver.org/lang/de/).
   nur für Module, die man benutzt, und mit dem Zusatz, wenn zuerst PoE-VIEW2
   an der Reihe ist. Geladen wird weiterhin nichts von selbst.
 
+- **Item-Fenster zeigt, ob Ctrl+Alt+C ankommt** (Peter: "einen grünen Haken bzw
+  rotes Kreuz in das Fenster"): "✓ PoE active", solange das Spiel im
+  Vordergrund ist, sonst "✗ PoE not active".
+
 ## [0.36.0] - 2026-12-29
 
 ### Neu

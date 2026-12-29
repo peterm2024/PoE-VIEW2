@@ -8,6 +8,7 @@ import re
 
 import pytest
 from PySide6.QtGui import QGuiApplication
+from PySide6.QtTest import QTest
 
 from poe_view.api.models import Item
 from poe_view.services import affixes as af
@@ -336,6 +337,32 @@ def test_the_clipboard_is_left_alone_unless_the_game_is_in_front(ablage, monkeyp
     assert ablage.gelesen == 0 and speicher.find(_item()) is None
 
 
+def test_a_tick_or_cross_says_whether_the_game_would_be_heard(ablage, monkeypatch) -> None:
+    """Peter: "einen grünen Haken bzw rotes Kreuz ... "PoE active?"". Nach
+    einem Klick auf das Fenster selbst steht das Spiel nicht mehr vorn."""
+    vorn = [False]
+    monkeypatch.setattr(box.game_capture, "game_is_foreground", lambda: vorn[0])
+    monkeypatch.setattr(box, "_VORN_MS", 1)
+    dialog, fuss, _speicher = _fenster()
+    farbe = fuss._vorn.styleSheet()
+    assert fuss._vorn.isVisible() and fuss._vorn.text() == "✗ PoE not active"
+    vorn[0] = True
+    QTest.qWait(30)
+    assert fuss._vorn.text() == "✓ PoE active" and fuss._vorn.styleSheet() != farbe
+    vorn[0] = False
+    QTest.qWait(30)
+    assert fuss._vorn.text() == "✗ PoE not active" and fuss._vorn.styleSheet() == farbe
+    assert ablage.gelesen == 0                      # nur das Fenster, nie die Ablage
+    fuss._schalter.setChecked(False)                # hört nicht zu: nichts zu melden
+    assert fuss._vorn.isHidden() and not fuss._vorn_uhr.isActive()
+    fuss._schalter.setChecked(True)
+    assert fuss._vorn.isVisible() and fuss._vorn_uhr.isActive()
+    dialog.close()
+    assert not fuss._vorn_uhr.isActive()
+    dialog.show()
+    assert fuss._vorn_uhr.isActive()
+
+
 def test_the_clipboard_is_left_alone_when_switched_off_or_closed(ablage) -> None:
     dialog, fuss, _speicher = _fenster()
     fuss._schalter.setChecked(False)
@@ -354,6 +381,7 @@ def test_without_the_setting_nothing_listens(ablage) -> None:
     _dialog, fuss, speicher = _fenster(watch=False)
     _kopieren(ablage, TEXT)
     assert ablage.gelesen == 0 and fuss._schalter.isHidden() and fuss._text.isHidden()
+    assert fuss._vorn.isHidden() and not fuss._vorn_uhr.isActive()
     speicher.add(_item(), TEXT)                     # früher übernommen: bleibt zu sehen
     fuss._zeigen()
     assert "Vigorous" in fuss._text.text()

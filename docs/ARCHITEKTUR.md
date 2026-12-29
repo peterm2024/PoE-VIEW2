@@ -11633,6 +11633,11 @@ bis 18.405 Dust, mit dem Text sind es 17.040.
   Häkchen gesetzt und das Spiel im Vordergrund. Das Leeren und Füllen
   beim Kopieren sind zwei Meldungen, gelesen wird 80 ms danach einmal. Was in
   anderen Programmen kopiert wird, bleibt ungelesen.
+- **"✓ PoE active" / "✗ PoE not active"** neben dem Häkchen (Peter,
+  2026-12-29). Wer das Item-Fenster anklickt, hat das Spiel nicht mehr vorn,
+  und Ctrl+Alt+C geht ins Leere. Viermal in der Sekunde wird nachgesehen,
+  welches Fenster vorn ist, nur solange das Item-Fenster offen und das Häkchen
+  gesetzt ist. Die Zwischenablage liest das nicht.
 - **Nur das offene Item.** Name, Item-Level und alle Zeilen müssen
   übereinstimmen (`CopiedItem.is_same`). Das Spiel nennt gleiche Zeilen
   einzeln, die API zusammengezählt: +157 und +38 Life sind dort +195. Passt

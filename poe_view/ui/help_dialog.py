@@ -467,8 +467,9 @@ press <b>Ctrl+Alt+C</b> on the same item in Path of Exile. Its window then
 lists every modifier with name, tier and range, the item panel shows them
 behind each line, the Dust column shows the exact number, and the mod album
 counts the single rolls instead of their sum. The clipboard is read once per copy, only while an item
-window is open and Path of Exile is in front; a tick in the window switches
-it off there. If you change the item, copy it again. Needs the English game
+window is open and Path of Exile is in front (the window shows <i>✓ PoE
+active</i>; at <i>✗ PoE not active</i> click into the game first). A tick in
+the window switches it off there. If you change the item, copy it again. Needs the English game
 client.</p>
 <p>Prices are community data, not official, and are cached for up to six
 hours. Next to the total the status bar names how old the current set

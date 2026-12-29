@@ -7104,11 +7104,16 @@ def test_tooltips_show_while_another_window_is_active(qapp, monkeypatch) -> None
         QTest.mouseClick(anderes, Qt.MouseButton.LeftButton)
         viewport = win.table.viewport()
         mitte = win.table.visualRect(win.proxy.index(0, POSITION_COL)).center()
-        QTest.mouseMove(viewport, mitte + QPoint(5, 0))
-        QTest.mouseMove(viewport, mitte)
-        ende = time.monotonic() + 2.0
-        while time.monotonic() < ende and not QToolTip.isVisible():
-            qapp.processEvents()
+        # Mehrmals hinzeigen: Unter Last ging der eine Versuch etwa in jedem
+        # dritten Lauf der Suite verloren (2026-12-29). Qt wartet 0,7 s.
+        for versuch in range(6):
+            QTest.mouseMove(viewport, mitte + QPoint(5 + versuch, 0))
+            QTest.mouseMove(viewport, mitte)
+            ende = time.monotonic() + 1.5
+            while time.monotonic() < ende and not QToolTip.isVisible():
+                qapp.processEvents()
+            if QToolTip.isVisible():
+                break
         assert QToolTip.isVisible()
         assert 'Stash tab #1 "Currency 1"' in QToolTip.text()
     finally:
