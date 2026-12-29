@@ -430,11 +430,11 @@ class SettingsDialog(QDialog):
         tab = QWidget()
         layout = QVBoxLayout(tab)
         layout.addWidget(QLabel(
-            "At startup, PoE-VIEW2 asks GitHub (api.github.com) once whether "
-            "a newer release exists.\nIf so, a link to the release page "
-            "appears at the right end of the status bar. Nothing is\n"
-            "downloaded or installed automatically. The answer is kept for "
-            "six hours.\n\nOnly the .exe checks; running from source never "
+            "At startup, PoE-VIEW2 asks GitHub once whether there is a newer "
+            "release of it or of the extras\nyou use. If so, a link to the "
+            "release page appears at the right end of the status bar. "
+            "Nothing\nis downloaded or installed automatically. The answer is "
+            "kept for six hours.\n\nOnly the .exe checks; running from source never "
             "does. Takes effect at the next start."))
         self._update_check_box = QCheckBox("Check for a newer release at startup")
         self._update_check_box.setChecked(enabled)

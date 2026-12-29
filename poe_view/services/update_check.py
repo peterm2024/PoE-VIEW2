@@ -95,9 +95,9 @@ def _load_cached(now: float) -> Release | None:
         return None
 
 
-def _fetch(http: httpx.Client) -> Release | None:
+def fetch_latest(http: httpx.Client, adresse: str = LATEST_URL) -> Release | None:
     try:
-        antwort = http.get(LATEST_URL, timeout=TIMEOUT_SECONDS,
+        antwort = http.get(adresse, timeout=TIMEOUT_SECONDS,
                            headers={"Accept": "application/vnd.github+json"})
         antwort.raise_for_status()
         daten = antwort.json()
@@ -115,7 +115,7 @@ def latest_release(http: httpx.Client, now: float | None = None) -> Release | No
     vorrat = _load_cached(now)
     if vorrat is not None:
         return vorrat
-    release = _fetch(http)
+    release = fetch_latest(http)
     if release is not None:
         try:
             _cache_path().parent.mkdir(parents=True, exist_ok=True)

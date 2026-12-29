@@ -24,8 +24,8 @@ from poe_view.api import ninja, oauth
 from poe_view.api.client import ApiError, AuthError, PoeApiClient
 from poe_view.api.models import StashTab
 from poe_view.api.rate_limiter import RateLimitManager
-from poe_view.services import (gem_knowledge, icon_cache, mod_knowledge, passive_tree,
-                               poe2_probe, season_log, token_store, unique_variants,
+from poe_view.services import (extra_updates, gem_knowledge, icon_cache, mod_knowledge,
+                               passive_tree, poe2_probe, season_log, token_store, unique_variants,
                                update_check)
 
 log = logging.getLogger(__name__)
@@ -187,9 +187,12 @@ class FetchPassiveTreeJob:
 @dataclass
 class CheckUpdateJob:
     """Fragt GitHub nach dem neuesten Release (§4.57,
-    ``services/update_check.py``). Kein Auth, kein GGG-Budget — wie
+    ``services/update_check.py``) und nach neueren Fassungen der benutzten
+    Module (``services/extra_updates.py``). Kein Auth, kein GGG-Budget — wie
     ``FetchModKnowledgeJob`` außerhalb von ``_NEEDS_AUTH``. Das MainWindow
     reiht ihn nur in der .exe und nur bei eingeschalteter Einstellung ein."""
+
+    extras: tuple[extra_updates.Installed, ...] = ()
 
 
 @dataclass
@@ -311,6 +314,7 @@ class ApiWorker(QThread):
     # Nur bei einem NEUEREN Release — "keins" und "Frage gescheitert"
     # bleiben stumm, die Statusleiste hat dafür nichts zu sagen.
     update_available = Signal(object)          # update_check.Release
+    extra_updates_available = Signal(object)   # list[extra_updates.ExtraUpdate]
 
     def __init__(self) -> None:
         super().__init__()
@@ -564,10 +568,13 @@ class ApiWorker(QThread):
                 vorher = passive_tree.current_id()
                 ok = passive_tree.fetch(self._repoe_http)
                 self.passive_tree_updated.emit(ok and passive_tree.current_id() != vorher)
-            case CheckUpdateJob():
+            case CheckUpdateJob(extras=module):
                 release = update_check.check(self._github_http)
                 if release is not None:
                     self.update_available.emit(release)
+                neuere = extra_updates.check(self._github_http, module)
+                if neuere:
+                    self.extra_updates_available.emit(neuere)
 
     # ------------------------------------------------------------------ #
 

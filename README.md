@@ -157,8 +157,8 @@ PoE-VIEW2 contacts only these hosts:
 | `web.poecdn.com` | item pictures |
 | `poe.ninja` | prices |
 | `repoe-fork.github.io` | mod and gem data (RePoE) |
-| `raw.githubusercontent.com` | GGG's passive tree, Path of Building's list of uniques |
-| `api.github.com` | is there a new version? (can be switched off), name of the last tree version |
+| `raw.githubusercontent.com` | GGG's passive tree, Path of Building's list of uniques, versions of the extras you use |
+| `api.github.com` | is there a new version of PoE-VIEW2 or the extras? (can be switched off), name of the last tree version |
 | `pobb.in`, `pastebin.com` | only when you import a build from there |
 
 Sites you add as lookups yourself open in your browser or in the Edge window.

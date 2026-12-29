@@ -192,6 +192,23 @@ def decision(datei: ExtraFile) -> str:
     return DECLINED if _gemerkt(datei.key, "declined_sha256") == datei.sha256 else NEW
 
 
+def in_use(dateien: list[ExtraFile]) -> list[ExtraFile]:
+    """Je Modul die neueste Datei, wenn der Nutzer es benutzt oder benutzen
+    will: nicht abgeschaltet, nicht abgelehnt. Auch eine, die hier nicht mehr
+    läuft; gerade die braucht eine neuere Fassung (§4.57)."""
+    beste: dict[str, tuple[tuple[int, ...], ExtraFile]] = {}
+    for d in dateien:
+        try:
+            nummer = _zahlen(d.version)
+        except _Unbrauchbar:
+            continue
+        if d.key and (d.key not in beste or nummer > beste[d.key][0]):
+            beste[d.key] = nummer, d
+    return [d for _nummer, d in beste.values() if extras.is_enabled(d.key)
+            and (_gemerkt(d.key, "accepted_sha256") == d.sha256
+                 or _gemerkt(d.key, "declined_sha256") != d.sha256)]
+
+
 def accepted_version(key: str) -> str:
     """Die Fassung, zu der der Nutzer zuletzt Ja gesagt hat, sonst ""."""
     return _gemerkt(key, "accepted_version")

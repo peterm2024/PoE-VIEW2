@@ -960,9 +960,10 @@ value display builds on.</p>
 <p>PoE-VIEW2 is free software under the MIT licence. Source code, issue
 tracker and releases:
 <a href="https://github.com/peterm2024/PoE-VIEW2">github.com/peterm2024/PoE-VIEW2</a></p>
-<p><b>New versions:</b> at startup the .exe asks GitHub once whether a
-newer release exists, and if so a link to it appears at the right end of
-the status bar. Nothing is downloaded or installed on its own. The answer
+<p><b>New versions:</b> at startup the .exe asks GitHub once whether there
+is a newer release of PoE-VIEW2 or of the extras you use, and if so a link to
+it appears at the right end of the status bar. To update an extra, download
+its file again and replace the old one while PoE-VIEW2 is closed. Nothing is downloaded or installed on its own. The answer
 is kept for six hours; switch the check off under <i>Settings &gt;
 Updates</i>.</p>
 """),

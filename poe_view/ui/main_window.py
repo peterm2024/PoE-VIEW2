@@ -45,7 +45,7 @@ from poe_view.services.experience import (death_loss, experience_multiplier, pen
 from poe_view.services.instance_lock import InstanceLock
 from poe_view.services import (find_wishes, good_finds, item_compare, pob_import,
                                priority_score, slot_priorities)
-from poe_view.services import (kills_log, map_mods, passive_tree, text_recognition,
+from poe_view.services import (extra_updates, kills_log, map_mods, passive_tree, text_recognition,
                                tree_history, update_check, zone_loot_log)
 from poe_view.services.zone_watcher import (ZoneWatcher, atlas_points, deaths_since,
                                               is_rest_area,
@@ -949,16 +949,17 @@ class MainWindow(QMainWindow):
         # was `_build_ui()` auslöst — es darf irgendwo in der Warteschlange
         # stehen, Hauptsache es läuft einmal pro Start (§FetchModKnowledgeJob).
         self.worker.submit(FetchModKnowledgeJob())
-        # Update-Hinweis (§4.57): nur in der .exe — wer aus dem Quellcode
-        # startet, hat Git — und nur, solange die Einstellung an ist.
-        if config.RUNNING_AS_EXE and self._load_update_check_enabled():
-            self.worker.submit(CheckUpdateJob())
 
         # Vor `_build_ui()`: Schon der Aufbau kann Charaktere und Fächer
         # aus dem Cache einsetzen, und dabei soll die Auswahl greifen.
         self._pending_view = self._load_pending_view()
         schritt("Building window…")
         self._build_ui()
+        # Update-Hinweis (§4.57): nur in der .exe — wer aus dem Quellcode
+        # startet, hat Git — und nur, solange die Einstellung an ist. Nach
+        # ``_build_ui()``, das die Module lädt.
+        if config.RUNNING_AS_EXE and self._load_update_check_enabled():
+            self.worker.submit(CheckUpdateJob(self._extras_to_check()))
         # Fenster wie beim letzten Beenden — Lage, Größe, maximiert (Peter,
         # 2026-10-02). Nach `_build_ui()`, damit die Voreinstellung aus
         # `resize()` überschrieben wird, nicht umgekehrt.
@@ -2010,11 +2011,8 @@ class MainWindow(QMainWindow):
         self._update_label = QLabel("")
         self._update_label.setTextFormat(Qt.TextFormat.RichText)
         self._update_label.setOpenExternalLinks(True)
-        self._update_label.setToolTip(
-            "A newer PoE-VIEW2 release is available on GitHub.\n"
-            "Nothing is downloaded automatically — the link opens the "
-            "release page.\nThe check can be switched off under "
-            "Settings → Updates.")
+        self._new_release: update_check.Release | None = None
+        self._extra_updates: list[extra_updates.ExtraUpdate] = []
         self.statusBar().addPermanentWidget(self._update_label)
 
         # Liga-Dropdown SOFORT aus dem Cache befüllen — unabhängig vom
@@ -3076,6 +3074,7 @@ class MainWindow(QMainWindow):
         w.unique_variants_loaded.connect(self._on_unique_variants_loaded)
         w.passive_tree_updated.connect(self._on_passive_tree_updated)
         w.update_available.connect(self._on_update_available)
+        w.extra_updates_available.connect(self._on_extra_updates_available)
 
     # --- Worker-Slots (Main-Thread) ------------------------------------ #
 
@@ -3487,9 +3486,49 @@ class MainWindow(QMainWindow):
         (nativ gemessen). Eine feste Farbe hätte im hellen Modus neu
         gerechnet werden müssen und läge näher an den gelben Warnungen
         links daneben."""
-        self._update_label.setText(
-            f'<a href="{html.escape(release.url, quote=True)}">'
-            f'{html.escape(release.version)} available</a>')
+        self._new_release = release
+        self._show_updates()
+
+    def _on_extra_updates_available(self, neuere: list[extra_updates.ExtraUpdate]) -> None:
+        self._extra_updates = neuere
+        self._show_updates()
+
+    def _extras_to_check(self) -> tuple[extra_updates.Installed, ...]:
+        """Nur Module aus unserem Repo: Ein fremdes mit demselben Schlüssel
+        hat mit unseren Versionsnummern nichts zu tun."""
+        return tuple(extra_updates.Installed(d.key, d.name, d.version)
+                     for d in extra_files.in_use(self._extra_files)
+                     if d.page.rstrip("/") == extra_updates.PAGE)
+
+    def _show_updates(self) -> None:
+        """PoE-VIEW2 und die Module in einer Anzeige. Ein Modul steht mit
+        Namen da, mehrere nur als Zahl — die Statusleiste ist voll genug,
+        die Einzelheiten nennt der Tooltip."""
+        def link(adresse: str, text: str) -> str:
+            return f'<a href="{html.escape(adresse, quote=True)}">{html.escape(text)}</a>'
+
+        teile, zeilen = [], []
+        if self._new_release is not None:
+            teile.append(link(self._new_release.url, f"{self._new_release.version} available"))
+            zeilen.append(f"PoE-VIEW2 {self._new_release.version} (you have {__version__})")
+        if self._extra_updates:
+            erstes = self._extra_updates[0]
+            text = (f"{erstes.title} {erstes.version} available" if len(self._extra_updates) == 1
+                    else f"{len(self._extra_updates)} newer extras available")
+            if any(u.needs_newer_app for u in self._extra_updates):
+                text += " (update PoE-VIEW2 first)"
+            teile.append(link(erstes.url, text))
+            zeilen += [f"{u.title} {u.version} (you have {u.installed})"
+                       + (", needs a newer PoE-VIEW2" if u.needs_newer_app else "")
+                       for u in self._extra_updates]
+        self._update_label.setText(" · ".join(teile))
+        text = "\n".join([
+            "Available on GitHub:", *zeilen, "",
+            "Nothing is downloaded automatically, the link opens the release page.",
+            "The check can be switched off under Settings → Updates."])
+        # Namen stammen aus den Moduldateien: kein HTML daraus.
+        self._update_label.setToolTip(
+            f'<p style="white-space:pre">{html.escape(text)}</p>')
 
     def _on_mod_knowledge_loaded(self, knowledge: mod_knowledge.Knowledge | None) -> None:
         """Ergebnis von `FetchModKnowledgeJob` (§4.53) — `None`, wenn

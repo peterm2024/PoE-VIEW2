@@ -6,6 +6,14 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Neu
+
+- **Hinweis auf neue Fassungen der Extras** (Peter: "Bekommt der User dann auch
+  eine Update-Benachrichtigung für das jeweilige Modul?"). Rechts unten steht
+  neben dem Hinweis auf ein neues PoE-VIEW2 jetzt auch "🧭 Atlas 1.1 available",
+  nur für Module, die man benutzt, und mit dem Zusatz, wenn zuerst PoE-VIEW2
+  an der Reihe ist. Geladen wird weiterhin nichts von selbst.
+
 ## [0.36.0] - 2026-12-29
 
 ### Neu

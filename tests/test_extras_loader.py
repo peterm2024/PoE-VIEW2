@@ -203,6 +203,25 @@ def test_of_two_versions_the_newer_one_is_used() -> None:
         "1.10": "", "1.9": "probe (1).pvx is used instead."}
 
 
+def test_in_use_is_what_the_user_wants_even_if_it_no_longer_runs() -> None:
+    """Für den Update-Hinweis (§4.57)."""
+    def benutzt():
+        return [(d.key, d.version) for d in loader.in_use(loader.scan())]
+    _pvx()
+    assert benutzt() == [("probe", "1.0")]
+    loader.accept(_eine())
+    _pvx("probe (1).pvx", version="1.10", api="0.9")        # läuft hier nicht mehr
+    _pvx("probe (2).pvx", version="1.9")
+    _pvx("kaputt.pvx", key="kaputt", version="neu")
+    assert benutzt() == [("probe", "1.10")]
+    extras.set_enabled("probe", False)
+    assert benutzt() == []
+    extras.set_enabled("probe", True)
+    [neueste] = [d for d in loader.scan() if d.version == "1.10"]
+    loader.decline(neueste)                                 # Nein zu genau dieser
+    assert benutzt() == []
+
+
 def test_text_from_the_file_stays_one_short_line() -> None:
     _pvx(description="good\n\nLoad it?   Yes" + "x" * 1000)
     assert _eine().description.startswith("good Load it? Yes") and len(_eine().description) == 300

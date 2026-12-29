@@ -119,6 +119,7 @@ PoE-VIEW2/
 │   │   ├── price_cache.py      # Preis-Cache mit TTL (§4.14)
 │   │   ├── csv_export.py       # Item-Export als CSV (§4.22)
 │   │   ├── update_check.py     # neueres Release auf GitHub? (§4.57)
+│   │   ├── extra_updates.py    # neuere Fassungen der Extras? (§4.57)
 │   │   ├── poe2_probe.py       # PoE2-Rohdaten-Abzug (§4.43)
 │   │   ├── zone_watcher.py     # liest die Client.txt mit (§4.19)
 │   │   ├── zone_catalog.py     # jede Zone mit Monsterlevel, Besuchen, Kills (§4.56)
@@ -8203,7 +8204,7 @@ Stufe, unter/über der Hälfte gemessen, laufende Karte). Gegenprobe mit
 zwölf Sabotagen, alle fallen; für die Nachbesserung zehn weitere, alle
 gefangen.
 
-### 4.57 Hinweis auf neue Versionen (`services/update_check.py`)
+### 4.57 Hinweis auf neue Versionen (`services/update_check.py`, `extra_updates.py`)
 
 Peter, 2026-09-28: "Haben wir eigentlich eine
 Aktualisierungsbenachrichtigung bei neuen Versionen?" Nein — und die
@@ -8266,6 +8267,30 @@ der .exe und nur bei eingeschalteter Einstellung, Statusleiste leer bis
 zur Meldung, Escaping, Einstellungs-Reiter und Neustart). Gegenprobe
 mit sieben Sabotagen, alle fallen. Live gegen GitHub geprüft:
 `0.17.0+dev` bekommt keinen Hinweis, `0.12.0` bekommt v0.17.0.
+
+**Auch für die Extras** (Peter, 2026-12-29: "Bekommt der User dann auch eine
+Update-Benachrichtigung für das jeweilige Modul?"). Derselbe Job, dasselbe
+Häkchen, dieselben sechs Stunden (`extras-update-check.json`), auch hier wird
+nichts geladen:
+
+- **Woher die Nummern kommen:** vom neuesten Release des Extras-Repos der Tag,
+  dann zu genau diesem Tag `src/pvx_<key>/extra.json`. Eine eigene Liste am
+  Release wäre ein Schritt mehr, den man vergisst, und vom `main`-Zweig käme
+  auch, was noch nicht erschienen ist.
+- **Gefragt wird nur nach benutzten Modulen** (`loader.in_use`): nicht
+  abgeschaltet, nicht abgelehnt, und nur mit unserer `page`; ein fremdes Modul
+  kann denselben Schlüssel tragen. Dabei ist auch eines, das hier nicht mehr
+  läuft: Gerade das braucht die neue Fassung.
+- **Die Schnittstelle zählt mit** (§4.88): Braucht die neue Fassung ein neueres
+  PoE-VIEW2, steht "update PoE-VIEW2 first" dabei. Ist sie für ein älteres
+  gemacht, gibt es keinen Hinweis, sie liefe hier nicht.
+- **Eine Anzeige für alles:** "v0.37.0 available · 🧭 Atlas 1.1 available", bei
+  mehreren Modulen nur die Zahl; Namen und Nummern nennt der Tooltip.
+- **Ohne Netz** bricht die Abfrage beim ersten Modul ab, statt für jedes zehn
+  Sekunden zu warten.
+
+Getestet: `tests/test_extra_updates.py`. Live gegen das Release `2026-12-29`:
+Atlas 0.9 bekommt 1.0 gemeldet, Lab 1.0 nichts.
 
 ### 4.58 Die Ansicht überlebt den Neustart
 
