@@ -11577,6 +11577,9 @@ ab Werk aus.
   Qt allein genügt dafür nicht (FALLSTRICKE #141).
 - **Kein Meldungsfenster:** Scheitert das Öffnen von selbst, steht es nur im
   Log.
+- **Vor der Erinnerung an `/kills`** (seit 2026-12-29). Umgekehrt erschien
+  sie in der Minen-Basis auch dann, wenn sich Delve im selben Augenblick
+  öffnete und sein Ring `/kills` selbst schickt (`counts_kills`).
 
 ## 5. UI-Konzept (Hauptfenster)
 

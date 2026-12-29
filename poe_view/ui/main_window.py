@@ -7786,8 +7786,12 @@ class MainWindow(QMainWindow):
         self._last_zone_at = jetzt
         self._last_zone_name = zone_name
         self._note_zone_stay(zone_name, jetzt)
+        kontext, zone = self._extras_zone(zone_name)
+        # Vor der Erinnerung an /kills: Öffnet sich Delve gerade erst, zählt
+        # sein Ring selbst, und sie erschiene umsonst (§4.95).
+        self._auto_open.entered(kontext, zone)
         self._maybe_remind_kills(zone_name)
-        self._tell_extras_zone(zone_name)
+        extras.tell("zone_changed", kontext, zone)
         if self._event_refresh_blocked() or self._trigger_budget_spent():
             return
         if self._refresh_current_view():
@@ -7796,17 +7800,15 @@ class MainWindow(QMainWindow):
         # genau dann den angepinnten Charakter holen (§4.65).
         self._fetch_pinned_character()
 
-    def _tell_extras_zone(self, zone_name: str) -> None:
-        """Die vorige Zone kommt aus dem Verlauf, nicht aus dem letzten
+    def _extras_zone(self, zone_name: str) -> tuple[extras.ExtraContext,
+                                                      extras.ZoneChange]:
+        """Der Zonenwechsel für die Module. Die vorige Zone kommt aus dem Verlauf, nicht aus dem letzten
         Aufruf: Nach einem Programmstart ist die laufende dort schon aus der
         Client.txt nachgetragen (§_seed_running_stay)."""
         verlauf = self._zone_stays
-        kontext = self._extra_context()
-        zone = extras.ZoneChange(
+        return self._extra_context(), extras.ZoneChange(
             zone_name, verlauf[-1].area_id or "",
             (verlauf[-2].area_id or "") if len(verlauf) >= 2 else "", verlauf[-1].level)
-        extras.tell("zone_changed", kontext, zone)
-        self._auto_open.entered(kontext, zone)
 
     def _zone_caption(self, zone_name: str) -> str:
         """"Chateau (Lv 68 · 14% XP)" — was in der Toolbar steht.
