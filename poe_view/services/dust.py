@@ -26,6 +26,7 @@ from typing import NamedTuple
 
 from poe_view.api.models import Item, get_property_value, is_map, item_category
 from poe_view.services.affixes import Affixes, identity
+from poe_view.services.copied_mods import CopiedMods
 
 _FOULBORN = "Foulborn "
 # Trägt eigene Implicits statt derer seiner Basis. Sonst kam unter Peters
@@ -95,9 +96,11 @@ class RareDust(NamedTuple):
     scores: tuple[int, int]     # Punkte aller Mods, mindestens und höchstens
     level_percent: int      # 50 (bis iLvl 46) bis 500 (ab iLvl 84)
     quality: int
+    copied: bool = False    # die Mods nannte das Spiel selbst (§copied_mods)
 
 
-def rare_dust(item: Item, affixes: Affixes | None) -> RareDust | None:
+def rare_dust(item: Item, affixes: Affixes | None,
+              copied: CopiedMods | None = None) -> RareDust | None:
     """Lassen sich die Zeilen verschieden auf Mods aufteilen, steht nur die
     Spanne fest. ``None``, wenn gar keine Aufteilung passt oder das Item etwas
     trägt, wovon nicht gemessen ist, wie es zählt (Einfluss, Eldritch-,
@@ -108,7 +111,8 @@ def rare_dust(item: Item, affixes: Affixes | None) -> RareDust | None:
     if (any(extra.get(k) for k in ("influences", "searing", "tangled", "synthesised"))
             or corrupted_implicits(item)):
         return None
-    punkte = affixes.scores_of(item)
+    genau = copied.scores_of(item, affixes) if copied is not None else None
+    punkte = genau or affixes.scores_of(item)
     if punkte is None:
         return None
     stufe = item.ilvl or 0
@@ -116,7 +120,7 @@ def rare_dust(item: Item, affixes: Affixes | None) -> RareDust | None:
                else min(500, 100 + 25 * (stufe - 68)))
     qualitaet = _qualitaet(item)
     wenig, viel = (3 * p * (100 + 2 * qualitaet) // 100 * prozent // 100 for p in punkte)
-    return RareDust(wenig, viel, punkte, prozent, qualitaet)
+    return RareDust(wenig, viel, punkte, prozent, qualitaet, genau is not None)
 
 
 class DustCell(NamedTuple):
@@ -139,11 +143,12 @@ def _grob(zahl: int) -> str:
     return f"{rund / 1000:g}k" if rund >= 1000 else str(rund)
 
 
-def dust_cell(item: Item, affixes: Affixes | None) -> DustCell | None:
+def dust_cell(item: Item, affixes: Affixes | None,
+              copied: CopiedMods | None = None) -> DustCell | None:
     """Zahl und Erklärung für die Dust-Spalten."""
     if (unique := dust_for(item)) is not None:
         return DustCell(unique.total, 0, explain(unique, item.ilvl))
-    selten = rare_dust(item, affixes)
+    selten = rare_dust(item, affixes, copied)
     if selten is None:
         return None
     # Peter, 2026-12-29: "Nimm den Mittelwert 6234 und schreibe dahinter +- ~2k"
@@ -156,7 +161,9 @@ def dust_cell(item: Item, affixes: Affixes | None) -> DustCell | None:
     if selten.quality:
         text += f", quality {selten.quality}%: +{2 * selten.quality}%"
     text += ")"
-    if offen:
+    if selten.copied:
+        text += "\nModifiers as copied from the game."
+    elif offen:
         text += "\nMore than one set of modifiers fits the lines on this item."
     return DustCell(mitte, selten.highest - mitte, text)
 

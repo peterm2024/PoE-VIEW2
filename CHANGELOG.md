@@ -53,6 +53,14 @@ nach [SemVer](https://semver.org/lang/de/).
   Mitte und die mögliche Abweichung ("6234 ±2k"). Der Tooltip zeigt die Rechnung,
   abschaltbar unter Settings → Columns. Der Item-Verlauf hat sie auch.
 
+- **Genaue Mods aus dem Spiel** (Peter: "wenn ich mit STRG+ALT+C im Spiel
+  ein Item kopiere, die echten Werte geholt werden"). Ist das Fenster eines
+  magischen oder seltenen Items offen, übernimmt PoE-VIEW2 Name, Stufe und
+  Spanne jedes Mods aus dem kopierten Text; aus "16162 ±2.2k" Dust wird
+  17040. Ab Werk aus (Settings → Item Window), auch im Fenster selbst
+  abschaltbar. Gelesen wird einmal je Kopieren und nur, wenn das Spiel
+  vorn ist.
+
 - **Watchlist je Liga** (Peter: "In Ruthless will ich andere Währung
   beobachten als in einer Trade-League"). Jede Liga hat ihre eigene Liste
   beobachteter Stapelgrößen. Die bisherige gilt überall als Anfang; eine

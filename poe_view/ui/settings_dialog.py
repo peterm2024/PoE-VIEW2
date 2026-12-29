@@ -1,4 +1,4 @@
-"""Settings-Dialog mit drei Reitern (Peter, 2026-08-01):
+"""Settings-Dialog mit mehreren Reitern (Peter, 2026-08-01), darunter:
 
 - "External Tools": das konfigurierbare Rechtsklick-Menü ("Das
   Rechtsklick-Menü ist variabel... dann kann man z.B. das Wiki selber
@@ -77,7 +77,8 @@ class SettingsDialog(QDialog):
                 zone_watcher_enabled: bool, zone_watcher_path: str,
                 parent=None, *, update_check_enabled: bool = True,
                 kills_reminder_enabled: bool = False,
-                find_overlay_enabled: bool = True, go_on: bool = False,
+                find_overlay_enabled: bool = True, copied_mods_enabled: bool = False,
+                go_on: bool = False,
                 map_key: str = LEFT_OF_ONE,
                 extras: list[ExtraRow] | None = None,
                 open_extras_folder=None,
@@ -95,6 +96,7 @@ class SettingsDialog(QDialog):
         tabs = QTabWidget()
         tabs.addTab(self._build_tools_tab(entries, compact_window_enabled), "External Tools")
         tabs.addTab(self._build_columns_tab(column_config), "Columns")
+        tabs.addTab(self._build_item_window_tab(copied_mods_enabled), "Item Window")
         tabs.addTab(self._build_zone_refresh_tab(zone_watcher_enabled, zone_watcher_path,
                                                  kills_reminder_enabled, find_overlay_enabled,
                                                  go_on, map_key),
@@ -280,6 +282,36 @@ class SettingsDialog(QDialog):
              self._column_list.item(row).checkState() == Qt.CheckState.Checked)
             for row in range(self._column_list.count())
         ]
+
+    # --- Reiter "Item Window" (§4.96) ----------------------------------- #
+
+    def _build_item_window_tab(self, enabled: bool) -> QWidget:
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        text = QLabel(
+            "GGG's API only gives the finished lines of an item. The game knows more: "
+            "Ctrl+Alt+C on an item copies the name, tier and range of every modifier. "
+            "With them the Dust column shows one number where it otherwise only knows "
+            "a range.")
+        text.setWordWrap(True)
+        layout.addWidget(text)
+        self._copied_mods_check = QCheckBox(
+            "While an item window is open, take over the item I copy in the game")
+        self._copied_mods_check.setChecked(enabled)
+        layout.addWidget(self._copied_mods_check)
+        mehr = QLabel(
+            "Double-click a magic or rare item to open its window, then press "
+            "Ctrl+Alt+C on the same item in Path of Exile. The clipboard is read once "
+            "for each copy, only while Path of Exile is in front and the window is "
+            "open, and each window can switch it off. Needs the English game client. "
+            "The texts are kept in copied-mods.json in the data folder.")
+        mehr.setWordWrap(True)
+        layout.addWidget(mehr)
+        layout.addStretch(1)
+        return tab
+
+    def result_copied_mods_enabled(self) -> bool:
+        return self._copied_mods_check.isChecked()
 
     # --- Reiter "Zone Refresh" ------------------------------------------ #
 

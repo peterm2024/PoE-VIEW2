@@ -227,6 +227,11 @@ class ItemZoomDialog(QDialog):
             layout.addWidget(self._flavour)
         layout.addWidget(scroll, stretch=1)
 
+    def add_footer(self, widget: QWidget) -> None:
+        """Unter dem Text, vom Rollen nicht betroffen (§copied_mods_box)."""
+        self.layout().addWidget(widget)
+        self.resize(self.width(), self.height() + widget.sizeHint().height())
+
     def _on_mod_menu(self, index: int, pos: QPoint) -> None:
         if 0 <= index < len(self._item.explicit_mods):
             self.mod_menu_requested.emit(self._item, self._item.explicit_mods[index], pos)

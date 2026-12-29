@@ -137,6 +137,7 @@ PoE-VIEW2/
 │   │   ├── mod_collection.py   # die Mod-Sammlung (§4.52)
 │   │   ├── mod_knowledge.py    # echte Tier-Leitern aus RePoE (§4.53)
 │   │   ├── affixes.py          # Affixe eines Items erschließen (§4.83)
+│   │   ├── copied_mods.py      # Mods aus Strg+Alt+C im Spiel (§4.96)
 │   │   ├── mod_tiers.py        # Tier-Bänder aus eigenen Belegen (§4.52.4)
 │   │   ├── passive_tree.py     # GGGs Baumdaten, vergebener Baum, Archiv (§4.60)
 │   │   ├── tree_history.py     # Baum je Charakter mit Verlauf (§4.60)
@@ -167,6 +168,7 @@ PoE-VIEW2/
 │       ├── item_detail.py      # Item-Detail-Panel (§4.39)
 │       ├── mod_bar.py          # Balken vor den Mod-Zeilen (§4.52.2)
 │       ├── item_zoom.py        # vergrößerte Item-Ansicht (§4.17)
+│       ├── copied_mods_box.py  # Fuß des Item-Fensters: Mods aus dem Spiel (§4.96)
 │       ├── item_history.py     # Item-Verlauf unter der Tabelle (§4.21, §4.26)
 │       ├── item_location.py    # Suchtext fürs Spiel, Fach mit Mini-Raster (§4.72)
 │       ├── offline_bar.py      # rote Leiste, solange GGG nicht antwortet (§4.12)
@@ -11580,6 +11582,36 @@ ab Werk aus.
 - **Vor der Erinnerung an `/kills`** (seit 2026-12-29). Umgekehrt erschien
   sie in der Minen-Basis auch dann, wenn sich Delve im selben Augenblick
   öffnete und sein Ring `/kills` selbst schickt (`counts_kills`).
+
+### 4.96 Genaue Mods aus dem Spiel (`services/copied_mods.py`, `ui/copied_mods_box.py`)
+
+Peter, 2026-12-29: "Was hältst du davon sobald ich ein Item doppelgeklickt,
+also geöffnet habe, die Zwischenablage überwacht wird und wenn ich mit
+STRG+ALT+C im Spiel ein Item kopiere, die echten Werte geholt werden." Der
+Text nennt Name, Stufe und Spanne jedes Affixes. Damit entfällt das Erschließen
+aus §4.83: An Peters erstem Beispiel (General's Brigandine) blieben dort 13.920
+bis 18.405 Dust, mit dem Text sind es 17.040.
+
+- **Wann gelesen wird.** GGG erlaubt "once per manual key press". Qt meldet
+  jede Änderung der Zwischenablage; den Inhalt liest das Programm nur, wenn
+  der Schalter an ist (ab Werk aus), das Fenster des Items offen, sein eigenes
+  Häkchen gesetzt und das Spiel im Vordergrund. Das Leeren und Füllen
+  beim Kopieren sind zwei Meldungen, gelesen wird 80 ms danach einmal. Was in
+  anderen Programmen kopiert wird, bleibt ungelesen.
+- **Nur das offene Item.** Name, Item-Level und alle Zeilen müssen
+  übereinstimmen (`CopiedItem.is_same`). Das Spiel nennt gleiche Zeilen
+  einzeln, die API zusammengezählt: +157 und +38 Life sind dort +195. Passt
+  es nicht, sagt das Fenster das, und nichts wird übernommen.
+- **Vom Mod zur Mindeststufe** (`Affixes.scores_named`): Name, Zeilen und
+  Spannen zusammen treffen in RePoE fast immer einen Mod (5638 von 5877
+  Kombinationen, 2026-12-29). Der Rest, vor allem Incursion-Mods, liegt
+  in zwei Stufen vor; dann bleibt eine Spanne. Steht ein Mod gar nicht in den
+  Daten, gilt weiter das Erschlossene.
+- **Ablage** `copied-mods.json`: der Text, wie er kam, damit eine spätere
+  Fassung mehr daraus lesen kann. Gefunden wird er am Inhalt, nicht an der Id;
+  nach einem Umbau passt er nicht mehr und zählt nicht.
+- **Noch nicht am echten Text geprüft:** Werkbank-Mods, verstärkte Mods
+  (Katalysatoren), magische Items.
 
 ## 5. UI-Konzept (Hauptfenster)
 

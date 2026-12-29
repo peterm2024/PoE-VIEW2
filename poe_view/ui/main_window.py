@@ -38,6 +38,7 @@ from poe_view.services import (atlas, cache_backup, cache_writer, data_cache, ge
 from poe_view import extras
 from poe_view.extras import loader as extra_files
 from poe_view.extras import auto_open, moved
+from poe_view.services.copied_mods import CopiedMods
 from poe_view.services.dust import DustCell, dust_cell
 from poe_view.services.experience import (death_loss, experience_multiplier, penalty_caption,
                                           time_to_next_level)
@@ -61,7 +62,7 @@ from poe_view.services.api_worker import (ApiWorker, BootstrapJob,
                                           LOGIN_NO_TOKEN, LoginJob,
                                           LogoutJob, Poe2ProbeJob)
 from poe_view.services.csv_export import export_items, sanitize_filename
-from poe_view.ui import compact_browser, external_tools, item_location, mod_bar, site_links
+from poe_view.ui import compact_browser, copied_mods_box, external_tools, item_location, mod_bar, site_links
 from poe_view.ui.help_dialog import HelpDialog
 from poe_view.ui.login_prompts import SessionExpiredDialog, WelcomeDialog
 from poe_view.ui.character_list import CharacterList
@@ -723,6 +724,7 @@ class MainWindow(QMainWindow):
         self._paperdoll_pending_char: str | None = None
         self._priorities_pending_char: str | None = None
         # Divination-Card-Artwork, das noch über FetchIconJob unterwegs ist
+        self._copied_mods = CopiedMods()
         # (URL, Ziel-ItemZoomDialog) — siehe _request_card_art/_on_icon.
         self._pending_card_art: tuple[str, ItemZoomDialog] | None = None
         self._worker_busy = False
@@ -3508,7 +3510,16 @@ class MainWindow(QMainWindow):
     def _dust_of(self, item: Item) -> DustCell | None:
         """Für die Dust-Spalten von Liste und Verlauf (§4.83)."""
         wissen = self._mod_knowledge
-        return dust_cell(item, wissen.affixes if wissen is not None else None)
+        return dust_cell(item, wissen.affixes if wissen is not None else None,
+                         self._copied_mods)
+
+    def _dust_text(self, item: Item) -> str:
+        zelle = self._dust_of(item)
+        return f"Dust {zelle.text}" if zelle is not None else ""
+
+    def _on_mods_taken_over(self) -> None:
+        self.table_model.refresh_dust()
+        self.history_model.refresh_dust()
 
     def _on_unique_variants_loaded(self, varianten) -> None:
         """Die Unique-Fassungen (§4.74) — ``None`` ohne Cache und ohne Netz;
@@ -6598,6 +6609,14 @@ class MainWindow(QMainWindow):
 
     # --- Gute Funde über dem Spiel (§4.66.1, §good_find_overlay) ---------- #
 
+    _COPIED_MODS_KEY = "item_window/copied_mods"
+
+    def _load_copied_mods_enabled(self) -> bool:
+        return str(self._settings().value(self._COPIED_MODS_KEY, "false")).lower() in ("true", "1")
+
+    def _save_copied_mods_enabled(self, enabled: bool) -> None:
+        self._settings().setValue(self._COPIED_MODS_KEY, "true" if enabled else "false")
+
     _FIND_OVERLAY_KEY = "good_finds/overlay"
 
     def _load_find_overlay_enabled(self) -> bool:
@@ -7250,9 +7269,16 @@ class MainWindow(QMainWindow):
         item = self.table_model.item_at(source_idx.row())
         if item is None:
             return
-        self._item_zoom_dialog = ItemZoomDialog(item, self.table_model.pixmap_for(item),
-                                                parent=self)
+        self._open_item_window(item, self.table_model.pixmap_for(item))
+
+    def _open_item_window(self, item: Item, bild: QPixmap | None) -> None:
+        self._item_zoom_dialog = ItemZoomDialog(item, bild, parent=self)
         self._item_zoom_dialog.mod_menu_requested.connect(self._show_mod_menu)
+        an = self._load_copied_mods_enabled()
+        if copied_mods_box.fits(item) and (an or self._copied_mods.find(item) is not None):
+            fuss = copied_mods_box.CopiedModsBox(item, self._copied_mods, an, self._dust_text)
+            fuss.taken_over.connect(self._on_mods_taken_over)
+            self._item_zoom_dialog.add_footer(fuss)
         self._item_zoom_dialog.show()
         if item.frameType == 6:  # Divination Card — echtes Artwork nachladen
             self._request_card_art(item, self._item_zoom_dialog)
@@ -7438,13 +7464,7 @@ class MainWindow(QMainWindow):
         entry = self.history_model.entry_at(index.row())
         if entry is None:
             return
-        item = entry.item
-        self._item_zoom_dialog = ItemZoomDialog(item, self.history_model.pixmap_for(item),
-                                                parent=self)
-        self._item_zoom_dialog.mod_menu_requested.connect(self._show_mod_menu)
-        self._item_zoom_dialog.show()
-        if item.frameType == 6:
-            self._request_card_art(item, self._item_zoom_dialog)
+        self._open_item_window(entry.item, self.history_model.pixmap_for(entry.item))
 
     def _on_history_row_menu(self, pos) -> None:
         """Rechtsklick auf einen Verlaufs-Eintrag: dieselben externen Tools
@@ -8030,6 +8050,7 @@ class MainWindow(QMainWindow):
                                 update_check_enabled=self._load_update_check_enabled(),
                                 kills_reminder_enabled=self._load_kills_reminder_enabled(),
                                 find_overlay_enabled=self._load_find_overlay_enabled(),
+                                copied_mods_enabled=self._load_copied_mods_enabled(),
                                 go_on=self._go_on, map_key=self._load_map_key(),
                                 extras=self._extra_rows(),
                                 open_extras_folder=self._open_extras_folder,
@@ -8048,6 +8069,7 @@ class MainWindow(QMainWindow):
             self._save_update_check_enabled(dialog.result_update_check_enabled())
             self._save_kills_reminder_enabled(dialog.result_kills_reminder_enabled())
             self._save_find_overlay_enabled(dialog.result_find_overlay_enabled())
+            self._save_copied_mods_enabled(dialog.result_copied_mods_enabled())
             self._save_map_key(dialog.result_map_key())         # vor dem Einschalten
             self._set_go_on(dialog.result_go_on())
             self._apply_extras_enabled(dialog.result_extras_enabled())

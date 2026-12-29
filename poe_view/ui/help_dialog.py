@@ -467,6 +467,14 @@ item. If several sets of modifiers fit, it shows the middle of the possible
 results and how far the real number can be from it: <b>6234 ±2k</b>. The cell stays empty
 if nothing fits, or if the rare is influenced or synthesised. Hover over it
 for the calculation and the exact range.</p>
+<p><b>Exact modifiers from the game:</b> the game itself names them. Tick
+<i>Settings &gt; Item Window</i>, double-click a magic or rare item here and
+press <b>Ctrl+Alt+C</b> on the same item in Path of Exile. Its window then
+lists every modifier with name, tier and range, and the Dust column shows
+the exact number. The clipboard is read once per copy, only while an item
+window is open and Path of Exile is in front; a tick in the window switches
+it off there. If you change the item, copy it again. Needs the English game
+client.</p>
 <p>Prices are community data, not official, and are cached for up to six
 hours. Next to the total the status bar names how old the current set
 is — <b>poe.ninja 2 h ago</b> — so you can tell a genuinely cheap item

@@ -26,7 +26,7 @@ _ZAHL = re.compile(r"[+-]?\(\s*[+-]?[\d.]+\s*-\s*[+-]?[\d.]+\s*\)|[+-]?\d+(?:\.\
 _SPANNE = re.compile(r"([+-]?)\(\s*([+-]?[\d.]+)\s*-\s*([+-]?[\d.]+)\s*\)")
 # Bis hierher gilt ein Wert als getroffen: Das Spiel zeigt höchstens zwei
 # Nachkommastellen.
-_TOLERANZ = 0.02
+TOLERANCE = 0.02
 # Mehr Schritte braucht kein gewöhnliches Item (Peters Bestand, 2026-12-27);
 # darüber gilt es als nicht bestimmbar statt die Tabelle aufzuhalten.
 _MAX_SCHRITTE = 4000
@@ -50,13 +50,16 @@ def _spanne(zahl: str) -> Spanne:
     return float(zahl), float(zahl)
 
 
-def _lesen(zeile: str) -> tuple[str, tuple[Spanne, ...]]:
+def read_line(zeile: str) -> tuple[str, tuple[Spanne, ...]]:
+    """Eine Mod-Zeile als Identität und Werte, ein fester Wert als Spanne aus
+    zweimal derselben Zahl."""
     ident = identity(zeile)
     return _FRUEHER.get(ident, ident), tuple(_spanne(z) for z in _ZAHL.findall(zeile))
 
 
 class Affix(NamedTuple):
     key: str
+    name: str                               # "Vigorous", nicht eindeutig
     prefix: bool
     groups: frozenset[str]
     level: int                              # die Mindeststufe
@@ -98,13 +101,33 @@ class Affixes:
         if (domain not in ("item", "crafted", "unveiled") or art not in ("prefix", "suffix")
                 or not text or "Royale" in key):
             return None
-        return Affix(key, art == "prefix", frozenset(mod.get("groups") or (key,)),
+        return Affix(key, mod.get("name") or "", art == "prefix", frozenset(mod.get("groups") or (key,)),
                      mod.get("required_level", 0),
-                     dict(_lesen(strip_links(z)) for z in text.split("\n")),
+                     dict(read_line(strip_links(z)) for z in text.split("\n")),
                      mod.get("spawn_weights") or [],
                      # Ohne Rezept bleibt die Menge leer: Das gibt es nicht mehr.
                      frozenset(rezepte.get(key, ())) if domain == "crafted" else None,
                      domain == "unveiled" or bool(mod.get("is_essence_only")))
+
+    def scores_named(self, item: Item, name: str, prefix: bool, crafted: bool,
+                     lines: dict[str, tuple[Spanne, ...]]) -> tuple[int, int] | None:
+        """Die Punkte EINES Mods, den das Spiel samt Spannen genannt hat
+        (§copied_mods). Manche Mods gibt es mit gleichem Namen und gleichen
+        Spannen in zwei Mindeststufen, dann beide. ``None``: nicht in den Daten."""
+        from poe_view.services.mod_knowledge import _eligible
+
+        def gleich(a: tuple[Spanne, ...], b: tuple[Spanne, ...]) -> bool:
+            return len(a) == len(b) and all(
+                abs(x - y) <= TOLERANCE for s, w in zip(a, b) for x, y in zip(s, w))
+
+        treffer = [a for a in self._by_line.get(next(iter(lines), ""), ())
+                   if a.name == name and a.prefix == prefix
+                   and (a.crafted_on is not None) == crafted and a.lines.keys() == lines.keys()
+                   and all(gleich(a.lines[z], lines[z]) for z in lines)]
+        tags = self._bases.get(item.baseType, (frozenset(), ""))[0]
+        treffer = [a for a in treffer if _eligible(a.spawn_weights, tags)] or treffer
+        punkte = [score(a.level) for a in treffer]
+        return (min(punkte), max(punkte)) if punkte else None
 
     def scores_of(self, item: Item) -> tuple[int, int] | None:
         """Die Punkte aller Mods zusammen (§``score``), mindestens und
@@ -115,7 +138,7 @@ class Affixes:
         for nr, mod in enumerate(item.explicit_mods):
             werkbank = nr < len(flags) and "crafted" in flags[nr]
             for zeile in mod.split("\n"):
-                ident, werte = _lesen(zeile)
+                ident, werte = read_line(zeile)
                 zeilen[(ident, werkbank)] = werte
         basis = self._bases.get(item.baseType)
         if not zeilen or basis is None:
@@ -148,7 +171,7 @@ class Affixes:
             for zeile, spannen in affix.lines.items():
                 werte = zeilen.get((zeile, werkbank))
                 if werte is None or len(werte) != len(spannen) or any(
-                        s[0] > w[0] + _TOLERANZ for s, w in zip(spannen, werte)):
+                        s[0] > w[0] + TOLERANCE for s, w in zip(spannen, werte)):
                     return False
             if werkbank:
                 return klasse in affix.crafted_on
@@ -183,9 +206,9 @@ class _Suche:
                 offen = offen or schluessel
                 continue
             for (tief, hoch), (wert, _) in zip(bisher, werte):
-                if tief > wert + _TOLERANZ:
+                if tief > wert + TOLERANCE:
                     return
-                if hoch < wert - _TOLERANZ:
+                if hoch < wert - TOLERANCE:
                     offen = offen or schluessel
         if offen is None:
             self.summen.add(sum(score(a.level) for a in wahl))

@@ -273,6 +273,11 @@ chambers.
   several sets fit, you see the middle and how far off it can be
   ("6234 ±2k"). Influenced and synthesised rares stay empty. Hover over
   it for the calculation; hide it under Settings → Columns.
+- **Exact modifiers from the game** (off by default, Settings → Item
+  Window): with an item's window open, press Ctrl+Alt+C on the same item in
+  Path of Exile. The window lists every modifier with name, tier and range,
+  and the Dust column shows the exact number. The clipboard is read once
+  per copy, and only while that window is open and the game is in front.
 - **Item value** via poe.ninja prices: a Value column (chaos or divine
   depending on magnitude) plus the total for the visible items in the
   status bar. The row tooltip and the item panel add the price per item

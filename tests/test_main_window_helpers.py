@@ -3415,6 +3415,49 @@ def test_the_dust_column_uses_the_loaded_mod_data(qapp) -> None:
     win.worker.wait(5000)
 
 
+def test_the_item_window_watches_for_a_copy_only_when_asked_to(qapp, monkeypatch) -> None:
+    """Peter, 2026-12-29: "natürlich muss die Zwischenablagenüberwachung in den
+    Settings schaltbar sein und sie darf nur im offenen Item stattfinden"."""
+    from poe_view.services import affixes as af
+    from poe_view.ui.item_table import DUST_COL
+    from tests import test_copied_mods as kopie
+    monkeypatch.setattr(kopie.box.game_capture, "game_is_foreground", lambda: False)
+    win = MainWindow()
+    affixe = af.Affixes(kopie.MODS, kopie.BASEN, [])
+
+    class Wissen:
+        affixes = affixe
+
+        def __len__(self) -> int:
+            return 1
+
+    win._on_mod_knowledge_loaded(Wissen())
+    unique = Item.model_validate({"name": "Soul Strike", "typeLine": "Spike-Point Arrow Quiver",
+                                  "ilvl": 70, "frameType": 3, "identified": True})
+    win.table_model.set_items([kopie._item(), unique])
+
+    def fuss(zeile: int):
+        win._on_table_row_double_clicked(
+            win.proxy.mapFromSource(win.table_model.index(zeile, 0)))
+        return win._item_zoom_dialog.findChild(kopie.box.CopiedModsBox)
+
+    assert not win._load_copied_mods_enabled()              # ab Werk aus
+    assert fuss(0) is None
+    win._save_copied_mods_enabled(True)
+    assert fuss(1) is None                                  # Uniques haben keine Affixe
+    assert "±" in win.table_model.display_text(0, DUST_COL)
+    kasten = fuss(0)
+    kasten.take(kopie.TEXT)
+    punkte = sum(af.score(s) for s in kopie.STUFEN)
+    assert win.table_model.display_text(0, DUST_COL) == str(15 * punkte)
+    assert f"Dust {15 * punkte}" in kasten._text.text()
+    win._save_copied_mods_enabled(False)
+    assert fuss(0)._schalter.isHidden()                     # schon Übernommenes bleibt zu sehen
+    win._item_zoom_dialog.close()
+    win.worker.stop()
+    win.worker.wait(5000)
+
+
 def test_column_config_migrates_the_old_hidden_columns_setting(qapp) -> None:
     """Vor der Reihenfolge-Funktion (Peter, 2026-08-01) gab es nur eine
     reine Sichtbarkeits-Menge ("item_table/hidden_columns"). Bestehende
@@ -6092,7 +6135,8 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
     class _FakeDialog:
         def __init__(self, entries, column_config, zone_watcher_enabled, zone_watcher_path,
                      parent=None, *, update_check_enabled=True,
-                     kills_reminder_enabled=False, find_overlay_enabled=True, go_on=False, map_key="^", extras=None,
+                     kills_reminder_enabled=False, find_overlay_enabled=True,
+                     copied_mods_enabled=False, go_on=False, map_key="^", extras=None,
                      open_extras_folder=None,
                      compact_window_enabled=False, setup_addons=None):
             pass
@@ -6117,6 +6161,9 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
 
         def result_find_overlay_enabled(self):
             return False
+
+        def result_copied_mods_enabled(self):
+            return True
 
         def result_go_on(self):
             return True
@@ -6144,6 +6191,7 @@ def test_settings_dialog_saves_entries_when_accepted(qapp, monkeypatch) -> None:
     assert win._load_kills_reminder_enabled() is True
     # Das Fund-Fenster (§4.66.1): standardmäßig an, nach OK wie gewählt.
     assert win._load_find_overlay_enabled() is False
+    assert win._load_copied_mods_enabled() is True
     # GO-Knopf (§go_button): nur für die Sitzung, nicht gespeichert.
     assert win._go_on is True
     # Die Taste dazu (§map_key): gemerkt und schon beim Einschalten die neue.
@@ -6171,7 +6219,8 @@ def test_settings_dialog_does_not_save_when_cancelled(qapp, monkeypatch) -> None
     class _FakeDialog:
         def __init__(self, entries, column_config, zone_watcher_enabled, zone_watcher_path,
                      parent=None, *, update_check_enabled=True,
-                     kills_reminder_enabled=False, find_overlay_enabled=True, go_on=False, map_key="^", extras=None,
+                     kills_reminder_enabled=False, find_overlay_enabled=True,
+                     copied_mods_enabled=False, go_on=False, map_key="^", extras=None,
                      open_extras_folder=None,
                      compact_window_enabled=False, setup_addons=None):
             pass
@@ -6196,6 +6245,9 @@ def test_settings_dialog_does_not_save_when_cancelled(qapp, monkeypatch) -> None
 
         def result_find_overlay_enabled(self):
             raise AssertionError("result_find_overlay_enabled darf bei Abbruch nicht abgefragt werden")
+
+        def result_copied_mods_enabled(self):
+            raise AssertionError("result_copied_mods_enabled darf bei Abbruch nicht abgefragt werden")
 
     monkeypatch.setattr("poe_view.ui.main_window.SettingsDialog", _FakeDialog)
     win._open_settings_dialog()

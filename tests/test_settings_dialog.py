@@ -199,6 +199,14 @@ def test_the_language_check_actually_sees_every_kind_of_field(qapp) -> None:
 
 
 
+def test_the_clipboard_switch_is_off_and_returns_the_choice(qapp) -> None:
+    aus, an = _dialog(), SettingsDialog([], [], False, "", copied_mods_enabled=True)
+    assert aus.result_copied_mods_enabled() is False
+    assert an.result_copied_mods_enabled() is True
+    aus.deleteLater()
+    an.deleteLater()
+
+
 def test_the_kills_reminder_box_shows_and_returns_the_choice(qapp) -> None:
     from poe_view.ui.settings_dialog import SettingsDialog
     aus = SettingsDialog([], [], False, "")
