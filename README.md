@@ -122,7 +122,7 @@ Off until you switch them on:
 
 | | Settings tab |
 |---|---|
-| Reminder to type `/kills` in a new zone, and a button or key that sends it and reads the map mods | Zone Refresh |
+| Reminder to type `/kills` in a new zone, and a button or hotkey that sends it and reads the map mods | Zone Refresh |
 | Exact mods of an item, taken over when you press Ctrl+Alt+C in the game | Item Window |
 | Your own lookup sites in the right-click menu, in a small Edge window if you like | External Tools |
 
