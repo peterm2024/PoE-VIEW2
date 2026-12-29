@@ -8707,7 +8707,9 @@ von Peter bestätigt (2026-12-29).
 
 **Bestätigung** (`ui/map_note.py`, Peter, 2026-12-28: „eine kurze dezente
 Bestätigung dass die Mods gelesen wurden“): „✓ 10 map mods“ knapp über der
-Maus (darunter verdeckte sie der Zeiger, 2026-12-29), eine Sekunde, dann ausgeblendet. Erst nach dem Speichern, also rund
+Maus (darunter verdeckte sie der Zeiger, 2026-12-29), zwei Sekunden, dann ausgeblendet.
+Sie folgt der Maus, und die Zeit zählt erst ab dem ersten Malen: Peter sah sie
+nicht, obwohl sie laut Log erschien; nach dem Klick läuft man sofort los. Erst nach dem Speichern, also rund
 0,3 s nach dem Klick; schlägt es fehl, erscheint nichts. Klicks gehen
 hindurch.
 

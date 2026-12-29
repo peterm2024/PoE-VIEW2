@@ -17,7 +17,7 @@ nach [SemVer](https://semver.org/lang/de/).
   rechts oben anzeigt, können wir das zur Zone-Info hinzufügen"). In einer
   Karte liest der Klick neben `/kills` die Mods vom Bildschirm und hebt sie
   je Durchgang auf. Zu sehen im Tooltip der Zonen-Tabelle und in der CSV.
-  Zur Bestätigung erscheint über der Maus kurz "✓ 10 map mods".
+  Zur Bestätigung folgt der Maus zwei Sekunden lang "✓ 10 map mods".
   Sind keine zu sehen, wird der Knopf orange und fragt "No mods visible, go
   anyway?", bevor er `/kills` schickt.
 

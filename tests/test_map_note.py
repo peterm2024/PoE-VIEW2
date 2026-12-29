@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import QAbstractAnimation, QPoint, Qt
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QCursor, QGuiApplication
 
 from poe_view.services import map_mods
 from poe_view.ui import main_window
@@ -29,6 +29,29 @@ def test_it_says_how_many_just_above_the_mouse(hinweis) -> None:
     assert abs(hinweis.geometry().center().x() - 400) <= 1 and hinweis.geometry().bottom() < 300
     hinweis.pop(1, QPoint(400, 300))
     assert hinweis.text() == "✓ 1 map mod"
+
+
+def test_it_follows_the_mouse_until_it_is_gone(hinweis, monkeypatch) -> None:
+    """Peter, 2026-12-29: "die habe ich nicht gesehen"."""
+    hinweis.pop(10, QPoint(400, 300))
+    monkeypatch.setattr(QCursor, "pos", lambda: QPoint(200, 500))
+    assert hinweis._folgt.isActive()
+    hinweis._folgt.timeout.emit()
+    assert abs(hinweis.geometry().center().x() - 200) <= 1
+    assert 400 < hinweis.geometry().bottom() < 500
+    hinweis.hide()
+    assert not hinweis._folgt.isActive()
+
+
+def test_the_time_starts_when_it_can_be_seen(hinweis) -> None:
+    """War das Programm gerade beschäftigt, liefe sie sonst vorher ab."""
+    hinweis.pop(10, QPoint(400, 300))
+    hinweis._steht.stop()
+    hinweis.grab()
+    assert hinweis._steht.isActive()
+    hinweis._steht.stop()
+    hinweis.grab()                          # nur beim ersten Mal
+    assert not hinweis._steht.isActive()
 
 
 def test_it_never_takes_clicks_or_the_focus(hinweis) -> None:
