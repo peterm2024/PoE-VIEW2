@@ -276,7 +276,9 @@ chambers.
 - **Exact modifiers from the game** (off by default, Settings → Item
   Window): with an item's window open, press Ctrl+Alt+C on the same item in
   Path of Exile. The window lists every modifier with name, tier and range,
-  and the Dust column shows the exact number. The clipboard is read once
+  the item panel shows them behind each line (`+195 to maximum Life
+  157 T3 (145–159) + 38 T1 (34–38)`), the Dust column shows the exact number
+  and the mod album counts the real rolls. The clipboard is read once
   per copy, and only while that window is open and the game is in front.
 - **Item value** via poe.ninja prices: a Value column (chaos or divine
   depending on magnitude) plus the total for the visible items in the

@@ -39,7 +39,7 @@ import shutil
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Callable, Iterable, Sequence
 
 from poe_view.api.models import (ARMOUR_SUFFIX_CATEGORIES, DEFENCE_PROPERTIES,
                                  ENCHANT_MOD_FIELD, EXTRA_MOD_FIELDS,
@@ -47,6 +47,7 @@ from poe_view.api.models import (ARMOUR_SUFFIX_CATEGORIES, DEFENCE_PROPERTIES,
                                  item_category, map_tier, strip_links)
 from poe_view.services import account_files
 from poe_view.services.atomic_json import write_json
+from poe_view.services.copied_mods import CopiedItem
 
 log = logging.getLogger(__name__)
 
@@ -606,8 +607,9 @@ class ModRecord:
     def observe(self, line: str, *, ilvl: int = 0,
                 rarity: int = UNKNOWN_RARITY,
                 league: str = LEGACY_LEAGUE,
-                category: str = "") -> None:
-        """Eine weitere Sichtung einarbeiten."""
+                category: str = "", rolls: Sequence[float] | None = None) -> None:
+        """Eine weitere Sichtung einarbeiten. ``rolls``: die einzelnen Würfe
+        hinter der Zeile, wenn das Spiel sie genannt hat (§copied_mods)."""
         self.count += 1
         if not self.example:
             self.example = line
@@ -617,8 +619,9 @@ class ModRecord:
             spanne = je_liga[rarity] = RaritySpan()
         werte = mod_values(line)
         spanne.observe(werte, ilvl)
-        self.observe_tier_evidence(werte, ilvl=ilvl, rarity=rarity,
-                                   category=category, league=league)
+        for beleg in [werte] if rolls is None else [[w] for w in rolls]:
+            self.observe_tier_evidence(beleg, ilvl=ilvl, rarity=rarity,
+                                       category=category, league=league)
 
     def absorb(self, other: "ModRecord") -> None:
         """Einen zweiten Eintrag derselben Zeile aufnehmen (§VERSION,
@@ -901,6 +904,10 @@ def without_links(record: ModRecord) -> ModRecord:
     return record
 
 
+def _wuerfe(copied: CopiedItem | None, kind: str, line: str) -> list[float] | None:
+    return copied.rolled_alone(line) if copied is not None and kind == "explicitMods" else None
+
+
 class ModCollection:
     """Alle gesehenen Mod-Zeilen eines Kontos.
 
@@ -929,13 +936,17 @@ class ModCollection:
         # zusammengelegt — um die darf die Datei schrumpfen.
         self.links_removed = False
         self._absorbed = 0
+        # Die Würfe hinter den Zeilen eines Items, wenn das Spiel sie genannt
+        # hat (§copied_mods), sonst ``None``.
+        self.copied: Callable[[object], CopiedItem | None] = lambda item: None
 
     # ------------------------------ Füllen ---------------------------- #
 
     def observe(self, kind: str, line: str, *, ilvl: int = 0,
                 rarity: int = UNKNOWN_RARITY,
                 league: str = LEGACY_LEAGUE,
-                category: str = "") -> ModRecord | None:
+                category: str = "",
+                rolls: Sequence[float] | None = None) -> ModRecord | None:
         """Eine einzelne Mod-Zeile aufnehmen. Gibt den Eintrag zurück,
         oder ``None`` bei einer unbekannten Art bzw. leerem Text."""
         if kind not in MOD_KINDS or not line:
@@ -950,9 +961,34 @@ class ModCollection:
             eintrag.first_seen = time.time()
             self._new.add(schluessel)
         eintrag.observe(line, ilvl=ilvl, rarity=rarity, league=league,
-                        category=category)
+                        category=category, rolls=rolls)
         self._dirty = True
         return eintrag
+
+    def split_rolls(self, item, copied: CopiedItem) -> int:
+        """Die Belege eines schon gezählten Items berichtigen, sobald das
+        Spiel seine Affixe genannt hat: "+195 to maximum Life" stand als ein
+        Wurf im Kontenbuch, gewürfelt wurden 157 und 38, die 38 von einem
+        Hybriden. Gibt die Zahl der berichtigten Zeilen zurück."""
+        ilvl = int(getattr(item, "ilvl", 0) or 0)
+        liga, rarity = item_buckets(item)
+        category = item_category(item) or ""
+        if not tierable(rarity, ilvl) or not category:
+            return 0
+        berichtigt = 0
+        for line in item.explicit_mods:
+            eintrag = self._records.get(("explicitMods", mod_identity(line)))
+            wuerfe, werte = copied.rolled_alone(line), mod_values(line)
+            if eintrag is None or wuerfe is None or len(werte) != 1 or wuerfe == werte:
+                continue
+            if not eintrag.unbook_tier_evidence(werte[0], category=category, league=liga):
+                continue            # nie gezählt, dann auch nichts nachzutragen
+            for wurf in wuerfe:
+                eintrag.observe_tier_evidence([wurf], ilvl=ilvl, rarity=rarity,
+                                              category=category, league=liga)
+            berichtigt += 1
+            self._dirty = True
+        return berichtigt
 
     def backfill_tiers(self, items: Iterable) -> int:
         """Tier-Belege nachtragen, ohne einen einzigen Zählstand anzufassen.
@@ -974,17 +1010,21 @@ class ModCollection:
             category = item_category(item) or ""
             if not category:
                 continue
+            kopiert = self.copied(item)
             for kind, zeilen in (("explicitMods", item.explicit_mods),
                                  ("implicitMods", item.implicit_mods)):
                 for line in zeilen:
                     eintrag = self._records.get((kind, mod_identity(line)))
                     if eintrag is None:
                         continue
-                    if eintrag.observe_tier_evidence(
-                            mod_values(line), ilvl=ilvl, rarity=rarity,
-                            category=category, league=liga):
-                        getroffen += 1
-                        self._dirty = True
+                    wuerfe = _wuerfe(kopiert, kind, line)
+                    for beleg in ([mod_values(line)] if wuerfe is None
+                                  else [[w] for w in wuerfe]):
+                        if eintrag.observe_tier_evidence(
+                                beleg, ilvl=ilvl, rarity=rarity,
+                                category=category, league=liga):
+                            getroffen += 1
+                            self._dirty = True
         return getroffen
 
     def recategorize(self, items: Iterable) -> int:
@@ -1058,12 +1098,14 @@ class ModCollection:
         ilvl = int(getattr(item, "ilvl", 0) or 0)
         liga, rarity = item_buckets(item)
         category = item_category(item) or ""
+        kopiert = self.copied(item)
         gezaehlt = 0
         for kind, zeilen in (("explicitMods", item.explicit_mods),
                              ("implicitMods", item.implicit_mods)):
             for line in zeilen:
                 if self.observe(kind, line, ilvl=ilvl, rarity=rarity,
-                                league=liga, category=category) is not None:
+                                league=liga, category=category,
+                                rolls=_wuerfe(kopiert, kind, line)) is not None:
                     gezaehlt += 1
         for kind in (ENCHANT_MOD_FIELD, *EXTRA_MOD_FIELDS):
             for line in extra_mod_lines(item, kind):

@@ -42,6 +42,7 @@ from PySide6.QtGui import QColor
 
 from poe_view.api.models import Item, item_category
 from poe_view.services import mod_collection
+from poe_view.services.copied_mods import CopiedItem, Part
 from poe_view.services.mod_collection import (BASE_STAT_KIND, mod_identity, mod_values,
                                               tierable)
 from poe_view.services.mod_knowledge import tier_number
@@ -201,15 +202,50 @@ def _ladder_lookup(item: Item, knowledge) -> Callable[[str, str], list]:
     return leiter
 
 
-def tail_for(item: Item, knowledge) -> Callable[[str, str], str]:
+# So lang darf eine Zeile samt Etikett werden, damit sie nicht umbricht
+# (``item_detail._TYPICAL_LINE_CHARS``). Darüber fallen die Spannen weg.
+_MAX_CHARS = 68
+
+
+def copied_label_html(line: str, parts: list[Part]) -> str:
+    """Die Affixe hinter einer Zeile, wie das Spiel sie nennt (§copied_mods):
+    ``T3 (145–159)``, bei mehreren je Teil mit seinem Wurf davor:
+    ``157 T3 (145–159) + 38 T1 (34–38)``."""
+    def stufe(teil: Part) -> str:
+        return f"{'rank ' if teil.mod.crafted else 'T'}{teil.mod.tier}" if teil.mod.tier else ""
+
+    def bauen(mit_spanne: bool, farbig: bool) -> str:
+        stuecke = []
+        for teil in parts:
+            wert = teil.value if len(parts) > 1 else ""
+            spanne = f"({teil.span})" if mit_spanne and teil.span else ""
+            t = stufe(teil)
+            if farbig:
+                metall = (TIER_COLOR_REST if teil.mod.crafted
+                          else TIER_COLORS.get(teil.mod.tier, TIER_COLOR_REST))
+                t = t and f'<span style="color:{metall}">{t}</span>'
+                spanne = spanne and f'<span style="color:{TIER_COLOR_REST}">{spanne}</span>'
+            stuecke.append(" ".join(s for s in (wert, t, spanne) if s))
+        return " + ".join(s for s in stuecke if s)
+
+    kurz = len(line) + len(TIER_GAP) + len(bauen(True, False)) > _MAX_CHARS
+    text = bauen(not kurz, True)
+    return TIER_GAP + text if text else ""
+
+
+def tail_for(item: Item, knowledge, copied: CopiedItem | None = None
+             ) -> Callable[[str, str], str]:
     """Die Etikett-Funktion für DIESES Item: ``(kind, line) -> HTML``,
     das HINTER die Mod-Zeile kommt (Peters Wahl, 2026-08-29: "hinter
     der Mod-Zeile"). Leer, wo keine Leiter bekannt ist oder der Wert
-    neben ihr liegt — dort steht dann auch keine Behauptung."""
+    neben ihr liegt — dort steht dann auch keine Behauptung. Was das Spiel
+    selbst genannt hat (``copied``), geht vor."""
     leiter = _ladder_lookup(item, knowledge)
     ilvl = int(getattr(item, "ilvl", 0) or 0)
 
     def etikett(kind: str, line: str) -> str:
+        if copied is not None and kind == "explicitMods" and (teile := copied.parts(line)):
+            return copied_label_html(line, teile)
         ladder = leiter(kind, line)
         if not ladder:
             return ""

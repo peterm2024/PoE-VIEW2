@@ -318,8 +318,9 @@ class ItemDetail(QFrame):
     def show_item(self, item: Item, pixmap: QPixmap | None,
                   mark: Callable[[str, str], str] = _no_mark,
                   tail: Callable[[str, str], str] = _no_mark,
-                  price: str = "", legacy: Legacy | None = None) -> None:
-        """``price`` ist der fertige Text aus ``item_table.price_text``;
+                  price: str = "", dust: str = "", legacy: Legacy | None = None) -> None:
+        """``price`` ist der fertige Text aus ``item_table.price_text``,
+        ``dust`` der für die Dust-Spalte ("Dust 17040");
         ``legacy`` das Urteil aus ``unique_variants`` (§4.74)."""
         self._item = item
         colour = RARITY_COLORS.get(item.frameType, "#e8e6e3")
@@ -334,7 +335,7 @@ class ItemDetail(QFrame):
         self._name.setStyleSheet(f"font-weight:600; font-size:13px; color:{colour};")
         dunkel = self.palette().color(self.backgroundRole()).lightnessF() < 0.5
         self._props.setText(_blocks_to_html(
-            _item_blocks(item, mark, tail, dark=dunkel, price=price, legacy=legacy)))
+            _item_blocks(item, mark, tail, dark=dunkel, price=price, dust=dust, legacy=legacy)))
         self.set_comparison("", "")
 
         if pixmap:
@@ -360,7 +361,7 @@ class ItemDetail(QFrame):
 def _item_blocks(item: Item,
                  mark: Callable[[str, str], str] = _no_mark,
                  tail: Callable[[str, str], str] = _no_mark,
-                 dark: bool = True, price: str = "",
+                 dark: bool = True, price: str = "", dust: str = "",
                  legacy: Legacy | None = None) -> list[list[Line]]:
     """Die Textblöcke eines Items in der Reihenfolge des Spiels. Reine
     Datenaufbereitung ohne Qt — dadurch ohne Fenster testbar.
@@ -385,7 +386,7 @@ def _item_blocks(item: Item,
     fünf Zeichen, und gemessen an Peters Bestand sind nur 0,4 % der
     Tier-faehigen Zeilen ueberhaupt laenger als 66 Zeichen.
 
-    ``price`` hängt an der ersten Zeile statt eine eigene zu bekommen: Die
+    ``price`` und ``dust`` hängen an der ersten Zeile statt eigene zu bekommen: Die
     Höhe des Panels ist fest, eine Zeile mehr kostete eine Mod-Zeile."""
     kind = [item.rarity + (f" · {item.typeLine}" if item.name else "")]
 
@@ -428,6 +429,8 @@ def _item_blocks(item: Item,
     # dem heutigen Wert, damit man sieht, ob die alte Fassung besser ist.
     alt = {z.line: z.now for z in legacy.lines} if legacy else {}
     kopf = f" · <b>{escape(price)}</b>" if price else ""
+    if dust:
+        kopf += f" · {escape(dust)}"
     if legacy:
         kopf += _flag_html([f"legacy, before {legacy.before}"], dark)
 

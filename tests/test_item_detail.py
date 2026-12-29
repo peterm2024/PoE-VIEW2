@@ -439,7 +439,8 @@ def test_the_price_stands_in_the_first_line_without_costing_height(qapp) -> None
     """Eine eigene Zeile kostete eine Mod-Zeile — die Höhe ist fest."""
     ohne, mit = ItemDetail(), ItemDetail()
     ohne.show_item(_item(), None)
-    mit.show_item(_item(), None, price="Price: 1.5c each × 10 = 15c")
+    mit.show_item(_item(), None, price="Price: 1.5c each × 10 = 15c", dust="Dust 17040")
+    assert "Dust 17040" in mit._props.text() and "Dust" not in ohne._props.text()
     assert "<b>Price: 1.5c each × 10 = 15c</b>" in mit._props.text().split("<hr>")[0]
     assert "Price" not in ohne._props.text()
     for umbruch in ("<br>", "<hr>"):

@@ -470,8 +470,9 @@ for the calculation and the exact range.</p>
 <p><b>Exact modifiers from the game:</b> the game itself names them. Tick
 <i>Settings &gt; Item Window</i>, double-click a magic or rare item here and
 press <b>Ctrl+Alt+C</b> on the same item in Path of Exile. Its window then
-lists every modifier with name, tier and range, and the Dust column shows
-the exact number. The clipboard is read once per copy, only while an item
+lists every modifier with name, tier and range, the item panel shows them
+behind each line, the Dust column shows the exact number, and the mod album
+counts the single rolls instead of their sum. The clipboard is read once per copy, only while an item
 window is open and Path of Exile is in front; a tick in the window switches
 it off there. If you change the item, copy it again. Needs the English game
 client.</p>

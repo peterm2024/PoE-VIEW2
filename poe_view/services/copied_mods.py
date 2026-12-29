@@ -29,6 +29,7 @@ log = logging.getLogger(__name__)
 _KOPF = re.compile(r'\{ (.*?)\b(Prefix|Suffix) Modifier(?: "([^"]*)")?(?: \((?:Tier|Rank): (\d+)\))?')
 # +157(145-159): der Wurf und seine Spanne
 _WURF = re.compile(r"([+-]?\d+(?:\.\d+)?)\(([+-]?\d+(?:\.\d+)?)-([+-]?\d+(?:\.\d+)?)\)")
+_ZAHL = re.compile(r"[+-]?\d+(?:\.\d+)?")
 _ANHANG = re.compile(r"(?: \((?:crafted|fractured|augmented)\)| — Unscalable Value)+$")
 
 
@@ -55,6 +56,14 @@ class CopiedMod(NamedTuple):
         return ", ".join(_WURF.sub(r"\1 (\2–\3)", z) for z in self.lines)
 
 
+class Part(NamedTuple):
+    """Was ein Affix zu einer Zeile des Items beiträgt."""
+
+    mod: CopiedMod
+    value: str      # der Wurf: "157"
+    span: str       # seine Spanne, "145–159"; leer bei festen Werten
+
+
 def _nur_spanne(treffer: re.Match) -> str:
     wert, a, b = treffer.groups()
     vorzeichen = wert[0] if wert[0] in "+-" and a[0] not in "+-" else ""
@@ -66,6 +75,30 @@ class CopiedItem(NamedTuple):
     ilvl: int
     detailed: bool              # mit Strg+Alt+C, nicht nur Strg+C
     mods: tuple[CopiedMod, ...]
+
+    def parts(self, line: str) -> list[Part]:
+        """Die Affixe hinter einer Zeile der API, in der Reihenfolge des
+        Spiels: Hinter "+195 to maximum Life" stehen zwei."""
+        ident = read_line(line)[0]
+        teile = []
+        for mod in self.mods:
+            for zeile in mod.lines:
+                wuerfe = _WURF.findall(zeile)
+                wurf = _WURF.sub(r"\1", zeile)
+                if read_line(wurf)[0] == ident:
+                    teile.append(Part(mod, ", ".join(_ZAHL.findall(wurf)).replace("+", ""),
+                                      ", ".join(f"{a}–{b}" for _w, a, b in wuerfe)))
+        return teile
+
+    def rolled_alone(self, line: str) -> list[float] | None:
+        """Die Würfe, die auf der Tier-Leiter dieser Zeile stehen: nur aus
+        Affixen mit dieser einen Zeile. Hybride und Werkbank-Mods haben eine
+        eigene. ``None``: Die Zeile hat nicht genau einen Wert."""
+        ident, werte = read_line(line)
+        if len(werte) != 1:
+            return None
+        return [m.rolled[ident][0][0] for m in self.mods
+                if len(m.lines) == 1 and not m.crafted and ident in m.rolled]
 
     def is_same(self, item: Item) -> bool:
         """Ob beide dasselbe Item in demselben Zustand sind."""
@@ -130,6 +163,7 @@ class CopiedMods:
     def __init__(self) -> None:
         self._texte: list[dict] | None = None
         self._items: dict[str, list[tuple[dict, CopiedItem]]] = {}
+        self.unbooked = 0       # Texte, die die Mod-Sammlung noch nicht kennt
 
     def _laden(self) -> list[dict]:
         if self._texte is None:
@@ -152,6 +186,7 @@ class CopiedMods:
         if kopiert is not None:
             self._texte.append(eintrag)
             self._items.setdefault(kopiert.names[0], []).append((eintrag, kopiert))
+            self.unbooked += not eintrag.get("booked")
 
     def find(self, item: Item) -> CopiedItem | None:
         self._laden()
@@ -159,6 +194,22 @@ class CopiedMods:
             if kopiert.is_same(item):
                 return kopiert
         return None
+
+    def take_unbooked(self, item: Item) -> CopiedItem | None:
+        """Den Text zu ``item`` genau einmal herausgeben, damit die
+        Mod-Sammlung denselben Wurf nicht zweimal berichtigt."""
+        self._laden()
+        for eintrag, kopiert in self._items.get(item.name or item.typeLine, ()):
+            if not eintrag.get("booked") and kopiert.is_same(item):
+                eintrag["booked"] = True
+                self.unbooked -= 1
+                self._speichern()
+                return kopiert
+        return None
+
+    def has_unbooked(self) -> bool:
+        self._laden()
+        return self.unbooked > 0
 
     def add(self, item: Item, text: str) -> None:
         """Nur, was zu ``item`` passt. Ein schon bekannter Text dafür weicht."""
@@ -168,7 +219,13 @@ class CopiedMods:
         self._texte = [e for e in self._texte if not any(e is a for a in alt)]
         self._items[name] = [(e, k) for e, k in self._items.get(name, ())
                              if not any(e is a for a in alt)]
-        self._merken({"at": datetime.now().isoformat(timespec="seconds"), "text": text.strip()})
+        gebucht = any(e.get("booked") for e in alt)
+        self.unbooked -= sum(not e.get("booked") for e in alt)
+        self._merken({"at": datetime.now().isoformat(timespec="seconds"), "text": text.strip(),
+                      **({"booked": True} if gebucht else {})})
+        self._speichern()
+
+    def _speichern(self) -> None:
         try:
             store_path().parent.mkdir(parents=True, exist_ok=True)
             write_json(store_path(), {"version": 1, "items": self._texte})

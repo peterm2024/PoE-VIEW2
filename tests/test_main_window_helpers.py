@@ -3431,10 +3431,17 @@ def test_the_item_window_watches_for_a_copy_only_when_asked_to(qapp, monkeypatch
         def __len__(self) -> int:
             return 1
 
+        def ladder(self, *_a) -> list:
+            return []
+
     win._on_mod_knowledge_loaded(Wissen())
     unique = Item.model_validate({"name": "Soul Strike", "typeLine": "Spike-Point Arrow Quiver",
                                   "ilvl": 70, "frameType": 3, "identified": True})
-    win.table_model.set_items([kopie._item(), unique])
+    ruestung = kopie._ruestung()
+    win.table_model.set_items([ruestung, unique])
+    win._mod_collection.observe_item(ruestung)
+    win._show_in_detail(ruestung)
+    assert "±" in win.detail._props.text() and "145" not in win.detail._props.text()
 
     def fuss(zeile: int):
         win._on_table_row_double_clicked(
@@ -3451,9 +3458,37 @@ def test_the_item_window_watches_for_a_copy_only_when_asked_to(qapp, monkeypatch
     punkte = sum(af.score(s) for s in kopie.STUFEN)
     assert win.table_model.display_text(0, DUST_COL) == str(15 * punkte)
     assert f"Dust {15 * punkte}" in kasten._text.text()
+    # Peter, 2026-12-29: "Aktuell wird der Wert nur beim Doppelklick angezeigt
+    # und nicht im Item-View im Hauptfenster".
+    assert f"Dust {15 * punkte}" in win.detail._props.text()
+    assert "(145–159)" in win.detail._props.text()
+    assert list(kopie._konto(win._mod_collection, "+1 to maximum Life")) == [157]
+    kasten.take(kopie.TEXT)                                 # noch einmal kopiert
+    assert list(kopie._konto(win._mod_collection, "+1 to maximum Life")) == [157]
     win._save_copied_mods_enabled(False)
     assert fuss(0)._schalter.isHidden()                     # schon Übernommenes bleibt zu sehen
     win._item_zoom_dialog.close()
+    win.worker.stop()
+    win.worker.wait(5000)
+
+
+def test_copies_from_before_are_booked_at_the_start(qapp, monkeypatch) -> None:
+    """Peter hatte schon zwei Items kopiert, bevor die Mod-Sammlung davon
+    wusste."""
+    from poe_view.services import mod_collection as mc
+    from tests import test_copied_mods as kopie
+    win = MainWindow()
+    teil = kopie._ruestung()
+    win._account_name = "TestAccount#1234"
+    win._character_items = {"Demo Ranger": [teil]}
+    alt = mc.ModCollection()
+    alt.observe_item(teil)
+    alt.save(mc.path_for(win._account_name))
+    win._copied_mods.add(teil, kopie.TEXT)
+    for _ in range(2):
+        win._restore_mod_collection()
+        assert list(kopie._konto(win._mod_collection, "+1 to maximum Life")) == [157]
+        win._save_mod_collection(force=True)
     win.worker.stop()
     win.worker.wait(5000)
 

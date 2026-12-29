@@ -4,6 +4,7 @@ ist Peters echtes Beispiel vom 2026-12-29."""
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 from PySide6.QtGui import QGuiApplication
@@ -11,8 +12,10 @@ from PySide6.QtGui import QGuiApplication
 from poe_view.api.models import Item
 from poe_view.services import affixes as af
 from poe_view.services import copied_mods as cm
+from poe_view.services import mod_collection as mc
 from poe_view.services.dust import dust_cell, rare_dust
 from poe_view.ui import copied_mods_box as box
+from poe_view.ui import mod_bar
 from poe_view.ui.item_zoom import ItemZoomDialog
 from tests.test_affixes import _mod
 
@@ -168,6 +171,87 @@ def test_the_text_survives_a_restart_and_a_rebuilt_item_forgets_it(affixe) -> No
     assert len(json.loads(cm.store_path().read_text(encoding="utf-8"))["items"]) == 2
     cm.store_path().write_text("{", encoding="utf-8")
     assert cm.CopiedMods().find(_item()) is None    # kaputt: leer, kein Absturz
+
+
+def _text(html: str) -> str:
+    return re.sub("<[^>]*>", "", html).replace("\u00a0", "")
+
+
+def test_a_line_shows_the_modifiers_behind_it() -> None:
+    etikett = mod_bar.tail_for(_item(), None, cm.parse(TEXT))
+    assert _text(etikett("explicitMods", "+195 to maximum Life")) == \
+        "157 T3 (145–159) + 38 T1 (34–38)"
+    assert _text(etikett("explicitMods", "+97 to Evasion Rating")) == "T1 (96–120)"
+    assert mod_bar.TIER_COLORS[3] in etikett("explicitMods", "+195 to maximum Life")
+    assert etikett("implicitMods", "+195 to maximum Life") == ""
+    assert etikett("explicitMods", "+5 to Dexterity") == ""
+
+
+def test_a_long_line_keeps_the_tier_and_drops_the_range() -> None:
+    """Sonst bräche sie um und schöbe das Item-Feld über seine feste Höhe."""
+    (teil,) = cm.parse(TEXT).parts("+41 to Strength")
+    assert "38–42" in mod_bar.copied_label_html("x" * 40, [teil])
+    lang = mod_bar.copied_label_html("x" * 60, [teil])
+    assert _text(lang) == "T3"
+
+
+def test_a_crafted_modifier_has_a_rank_instead_of_a_tier() -> None:
+    teil = cm.parse(TEXT.replace('Suffix Modifier "of the Leviathan" (Tier: 3)',
+                                 'Master Crafted Suffix Modifier "of Craft" (Rank: 2)'))
+    etikett = mod_bar.tail_for(_item(), None, teil)
+    assert _text(etikett("explicitMods", "+41 to Strength")) == "rank 2 (38–42)"
+    assert teil.rolled_alone("+41 to Strength") == []       # steht auf keiner Tier-Leiter
+
+
+# --- Mod-Sammlung ----------------------------------------------------------- #
+
+
+def _ruestung() -> Item:
+    return _item(league="Covens", properties=[{"name": "Armour", "values": [["640", 1]]}])
+
+
+def _konto(sammlung: mc.ModCollection, zeile: str) -> dict:
+    return sammlung.get("explicitMods", zeile).ledgers("Covens").get("Body Armour", {})
+
+
+def test_the_collection_counts_the_rolls_instead_of_their_sum() -> None:
+    sammlung, teil = mc.ModCollection(), _ruestung()
+    sammlung.observe_item(teil)
+    assert list(_konto(sammlung, "+1 to maximum Life")) == [195]
+    assert sammlung.split_rolls(teil, cm.parse(TEXT)) == 4
+    # Die 38 Life und das Evasion stammen von einem Hybriden, Armour und Stun auch.
+    assert _konto(sammlung, "+1 to maximum Life") == {157: [1, 85, 85]}
+    assert _konto(sammlung, "+1 to Evasion Rating") == {}
+    assert _konto(sammlung, "+1 to Strength") == {41: [1, 85, 85]}
+    assert sammlung.get("explicitMods", "+1 to maximum Life").count == 1
+    assert sammlung.split_rolls(teil, cm.parse(TEXT)) == 0
+
+
+def test_an_item_already_copied_is_counted_right_from_the_start() -> None:
+    teil = _ruestung()
+    gezaehlt, nachgetragen = mc.ModCollection(), mc.ModCollection()
+    gezaehlt.copied = lambda _item: cm.parse(TEXT)
+    gezaehlt.observe_item(teil)
+    assert list(_konto(gezaehlt, "+1 to maximum Life")) == [157]
+    nachgetragen.observe_item(teil)
+    for eintrag in nachgetragen._records.values():
+        eintrag.tier_ledger.clear()
+    nachgetragen.copied = gezaehlt.copied
+    nachgetragen.backfill_tiers([teil])
+    assert list(_konto(nachgetragen, "+1 to maximum Life")) == [157]
+    assert _konto(nachgetragen, "+1 to Evasion Rating") == {}
+
+
+def test_every_text_is_booked_once_even_after_a_restart() -> None:
+    speicher = cm.CopiedMods()
+    speicher.add(_item(), TEXT)
+    speicher.add(_item(), TEXT)
+    assert speicher.has_unbooked() and speicher.take_unbooked(_item(ilvl=84)) is None
+    assert speicher.take_unbooked(_item()) is not None
+    assert not speicher.has_unbooked() and speicher.take_unbooked(_item()) is None
+    assert not cm.CopiedMods().has_unbooked()
+    speicher.add(_item(), TEXT)                     # noch einmal kopiert
+    assert not speicher.has_unbooked() and not cm.CopiedMods().has_unbooked()
 
 
 # --- Fenster --------------------------------------------------------------- #

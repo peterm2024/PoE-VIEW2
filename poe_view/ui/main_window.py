@@ -16,7 +16,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Callable, Iterator
+from typing import Callable, Iterable, Iterator
 
 from PySide6.QtCore import QByteArray, QRect, QSettings, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (QAction, QDesktopServices, QGuiApplication, QImage,
@@ -38,7 +38,7 @@ from poe_view.services import (atlas, cache_backup, cache_writer, data_cache, ge
 from poe_view import extras
 from poe_view.extras import loader as extra_files
 from poe_view.extras import auto_open, moved
-from poe_view.services.copied_mods import CopiedMods
+from poe_view.services.copied_mods import CopiedItem, CopiedMods
 from poe_view.services.dust import DustCell, dust_cell
 from poe_view.services.experience import (death_loss, experience_multiplier, penalty_caption,
                                           time_to_next_level)
@@ -1119,7 +1119,7 @@ class MainWindow(QMainWindow):
     def _mod_tail_for(self, item: Item):
         """Das Tier-Etikett hinter jeder Mod-Zeile DIESES Items (§4.53.4)
         — ``None``-sicher: ohne geladenes Mod-Wissen bleibt es leer."""
-        return mod_bar.tail_for(item, self._mod_knowledge)
+        return mod_bar.tail_for(item, self._mod_knowledge, self._copied_mods.find(item))
 
     def _restore_mod_collection(self) -> None:
         """Die Sammlung des aktiven Kontos holen und, falls sie noch leer
@@ -1133,6 +1133,7 @@ class MainWindow(QMainWindow):
             return
         pfad = mod_collection.path_for(self._account_name)
         self._mod_collection = mod_collection.load(pfad)
+        self._mod_collection.copied = self._copied_for_counting
         if self._mod_collection.needs_rebuild:
             # Ein Stand aus Aufbau <= 6 zaehlte jeden Abruf als Sichtung
             # (§4.52.7). Die alte Datei bleibt daneben liegen, die Zahlen
@@ -1183,6 +1184,8 @@ class MainWindow(QMainWindow):
                                  ("Hauptwerte", self._mod_backfill_stats)) if fehlt),
                              len(self._mod_seed_queue))
                     QTimer.singleShot(0, self._seed_mod_collection_slice)
+            else:
+                self._book_copied_mods(self._all_cached_items())
             return
         self._mod_seed_queue = list(self._all_cached_items())
         self._mod_seed_mode = "full"
@@ -3517,9 +3520,26 @@ class MainWindow(QMainWindow):
         zelle = self._dust_of(item)
         return f"Dust {zelle.text}" if zelle is not None else ""
 
-    def _on_mods_taken_over(self) -> None:
+    def _on_mods_taken_over(self, item: Item) -> None:
         self.table_model.refresh_dust()
         self.history_model.refresh_dust()
+        self._book_copied_mods([item])
+        self._refresh_detail()
+
+    def _copied_for_counting(self, item: Item) -> CopiedItem | None:
+        """Beim Zählen selbst ist der Text gleich mit verbucht."""
+        return self._copied_mods.take_unbooked(item) or self._copied_mods.find(item)
+
+    def _book_copied_mods(self, items: Iterable[Item]) -> None:
+        """Die Mod-Sammlung nach den Texten aus dem Spiel berichtigen
+        (§4.96), jeden Text einmal."""
+        for item in items:
+            if not self._copied_mods.has_unbooked():
+                return
+            kopiert = self._copied_mods.take_unbooked(item)
+            if kopiert is not None:
+                n = self._mod_collection.split_rolls(item, kopiert)
+                log.info("Mod-Sammlung: %d Zeilen nach dem Spiel berichtigt.", n)
 
     def _on_unique_variants_loaded(self, varianten) -> None:
         """Die Unique-Fassungen (§4.74) — ``None`` ohne Cache und ohne Netz;
@@ -6492,6 +6512,7 @@ class MainWindow(QMainWindow):
         self.detail.show_item(item, self.table_model.pixmap_for(item),
                               self._mod_mark_for(item), self._mod_tail_for(item),
                               self.table_model.price_text_for(item),
+                              dust=self._dust_text(item),
                               legacy=self._legacy_of(item))
 
     def _on_priorities_changed(self, name: str, listen: dict[str, slot_priorities.SlotPriorities],
@@ -7277,7 +7298,7 @@ class MainWindow(QMainWindow):
         an = self._load_copied_mods_enabled()
         if copied_mods_box.fits(item) and (an or self._copied_mods.find(item) is not None):
             fuss = copied_mods_box.CopiedModsBox(item, self._copied_mods, an, self._dust_text)
-            fuss.taken_over.connect(self._on_mods_taken_over)
+            fuss.taken_over.connect(lambda: self._on_mods_taken_over(item))
             self._item_zoom_dialog.add_footer(fuss)
         self._item_zoom_dialog.show()
         if item.frameType == 6:  # Divination Card — echtes Artwork nachladen

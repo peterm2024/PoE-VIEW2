@@ -53,11 +53,17 @@ nach [SemVer](https://semver.org/lang/de/).
   Mitte und die mögliche Abweichung ("6234 ±2k"). Der Tooltip zeigt die Rechnung,
   abschaltbar unter Settings → Columns. Der Item-Verlauf hat sie auch.
 
+- **Dust im Item-Feld** (Peter: "Aktuell wird der Wert nur beim Doppelklick
+  angezeigt"). Er steht in der ersten Zeile neben dem Preis.
+
 - **Genaue Mods aus dem Spiel** (Peter: "wenn ich mit STRG+ALT+C im Spiel
   ein Item kopiere, die echten Werte geholt werden"). Ist das Fenster eines
   magischen oder seltenen Items offen, übernimmt PoE-VIEW2 Name, Stufe und
   Spanne jedes Mods aus dem kopierten Text; aus "16162 ±2.2k" Dust wird
-  17040. Ab Werk aus (Settings → Item Window), auch im Fenster selbst
+  17040 (von Rog bestätigt). Im Item-Feld stehen hinter jeder Zeile ihre
+  Mods, etwa "+195 to maximum Life 157 T3 (145–159) + 38 T1 (34–38)", und
+  das Mod-Album zählt die einzelnen Würfe statt ihrer Summe. Ab Werk aus
+  (Settings → Item Window), auch im Fenster selbst
   abschaltbar. Gelesen wird einmal je Kopieren und nur, wenn das Spiel
   vorn ist.
 
