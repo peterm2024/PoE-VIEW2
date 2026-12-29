@@ -6,6 +6,8 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [0.36.0] - 2026-12-29
+
 ### Neu
 
 - **Zonen: Spalte "Played at"** (Peter: "Mir ist gerade aufgefallen, dass
