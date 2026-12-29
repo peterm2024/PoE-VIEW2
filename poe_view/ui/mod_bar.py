@@ -36,12 +36,13 @@ Etikett ist der Unterschied — eine Zeile ohne Etikett hat keine Leiter.
 
 from __future__ import annotations
 
-from typing import Callable
+from typing import Callable, NamedTuple
 
 from PySide6.QtGui import QColor
 
 from poe_view.api.models import Item, item_category
 from poe_view.services import mod_collection
+from poe_view.services.affixes import Affix, Affixes, read_line
 from poe_view.services.copied_mods import CopiedItem, Part
 from poe_view.services.mod_collection import (BASE_STAT_KIND, mod_identity, mod_values,
                                               tierable)
@@ -207,30 +208,62 @@ def _ladder_lookup(item: Item, knowledge) -> Callable[[str, str], list]:
 _MAX_CHARS = 68
 
 
-def copied_label_html(line: str, parts: list[Part]) -> str:
-    """Die Affixe hinter einer Zeile, wie das Spiel sie nennt (§copied_mods):
-    ``T3 (145–159)``, bei mehreren je Teil mit seinem Wurf davor:
-    ``157 T3 (145–159) + 38 T1 (34–38)``."""
-    def stufe(teil: Part) -> str:
-        return f"{'rank ' if teil.mod.crafted else 'T'}{teil.mod.tier}" if teil.mod.tier else ""
+class Label(NamedTuple):
+    """Ein Affix im Etikett: "157 T3 (145–159)", was fehlt, bleibt weg."""
+
+    tier: int
+    span: str
+    value: str = ""
+    crafted: bool = False
+
+
+# Mehrere Aufteilungen passen. Welche stimmt, weiß das Spiel (§copied_mods).
+UNSURE = f'{TIER_GAP}<span style="color:{TIER_COLOR_REST}">T?</span>'
+
+
+def _copied_labels(parts: list[Part]) -> list[Label]:
+    return [Label(t.mod.tier, t.span, t.value if len(parts) > 1 else "", t.mod.crafted)
+            for t in parts]
+
+
+def _found_labels(item: Item, line: str, affixes: Affixes,
+                  gefunden: tuple[Affix, ...]) -> list[Label]:
+    """Aus den Zeilen erschlossen (§affixes): Stufe und Spanne stehen fest,
+    der Wurf des einzelnen Affixes nur, wenn es allein ist."""
+    ident = read_line(line)[0]
+    return [Label(affixes.part(item, a, line).tier,
+                  ", ".join(f"{tief:g}–{hoch:g}" for tief, hoch in a.lines[ident] if tief != hoch),
+                  crafted=a.crafted_on is not None)
+            for a in gefunden]
+
+
+def label_html(line: str, labels: list[Label]) -> str:
+    """Die Affixe hinter einer Zeile: ``T3 (145–159)``, bei mehreren mit
+    ihren Würfen, soweit bekannt: ``157 T3 (145–159) + 38 T1 (34–38)``."""
+    if not any(teil.tier for teil in labels):
+        return ""                   # Werkbank, Essenz: keine Stufe, kein Etikett
+
+    def stufe(teil: Label) -> str:
+        if teil.tier:
+            return f"{'rank ' if teil.crafted else 'T'}{teil.tier}"
+        return "crafted" if teil.crafted else "other"
 
     def bauen(mit_spanne: bool, farbig: bool) -> str:
         stuecke = []
-        for teil in parts:
-            wert = teil.value if len(parts) > 1 else ""
+        for teil in labels:
+            wert = teil.value
             spanne = f"({teil.span})" if mit_spanne and teil.span else ""
             t = stufe(teil)
             if farbig:
-                metall = (TIER_COLOR_REST if teil.mod.crafted
-                          else TIER_COLORS.get(teil.mod.tier, TIER_COLOR_REST))
+                metall = (TIER_COLOR_REST if teil.crafted
+                          else TIER_COLORS.get(teil.tier, TIER_COLOR_REST))
                 t = t and f'<span style="color:{metall}">{t}</span>'
                 spanne = spanne and f'<span style="color:{TIER_COLOR_REST}">{spanne}</span>'
             stuecke.append(" ".join(s for s in (wert, t, spanne) if s))
-        return " + ".join(s for s in stuecke if s)
+        return " + ".join(stuecke)
 
     kurz = len(line) + len(TIER_GAP) + len(bauen(True, False)) > _MAX_CHARS
-    text = bauen(not kurz, True)
-    return TIER_GAP + text if text else ""
+    return TIER_GAP + bauen(not kurz, True)
 
 
 def tail_for(item: Item, knowledge, copied: CopiedItem | None = None
@@ -239,13 +272,23 @@ def tail_for(item: Item, knowledge, copied: CopiedItem | None = None
     das HINTER die Mod-Zeile kommt (Peters Wahl, 2026-08-29: "hinter
     der Mod-Zeile"). Leer, wo keine Leiter bekannt ist oder der Wert
     neben ihr liegt — dort steht dann auch keine Behauptung. Was das Spiel
-    selbst genannt hat (``copied``), geht vor."""
+    selbst genannt hat (``copied``), geht vor; danach, was sich aus allen
+    Zeilen zusammen erschließen lässt (§affixes). Erst wenn sich das Item
+    nicht erklären lässt, zählt die Leiter der einzelnen Zeile: Sie kennt
+    keine Hybriden und hielt deren Evasion für einen schlechten Wurf."""
     leiter = _ladder_lookup(item, knowledge)
     ilvl = int(getattr(item, "ilvl", 0) or 0)
+    rollbar = tierable(mod_collection.item_buckets(item)[1], ilvl)
 
     def etikett(kind: str, line: str) -> str:
         if copied is not None and kind == "explicitMods" and (teile := copied.parts(line)):
-            return copied_label_html(line, teile)
+            return label_html(line, _copied_labels(teile))
+        affixe = getattr(knowledge, "affixes", None)
+        if kind == "explicitMods" and affixe is not None and rollbar:
+            gefunden = affixe.line_affixes(item, line)
+            if gefunden is not None:
+                return (label_html(line, _found_labels(item, line, affixe, gefunden))
+                        if gefunden else UNSURE)
         ladder = leiter(kind, line)
         if not ladder:
             return ""
@@ -334,9 +377,34 @@ def priority_colour(rating: Rating, line: str) -> str:
     return farbe if teil.hit else blend(QColor(farbe), QColor(PANEL_BG), 0.55).name()
 
 
+def _affix_rating(item: Item, line: str, knowledge,
+                  copied: CopiedItem | None) -> tuple[bool, float | None]:
+    """(gilt die Leiter der einfachen Mods?, sonst die Bewertung). Stehen
+    hinter der Zeile ein Hybrid oder mehrere Affixe, liegt der Wert zwischen
+    dem kleinsten und größten, den sie zusammen erreichen. Bei offener
+    Aufteilung und ohne Stufen gibt es keine Bewertung."""
+    affixe, werte = getattr(knowledge, "affixes", None), mod_values(line)
+    if (affixe is None or len(werte) != 1
+            or not tierable(mod_collection.item_buckets(item)[1], int(item.ilvl or 0))):
+        return True, None
+    gefunden = (copied.affixes(item, line, affixe) if copied is not None
+                else affixe.line_affixes(item, line))
+    if gefunden is None:
+        return True, None
+    teile = [affixe.part(item, a, line) for a in gefunden]
+    if not any(t.tier for t in teile):
+        return False, None
+    if len(teile) == 1 and len(gefunden[0].lines) == 1:
+        return True, None
+    tief, hoch = sum(t.scale[0] for t in teile), sum(t.scale[1] for t in teile)
+    return False, (min(1.0, max(0.0, (werte[0] - tief) / (hoch - tief)))
+                   if hoch > tief else None)
+
+
 def mark_for(collection: mod_collection.ModCollection,
              item: Item, knowledge=None,
-             rating: Rating | None = None) -> Callable[[str, str], str]:
+             rating: Rating | None = None,
+             copied: CopiedItem | None = None) -> Callable[[str, str], str]:
     """Die Spalten-Funktion für DIESES Item.
 
     Als Abschluss über das Item statt als Funktion mit fünf Argumenten:
@@ -369,7 +437,11 @@ def mark_for(collection: mod_collection.ModCollection,
         return fertig
 
     def vergleich(kind: str, line: str, farbe: str | None) -> str:
-        ladder = leiter(kind, line)
+        einfach, wert = (_affix_rating(item, line, knowledge, copied)
+                         if kind == "explicitMods" else (True, None))
+        if wert is not None:
+            return bar_html(wert, own_pot=True, colour=farbe)
+        ladder = leiter(kind, line) if einfach else []
         if ladder:
             wert = ladder_rating(ladder, mod_values(line)[0])
             if wert is not None:

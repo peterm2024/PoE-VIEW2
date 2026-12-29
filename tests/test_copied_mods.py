@@ -190,8 +190,8 @@ def test_a_line_shows_the_modifiers_behind_it() -> None:
 def test_a_long_line_keeps_the_tier_and_drops_the_range() -> None:
     """Sonst bräche sie um und schöbe das Item-Feld über seine feste Höhe."""
     (teil,) = cm.parse(TEXT).parts("+41 to Strength")
-    assert "38–42" in mod_bar.copied_label_html("x" * 40, [teil])
-    lang = mod_bar.copied_label_html("x" * 60, [teil])
+    assert "38–42" in mod_bar.label_html("x" * 40, mod_bar._copied_labels([teil]))
+    lang = mod_bar.label_html("x" * 60, mod_bar._copied_labels([teil]))
     assert _text(lang) == "T3"
 
 

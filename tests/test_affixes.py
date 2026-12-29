@@ -245,3 +245,100 @@ def test_the_column_fills_when_the_mod_data_arrives(qapp) -> None:
     modell.dataChanged.connect(lambda a, b, *_: gemeldet.append((a.column(), b.column())))
     modell.refresh_dust()
     assert gemeldet == [(DUST_COL, DUST_COL)] and modell.display_text(0, DUST_COL) == "10748"
+
+
+# --- Stufen und Etiketten je Zeile (Peter, 2026-12-29) ----------------------- #
+
+HYBRID = {
+    "Hyb1": _mod("prefix", 10, "+(5-9) to Armour\n+(3-9) to maximum Life", "Hybrid"),
+    "Hyb2": _mod("prefix", 40, "+(10-20) to Armour\n+(10-19) to maximum Life", "Hybrid"),
+    "HybBoots": _mod("prefix", 60, "+(30-40) to Armour\n+(20-29) to maximum Life", "Hybrid",
+                     tags=("boots",)),
+    "HybEssence": _mod("prefix", 70, "+(41-50) to Armour\n+(30-39) to maximum Life", "Hybrid",
+                       is_essence_only=True),
+    "Armour1": _mod("prefix", 1, "+(20-30) to Armour", "Armour"),
+    "Armour2": _mod("prefix", 30, "+(31-90) to Armour", "Armour"),
+    "Life1": _mod("prefix", 1, "+(40-60) to maximum Life", "Life"),
+    "Life2": _mod("prefix", 50, "+(61-80) to maximum Life", "Life"),
+    "Cold1": _mod("suffix", 1, "+(6-11)% to Cold Resistance", "Cold"),
+    "CraftedCold": {**MODS["CraftedCold"], "groups": ["Werkbank"]},
+}
+
+
+class _Wissen:
+    affixes = af.Affixes(HYBRID, BASEN, WERKBANK)
+
+    def ladder(self, identity: str, _category: str) -> list:
+        from poe_view.services.mod_knowledge import TierStep
+        return ([TierStep(1, 20, 30), TierStep(30, 31, 90)]
+                if identity == "# to Armour" else [])
+
+
+def _brust(*mods: str, **mehr) -> Item:
+    return _teil(*mods, properties=[{"name": "Armour", "values": [["640", 1]]}], **mehr)
+
+
+def _etikett(teil: Item, zeile: str) -> str:
+    import re
+    from poe_view.ui import mod_bar
+    return re.sub("<[^>]*>", "", mod_bar.tail_for(teil, _Wissen())("explicitMods", zeile)).strip()
+
+
+def test_a_hybrid_shows_its_own_tier() -> None:
+    """ "+97 to Evasion Rating" stand als T7 da, es war ein T1-Hybrid."""
+    teil = _brust("+15 to Armour", "+12 to maximum Life")
+    assert _etikett(teil, "+15 to Armour") == "T1 (10–20)"      # nicht T2 der reinen Leiter
+    assert _etikett(teil, "+12 to maximum Life") == "T1 (10–19)"
+    # Gezählt wird, was auf der Basis von selbst rollt: weder Stiefel noch Essenz.
+    assert _etikett(_brust("+6 to Armour", "+5 to maximum Life"), "+6 to Armour") == "T2 (5–9)"
+
+
+def test_two_modifiers_in_one_line_show_both_tiers() -> None:
+    teil = _brust("+15 to Armour", "+90 to maximum Life")
+    assert _etikett(teil, "+90 to maximum Life") == "T1 (10–19) + T1 (61–80)"
+
+
+def test_a_line_that_fits_several_ways_says_so() -> None:
+    # 75 Life sind 19 + 56 (T2) oder 10 + 65 (T1); der Hybrid steht fest.
+    offen = _brust("+15 to Armour", "+75 to maximum Life", "+8% to Cold Resistance")
+    assert _etikett(offen, "+75 to maximum Life") == "T?"
+    assert _etikett(offen, "+15 to Armour") == "T1 (10–20)"
+    assert _etikett(offen, "+8% to Cold Resistance") == "T1 (6–11)"
+
+
+def test_no_tier_without_one_and_the_ladder_for_what_stays_unexplained() -> None:
+    werkbank = _brust("+38% to Cold Resistance", explicitModsFlags=[["crafted"]])
+    assert _etikett(werkbank, "+38% to Cold Resistance") == ""
+    essenz = _brust("+45 to Armour", "+35 to maximum Life")
+    assert _etikett(essenz, "+35 to maximum Life") == ""
+    alt = _brust("+50 to Armour", "+500 to maximum Life")
+    assert _etikett(alt, "+50 to Armour") == "T1"
+    assert _etikett(_brust("+15 to Armour", "+12 to maximum Life", corrupted=True),
+                    "+15 to Armour") == ""
+
+
+def test_the_same_line_rolled_and_crafted_is_not_guessed() -> None:
+    teil = _brust("+8% to Cold Resistance", "+38% to Cold Resistance",
+                  explicitModsFlags=[[], ["crafted"]])
+    assert _Wissen.affixes.solve(teil) is not None
+    assert _etikett(teil, "+38% to Cold Resistance") == "T?"
+
+
+def test_the_bar_of_a_hybrid_measures_against_hybrids() -> None:
+    from poe_view.services.mod_collection import ModCollection
+    from poe_view.ui import mod_bar
+
+    def balken(teil: Item, zeile: str) -> str:
+        return mod_bar.mark_for(ModCollection(), teil, _Wissen())("explicitMods", zeile)
+
+    beste = _brust("+20 to Armour", "+19 to maximum Life")
+    assert balken(beste, "+20 to Armour") == mod_bar.bar_html(1.0)
+    beide = _brust("+15 to Armour", "+90 to maximum Life")      # 3+40 bis 19+80
+    assert balken(beide, "+90 to maximum Life") == mod_bar.bar_html((90 - 43) / (99 - 43))
+    rein = _brust("+90 to Armour")
+    assert balken(rein, "+90 to Armour") == mod_bar.bar_html(1.0)
+    # Ist die Aufteilung offen, sagt die Leiter der einfachen Mods nichts: Hier
+    # sind es 25 + 20 oder 35 + 10.
+    offen = _brust("+45 to Armour", "+12 to maximum Life")
+    assert _etikett(offen, "+45 to Armour") == "T?"
+    assert balken(offen, "+45 to Armour") == mod_bar.blank_html()

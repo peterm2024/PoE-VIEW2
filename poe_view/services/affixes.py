@@ -69,6 +69,20 @@ class Affix(NamedTuple):
     special: bool                           # Essenz- und enthüllte Mods
 
 
+class Part(NamedTuple):
+    """Ein Affix hinter einer Zeile des Items."""
+
+    affix: Affix
+    tier: int                       # 1 = bestes; 0, wenn es keine Stufen hat
+    scale: Spanne                   # kleinster und größter erster Wert aller Stufen
+
+
+class Solution(NamedTuple):
+    scores: tuple[int, int]
+    # Je Zeile ihre Affixe, ``None``, wenn mehrere Aufteilungen passen.
+    lines: dict[tuple[str, bool], tuple[Affix, ...] | None]
+
+
 def score(level: int) -> int:
     """Punkte eines Mods für den Dust; Formel von Kubuxu über poewiki.net,
     an vier Items gegen Rogs Vorschau geprüft."""
@@ -91,7 +105,7 @@ class Affixes:
             if affix is not None:
                 for zeile in affix.lines:
                     self._by_line[zeile].append(affix)
-        self._merker: dict[tuple, tuple[int, int] | None] = {}
+        self._merker: dict[tuple, Solution | None] = {}
 
     @staticmethod
     def _affix(key: str, mod: dict, rezepte: dict[str, set[str]]) -> Affix | None:
@@ -112,8 +126,14 @@ class Affixes:
     def scores_named(self, item: Item, name: str, prefix: bool, crafted: bool,
                      lines: dict[str, tuple[Spanne, ...]]) -> tuple[int, int] | None:
         """Die Punkte EINES Mods, den das Spiel samt Spannen genannt hat
-        (§copied_mods). Manche Mods gibt es mit gleichem Namen und gleichen
-        Spannen in zwei Mindeststufen, dann beide. ``None``: nicht in den Daten."""
+        (§copied_mods). ``None``: nicht in den Daten."""
+        punkte = [score(a.level) for a in self.named(item, name, prefix, crafted, lines)]
+        return (min(punkte), max(punkte)) if punkte else None
+
+    def named(self, item: Item, name: str, prefix: bool, crafted: bool,
+              lines: dict[str, tuple[Spanne, ...]]) -> list[Affix]:
+        """Manche Mods gibt es mit gleichem Namen und gleichen Spannen in zwei
+        Mindeststufen, dann beide."""
         from poe_view.services.mod_knowledge import _eligible
 
         def gleich(a: tuple[Spanne, ...], b: tuple[Spanne, ...]) -> bool:
@@ -125,14 +145,49 @@ class Affixes:
                    and (a.crafted_on is not None) == crafted and a.lines.keys() == lines.keys()
                    and all(gleich(a.lines[z], lines[z]) for z in lines)]
         tags = self._bases.get(item.baseType, (frozenset(), ""))[0]
-        treffer = [a for a in treffer if _eligible(a.spawn_weights, tags)] or treffer
-        punkte = [score(a.level) for a in treffer]
-        return (min(punkte), max(punkte)) if punkte else None
+        return [a for a in treffer if _eligible(a.spawn_weights, tags)] or treffer
 
     def scores_of(self, item: Item) -> tuple[int, int] | None:
         """Die Punkte aller Mods zusammen (§``score``), mindestens und
         höchstens; beide gleich, wenn sie feststehen. ``None``, wenn keine
         Kombination passt."""
+        loesung = self.solve(item)
+        return loesung.scores if loesung is not None else None
+
+    def line_affixes(self, item: Item, line: str) -> tuple[Affix, ...] | None:
+        """Die Affixe hinter einer expliziten Zeile. Leer, wenn mehrere
+        Aufteilungen passen; ``None``, wenn sich das Item nicht erklären lässt."""
+        loesung = self.solve(item)
+        if loesung is None:
+            return None
+        ident = read_line(line)[0]
+        for werkbank in (False, True):
+            if (ident, werkbank) in loesung.lines:
+                # Dieselbe Zeile gewürfelt und von der Werkbank: welche gemeint
+                # ist, sagt ihr Text nicht.
+                if not werkbank and (ident, True) in loesung.lines:
+                    return ()
+                return loesung.lines[(ident, werkbank)] or ()
+        return None
+
+    def part(self, item: Item, affix: Affix, line: str) -> Part:
+        """Stufe und Maßstab eines Affixes: gezählt unter denen mit denselben
+        Zeilen, die auf dieser Basis von selbst rollen."""
+        from poe_view.services.mod_knowledge import _eligible
+        ident = read_line(line)[0]
+        tags = self._bases.get(item.baseType, (frozenset(), ""))[0]
+        leiter = [affix] if affix.crafted_on is not None else sorted(
+            (a for a in self._by_line.get(ident, ())
+             if a.crafted_on is None and not a.special and a.prefix == affix.prefix
+             and a.lines.keys() == affix.lines.keys() and a.groups & affix.groups
+             and _eligible(a.spawn_weights, tags)), key=lambda a: -a.level)
+        stufe = next((nr for nr, a in enumerate(leiter, 1) if a.key == affix.key), 0)
+        werte = [a.lines[ident][0] for a in leiter or [affix] if a.lines[ident]] or [(0.0, 0.0)]
+        return Part(affix, 0 if affix.crafted_on is not None else stufe,
+                    (min(w[0] for w in werte), max(w[1] for w in werte)))
+
+    def solve(self, item: Item) -> Solution | None:
+        """Die Affixe des Items, soweit seine Zeilen sie verraten."""
         flags = (item.model_extra or {}).get("explicitModsFlags") or ()
         zeilen: dict[tuple[str, bool], tuple[Spanne, ...]] = {}
         for nr, mod in enumerate(item.explicit_mods):
@@ -150,7 +205,7 @@ class Affixes:
         return self._merker[merker]
 
     def _loesen(self, zeilen, tags: frozenset[str], klasse: str, ilvl: int,
-                hoechstens: int) -> tuple[int, int] | None:
+                hoechstens: int) -> Solution | None:
         # Erst nur, was auf dieser Basis von selbst rollt; dann mit Essenzen
         # und enthüllten Mods; zuletzt mit allem (Delve, Incursion, Einfluss).
         for stufe in range(3):
@@ -159,7 +214,7 @@ class Affixes:
             if suche.aufgegeben:
                 return None
             if suche.summen:
-                return min(suche.summen), max(suche.summen)
+                return Solution((min(suche.summen), max(suche.summen)), suche.je_zeile)
         return None
 
     def _kandidaten(self, zeilen, tags, klasse, ilvl, stufe) -> dict[tuple, list[Affix]]:
@@ -193,6 +248,7 @@ class _Suche:
         self._kandidaten, self._zeilen, self._hoechstens = kandidaten, zeilen, hoechstens
         self._gesehen: set[frozenset[str]] = set()
         self.summen: set[int] = set()
+        self.je_zeile: dict[tuple[str, bool], tuple[Affix, ...] | None] = {}
         if all(kandidaten.values()):
             self._weiter([], {})
         # Dann fehlen womöglich Ergebnisse, und die Spanne wäre zu eng.
@@ -212,6 +268,12 @@ class _Suche:
                     offen = offen or schluessel
         if offen is None:
             self.summen.add(sum(score(a.level) for a in wahl))
+            for schluessel in self._zeilen:
+                teile = tuple(sorted((a for a in wahl if schluessel[0] in a.lines
+                                      and (a.crafted_on is not None) == schluessel[1]),
+                                     key=lambda a: a.key))
+                if self.je_zeile.setdefault(schluessel, teile) != teile:
+                    self.je_zeile[schluessel] = None
             return
         for affix in self._kandidaten[offen]:
             if (sum(a.prefix == affix.prefix for a in wahl) >= self._hoechstens

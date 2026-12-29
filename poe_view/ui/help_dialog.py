@@ -831,7 +831,12 @@ the real ladder, so a full bar means the best roll the game can give,
 not just the best you have seen. Mods with fixed steps, such as +2, +3 or
 +4 to gem levels, fill it step by step. A line without a tier label has no
 known ladder (or a crafted, essence or influenced value beside it); its
-bar keeps comparing against your own collection. <b>T2/T3</b> means the
+bar keeps comparing against your own collection. PoE-VIEW2 works the
+modifiers out from all lines of the item together, so a hybrid modifier shows
+its own tier, and a line made of two modifiers shows both:
+<b>T3 (145–159) + T1 (34–38)</b>, the possible values in brackets. <b>T?</b>
+means that several sets of modifiers fit; Ctrl+Alt+C in the game settles it
+(<i>Settings &gt; Item Window</i>). <b>T2/T3</b> means the
 value sits in two overlapping tiers. Uniques and corrupted items carry
 no tier.</p>
 

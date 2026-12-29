@@ -53,6 +53,12 @@ nach [SemVer](https://semver.org/lang/de/).
   Mitte und die mögliche Abweichung ("6234 ±2k"). Der Tooltip zeigt die Rechnung,
   abschaltbar unter Settings → Columns. Der Item-Verlauf hat sie auch.
 
+- **Tier-Etiketten bei Hybrid-Mods richtig.** "+97 to Evasion Rating" hieß
+  T7, obwohl es ein T1-Hybrid war: Verglichen wurde nur mit den einfachen
+  Mods. Jetzt zählt, welche Mods hinter allen Zeilen zusammen stehen. Eine
+  Zeile aus zwei Mods zeigt beide ("T3 (145–159) + T1 (34–38)"), "T?" heißt,
+  dass mehrere Aufteilungen passen. Der Balken richtet sich danach.
+
 - **Dust im Item-Feld** (Peter: "Aktuell wird der Wert nur beim Doppelklick
   angezeigt"). Er steht in der ersten Zeile neben dem Preis.
 

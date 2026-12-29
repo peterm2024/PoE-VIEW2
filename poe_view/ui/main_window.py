@@ -1114,7 +1114,7 @@ class MainWindow(QMainWindow):
         gezeichneten Balken kamen Farben, Zellenzahl und die Klemmung der
         Ränder dazu, und das ist eine eigene Sache mit eigenen Tests."""
         return mod_bar.mark_for(self._mod_collection, item, self._mod_knowledge,
-                                self._rating_for(item, owner))
+                                self._rating_for(item, owner), self._copied_mods.find(item))
 
     def _mod_tail_for(self, item: Item):
         """Das Tier-Etikett hinter jeder Mod-Zeile DIESES Items (§4.53.4)

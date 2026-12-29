@@ -11617,18 +11617,26 @@ bis 18.405 Dust, mit dem Text sind es 17.040.
   stehen ihre Affixe (`CopiedItem.parts`, `mod_bar.copied_label_html`):
   "+195 to maximum Life 157 T3 (145–159) + 38 T1 (34–38)". Würde die Zeile
   umbrechen, fallen die Spannen weg. Der Dust steht für jedes Item in der
-  ersten Zeile. Der Balken misst weiter gegen die Leiter der Mods mit nur
-  dieser Zeile.
+  ersten Zeile.
 - **In der Mod-Sammlung** (`ModCollection.split_rolls`): Das Kontenbuch
   führte 195 Life als einen Wurf. Mit dem Text wird daraus 157; was von
   Hybriden und der Werkbank kommt, steht auf keiner Leiter und fällt weg.
   Zähler und Min/Max-Spannen bleiben. Jeder Text wird einmal verbucht
   (`booked` in der Datei), ältere beim Start.
-- **Ohne Text sind Etiketten bei Hybriden falsch:** "+97 to Evasion Rating"
-  hieß T7, es ist das Evasion eines T1-Hybriden. An 136 seltenen Items aus
-  Covens (2026-12-29) betraf das 17. Bei 116 von ihnen ließen sich die
-  Affixe jeder Zeile auch ohne Text eindeutig erschließen (§4.83); genutzt
-  wird das bisher nicht.
+- **Etiketten auch ohne Text** (`Affixes.line_affixes`, `part`): "+97 to
+  Evasion Rating" hieß T7, weil `tail_for` (§4.53.4) nur die Leiter der
+  einfachen Mods kannte; es ist das Evasion eines T1-Hybriden. An 136
+  seltenen Items aus Covens (2026-12-29) trugen 17 so ein falsches Etikett.
+  Die Suche aus §4.83 kennt die Affixe jeder Zeile und merkt sie sich nun:
+  bei 116 der 136 für alle Zeilen. Die Stufe zählt unter den Mods mit
+  denselben Zeilen, die auf der Basis von selbst rollen; an Peters zwei
+  kopierten Items stimmten alle mit dem Spiel überein. Passen mehrere
+  Aufteilungen, steht dort "T?", ohne Balken gegen eine Leiter. Lässt sich
+  ein Item gar nicht erklären (alte Werte), gilt weiter §4.53.4. Der
+  Balken einer Zeile mit Hybrid oder mehreren Affixen misst zwischen dem,
+  was sie zusammen mindestens und höchstens ergeben.
+- **Das Album** zählt ohne Text weiter die Zeile als einen Wurf: Es bucht beim
+  Laden der Fächer, oft bevor die Mod-Daten da sind.
 - **Noch nicht am echten Text geprüft:** Werkbank-Mods, verstärkte Mods
   (Katalysatoren), magische Items.
 

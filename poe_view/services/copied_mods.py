@@ -20,7 +20,7 @@ from typing import NamedTuple
 
 from poe_view import config
 from poe_view.api.models import Item
-from poe_view.services.affixes import TOLERANCE, Affixes, Spanne, read_line
+from poe_view.services.affixes import TOLERANCE, Affix, Affixes, Spanne, read_line
 from poe_view.services.atomic_json import write_json
 
 log = logging.getLogger(__name__)
@@ -89,6 +89,13 @@ class CopiedItem(NamedTuple):
                     teile.append(Part(mod, ", ".join(_ZAHL.findall(wurf)).replace("+", ""),
                                       ", ".join(f"{a}–{b}" for _w, a, b in wuerfe)))
         return teile
+
+    def affixes(self, item: Item, line: str, affixes: Affixes) -> tuple[Affix, ...] | None:
+        """Die Affixe hinter einer Zeile, nach Namen und Spanne gefunden.
+        ``None``, wenn einer nicht in den Daten steht."""
+        gefunden = [affixes.named(item, t.mod.name, t.mod.prefix, t.mod.crafted, t.mod.ranges)
+                    for t in self.parts(line)]
+        return tuple(g[0] for g in gefunden) if gefunden and all(gefunden) else None
 
     def rolled_alone(self, line: str) -> list[float] | None:
         """Die Würfe, die auf der Tier-Leiter dieser Zeile stehen: nur aus

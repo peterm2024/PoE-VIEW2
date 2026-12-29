@@ -3493,6 +3493,23 @@ def test_copies_from_before_are_booked_at_the_start(qapp, monkeypatch) -> None:
     win.worker.wait(5000)
 
 
+def test_bar_and_label_both_know_the_copied_text(qapp, monkeypatch) -> None:
+    """Der Balken misst an denselben Mods, die das Etikett nennt."""
+    from tests import test_copied_mods as kopie
+    win = MainWindow()
+    teil = kopie._ruestung()
+    win._copied_mods.add(teil, kopie.TEXT)
+    bekommen = []
+    monkeypatch.setattr(mod_bar, "mark_for", lambda *a: bekommen.append(a[-1]))
+    monkeypatch.setattr(mod_bar, "tail_for", lambda *a: bekommen.append(a[-1]))
+    win._mod_mark_for(teil)
+    win._mod_tail_for(teil)
+    kopiert = win._copied_mods.find(teil)
+    assert kopiert is not None and bekommen == [kopiert, kopiert]
+    win.worker.stop()
+    win.worker.wait(5000)
+
+
 def test_column_config_migrates_the_old_hidden_columns_setting(qapp) -> None:
     """Vor der Reihenfolge-Funktion (Peter, 2026-08-01) gab es nur eine
     reine Sichtbarkeits-Menge ("item_table/hidden_columns"). Bestehende

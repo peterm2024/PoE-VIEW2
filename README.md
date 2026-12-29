@@ -360,8 +360,10 @@ chambers.
 - **A bar in front of every mod line** in the item panel: where this
   roll sits on the real tier ladder of that mod — full means the best
   roll the game can give — with the tier (`T1` gold, `T2` silver, `T3`
-  bronze) behind the line. Where no ladder is known, the bar compares
-  against the worst and best roll you have seen yourself. `✦` marks a
+  bronze) behind the line. The tier comes from all lines of the item
+  together, so hybrid modifiers are recognised and a line made of two shows
+  both; `T?` means that more than one combination fits. Where no ladder is
+  known, the bar compares against the worst and best roll you have seen yourself. `✦` marks a
   mod seen for the first time. The worst roll still keeps a sliver at the
   left, and fixed steps such as +2/+3/+4 to gem levels fill the bar step
   by step.
