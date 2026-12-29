@@ -3400,7 +3400,7 @@ def test_the_dust_column_uses_the_loaded_mod_data(qapp) -> None:
     # Uniques brauchen die Mod-Daten nicht.
     assert [win.table_model.display_text(z, DUST_COL) for z in (0, 1)] == ["", "6037"]
     assert im_verlauf() == ["", "6037"]
-    affixe = SimpleNamespace(score_of=lambda item: 843)
+    affixe = SimpleNamespace(scores_of=lambda item: (843, 843))
 
     class Wissen:
         affixes = affixe

@@ -335,10 +335,10 @@ def test_build_carries_the_affixes_with_and_without_bench_recipes(tmp_path, monk
     teil = Item.model_validate({"typeLine": basis["name"], "baseType": basis["name"], "ilvl": 80,
                                 "frameType": 2, "explicitMods": ["+3 to Luck"],
                                 "explicitModsFlags": [["crafted"]]})
-    assert mk.build().affixes.score_of(teil) is None
+    assert mk.build().affixes.scores_of(teil) is None
     (cache_dir / "crafting_bench_options.min.json").write_text(json.dumps(
         [{"actions": {"add_explicit_mod": "Bench"}, "item_classes": ["Amulet"]}]), encoding="utf-8")
-    assert mk.build().affixes.score_of(teil) == affixes.score(20)
+    assert mk.build().affixes.scores_of(teil) == (affixes.score(20),) * 2
 
 
 def test_build_converts_values_to_what_the_item_shows(tmp_path, monkeypatch) -> None:

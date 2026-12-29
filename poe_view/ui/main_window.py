@@ -38,7 +38,7 @@ from poe_view.services import (atlas, cache_backup, cache_writer, data_cache, ge
 from poe_view import extras
 from poe_view.extras import loader as extra_files
 from poe_view.extras import auto_open, moved
-from poe_view.services.dust import dust_cell
+from poe_view.services.dust import DustCell, dust_cell
 from poe_view.services.experience import (death_loss, experience_multiplier, penalty_caption,
                                           time_to_next_level)
 from poe_view.services.instance_lock import InstanceLock
@@ -1770,7 +1770,7 @@ class MainWindow(QMainWindow):
         self.table.setColumnWidth(PRIORITY_COL, 58)
         self._priority_delegate = PriorityDelegate(self.table)
         self.table.setItemDelegateForColumn(PRIORITY_COL, self._priority_delegate)
-        self.table.setColumnWidth(DUST_COL, 64)
+        self.table.setColumnWidth(DUST_COL, 82)        # "13340 ±3.3k"
         self.table_model.dust_source = self._dust_of
         self.table_model.rater_source = self._rater_for_view
         self.table_model.tab_type_source = self._tab_type_of
@@ -1817,7 +1817,7 @@ class MainWindow(QMainWindow):
                            (HISTORY_CHARACTER_COL, 130), (HISTORY_EVENT_COL, 50),
                            (HISTORY_NAME_COL, 220), (HISTORY_BASE_COL, 160),
                            (HISTORY_STACK_COL, 60), (HISTORY_VALUE_COL, 90),
-                           (HISTORY_DUST_COL, 64)):
+                           (HISTORY_DUST_COL, 82)):
             self.history_table.setColumnWidth(col, width)
         self.history_table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.history_table.customContextMenuRequested.connect(self._on_history_row_menu)
@@ -3505,7 +3505,7 @@ class MainWindow(QMainWindow):
         self.table_model.refresh_dust()
         self.history_model.refresh_dust()
 
-    def _dust_of(self, item: Item) -> tuple[int, str] | None:
+    def _dust_of(self, item: Item) -> DustCell | None:
         """Für die Dust-Spalten von Liste und Verlauf (§4.83)."""
         wissen = self._mod_knowledge
         return dust_cell(item, wissen.affixes if wissen is not None else None)

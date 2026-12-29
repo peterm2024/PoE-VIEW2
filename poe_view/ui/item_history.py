@@ -23,6 +23,7 @@ from PySide6.QtGui import QBrush, QColor, QPixmap
 
 from poe_view.api.models import Item
 from poe_view.api.ninja import PriceIndex
+from poe_view.services.dust import DustCell
 from poe_view.ui.item_table import format_chaos_value
 from poe_view.ui.theme import RARITY_COLORS
 
@@ -79,8 +80,8 @@ class ItemHistoryModel(QAbstractTableModel):
         self._icon_requester = icon_requester
         self._price_index: PriceIndex | None = None
         # Dust und Erklärung je Zeile, gerechnet erst beim Malen.
-        self.dust_source: Callable[[Item], tuple[int, str] | None] = lambda item: None
-        self._dust: dict[int, tuple[int, str] | None] = {}
+        self.dust_source: Callable[[Item], DustCell | None] = lambda item: None
+        self._dust: dict[int, DustCell | None] = {}
 
     def set_entries(self, entries: list[HistoryEntry]) -> None:
         self.beginResetModel()
@@ -104,7 +105,7 @@ class ItemHistoryModel(QAbstractTableModel):
             bottom_right = self.index(len(self._entries) - 1, VALUE_COL)
             self.dataChanged.emit(top_left, bottom_right, [Qt.ItemDataRole.DisplayRole])
 
-    def dust_at(self, row: int) -> tuple[int, str] | None:
+    def dust_at(self, row: int) -> DustCell | None:
         if row not in self._dust:
             self._dust[row] = self.dust_source(self._entries[row].item)
         return self._dust[row]
@@ -173,7 +174,7 @@ class ItemHistoryModel(QAbstractTableModel):
             if col == VALUE_COL:
                 return self._value_text(item)
             if col == DUST_COL:
-                return str(dust[0]) if (dust := self.dust_at(index.row())) is not None else ""
+                return dust.text if (dust := self.dust_at(index.row())) is not None else ""
         if role == Qt.ItemDataRole.TextAlignmentRole and col == DUST_COL:
             return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         if role == Qt.ItemDataRole.DecorationRole and col == ICON_COL:
@@ -195,6 +196,6 @@ class ItemHistoryModel(QAbstractTableModel):
             if col == EVENT_COL:
                 return _EVENT_TOOLTIPS[entry.event]
             if col == DUST_COL and (dust := self.dust_at(index.row())) is not None:
-                return dust[1]
+                return dust.tooltip
             return f"{entry.character}: {item.display_name}"
         return None

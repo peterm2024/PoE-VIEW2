@@ -90,46 +90,75 @@ def dust_for(item: Item) -> Dust | None:
 
 
 class RareDust(NamedTuple):
-    total: int
-    score: int              # Punkte aller Mods
+    lowest: int             # beide gleich, wenn der Dust feststeht
+    highest: int
+    scores: tuple[int, int]     # Punkte aller Mods, mindestens und höchstens
     level_percent: int      # 50 (bis iLvl 46) bis 500 (ab iLvl 84)
     quality: int
 
 
 def rare_dust(item: Item, affixes: Affixes | None) -> RareDust | None:
-    """``None``, wenn der Dust nicht feststeht: Die Mods lassen sich nicht
-    eindeutig bestimmen, oder das Item trägt etwas, wovon nicht gemessen ist,
-    wie es zählt (Einfluss, Eldritch-, verdorbene und synthetisierte
-    Implicits)."""
+    """Lassen sich die Zeilen verschieden auf Mods aufteilen, steht nur die
+    Spanne fest. ``None``, wenn gar keine Aufteilung passt oder das Item etwas
+    trägt, wovon nicht gemessen ist, wie es zählt (Einfluss, Eldritch-,
+    verdorbene und synthetisierte Implicits)."""
     if affixes is None or item.frameType not in (1, 2) or not item.identified or is_map(item):
         return None
     extra = item.model_extra or {}
     if (any(extra.get(k) for k in ("influences", "searing", "tangled", "synthesised"))
             or corrupted_implicits(item)):
         return None
-    punkte = affixes.score_of(item)
+    punkte = affixes.scores_of(item)
     if punkte is None:
         return None
     stufe = item.ilvl or 0
     prozent = (50 if stufe <= 46 else 50 + 50 * (stufe - 46) // 22 if stufe < 68
                else min(500, 100 + 25 * (stufe - 68)))
     qualitaet = _qualitaet(item)
-    gesamt = 3 * punkte * (100 + 2 * qualitaet) // 100 * prozent // 100
-    return RareDust(gesamt, punkte, prozent, qualitaet)
+    wenig, viel = (3 * p * (100 + 2 * qualitaet) // 100 * prozent // 100 for p in punkte)
+    return RareDust(wenig, viel, punkte, prozent, qualitaet)
 
 
-def dust_cell(item: Item, affixes: Affixes | None) -> tuple[int, str] | None:
-    """Zahl und Erklärung für die Dust-Spalte der Item-Liste."""
+class DustCell(NamedTuple):
+    """Eine Zelle der Dust-Spalten von Item-Liste und Verlauf."""
+
+    total: int          # bei einer Spanne die Mitte; danach wird sortiert
+    spread: int         # so weit kann es davon abweichen, meist 0
+    tooltip: str
+
+    @property
+    def text(self) -> str:
+        """Ohne Tausendertrennzeichen: Der Spaltenfilter läse "10,748" als
+        10,748."""
+        return f"{self.total} ±{_grob(self.spread)}" if self.spread else str(self.total)
+
+
+def _grob(zahl: int) -> str:
+    """Zwei Stellen genügen: 1989 wird "2k", 1450 "1.4k", 447 "450"."""
+    rund = round(zahl, 2 - len(str(zahl))) if zahl >= 100 else zahl
+    return f"{rund / 1000:g}k" if rund >= 1000 else str(rund)
+
+
+def dust_cell(item: Item, affixes: Affixes | None) -> DustCell | None:
+    """Zahl und Erklärung für die Dust-Spalten."""
     if (unique := dust_for(item)) is not None:
-        return unique.total, explain(unique, item.ilvl)
+        return DustCell(unique.total, 0, explain(unique, item.ilvl))
     selten = rare_dust(item, affixes)
     if selten is None:
         return None
-    text = (f"Dust {selten.total:,} (modifiers: {selten.score} points, "
+    # Peter, 2026-12-29: "Nimm den Mittelwert 6234 und schreibe dahinter +- ~2k"
+    mitte = (selten.lowest + selten.highest) // 2
+    offen = selten.highest > selten.lowest
+    dust = f"{selten.lowest:,} to {selten.highest:,}" if offen else f"{mitte:,}"
+    punkte = "{} to {}".format(*selten.scores) if offen else selten.scores[0]
+    text = (f"Dust {dust} (modifiers: {punkte} points, "
             f"item level {item.ilvl or 0}: {selten.level_percent}%")
     if selten.quality:
         text += f", quality {selten.quality}%: +{2 * selten.quality}%"
-    return selten.total, text + ")"
+    text += ")"
+    if offen:
+        text += "\nMore than one set of modifiers fits the lines on this item."
+    return DustCell(mitte, selten.highest - mitte, text)
 
 
 def explain(dust: Dust, ilvl: int | None) -> str:

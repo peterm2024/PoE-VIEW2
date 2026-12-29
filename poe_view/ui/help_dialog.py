@@ -463,8 +463,10 @@ in Kingsmarch disenchants it. Uniques always have a number, except maps
 and flasks, which Rog does not take. For magic and
 rare items it depends on the tier of every modifier, which the official API
 does not name; PoE-VIEW2 works out which modifiers fit the lines on the
-item. If several results are possible, or the rare is influenced or
-synthesised, the cell stays empty. Hover over it for the calculation.</p>
+item. If several sets of modifiers fit, it shows the middle of the possible
+results and how far the real number can be from it: <b>6234 ±2k</b>. The cell stays empty
+if nothing fits, or if the rare is influenced or synthesised. Hover over it
+for the calculation and the exact range.</p>
 <p>Prices are community data, not official, and are cached for up to six
 hours. Next to the total the status bar names how old the current set
 is — <b>poe.ninja 2 h ago</b> — so you can tell a genuinely cheap item

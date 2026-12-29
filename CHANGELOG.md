@@ -48,9 +48,9 @@ nach [SemVer](https://semver.org/lang/de/).
 
 - **Spalte "Dust" in der Item-Liste** (Peter: "Wir könnten den Dustwert ja
   dann eigentlich auch für alle Items bestimmen"). Uniques und alle
-  magischen und seltenen Items, bei denen er feststeht. Welche Mods auf dem
-  Item sind, erschließt PoE-VIEW2 aus dessen Zeilen; passen mehrere
-  Möglichkeiten, bleibt die Zelle leer. Der Tooltip zeigt die Rechnung,
+  magischen und seltenen Items. Welche Mods auf dem Item sind, erschließt
+  PoE-VIEW2 aus dessen Zeilen; passen mehrere Möglichkeiten, steht dort die
+  Mitte und die mögliche Abweichung ("6234 ±2k"). Der Tooltip zeigt die Rechnung,
   abschaltbar unter Settings → Columns. Der Item-Verlauf hat sie auch.
 
 - **Watchlist je Liga** (Peter: "In Ruthless will ich andere Währung

@@ -268,11 +268,11 @@ chambers.
   instead of the generic icon the stash API returns for every card.
 - **Dust column**: the Thaumaturgic Dust an item gives when Rog in
   Kingsmarch disenchants it. Uniques always, except maps and flasks, which
-  he does not take; magic and rare items when the lines on them allow
-  only one result — the API does not name modifier tiers, so PoE-VIEW2
-  works out which modifiers fit. Otherwise, and for influenced or
-  synthesised rares, the cell stays empty. Hover over it for the
-  calculation; hide it under Settings → Columns.
+  he does not take. For magic and rare items PoE-VIEW2 works out which
+  modifiers fit the lines, as the API does not name their tiers. If
+  several sets fit, you see the middle and how far off it can be
+  ("6234 ±2k"). Influenced and synthesised rares stay empty. Hover over
+  it for the calculation; hide it under Settings → Columns.
 - **Item value** via poe.ninja prices: a Value column (chaos or divine
   depending on magnitude) plus the total for the visible items in the
   status bar. The row tooltip and the item panel add the price per item

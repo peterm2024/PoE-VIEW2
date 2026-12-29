@@ -79,6 +79,7 @@ from poe_view.api.models import (Item, gem_level, gem_quality, is_map, map_tier,
 from poe_view.ui.column_filter import expression_matches, first_number
 from poe_view.api.ninja import PriceIndex
 from poe_view.services import priority_score
+from poe_view.services.dust import DustCell
 from poe_view.ui import item_location
 from poe_view.ui.priority_column import RATING_ROLE
 from poe_view.ui.theme import (MAP_TYPE, OTHER_TYPE, RARITY_COLORS, ROW_CHANGED_COLOR,
@@ -330,8 +331,8 @@ class ItemTableModel(QAbstractTableModel):
         # Suchwort "legacy" (§_build_haystack).
         self.legacy_source: Callable[[Item], bool] = lambda item: False
         # Dust und Erklärung (§4.83), gerechnet erst beim Malen oder Sortieren.
-        self.dust_source: Callable[[Item], tuple[int, str] | None] = lambda item: None
-        self._dust: dict[int, tuple[int, str] | None] = {}
+        self.dust_source: Callable[[Item], DustCell | None] = lambda item: None
+        self._dust: dict[int, DustCell | None] = {}
 
     # --- Daten setzen -------------------------------------------------- #
 
@@ -493,7 +494,7 @@ class ItemTableModel(QAbstractTableModel):
             self.dataChanged.emit(self.index(0, PRIORITY_COL),
                                   self.index(len(self._items) - 1, PRIORITY_COL))
 
-    def dust_at(self, row: int) -> tuple[int, str] | None:
+    def dust_at(self, row: int) -> DustCell | None:
         if row not in self._dust:
             self._dust[row] = self.dust_source(self._items[row])
         return self._dust[row]
@@ -583,7 +584,7 @@ class ItemTableModel(QAbstractTableModel):
                 return priority_score.explain(rating)
         elif col == DUST_COL:
             if (dust := self.dust_at(row)) is not None:
-                return dust[1]
+                return dust.tooltip
         # Darunter der Preis je Stück, sofern es einen gibt.
         teile = [item_location.tooltip_html(item, self.source_at(row),
                                             self.tab_index_at(row), self.tab_type_at(row)),
@@ -655,8 +656,7 @@ class ItemTableModel(QAbstractTableModel):
             rating = self.rating_at(row)
             return f"{rating.hits}/{len(rating.parts)}" if rating is not None else ""
         if col == DUST_COL:
-            # Ohne Tausendertrennzeichen: Der Spaltenfilter läse "10,748" als 10,748.
-            return str(dust[0]) if (dust := self.dust_at(row)) is not None else ""
+            return dust.text if (dust := self.dust_at(row)) is not None else ""
         if col > POSITION_COL:
             return self._rows[row][col - _ROWS_OFFSET]
         return ""
@@ -681,7 +681,7 @@ class ItemTableModel(QAbstractTableModel):
                 return (rating.hits, rating.strength) if rating is not None else (-1, 0.0)
             if col == DUST_COL:
                 dust = self.dust_at(index.row())
-                return dust[0] if dust is not None else -1
+                return dust.total if dust is not None else -1
             text = self.display_text(index.row(), col)
             if _NUMERIC_FROM_COL <= col < MODS_COL:
                 number = _first_number(text)

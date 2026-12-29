@@ -10,8 +10,8 @@ Die Tier-Leitern des Mod-Albums (§4.53) genügen dafür nicht: Sie kennen nur
 Mods mit einer einzigen Zeile, und ein Wert wie "+30 to Armour" kann auch die
 Summe aus einem reinen und einem Hybrid-Mod sein.
 
-Passen mehrere Kombinationen mit verschiedenem Ergebnis, lässt sich nicht
-sagen, welche es war: ``score_of`` nennt dann keines.
+Passen mehrere Kombinationen, lässt sich nicht sagen, welche es war:
+``scores_of`` nennt das kleinste und das größte Ergebnis.
 """
 
 from __future__ import annotations
@@ -88,7 +88,7 @@ class Affixes:
             if affix is not None:
                 for zeile in affix.lines:
                     self._by_line[zeile].append(affix)
-        self._merker: dict[tuple, int | None] = {}
+        self._merker: dict[tuple, tuple[int, int] | None] = {}
 
     @staticmethod
     def _affix(key: str, mod: dict, rezepte: dict[str, set[str]]) -> Affix | None:
@@ -106,9 +106,10 @@ class Affixes:
                      frozenset(rezepte.get(key, ())) if domain == "crafted" else None,
                      domain == "unveiled" or bool(mod.get("is_essence_only")))
 
-    def score_of(self, item: Item) -> int | None:
-        """Die Punkte aller Mods zusammen (§``score``), ``None``, wenn sie
-        sich nicht eindeutig bestimmen lassen."""
+    def scores_of(self, item: Item) -> tuple[int, int] | None:
+        """Die Punkte aller Mods zusammen (§``score``), mindestens und
+        höchstens; beide gleich, wenn sie feststehen. ``None``, wenn keine
+        Kombination passt."""
         flags = (item.model_extra or {}).get("explicitModsFlags") or ()
         zeilen: dict[tuple[str, bool], tuple[Spanne, ...]] = {}
         for nr, mod in enumerate(item.explicit_mods):
@@ -126,14 +127,16 @@ class Affixes:
         return self._merker[merker]
 
     def _loesen(self, zeilen, tags: frozenset[str], klasse: str, ilvl: int,
-                hoechstens: int) -> int | None:
+                hoechstens: int) -> tuple[int, int] | None:
         # Erst nur, was auf dieser Basis von selbst rollt; dann mit Essenzen
         # und enthüllten Mods; zuletzt mit allem (Delve, Incursion, Einfluss).
         for stufe in range(3):
             suche = _Suche(self._kandidaten(zeilen, tags, klasse, ilvl, stufe),
                            zeilen, hoechstens)
-            if suche.summen or suche.fertig:
-                return next(iter(suche.summen)) if len(suche.summen) == 1 else None
+            if suche.aufgegeben:
+                return None
+            if suche.summen:
+                return min(suche.summen), max(suche.summen)
         return None
 
     def _kandidaten(self, zeilen, tags, klasse, ilvl, stufe) -> dict[tuple, list[Affix]]:
@@ -161,18 +164,16 @@ class Affixes:
 
 
 class _Suche:
-    """Kombinationen, deren Spannen sich zu den Zeilen aufaddieren. Beim
-    zweiten verschiedenen Ergebnis ist Schluss (``fertig``)."""
+    """Alle Kombinationen, deren Spannen sich zu den Zeilen aufaddieren."""
 
     def __init__(self, kandidaten, zeilen, hoechstens: int) -> None:
         self._kandidaten, self._zeilen, self._hoechstens = kandidaten, zeilen, hoechstens
         self._gesehen: set[frozenset[str]] = set()
         self.summen: set[int] = set()
-        self.fertig = False
         if all(kandidaten.values()):
             self._weiter([], {})
-            if len(self._gesehen) >= _MAX_SCHRITTE:
-                self.summen, self.fertig = set(), True
+        # Dann fehlen womöglich Ergebnisse, und die Spanne wäre zu eng.
+        self.aufgegeben = len(self._gesehen) >= _MAX_SCHRITTE
 
     def _weiter(self, wahl: list[Affix], summe: dict) -> None:
         offen = None
@@ -188,11 +189,8 @@ class _Suche:
                     offen = offen or schluessel
         if offen is None:
             self.summen.add(sum(score(a.level) for a in wahl))
-            self.fertig = len(self.summen) > 1
             return
         for affix in self._kandidaten[offen]:
-            if self.fertig:
-                return
             if (sum(a.prefix == affix.prefix for a in wahl) >= self._hoechstens
                     or any(a.groups & affix.groups for a in wahl)):
                 continue

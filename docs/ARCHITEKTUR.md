@@ -11313,7 +11313,7 @@ Rog alle vier verglichenen Items, auch eines mit Werkbank-Mod: Dort zählt die
 Stufe des Rezepts.
 
 **Die Mindeststufe nennt die API nicht.** Die Tier-Leitern (§4.53) helfen nur
-bei Mods mit einer Zeile, die allein auf ihr stehen. `Affixes.score_of` sucht
+bei Mods mit einer Zeile, die allein auf ihr stehen. `Affixes.scores_of` sucht
 deshalb alle Kombinationen aus Präfixen und Suffixen, die auf dieser Basis bei
 diesem Item-Level möglich sind und zusammen genau die Zeilen ergeben. Zuerst
 nur, was von selbst rollt; passt nichts, mit Essenzen und enthüllten Mods;
@@ -11322,15 +11322,24 @@ und worauf, sagt RePoEs `crafting_bench_options`. Mods aus "Royale" fallen
 weg: Sie liegen nie auf normalen Items, ihre Werte überschneiden sich aber mit
 den echten und machten ein Viertel der Items mehrdeutig.
 
-**Nur was feststeht, wird gezeigt.** Führen mehrere Kombinationen zu
-verschiedenen Punkten, bleibt die Zelle leer. Eindeutig war der Dust
-(Ausrüstung, 2026-12-27) bei 80 % in SSF Ruthless, 76 % in SSF R Allflame,
-66 % in Covens, 50 % in Standard. Leer bleibt sie auch bei Einfluss,
-Eldritch-, synthetisierten und verdorbenen Implicits: Wie die bei seltenen
-Items zählen, ist nicht gemessen.
+**Steht der Dust nicht fest, zeigt die Zelle Mitte und Abweichung**
+("6234 ±2k", Peter, 2026-12-29; bis dahin blieb sie leer). Anlass war Rune
+Visage, Solaris Circlet: "+22 ES, +20 Mana" kann ein Mod der Stufe 62 sein
+oder zwei der Stufen 23 und 11. Zwölf Kombinationen ergeben 4.245 bis 8.223;
+Rog zeigte 8.109, genau eine davon. Verworfen: den wahrscheinlichsten Wert zu
+zeigen. Mit Würfelgewichten und Spannweiten gerechnet lag er im Mittel nur
+zu zwei Dritteln vorn, hier waren zwei Werte gleichauf. Sortiert und
+gefiltert wird nach der Mitte, der Tooltip nennt beide Grenzen.
+
+Ausrüstung am 2026-12-29, fest / Spanne / leer: Covens 84 / 13 / 2 %, SSF
+Ruthless 80 / 16 / 3 %, Standard 47 / 14 / 37 %. Leer bleibt die Zelle, wenn
+keine Kombination passt — das sind vor allem alte Items mit Werten, die es
+nicht mehr gibt — und bei Einfluss, Eldritch-, synthetisierten und
+verdorbenen Implicits: Wie die bei seltenen Items zählen, ist nicht gemessen.
 
 **Zeit:** unter 1 ms je Item, gerechnet erst beim Malen oder Sortieren und
-gemerkt. Nach `_MAX_SCHRITTE` gibt die Suche auf. Gebaut wird `Affixes` im
+gemerkt. Nach `_MAX_SCHRITTE` gibt die Suche auf, die Zelle bleibt leer: Die Spanne
+könnte zu eng sein. Gebaut wird `Affixes` im
 Worker mit den Tier-Leitern (0,1 s). Die Zahl steht ohne Tausendertrennzeichen
 da, sonst läse der Spaltenfilter "10,748" als 10,748.
 
