@@ -51,7 +51,7 @@ nach [SemVer](https://semver.org/lang/de/).
   magischen und seltenen Items, bei denen er feststeht. Welche Mods auf dem
   Item sind, erschließt PoE-VIEW2 aus dessen Zeilen; passen mehrere
   Möglichkeiten, bleibt die Zelle leer. Der Tooltip zeigt die Rechnung,
-  abschaltbar unter Settings → Columns.
+  abschaltbar unter Settings → Columns. Der Item-Verlauf hat sie auch.
 
 - **Watchlist je Liga** (Peter: "In Ruthless will ich andere Währung
   beobachten als in einer Trade-League"). Jede Liga hat ihre eigene Liste

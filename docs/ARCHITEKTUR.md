@@ -2604,7 +2604,7 @@ Ereignistyp (↑ neu / ↓ verschwunden) sind Pflicht, welcher Charakter
 betroffen war wird bei einem GLOBALEN Verlauf über mehrere Charaktere
 hinweg ebenfalls relevant, während Tab/Position (siehe FALLSTRICKE #59)
 hier komplett bedeutungslos wären. Spalten: Time, Character, Event, Icon,
-Name, Base, Stack, Value — bewusst ohne Mods/Req-Stats/Type, das bläht die
+Name, Base, Stack, Value, Dust (seit 2026-12-29, §4.83) — bewusst ohne Mods/Req-Stats/Type, das bläht die
 kompakte Zeile unnötig auf (ein Doppelklick öffnet bei Bedarf die normale
 vergrößerte Item-Ansicht, §4.17). `HistoryEntry` (Zeitstempel, Ereignis,
 Charaktername, `Item`) ist eine eigene, unabhängige Datenklasse — das
@@ -8699,7 +8699,7 @@ Nachricht (`WM_XBUTTONDOWN` …), die das Spiel ohne den Knopf bekäme. Solange
 die Taste unten ist, bleibt der Knopf; verschwindet er doch, meldet er sie
 als losgelassen. Dass das Spiel auf Nachrichten hört und nicht auf den
 Tastenzustand, folgt daraus, dass der Knopf sie ihm nehmen konnte. Im Spiel
-noch nicht bestätigt.
+von Peter bestätigt (2026-12-29).
 
 **Bestätigung** (`ui/map_note.py`, Peter, 2026-12-28: „eine kurze dezente
 Bestätigung dass die Mods gelesen wurden“): „✓ 10 map mods“ knapp unter der
@@ -11303,7 +11303,7 @@ alte Basis-Implicits aus Standard. Von 240 so erkannten Implicits kam
 keins auch an einem unverdorbenen Exemplar desselben Uniques vor; einzige
 bekannte Ausnahme ist "Eyes of the Greatwolf" mit eigenen Implicits.
 
-### 4.83 Dust-Spalte der Item-Liste (`services/affixes.py`)
+### 4.83 Dust-Spalte der Item-Liste und des Verlaufs (`services/affixes.py`)
 
 Peter, 2026-12-27: "Wir könnten den Dustwert ja dann eigentlich auch für alle
 Items bestimmen und in der Itemliste aufnehmen, oder?" Uniques rechnet

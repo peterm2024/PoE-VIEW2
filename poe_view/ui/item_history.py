@@ -54,7 +54,7 @@ class HistoryEntry:
     stack_delta: int | None = None
 
 
-COLUMNS = ("Time", "Character", "Event", "Icon", "Name", "Base", "Stack", "Value")
+COLUMNS = ("Time", "Character", "Event", "Icon", "Name", "Base", "Stack", "Value", "Dust")
 TIME_COL = 0
 CHARACTER_COL = 1
 EVENT_COL = 2
@@ -63,6 +63,7 @@ NAME_COL = 4
 BASE_COL = 5
 STACK_COL = 6
 VALUE_COL = 7
+DUST_COL = 8          # wie in der Item-Liste (§4.83)
 
 
 class ItemHistoryModel(QAbstractTableModel):
@@ -77,10 +78,14 @@ class ItemHistoryModel(QAbstractTableModel):
         self._requested: set[str] = set()
         self._icon_requester = icon_requester
         self._price_index: PriceIndex | None = None
+        # Dust und Erklärung je Zeile, gerechnet erst beim Malen.
+        self.dust_source: Callable[[Item], tuple[int, str] | None] = lambda item: None
+        self._dust: dict[int, tuple[int, str] | None] = {}
 
     def set_entries(self, entries: list[HistoryEntry]) -> None:
         self.beginResetModel()
         self._entries = entries
+        self._dust = {}
         self.endResetModel()
         if self._icon_requester:
             for entry in entries:
@@ -98,6 +103,18 @@ class ItemHistoryModel(QAbstractTableModel):
             top_left = self.index(0, VALUE_COL)
             bottom_right = self.index(len(self._entries) - 1, VALUE_COL)
             self.dataChanged.emit(top_left, bottom_right, [Qt.ItemDataRole.DisplayRole])
+
+    def dust_at(self, row: int) -> tuple[int, str] | None:
+        if row not in self._dust:
+            self._dust[row] = self.dust_source(self._entries[row].item)
+        return self._dust[row]
+
+    def refresh_dust(self) -> None:
+        """Die Mod-Daten sind da: noch einmal rechnen."""
+        self._dust = {}
+        if self._entries:
+            self.dataChanged.emit(self.index(0, DUST_COL),
+                                  self.index(len(self._entries) - 1, DUST_COL))
 
     def set_icon(self, url: str, pixmap: QPixmap) -> None:
         self._pixmaps[url] = pixmap
@@ -155,6 +172,10 @@ class ItemHistoryModel(QAbstractTableModel):
                 return str(item.stackSize) if item.stackSize else "–"
             if col == VALUE_COL:
                 return self._value_text(item)
+            if col == DUST_COL:
+                return str(dust[0]) if (dust := self.dust_at(index.row())) is not None else ""
+        if role == Qt.ItemDataRole.TextAlignmentRole and col == DUST_COL:
+            return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         if role == Qt.ItemDataRole.DecorationRole and col == ICON_COL:
             pm = self._pixmaps.get(item.icon)
             if pm:
@@ -173,5 +194,7 @@ class ItemHistoryModel(QAbstractTableModel):
             # Frage beantwortet ("wer war das?").
             if col == EVENT_COL:
                 return _EVENT_TOOLTIPS[entry.event]
+            if col == DUST_COL and (dust := self.dust_at(index.row())) is not None:
+                return dust[1]
             return f"{entry.character}: {item.display_name}"
         return None

@@ -546,7 +546,8 @@ chambers.
 - **Item history**: a collapsible panel below the table logs the last
   120 items that entered, left, or changed quantity in any character's
   inventory — a quick way to check what you just stashed, sold, or
-  traded. Stack changes carry the difference, for example `53 (+3)`.
+  traded. Stack changes carry the difference, for example `53 (+3)`,
+  and the Dust column says what an item gives at Rog.
 - **Optional zone-change trigger** (off by default): PoE-VIEW2 can watch
   the game's own `Client.txt` (read-only, path entered by you) and
   reload the open view as soon as the game reports a zone change, which

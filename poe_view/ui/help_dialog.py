@@ -853,6 +853,9 @@ character, not only the one on screen.</p>
 <li><b>±</b> — the quantity changed; the Stack column then carries the
 difference, for example <code>53 (+3)</code></li>
 </ul>
+<p>The <b>Dust</b> column works as in the item list. An item that came in
+unidentified has none; the ↓ line has it, if it was identified before it
+left.</p>
 <p>Stash tabs are deliberately not covered: the history is about what
 passes through your hands while playing.</p>
 """),

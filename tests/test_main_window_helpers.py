@@ -3386,8 +3386,20 @@ def test_the_dust_column_uses_the_loaded_mod_data(qapp) -> None:
     unique = Item.model_validate({"name": "Soul Strike", "typeLine": "Spike-Point Arrow Quiver",
                                   "ilvl": 70, "frameType": 3, "identified": True})
     win.table_model.set_items([teil, unique])
+    from datetime import datetime
+    from PySide6.QtCore import Qt
+    from poe_view.ui import item_history
+    verlauf = win.history_model
+    verlauf.set_entries([item_history.HistoryEntry(datetime(2026, 12, 29), "removed",
+                                                   "WitchOfPeter", i) for i in (teil, unique)])
+
+    def im_verlauf() -> list[str]:
+        return [verlauf.data(verlauf.index(z, item_history.DUST_COL),
+                             Qt.ItemDataRole.DisplayRole) for z in (0, 1)]
+
     # Uniques brauchen die Mod-Daten nicht.
     assert [win.table_model.display_text(z, DUST_COL) for z in (0, 1)] == ["", "6037"]
+    assert im_verlauf() == ["", "6037"]
     affixe = SimpleNamespace(score_of=lambda item: 843)
 
     class Wissen:
@@ -3398,6 +3410,7 @@ def test_the_dust_column_uses_the_loaded_mod_data(qapp) -> None:
 
     win._on_mod_knowledge_loaded(Wissen())
     assert win.table_model.display_text(0, DUST_COL) == "10748"
+    assert im_verlauf() == ["10748", "6037"]
     win.worker.stop()
     win.worker.wait(5000)
 

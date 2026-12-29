@@ -87,6 +87,7 @@ from poe_view.ui.item_table import (COLUMNS, CONFIGURABLE_COLUMNS, DUST_COL, ICO
                                     compile_search, format_chaos_value)
 from poe_view.ui.item_history import (BASE_COL as HISTORY_BASE_COL,
                                       CHARACTER_COL as HISTORY_CHARACTER_COL,
+                                      DUST_COL as HISTORY_DUST_COL,
                                       EVENT_COL as HISTORY_EVENT_COL,
                                       ICON_COL as HISTORY_ICON_COL,
                                       NAME_COL as HISTORY_NAME_COL,
@@ -1797,6 +1798,7 @@ class MainWindow(QMainWindow):
         # zunächst erwogene Wiederverwendung des Item-Tabellen-Formats).
         self.history_model = ItemHistoryModel(
             icon_requester=lambda url: self.worker.submit(FetchIconJob(url)))
+        self.history_model.dust_source = self._dust_of
         self.history_table = QTableView()
         self.history_table.setModel(self.history_model)
         self.history_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
@@ -1814,7 +1816,8 @@ class MainWindow(QMainWindow):
         for col, width in ((HISTORY_ICON_COL, 36), (HISTORY_TIME_COL, 70),
                            (HISTORY_CHARACTER_COL, 130), (HISTORY_EVENT_COL, 50),
                            (HISTORY_NAME_COL, 220), (HISTORY_BASE_COL, 160),
-                           (HISTORY_STACK_COL, 60), (HISTORY_VALUE_COL, 90)):
+                           (HISTORY_STACK_COL, 60), (HISTORY_VALUE_COL, 90),
+                           (HISTORY_DUST_COL, 64)):
             self.history_table.setColumnWidth(col, width)
         self.history_table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.history_table.customContextMenuRequested.connect(self._on_history_row_menu)
@@ -3500,9 +3503,10 @@ class MainWindow(QMainWindow):
             dialog.update_knowledge(knowledge)
         self._refresh_priority_views()
         self.table_model.refresh_dust()
+        self.history_model.refresh_dust()
 
     def _dust_of(self, item: Item) -> tuple[int, str] | None:
-        """Für die Dust-Spalte (§4.83)."""
+        """Für die Dust-Spalten von Liste und Verlauf (§4.83)."""
         wissen = self._mod_knowledge
         return dust_cell(item, wissen.affixes if wissen is not None else None)
 

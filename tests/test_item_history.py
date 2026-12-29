@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt
 
 from poe_view.api.models import Item
 from poe_view.api.ninja import PriceIndex
-from poe_view.ui.item_history import (BASE_COL, CHARACTER_COL, EVENT_COL,
+from poe_view.ui.item_history import (BASE_COL, CHARACTER_COL, DUST_COL, EVENT_COL,
                                       ICON_COL, NAME_COL, STACK_COL,
                                       TIME_COL, VALUE_COL, HistoryEntry,
                                       ItemHistoryModel)
@@ -67,6 +67,41 @@ def test_value_column_uses_the_price_index_once_set(qapp) -> None:
     index._simple["Chaos Orb"] = 1.0
     model.set_price_index(index)
     assert model.data(model.index(0, VALUE_COL), Qt.ItemDataRole.DisplayRole) == "2.0c"
+
+
+def test_the_dust_column_shows_number_and_calculation(qapp) -> None:
+    """Peter, 2026-12-29: "Bitte füge die Dust-Spalte in der Item History
+    hinzu"."""
+    gerechnet: list[str] = []
+    dust = {"Headhunter": (2_227_900, "Dust 2,227,900 (item level 84: 20 of 20)")}
+
+    def quelle(item: Item):
+        gerechnet.append(item.typeLine)
+        return dust.get(item.typeLine)
+
+    model = ItemHistoryModel()
+    model.dust_source = quelle
+    model.set_entries([_entry(name="Headhunter"), _entry(event="removed")])
+
+    def zelle(row: int, role=Qt.ItemDataRole.DisplayRole):
+        return model.data(model.index(row, DUST_COL), role)
+
+    assert (zelle(0), zelle(1)) == ("2227900", "")
+    assert zelle(0, Qt.ItemDataRole.ToolTipRole) == dust["Headhunter"][1]
+    assert zelle(1, Qt.ItemDataRole.ToolTipRole) == "WitchOfPeter: Chaos Orb"
+    assert zelle(0, Qt.ItemDataRole.TextAlignmentRole) & int(Qt.AlignmentFlag.AlignRight)
+    assert model.headerData(DUST_COL, Qt.Orientation.Horizontal,
+                            Qt.ItemDataRole.DisplayRole) == "Dust"
+    assert gerechnet == ["Headhunter", "Chaos Orb"]             # je Zeile einmal
+
+    model.set_entries([_entry(), _entry(name="Headhunter")])    # alles rutscht eine tiefer
+    assert (zelle(0), zelle(1)) == ("", "2227900")
+    dust.clear()
+    geaendert = []
+    model.dataChanged.connect(lambda von, bis, _r=None: geaendert.append((von.row(), bis.row(),
+                                                                         von.column())))
+    model.refresh_dust()
+    assert geaendert == [(0, 1, DUST_COL)] and zelle(1) == ""
 
 
 def test_newest_entry_first_matches_the_order_given(qapp) -> None:
