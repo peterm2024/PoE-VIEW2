@@ -352,7 +352,7 @@ moving the mouse off it removes it.</p>
 <p><b>Map mods:</b> in a map, the same click also takes one picture of the
 top right corner of the game and reads the map's mods from it, if they
 are on the screen — the game shows them while the overlay map is open. A
-small <i>✓ 10 map mods</i> under the mouse confirms it and fades by itself. If
+small <i>✓ 10 map mods</i> above the mouse confirms it and fades by itself. If
 none are visible, nothing is sent yet: the button turns orange and asks
 <i>No mods visible, go anyway?</i> Open the overlay map without moving the
 mouse and click again, or just click again to go without them. The button only
@@ -457,8 +457,10 @@ rare items it depends on the tier of every modifier, which the official API
 does not name; PoE-VIEW2 works out which modifiers fit the lines on the
 item. If several sets of modifiers fit, it shows the middle of the possible
 results and how far the real number can be from it: <b>6234 ±2k</b>. The cell stays empty
-if nothing fits, or if the rare is influenced or synthesised. Hover over it
-for the calculation and the exact range.</p>
+if nothing fits, or if the rare is influenced or synthesised. Quality and
+corrupted implicits are counted as if your town already had the
+disenchanting upgrades for them. Hover over it for the calculation and the
+exact range.</p>
 <p><b>Exact modifiers from the game:</b> the game itself names them. Tick
 <i>Settings &gt; Item Window</i>, double-click a magic or rare item here and
 press <b>Ctrl+Alt+C</b> on the same item in Path of Exile. Its window then

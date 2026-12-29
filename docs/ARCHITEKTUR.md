@@ -8706,8 +8706,8 @@ Tastenzustand, folgt daraus, dass der Knopf sie ihm nehmen konnte. Im Spiel
 von Peter bestätigt (2026-12-29).
 
 **Bestätigung** (`ui/map_note.py`, Peter, 2026-12-28: „eine kurze dezente
-Bestätigung dass die Mods gelesen wurden“): „✓ 10 map mods“ knapp unter der
-Maus, eine Sekunde, dann ausgeblendet. Erst nach dem Speichern, also rund
+Bestätigung dass die Mods gelesen wurden“): „✓ 10 map mods“ knapp über der
+Maus (darunter verdeckte sie der Zeiger, 2026-12-29), eine Sekunde, dann ausgeblendet. Erst nach dem Speichern, also rund
 0,3 s nach dem Klick; schlägt es fehl, erscheint nichts. Klicks gehen
 hindurch.
 
@@ -11306,6 +11306,9 @@ verdorbenen Items: 5 % der unverdorbenen Uniques in Peters Bestand tragen
 alte Basis-Implicits aus Standard. Von 240 so erkannten Implicits kam
 keins auch an einem unverdorbenen Exemplar desselben Uniques vor; einzige
 bekannte Ausnahme ist "Eyes of the Greatwolf" mit eigenen Implicits.
+Seit 2026-12-29 zählt eine Zeile außerdem nicht, wenn eine andere Basis sie
+von Haus aus hat und eine Vaal Orb sie nicht gibt (`CORRUPTED_IMPLICITS`): So
+fallen frühere Implicits geänderter Basen heraus (FALLSTRICKE #143).
 
 ### 4.83 Dust-Spalte der Item-Liste und des Verlaufs (`services/affixes.py`)
 
@@ -11313,8 +11316,9 @@ Peter, 2026-12-27: "Wir könnten den Dustwert ja dann eigentlich auch für alle
 Items bestimmen und in der Itemliste aufnehmen, oder?" Uniques rechnet
 `dust_for` (§4.82). Bei magischen und seltenen Items zählt die Mindeststufe
 jedes Mods; die Formel steht auf poewiki.net (Tests von Kubuxu) und traf bei
-Rog alle vier verglichenen Items, auch eines mit Werkbank-Mod: Dort zählt die
-Stufe des Rezepts.
+Rog alle fünf verglichenen Items, auch eines mit Werkbank-Mod: Dort zählt die
+Stufe des Rezepts. Ein verdorbenes Implicit gibt wie bei Uniques +50 % (Peters
+magische Butcher Axe, 5.393, 2026-12-29).
 
 **Die Mindeststufe nennt die API nicht.** Die Tier-Leitern (§4.53) helfen nur
 bei Mods mit einer Zeile, die allein auf ihr stehen. `Affixes.scores_of` sucht
@@ -11338,8 +11342,7 @@ gefiltert wird nach der Mitte, der Tooltip nennt beide Grenzen.
 Ausrüstung am 2026-12-29, fest / Spanne / leer: Covens 84 / 13 / 2 %, SSF
 Ruthless 80 / 16 / 3 %, Standard 47 / 14 / 37 %. Leer bleibt die Zelle, wenn
 keine Kombination passt — das sind vor allem alte Items mit Werten, die es
-nicht mehr gibt — und bei Einfluss, Eldritch-, synthetisierten und
-verdorbenen Implicits: Wie die bei seltenen Items zählen, ist nicht gemessen.
+nicht mehr gibt — und bei Einfluss, Eldritch- und synthetisierten Implicits: Wie die bei seltenen Items zählen, ist nicht gemessen.
 
 **Zeit:** unter 1 ms je Item, gerechnet erst beim Malen oder Sortieren und
 gemerkt. Nach `_MAX_SCHRITTE` gibt die Suche auf, die Zelle bleibt leer: Die Spanne
@@ -11571,6 +11574,9 @@ ab Werk aus.
   Neu ankommen kann nur, wer dazwischen in einer Kampfzone war. Was zum Gebiet
   gehört, zählt nicht dazu (`ExtraArea.includes`): Ohne das käme die
   Lab-Liste nach jedem Run wieder, denn die Kammern sind Kampfzonen.
+- **Ein Gebiet können viele sein** (seit 2026-12-29): `ExtraArea.area_id` darf
+  eine Prüfung sein. Der Atlas nennt so alle Karten und öffnet sich bei der
+  ersten; von Karte zu Karte ist man schon da.
 - **Beim Verlassen bleibt es offen,** sonst wäre es bei jedem Gang ins
   Hideout weg.
 - **`show_window` statt `show`:** Das Modul reicht seinen `ExtraContext`

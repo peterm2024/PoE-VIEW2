@@ -162,10 +162,20 @@ def test_the_item_level_in_percent(ilvl, prozent) -> None:
     assert rare_dust(_teil("x", ilvl=ilvl), _Punkte(100)).level_percent == prozent
 
 
+def test_a_corrupted_implicit_adds_half() -> None:
+    """Peters Emperor's Butcher Axe of Staggering, 2026-12-29: bei Rog 5.393."""
+    axt = _teil("x", ilvl=81, basis="Butcher Axe", frameType=1, corrupted=True,
+                implicitMods=["+0.3 metres to Weapon Range"])
+    punkte = af.score(73) + af.score(58)
+    dust = rare_dust(axt, _Punkte(punkte))
+    assert (dust.lowest, dust.corrupted_implicits) == (5393, 1)
+    assert "quality" not in dust_cell(axt, _Punkte(punkte)).tooltip
+    assert "1 corrupted implicit: +50%" in dust_cell(axt, _Punkte(punkte)).tooltip
+
+
 def test_unmeasured_items_have_no_dust() -> None:
     for mehr in ({"influences": {"shaper": True}}, {"searing": True}, {"tangled": True},
-                 {"synthesised": True}, {"identified": False}, {"frameType": 0},
-                 {"corrupted": True, "implicitMods": ["+1 to Level of Socketed Gems"]}):
+                 {"synthesised": True}, {"identified": False}, {"frameType": 0}):
         assert rare_dust(_teil("x", **mehr), _Punkte(100)) is None, mehr
     assert rare_dust(_teil("x"), None) is None is rare_dust(_teil("x"), _Punkte(None))
     assert rare_dust(_teil("x", corrupted=True), _Punkte(100)) is not None

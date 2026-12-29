@@ -6,7 +6,8 @@ from __future__ import annotations
 import pytest
 
 from poe_view.api.models import Item
-from poe_view.services.dust import corrupted_implicits, dust_for, explain, identity
+from poe_view.services.affixes import identity
+from poe_view.services.dust import corrupted_implicits, dust_for, explain
 from poe_view.services.dust_table import BASE_IMPLICITS, UNIQUES
 
 
@@ -82,6 +83,20 @@ def test_only_implicits_the_base_does_not_have_come_from_corruption() -> None:
     eigene = _u("Eyes of the Greatwolf", "Greatwolf Talisman", corrupted=True,
                 implicitMods=["40% increased Cold Damage"])
     assert corrupted_implicits(eigene) == 0
+
+
+@pytest.mark.parametrize(("basis", "zeile", "anzahl"), [
+    # Die Basis selbst, in der heutigen und der früheren Schreibweise.
+    ("Gold Ring", "+10% to Item Rarity", 0),
+    ("Gold Ring", "10% increased Rarity of Items found", 0),
+    # Früher hatte der Moonstone Ring Energy Shield; eine Vaal Orb gibt das nicht.
+    ("Moonstone Ring", "+20 to maximum Energy Shield", 0),
+    # Schreibt das Spiel anders als RePoE, ist aber eindeutig fremd.
+    ("Gold Ring", "Grants Level 23 Flammability Skill", 1),
+])
+def test_a_base_implicit_is_never_taken_for_corruption(basis, zeile, anzahl) -> None:
+    ring = _u("Andvarius", basis, corrupted=True, implicitMods=[zeile])
+    assert corrupted_implicits(ring) == anzahl
 
 
 def test_a_mod_line_reads_the_same_from_both_sources() -> None:

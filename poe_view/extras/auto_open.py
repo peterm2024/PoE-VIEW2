@@ -52,7 +52,7 @@ class AutoOpen:
             if gebiet is None or schalter is None:
                 continue
             try:
-                if kennung != gebiet.area_id.lower():
+                if not gebiet.is_here(kennung):
                     if not (is_rest_area(kennung, zone.level) or gebiet.includes(kennung)):
                         self._da.discard(extra.key)
                 elif extra.key not in self._da and is_enabled(extra.key) and switch_on(schalter):

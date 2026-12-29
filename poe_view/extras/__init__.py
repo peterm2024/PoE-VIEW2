@@ -175,10 +175,16 @@ class ExtraArea(NamedTuple):
     entsteht das Häkchen "Open its window when I enter …" (§auto_open)."""
 
     name: str           # wie im Satz: "Kingsmarch", "the Azurite Mine"
-    area_id: str        # wie in der Client.txt, groß oder klein
+    # Wie in der Client.txt, groß oder klein. Bei vielen Gebieten, etwa allen
+    # Karten, stattdessen eine Prüfung; sie bekommt die Kennung klein.
+    area_id: str | Callable[[str], bool]
     # Was außer Städten und Hideouts dazugehört, ohne selbst zu öffnen: Von
     # dort zurückzukommen ist keine neue Ankunft. Die Kennung kommt klein.
     includes: Callable[[str], bool] = lambda area_id: False
+
+    def is_here(self, area_id: str) -> bool:
+        """``area_id`` klein geschrieben."""
+        return self.area_id(area_id) if callable(self.area_id) else area_id == self.area_id.lower()
 
 
 @dataclass(frozen=True)

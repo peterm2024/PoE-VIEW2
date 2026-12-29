@@ -3343,3 +3343,22 @@ werden mit `except (OSError, ValueError)` gelesen, Zahlen einzeln geprüft.
 `JSONDecodeError`. `tests/test_unreadable_files.py` füttert die Leser mit
 leeren, halben, genullten und falsch aufgebauten Dateien; ein neuer Leser
 gehört dort hinein.
+
+## 143. Basis-Implicits galten als verdorben, der Dust war zu hoch
+
+**Symptom:** Verdorbene Ringe und Amulette wie Gold Ring bekamen 50 % Dust zu
+viel. Gefunden, als Peters verdorbene Butcher Axe gar keinen Wert hatte.
+
+**Ursache:** Verdorben ist, was die Basis nicht von Haus aus hat. Der Vergleich
+scheiterte aber an der Schreibweise. RePoE liefert Links im Text
+(`[ItemRarity|Item Rarity]`), ältere Items schreiben "increased Rarity of Items
+found" statt "to Item Rarity", und manche Basis hatte früher ein anderes
+Implicit.
+
+**Behoben (2026-12-29):** `make_dust_table.py` entfernt die Links, beide Seiten
+gehen durch `affixes.read_line`, das alte und neue Schreibweise gleich liest.
+Eine Zeile, die andere Basen von Haus aus haben, zählt nur, wenn eine Vaal Orb
+sie geben kann.
+
+**Wie vermeiden:** Mod-Texte aus RePoE und aus der API nie direkt vergleichen,
+immer beide mit `read_line` lesen.

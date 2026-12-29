@@ -22,7 +22,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from poe_view.services.affixes import identity  # noqa: E402
+from poe_view.api.models import strip_links  # noqa: E402
+from poe_view.services.affixes import read_line  # noqa: E402
 
 ZIEL = ROOT / "poe_view" / "services" / "dust_table.py"
 # Ab hier ist die Seite umgebaut worden und die Tabelle unvollständig.
@@ -52,12 +53,20 @@ def read_implicits(bases: dict, mods: dict) -> dict[str, tuple[str, ...]]:
         for mod in basis.get("implicits") or []:
             for zeile in (mods.get(mod, {}).get("text") or "").split("\n"):
                 if zeile:
-                    ergebnis.setdefault(basis["name"], set()).add(identity(zeile))
+                    ergebnis.setdefault(basis["name"], set()).add(read_line(strip_links(zeile))[0])
     return {name: tuple(sorted(zeilen)) for name, zeilen in sorted(ergebnis.items())}
 
 
+def read_corrupted(mods: dict) -> list[str]:
+    """Was eine Vaal Orb Ausrüstung und Juwelen geben kann, ohne Zahlen."""
+    return sorted({read_line(strip_links(zeile))[0] for mod in mods.values()
+                   if mod.get("generation_type") == "corrupted"
+                   and mod.get("domain") in ("item", "jewel", "abyss_jewel")
+                   for zeile in (mod.get("text") or "").split("\n") if zeile})
+
+
 def write(ziel: Path, version: str, werte: dict[str, float],
-          implicits: dict[str, tuple[str, ...]]) -> None:
+          implicits: dict[str, tuple[str, ...]], verdorben: list[str]) -> None:
     zeilen = [
         f'"""Dust-Werte der Uniques ({version}) von poedb.tw und die Implicits der',
         "Basen aus RePoE — erzeugt von tools/make_dust_table.py. Nicht von Hand",
@@ -74,6 +83,11 @@ def write(ziel: Path, version: str, werte: dict[str, float],
         *[f"    {n!r}: {i!r}," for n, i in implicits.items()],
         "}",
         "",
+        "# Implicits, die aus dem Verderben stammen können.",
+        "CORRUPTED_IMPLICITS = frozenset({",
+        *[f"    {z!r}," for z in verdorben],
+        "})",
+        "",
     ]
     ziel.write_text("\n".join(zeilen), encoding="utf-8", newline="\n")
 
@@ -84,8 +98,9 @@ def main() -> None:
     ordner = mod_knowledge._cache_dir()
     laden = lambda name: json.loads((ordner / name).read_text(encoding="utf-8"))  # noqa: E731
     werte = read_values(seite)
-    implicits = read_implicits(laden("base_items.min.json"), laden("mods.min.json"))
-    write(ZIEL, version, werte, implicits)
+    mods = laden("mods.min.json")
+    implicits = read_implicits(laden("base_items.min.json"), mods)
+    write(ZIEL, version, werte, implicits, read_corrupted(mods))
     print(f"{ZIEL.name}: {len(werte)} Uniques, {len(implicits)} Basen mit Implicit")
 
 

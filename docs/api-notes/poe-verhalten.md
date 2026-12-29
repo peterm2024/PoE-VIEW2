@@ -543,7 +543,13 @@ actually available.
   exact: 10,748, 6,996, 2,730 and 924. What our numbers add: the last one
   carries a **crafted** modifier, which the source does not cover. It counts
   like any other, with the level of its bench recipe (41 % increased Armour:
-  level 50, 62 points).
+  level 50, 62 points). A **corrupted implicit** adds 50 %, as it does for
+  uniques: a magic Butcher Axe of item level 81 with modifiers of level 73 and
+  58 (282 points) and "+0.3 metres to Weapon Range" shows 5,393, exactly
+  `floor(floor(3 × 282 × 1.5) × 4.25)` (2026-12-29). Influence is not measured.
+- **The atlas point of a map is its bonus objective** (2026-12-28): with 64
+  maps completed according to `Client.txt`, the game's atlas bonus showed 16 %,
+  a quarter of a percent per map.
 - **Kingsmarch job symbols** (2026-12-27): pickaxe = Mining, **hammer =
   Smelting**, shovel = Farming, ship = Shipping, crossed moons and diamond =
   Disenchanting, **round disc = Mapping** (the map device). The hammer is certain:

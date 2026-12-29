@@ -22,10 +22,11 @@ def hinweis(qapp):
     h.deleteLater()
 
 
-def test_it_says_how_many_just_below_the_mouse(hinweis) -> None:
+def test_it_says_how_many_just_above_the_mouse(hinweis) -> None:
+    """Peter, 2026-12-29: "oberhalb der Maus anzeigen, damit sie nicht verdeckt wird"."""
     hinweis.pop(10, QPoint(400, 300))
     assert hinweis.isVisible() and hinweis.text() == "✓ 10 map mods"
-    assert abs(hinweis.geometry().center().x() - 400) <= 1 and hinweis.y() > 300
+    assert abs(hinweis.geometry().center().x() - 400) <= 1 and hinweis.geometry().bottom() < 300
     hinweis.pop(1, QPoint(400, 300))
     assert hinweis.text() == "✓ 1 map mod"
 

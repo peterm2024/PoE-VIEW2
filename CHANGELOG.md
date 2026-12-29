@@ -17,7 +17,7 @@ nach [SemVer](https://semver.org/lang/de/).
   rechts oben anzeigt, können wir das zur Zone-Info hinzufügen"). In einer
   Karte liest der Klick neben `/kills` die Mods vom Bildschirm und hebt sie
   je Durchgang auf. Zu sehen im Tooltip der Zonen-Tabelle und in der CSV.
-  Zur Bestätigung erscheint unter der Maus kurz "✓ 10 map mods".
+  Zur Bestätigung erscheint über der Maus kurz "✓ 10 map mods".
   Sind keine zu sehen, wird der Knopf orange und fragt "No mods visible, go
   anyway?", bevor er `/kills` schickt.
 
@@ -42,7 +42,8 @@ nach [SemVer](https://semver.org/lang/de/).
 
 - **Extras öffnen ihr Fenster von selbst** (Peter: "automatisch öffnen,
   falls gewünscht, wenn man in ein 'Fenstergebiet' portet"). Je Extra ein
-  Häkchen unter Settings → Extras, ab Werk aus. Das Spiel behält Tastatur
+  Häkchen unter Settings → Extras, ab Werk aus; der Atlas öffnet sich bei der
+  ersten Map. Das Spiel behält Tastatur
   und Maus; läge das Fenster über dem Spiel, kommt es nur in die Taskleiste.
   Selbst geschlossen bleibt es zu, bis man woanders gekämpft hat.
 
@@ -52,6 +53,8 @@ nach [SemVer](https://semver.org/lang/de/).
   PoE-VIEW2 aus dessen Zeilen; passen mehrere Möglichkeiten, steht dort die
   Mitte und die mögliche Abweichung ("6234 ±2k"). Der Tooltip zeigt die Rechnung,
   abschaltbar unter Settings → Columns. Der Item-Verlauf hat sie auch.
+  Ein verdorbenes Implicit zählt 50 % mehr, auch bei magischen und seltenen
+  Items (bei Rog bestätigt: 5.393 für eine magische Butcher Axe).
 
 - **Tier-Etiketten bei Hybrid-Mods richtig.** "+97 to Evasion Rating" hieß
   T7, obwohl es ein T1-Hybrid war: Verglichen wurde nur mit den einfachen

@@ -2,7 +2,7 @@
 
 Peter, 2026-12-28: "wir brauchen eine kurze dezente Bestätigung dass die
 Mods gelesen wurden." Die Statusleiste sieht im Spiel niemand. Der Hinweis
-steht knapp unter der Maus, wo eben noch GO war, ohne Rahmen und Ton, und
+steht knapp über der Maus, wo eben noch GO war, ohne Rahmen und Ton, und
 blendet von selbst aus. Klicks gehen hindurch, den Fokus nimmt er nie.
 """
 
@@ -16,8 +16,10 @@ from poe_view.ui.go_button import FARBE, GRUND
 
 STEHT_MS = 1_000
 BLENDET_MS = 400
-# Unter dem Zeiger, damit er die Schrift nicht verdeckt.
-ABSTAND_PX = 34
+# Über dem Zeiger (Peter, 2026-12-29: "oberhalb der Maus anzeigen, damit sie
+# nicht verdeckt wird"). Am oberen Rand darunter, dort braucht es mehr
+# Abstand: Der Zeiger reicht von seiner Spitze nach unten.
+ABSTAND_PX, ABSTAND_UNTEN_PX = 14, 34
 
 
 class MapNote(QLabel):
@@ -47,12 +49,12 @@ class MapNote(QLabel):
         zeiger = QCursor.pos() if zeiger is None else zeiger
         self.setText(f"✓ {zahl} map mod{'' if zahl == 1 else 's'}")
         self.adjustSize()
-        ecke = zeiger + QPoint(-self.width() // 2, ABSTAND_PX)
+        ecke = zeiger + QPoint(-self.width() // 2, -ABSTAND_PX - self.height())
         bildschirm = QGuiApplication.screenAt(zeiger)
         if bildschirm is not None:
             rand = bildschirm.geometry()
-            if ecke.y() + self.height() > rand.bottom():
-                ecke.setY(zeiger.y() - ABSTAND_PX - self.height())
+            if ecke.y() < rand.top():
+                ecke.setY(zeiger.y() + ABSTAND_UNTEN_PX)
             ecke.setX(max(rand.left(), min(ecke.x(), rand.right() + 1 - self.width())))
         self.move(ecke)
         self.setWindowOpacity(1.0)

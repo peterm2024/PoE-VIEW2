@@ -29,7 +29,7 @@ class _Probe:
         self.fenster = None
         self.extra = Extra(key=key, title=key, tooltip="", description="", close=lambda: None,
                            open=mehr.pop("open", self.geoeffnet.append),
-                           area=ExtraArea("Probe Town", HEIM, **mehr), window=lambda: self.fenster)
+                           area=ExtraArea("Probe Town", mehr.pop("area_id", HEIM), **mehr), window=lambda: self.fenster)
         monkeypatch.setattr(loader, "loaded", lambda: [self.extra])
         if an:
             extras.set_switch(auto_open.switch_of(self.extra).key, True)
@@ -57,6 +57,14 @@ def test_commuting_is_no_new_arrival_but_playing_elsewhere_is(monkeypatch) -> No
     probe = _Probe(monkeypatch, includes=lambda area_id: area_id == "probe_cellar")
     assert probe.geh(HEIM, HIDEOUT, HEIM, "Probe_Cellar", HEIM, "", HEIM) == 1
     assert probe.geh(MAP, HIDEOUT, HEIM) == 2
+
+
+def test_an_area_can_be_many_places(monkeypatch) -> None:
+    """Wie beim Atlas: Von Karte zu Karte ist man schon da."""
+    probe = _Probe(monkeypatch, area_id=lambda area_id: area_id.startswith("mapworlds"))
+    assert probe.geh(HEIM, HIDEOUT) == 0
+    assert probe.geh(MAP, HIDEOUT, "MapWorldsCage", MAP) == 1
+    assert probe.geh(HEIM, MAP) == 2
 
 
 def test_an_open_window_is_left_alone(monkeypatch, qapp) -> None:
