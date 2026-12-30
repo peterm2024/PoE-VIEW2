@@ -383,7 +383,7 @@ in the first instance, then stays quiet until you enter another combat
 zone, and the kills are split over your runs.</p>
 <p><b>Extras</b> are separate downloads, files ending in <code>.pvx</code>:
 your Delve trips, Labyrinth best times, a picture of your atlas, a viewer for
-the game log, dust values and workers in Kingsmarch. You find them on
+the game log, your gold over the season, dust values and workers in Kingsmarch. You find them on
 <a href="https://github.com/peterm2024/PoE-VIEW2-extras/releases">their own page</a>.
 Put one into the folder that <b>Settings → Extras → Open extras folder</b>
 opens and restart PoE-VIEW2. It asks once before it loads the file, and again

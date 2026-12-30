@@ -97,6 +97,7 @@ These are separate files, so PoE-VIEW2 itself stays simple. Get them from
 | Atlas | your atlas as a picture |
 | Client log | the game's log as a searchable table |
 | Delve | your trips node by node, the best depth for your level, a map of your mine |
+| Gold | your gold over the season as a graph |
 | Kingsmarch | dust per unique, which workers are worth their wage, orders for your ships |
 | Lab | your best times, shown when Izaro falls |
 
@@ -144,7 +145,8 @@ Off until you switch them on:
 - No server in between and no telemetry. Your data stays in
   `%LOCALAPPDATA%\PoE-VIEW2`. The `cache` folder in there can be deleted while
   the program is closed, everything else is yours and does not come back.
-- It never reads the game's memory, and of its files only `Client.txt`.
+- It never reads the game's memory, and of its files only `Client.txt`. The Gold
+  extra also looks up your inventory key in the game's settings file.
   Features that take a picture of the game or read the clipboard are off by
   default and do it once per key press or click. The pictures never leave your
   computer.

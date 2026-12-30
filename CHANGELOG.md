@@ -6,6 +6,8 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [0.37.0] - 2026-12-30
+
 ### Neu
 
 - **Hinweis auf neue Fassungen der Extras** (Peter: "Bekommt der User dann auch
