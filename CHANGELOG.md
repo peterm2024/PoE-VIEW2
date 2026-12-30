@@ -6,7 +6,7 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
-## [0.37.0] - 2026-12-30
+## [0.37.0] - 2026-12-31
 
 ### Neu
 
