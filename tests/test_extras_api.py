@@ -75,11 +75,30 @@ def test_events_reach_only_switched_on_modules_and_a_crash_stops_nobody(monkeypa
     assert extras.tell("counts_kills", "Delve") == [False]
 
 
+def test_a_picture_nobody_needs_is_passed_on_to_the_other_modules(monkeypatch) -> None:
+    class Sieht(ExtraListener):
+        def __init__(self, brauchbar: bool) -> None:
+            self.brauchbar, self.bilder = brauchbar, []
+
+        def picture_taken(self, picture) -> bool:
+            self.bilder.append(picture)
+            return self.brauchbar
+
+    a, b, c = Sieht(True), Sieht(False), Sieht(True)
+    monkeypatch.setattr(loader, "loaded", lambda: [
+        _modul("a", listener=a), _modul("b", listener=b), _modul("c", listener=c)])
+    assert api.share_picture("bild") is True
+    assert a.bilder == b.bilder == c.bilder == ["bild"]         # alle, nicht nur der erste
+    extras.set_enabled("a", False)
+    extras.set_enabled("c", False)
+    assert api.share_picture("bild") is False
+
+
 def test_the_base_listener_accepts_every_event() -> None:
     """Sonst bräche ein neues Ereignis alle Module, die es nicht kennen."""
     basis = ExtraListener()
     for name in ("zone_changed", "xp_gained", "level_up", "kills_reported", "izaro_defeated",
-                 "switched", "counts_kills", "items_updated", "log_lines"):
+                 "switched", "counts_kills", "items_updated", "log_lines", "picture_taken"):
         anzahl = len(inspect.signature(getattr(basis, name)).parameters)
         assert not getattr(basis, name)(*[None] * anzahl)
 

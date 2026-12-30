@@ -18,6 +18,10 @@ nach [SemVer](https://semver.org/lang/de/).
   rotes Kreuz in das Fenster"): "✓ PoE active", solange das Spiel im
   Vordergrund ist, sonst "✗ PoE not active".
 
+- **Schnittstelle der Extras 1.1**, für das neue Modul "Gold": die Tastenauswahl aus
+  den Einstellungen und das Weiterreichen eines Bildes an andere Module. Module für
+  1.0 laufen unverändert weiter.
+
 ## [0.36.0] - 2026-12-29
 
 ### Neu

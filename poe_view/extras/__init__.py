@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from PySide6.QtCore import QSettings
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import QWidget
 
 from poe_view import config
@@ -160,6 +160,11 @@ class ExtraListener:
         ``/kills`` schickt — dann schweigt die Erinnerung daran."""
         return False
 
+    def picture_taken(self, picture: QImage) -> bool:
+        """Ein anderes Modul hat auf Tastendruck das Spiel aufgenommen und
+        nichts damit anfangen können (§share_picture). Ob dieses es konnte."""
+        return False
+
 
 class ExtraSwitch(NamedTuple):
     """Ein eigenes Häkchen unter dem des Moduls in Settings > Extras,
@@ -227,6 +232,12 @@ def key_wanted() -> bool:
     """Ob gerade irgendein Modul oder das Hauptfenster die Lese-Taste
     braucht. Dafür muss keiner den anderen beim Namen kennen."""
     return _reserved or any(extra.wants_key() for extra in all_extras())
+
+
+def share_picture(picture: QImage) -> bool:
+    """Die Taste gehört immer nur einem, ein Druck ist aber ein Bild für alle:
+    Wer darauf nichts findet, reicht es weiter. Ob es jemand brauchen konnte."""
+    return any(tell("picture_taken", picture))
 
 
 def settings() -> QSettings:
