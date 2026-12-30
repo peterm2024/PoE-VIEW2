@@ -11402,10 +11402,10 @@ selbst: §4.88.
   Zieht etwas um, ändert sich nur diese Datei.
 - **Das Programm kennt kein Modul beim Namen.** Das Hauptfenster fragt
   `extras.key_wanted()`, ob jemand die Lese-Taste braucht; ein Modul meldet sich über `Extra.wants_key`.
-- **Ein Druck ist ein Bild für alle** (seit 1.1): Die Taste hält immer nur einer. Findet
-  er auf seinem Bild nichts, reicht er es mit `api.share_picture` weiter, und wer
-  `ExtraListener.picture_taken` überschreibt, sieht nach. So liest das Gold-Modul das
-  Inventar auch in Kingsmarch (Extras-Repo, §4.103).
+- **`ExtraListener.started`** (seit 1.1) kommt einmal, wenn das Hauptfenster steht, auch
+  an ein Modul, das man eben erst zugelassen hat. Das Gold-Modul (Extras-Repo, §4.103)
+  hört ab da auf die Inventartaste; vorher begann ein Modul erst mit der nächsten Zone
+  oder dem nächsten Abruf.
 - **Was Programm und Modul beide brauchen, liegt im Programm:** die
   Dust-Berechnung (`services/dust.py`, für die Spalte der Item-Liste),
   `services/duration_text.py`, `game_capture.hide_from_capture`.

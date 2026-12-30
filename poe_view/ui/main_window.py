@@ -8260,6 +8260,7 @@ class MainWindow(QMainWindow):
                     self._start_extra(datei)
                 else:
                     extra_files.decline(datei)
+        extras.tell("started", self._extra_context())
 
     def _confirm_extra(self, datei: extra_files.ExtraFile) -> bool:
         vorher = extra_files.accepted_version(datei.key)

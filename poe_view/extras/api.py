@@ -22,8 +22,7 @@ from poe_view.api.models import (Item, get_property_value, is_map, item_category
                                  mod_blocks, req_attribute, req_level)
 from poe_view.api.ninja import PriceIndex
 from poe_view.extras import (Extra, ExtraArea, ExtraContext, ExtraListener, ExtraSwitch, ItemPlace,
-                             ItemsUpdate, XpGain, ZoneChange, key_wanted, settings, share_picture,
-                             switch_on)
+                             ItemsUpdate, XpGain, ZoneChange, key_wanted, settings, switch_on)
 from poe_view.extras.auto_open import show_window
 from poe_view.services.account_files import path as account_file
 from poe_view.services.atlas import AtlasPoint
@@ -56,7 +55,7 @@ from poe_view.services.zone_watcher import is_death_line as is_izaro_death_line
 from poe_view.ui.column_filter import PLACEHOLDER, FilterHeader, expression_matches
 from poe_view.ui.game_capture import (LEFT_OF_ONE, GlobalHotkey, KeyDialog, cursor_in_game,
                                       game_is_foreground, game_to_screen, grab_game_window, hide_from_capture,
-                                      key_label)
+                                      key_label, virtual_key)
 from poe_view.ui.game_command import send_kills
 from poe_view.ui.image_export import LONG_SIDE, file_name, save_widget_image
 from poe_view.ui.item_location import place_text, search_text
@@ -93,7 +92,7 @@ __all__ = [
     # Bildschirm und Taste
     "LEFT_OF_ONE", "GlobalHotkey", "KeyCombo", "KeyDialog", "cursor_in_game", "game_is_foreground",
     "game_screen", "game_to_screen", "grab_game_window", "hide_from_capture", "key_label",
-    "key_wanted", "play_gong", "send_kills", "share_picture",
+    "key_wanted", "play_gong", "send_kills", "virtual_key",
     # Ziffern und Wörter auf einem Bild
     "Recognizer", "Word", "blobs", "can_read_text", "digit", "mask", "read_number", "recognize",
     "scaled", "with_margin",

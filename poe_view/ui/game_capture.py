@@ -126,6 +126,16 @@ def parse_key(name: str) -> tuple[int, int] | None:
     return None
 
 
+def virtual_key(name: str) -> tuple[int, int] | None:
+    """Wie ``parse_key``, das "^" schon in den Code dieser Tastatur übersetzt."""
+    taste_von = parse_key(name)
+    if sys.platform != "win32" or taste_von is None:
+        return None
+    import ctypes
+    umschalt, taste = taste_von
+    return umschalt, taste or ctypes.windll.user32.MapVirtualKeyW(_SCANCODE_LINKS_DER_1, 1)
+
+
 def key_label(name: str) -> str:
     """Wie die Taste im Fenster heißt."""
     if name == LEFT_OF_ONE:
@@ -179,12 +189,11 @@ class GlobalHotkey(QAbstractNativeEventFilter):
     def register(self, name: str) -> bool:
         """``False``, wenn die Taste schon jemand anderem gehört."""
         self.unregister()
-        taste_von = parse_key(name)
-        if sys.platform != "win32" or taste_von is None:
+        taste_von = virtual_key(name)
+        if taste_von is None:
             return False
         import ctypes
         umschalt, taste = taste_von
-        taste = taste or ctypes.windll.user32.MapVirtualKeyW(_SCANCODE_LINKS_DER_1, 1)
         if not ctypes.windll.user32.RegisterHotKey(None, self._id,
                                                    umschalt | _MOD_NOREPEAT, taste):
             return False
@@ -227,8 +236,8 @@ class KeyDialog(QDialog):
         self.hint = QLabel(
             "Press the key you want to use,\n"
             "with Ctrl, Shift or Alt if you like.\n\n"
-            "While this window is open and Path of Exile is in front,\n"
-            "the game no longer sees this key. Esc cancels.")
+            "While Path of Exile is in front, the game may no longer\n"
+            "see this key. Esc cancels.")
         aufbau = QVBoxLayout(self)
         aufbau.addWidget(self.hint)
 

@@ -304,6 +304,17 @@ def test_a_new_file_is_asked_about_once_and_then_in_the_menu(fenster) -> None:
     assert gefragt == [] and _menue(win)[-1] == "🧪 Probe"
 
 
+def test_a_module_learns_that_the_program_runs_even_one_just_allowed(fenster, monkeypatch) -> None:
+    """Sonst liefe es erst mit der nächsten Zone oder dem nächsten Abruf los."""
+    _pvx()
+    win, _gefragt = fenster(True)
+    gesagt = []
+    monkeypatch.setattr(extras, "tell", lambda was, *mehr: gesagt.append(
+        (was, [e.key for e in extras.all_extras()], mehr[0].parent is win)))
+    win.ask_about_new_extras()
+    assert gesagt == [("started", ["probe"], True)]
+
+
 def test_no_is_remembered_and_can_be_changed_in_the_settings(fenster) -> None:
     _pvx()
     win, gefragt = fenster(False)
