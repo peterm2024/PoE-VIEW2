@@ -622,7 +622,8 @@ def load(path: Path) -> dict[str, ZoneRecord]:
     return records
 
 
-def save(path: Path, records: dict[str, ZoneRecord], kills_until: str = "") -> None:
+def save(path: Path, records: dict[str, ZoneRecord], kills_until: str = "",
+         kills_joined: bool = False) -> None:
     # Wie die Mod-Sammlung: Der Ordner kann beim allerersten Speichern
     # noch fehlen (``config.ensure_dirs`` lief nur für den echten Start,
     # nicht für einen Test mit gepatchtem APP_DATA_DIR).
@@ -633,6 +634,9 @@ def save(path: Path, records: dict[str, ZoneRecord], kills_until: str = "") -> N
         # kills). Ein neues Feld ohne Versionssprung: Fehlt es, werden
         # einfach alle Ablesungen der Datei einmal eingearbeitet.
         "kills_until": kills_until,
+        # Ob auch die Abschnitte über eine Anmeldung hinweg drin sind
+        # (§_kill_sections); fehlt es, werden sie einmal nachgetragen.
+        "kills_joined": kills_joined,
         "zones": [
             {"area_id": r.area_id, "name": r.name, "category": r.category,
              "leagues": {
@@ -667,17 +671,18 @@ def _fingerabdruck(records: dict[str, ZoneRecord]) -> str:
 
 def refresh_from_log(log_path: Path, account_name: str,
                      league_of=None, deaths=None, stays=None,
-                     readings=None) -> dict[str, ZoneRecord]:
+                     readings=None, same_player=None) -> dict[str, ZoneRecord]:
     """Katalog laden, die Client.txt einarbeiten, speichern, zurückgeben.
 
     Die volle Datei wird gelesen, nicht nur der neue Rest: Der Katalog
     soll auch beim ersten Mal vollständig sein, und ``zone_stays``
     braucht für Peters 11-MB-Log unter einer Sekunde. Gespeichert wird
     nur, wenn sich etwas geändert hat. Wer Aufenthalte und Ablesungen schon
-    hat, gibt sie mit (§map_runs braucht dieselben)."""
+    hat, gibt sie mit (§map_runs braucht dieselben). ``same_player``:
+    §_kill_sections."""
     pfad = catalog_path(account_name)
     records = load(pfad)
-    kills_bis = _load_kills_until(pfad) if records else ""
+    kills_bis, zusammen = _load_kills_state(pfad) if records else ("", False)
     vorher = _fingerabdruck(records)
     # Der Katalog zählt Besuche ab dem Beginn der Datei; ohne Grenze
     # würde jeder Aufruf dieselben Aufenthalte erneut zählen. Deshalb
@@ -696,11 +701,12 @@ def refresh_from_log(log_path: Path, account_name: str,
                 league_of, deaths)
     kills_neu = attribute_kills(records, alle,
                                 kill_readings(log_path) if readings is None else readings,
-                                league_of, kills_bis)
+                                league_of, kills_bis, same_player, zusammen)
     nachher = _fingerabdruck(records)
-    if nachher != vorher or kills_neu != kills_bis:
+    jetzt_zusammen = zusammen or same_player is not None
+    if nachher != vorher or (kills_neu, jetzt_zusammen) != (kills_bis, zusammen):
         try:
-            save(pfad, records, kills_neu)
+            save(pfad, records, kills_neu, jetzt_zusammen)
         except OSError as fehler:
             log.warning("Zonen-Katalog nicht speicherbar (%s): %s", pfad, fehler)
     return records
@@ -715,27 +721,51 @@ def refresh_from_log(log_path: Path, account_name: str,
 _KILL_GRACE_S = 30.0
 
 
-def _load_kills_until(path: Path) -> str:
+# Mehr Monster je Minute schafft niemand: Zwischen zwei Ablesungen DERSELBEN
+# Anmeldung waren es an Peters Log höchstens 404 (Azurite Mine, 669
+# Abschnitte). Darüber liegt ein anderer Charakter mit seinem eigenen Zähler;
+# die beiden Fälle im Log kamen auf 18.917 und 121.191.
+_MAX_KILLS_PER_MINUTE = 1000
+
+
+def _load_kills_state(path: Path) -> tuple[str, bool]:
+    """``kills_until`` und ``kills_joined`` (§save)."""
     try:
         roh = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return ""
-    wert = roh.get("kills_until") if isinstance(roh, dict) else ""
-    return wert if isinstance(wert, str) else ""
+        return "", False
+    if not isinstance(roh, dict):
+        return "", False
+    bis = roh.get("kills_until")
+    return (bis if isinstance(bis, str) else ""), roh.get("kills_joined") is True
 
 
-def _kill_sections(kampf: list, readings, since: str = ""):
+def _kill_sections(kampf: list, readings, since: str = "", same_player=None,
+                   joined: bool = True):
     """Je Paar aufeinanderfolgender Ablesungen, das zählen darf: die
     Ablesung davor, die danach, die Karten dazwischen als
     ``{(Kennung, Level, Seed): [Sekunden, Aufenthalt]}``, die Monster und
     ob eine Pause darin liegt. ``kampf`` sind die Aufenthalte ohne
-    Ruhezonen, in Zeitfolge."""
+    Ruhezonen, in Zeitfolge.
+
+    **Über eine Anmeldung hinweg** (Peter, 2026-12-31: "sessionübergreifend,
+    das müsste aus der Client.txt doch eindeutig heraus sichtbar sein"): Die
+    letzte Karte eines Abends wird erst in der ersten des nächsten
+    abgelesen. Das zählt, wenn ``same_player(von, bis)`` keinen anderen
+    Charakter kennt, genau eine Karte dazwischen liegt, etwas dazukam und
+    das Tempo möglich ist. Eine einzelne Lab-Kammer bleibt draußen, ihr Run
+    ist nicht zu Ende gezählt. ``joined=False`` liefert diese Abschnitte
+    auch vor ``since``, für das einmalige Nachtragen."""
     beginne = [s.entered for s in kampf]
     for vorher, nachher in zip(readings, readings[1:]):
-        if nachher.at.isoformat(timespec="seconds") <= since:
+        angemeldet = vorher.session != nachher.session
+        if (nachher.at.isoformat(timespec="seconds") <= since
+                and (joined or not angemeldet)):
             continue
         unterschied = nachher.total - vorher.total
-        if vorher.session != nachher.session or unterschied < 0:
+        if unterschied < 0 or angemeldet and (
+                not unterschied or same_player is None
+                or not same_player(vorher.at, nachher.at)):
             continue
         anteile: dict[tuple, list] = {}
         # Nur die Aufenthalte des Abschnitts: §map_runs geht jedes Mal alle
@@ -751,6 +781,12 @@ def _kill_sections(kampf: list, readings, since: str = ""):
             schluessel = (stay.area_id, stay.level, getattr(stay, "seed", ""))
             anteile.setdefault(schluessel, [0.0, stay])[0] += dauer
         karten = {k: v for k, v in anteile.items() if v[0] >= _KILL_GRACE_S}
+        if angemeldet and (
+                len(karten) != 1
+                or any(categorise(kennung) == LABYRINTH for kennung, *_ in karten)
+                or unterschied * 60 > _MAX_KILLS_PER_MINUTE
+                * sum(sekunden for sekunden, _stay in karten.values())):
+            continue
         # Ein Aufenthalt über ``MAX_DWELL_S`` ist eine Pause, kein Spiel —
         # dieselbe Regel wie für die Durchschnittszeit. An Peters Log:
         # Underground Sea mit 11 Kills/min über 2,8 Stunden.
@@ -764,12 +800,12 @@ def _combat(stays) -> list:
     return [s for s in stays if s.area_id and not is_rest_area(s.area_id, s.level)]
 
 
-def kills_by_map(stays, readings) -> dict[tuple, tuple[int, float]]:
+def kills_by_map(stays, readings, same_player=None) -> dict[tuple, tuple[int, float]]:
     """``(Kennung, Level, Seed)`` → gezählte Monster und die Zeit dazu, aus
     denselben Abschnitten wie ``attribute_kills`` (§map_runs)."""
     summen: dict[tuple, tuple[int, float]] = {}
     for _vorher, _nachher, karten, unterschied, pause in _kill_sections(
-            _combat(stays), readings):
+            _combat(stays), readings, same_player=same_player):
         if len(karten) != 1 or pause:
             continue
         (schluessel, (sekunden, _stay)), = karten.items()
@@ -779,11 +815,12 @@ def kills_by_map(stays, readings) -> dict[tuple, tuple[int, float]]:
 
 
 def attribute_kills(records: dict[str, ZoneRecord], stays, readings,
-                    league_of=None, since: str = "") -> str:
+                    league_of=None, since: str = "", same_player=None,
+                    joined: bool = True) -> str:
     """Die ``/kills``-Ablesungen den Karten zuordnen, zwischen denen sie
     liegen; liefert den Zeitpunkt der letzten eingearbeiteten Ablesung.
 
-    Je zwei aufeinanderfolgende Ablesungen derselben Anmeldung bilden
+    Je zwei aufeinanderfolgende Ablesungen bilden
     einen Abschnitt; ihr Unterschied sind die Monster darin. Zählen darf
     ein Abschnitt nur, wenn in ihm genau EINE Karte gespielt wurde —
     erkannt an Kennung, Stufe und Seed, Hideout und Städte zählen nicht
@@ -798,9 +835,10 @@ def attribute_kills(records: dict[str, ZoneRecord], stays, readings,
     Charakter ohne erkannte Anmeldung dazwischen) wird übergangen.
 
     ``since`` ist die zuletzt eingearbeitete Ablesung (ISO): Abschnitte,
-    die davor endeten, sind schon gezählt."""
+    die davor endeten, sind schon gezählt. ``same_player`` und ``joined``:
+    §_kill_sections."""
     for vorher, nachher, karten, unterschied, pause in _kill_sections(
-            _combat(stays), readings, since):
+            _combat(stays), readings, since, same_player, joined):
         # Eine einzelne Lab-Kammer nach dem Verlassen der Plaza ist ein Run,
         # keine Karte für sich: "Die einzelnen Kammern ignorieren wir" gilt
         # auch, wenn nur eine im Abschnitt lag — Tod in der ersten Kammer
@@ -912,7 +950,7 @@ def add_experience(account_name: str, league: str, area_id: str, name: str,
     nimmt nur beendete auf), wird sie angelegt."""
     pfad = catalog_path(account_name)
     records = load(pfad)
-    kills_bis = _load_kills_until(pfad) if records else ""
+    kills_bis, zusammen = _load_kills_state(pfad) if records else ("", False)
     eintrag = records.get(area_id)
     if eintrag is None:
         eintrag = ZoneRecord(area_id=area_id, name=name, category=categorise(area_id))
@@ -920,7 +958,7 @@ def add_experience(account_name: str, league: str, area_id: str, name: str,
     stufe = eintrag.leagues.setdefault(league or UNKNOWN, LeagueStats()).at(level or NO_LEVEL)
     stufe.xp_base += base_xp
     stufe.xp_seconds += seconds
-    save(pfad, records, kills_bis)
+    save(pfad, records, kills_bis, zusammen)
 
 
 def _newest(records: dict[str, ZoneRecord]) -> str:

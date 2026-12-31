@@ -8565,13 +8565,32 @@ Abschnitt nicht als zweite (`_KILL_GRACE_S`).
 **Ausschlüsse**, jeder mit einem Grund aus Peters Log:
 - **Eine Anmeldung dazwischen** (`Async connecting to
   fra.login.pathofexile.com`, beim Spielstart, 268-mal im Log): Danach
-  kann ein anderer Charakter spielen. Dass die Zeile auch beim Wechsel
+  kann ein anderer Charakter spielen. Seit 2026-12-31 mit Ausnahme, siehe
+  unten. Dass die Zeile auch beim Wechsel
   über die Charakterauswahl kommt, ist angenommen, nicht gemessen; ein
   **fallender Zähler** wird zusätzlich übergangen.
 - **Ein Aufenthalt über `MAX_DWELL_S`** (eine Stunde, wie bei der
   Durchschnittszeit): Underground Sea stand sonst mit 11 Kills/min über
   2,8 Stunden da, Primordial Pool mit 14 — Pausen, kein Spiel. Ohne sie
   92 und 76 je Minute.
+
+**Die letzte Karte vor dem Beenden** (Peter, 2026-12-31: "da gibt es Maps
+ohne Kills. Die kannst du ja noch nachtragen, sessionübergreifend"): Sie wird
+erst in der ersten Karte der nächsten Sitzung abgelesen und fiel damit immer
+weg. Ein Abschnitt über eine Anmeldung zählt jetzt, wenn
+
+- die Client.txt und das Protokoll dazwischen keinen anderen Charakter nennen
+  (`league_log.same_character`),
+- genau eine Karte darin liegt (keine Lab-Kammer, ihr Run ist nicht zu Ende
+  gezählt) und Monster dazukamen,
+- es höchstens 1000 je Minute sind. Innerhalb einer Anmeldung waren es nie
+  mehr als 404. Von 54 Abschnitten lagen zwei darüber, mit 18.917 und 121.191:
+  der Zähler eines anderen Charakters, den keine Zeile verriet.
+
+An Peters Log bekamen 28 Karten so ihre Zahl, mit 38 bis 213 je Minute. Leer
+bleiben Karten, nach denen vor der nächsten Ablesung noch eine zweite länger
+als 30 s lief. Der Katalog trägt die alten Abschnitte einmal nach
+(`kills_joined` im Katalog-JSON).
 
 **Gespeichert wird ein Tempo, kein Wert je Besuch:** `kills` und
 `kill_seconds` je Stufe, die Zeit in der Karte innerhalb der
@@ -11700,7 +11719,7 @@ keine Zeile, denn eine Rückkehr sähe aus wie eine neue Karte.
 | Spalte | Quelle | reicht zurück |
 |---|---|---|
 | Zeit, Dauer, Tode | Client.txt | ganze Datei |
-| Monsters | `/kills` in der Client.txt | 262 der 521 Läufe |
+| Monsters | `/kills` in der Client.txt | 292 der 522 Läufe |
 | XP/h | live, `map_runs.add_experience` | ab der ersten Fassung mit dem Reiter |
 | Boni und Mods | `map-mods-<Konto>.json` (§4.59.1) | ab 2026-12-28 |
 

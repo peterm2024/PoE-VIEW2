@@ -208,6 +208,16 @@ def character_at(moment: datetime, marks: list[Mark],
     return beste
 
 
+def same_character(von: datetime, bis: datetime, marks: list[Mark]) -> bool:
+    """Ob zwischen ``von`` und ``bis`` kein Charakterwechsel bekannt ist:
+    alle Marken dazwischen und die an beiden Enden nennen denselben. Ohne
+    jede Marke gibt es nichts, was dagegen spricht."""
+    zeiten = [m.at for m in marks]
+    namen = {m.character for m in marks[bisect_left(zeiten, von):bisect_right(zeiten, bis)]}
+    namen |= {character_at(von, marks), character_at(bis, marks)}
+    return len(namen - {""}) <= 1
+
+
 # Was an eine Liga gehaengt wird, deren Name aus der Zeit VOR der
 # laufenden Season stammt. Siehe ``league_at``.
 EARLIER_SUFFIX = " (earlier)"

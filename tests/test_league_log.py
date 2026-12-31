@@ -6,6 +6,8 @@ den Docstrings stammen aus der Messung über seine 5,5 Monate Log.
 
 from datetime import datetime, timedelta
 
+import pytest
+
 from poe_view.services import league_log
 from poe_view.services.league_log import UNKNOWN, Mark
 
@@ -171,3 +173,21 @@ def test_the_level_of_a_moment_is_that_of_whoever_played_then() -> None:
     assert [level(t(s)) for s in (50, 100, 600, 1000, 1999, 3000, 6000)] == [
         0, 84, 84, 85, 85, 86, 90]
     assert league_log.level_timeline([], lambda zeit: "x")(t(0)) == 0
+
+
+# --- Derselbe Charakter über eine Anmeldung hinweg (§zone_catalog._kill_sections) ----- #
+
+@pytest.mark.parametrize("marken, erwartet", [
+    ([], True),
+    ([(9, "WitchOfPeter"), (21, "WitchOfPeter")], True),
+    # Ein anderer spielte zwischendurch, beide Enden nennen denselben.
+    ([(10, "WitchOfPeter"), (15, "PeterM"), (20, "WitchOfPeter")], False),
+    # Der andere steht erst nach dem Ende.
+    ([(9, "WitchOfPeter"), (21, "PeterM")], False),
+    # Zu lange her, um etwas zu sagen.
+    ([(1, "PeterM"), (12, "WitchOfPeter")], True),
+])
+def test_same_character(marken, erwartet) -> None:
+    tag = datetime(2026, 12, 30)
+    marks = [league_log.Mark(tag.replace(hour=stunde), name) for stunde, name in marken]
+    assert league_log.same_character(tag.replace(hour=10), tag.replace(hour=20), marks) is erwartet

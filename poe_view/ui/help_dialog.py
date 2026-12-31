@@ -167,7 +167,9 @@ leagues that list does not apply, so <b>Tier</b> repeats the played one.</p>
 log. <b>Monsters</b> counts the monsters killed per visit from the answers
 to <code>/kills</code>: two readings with exactly one map in between give
 a pace, and the pace times the average visit gives the number. Readings
-with two maps in between cannot be split and are left out.
+with two maps in between cannot be split and are left out. The last map before
+you quit is counted by the first reading of your next session, as long as you
+come back with the same character.
 <b>XP/h</b> is what your character would get there now: the pace measured
 before the level penalty, times today's penalty. It needs a stretch of
 play in one zone (a detour of under 30 seconds is fine) and appears once

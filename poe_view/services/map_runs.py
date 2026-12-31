@@ -89,7 +89,9 @@ def _save(datei: Path, laeufe: list[MapRun]) -> None:
 
 
 def from_log(stays, readings, deaths=(),
-             league_of: Callable[[datetime], str] | None = None) -> dict[Key, MapRun]:
+             league_of: Callable[[datetime], str] | None = None,
+             same_player: Callable[[datetime, datetime], bool] | None = None
+             ) -> dict[Key, MapRun]:
     """Die Läufe, die in der Client.txt stehen — ohne Erfahrung."""
     tode = sorted(deaths)
     laeufe: dict[Key, MapRun] = {}
@@ -110,7 +112,8 @@ def from_log(stays, readings, deaths=(),
         # mit: Hier wird jedes Mal neu gerechnet, nichts doppelt gebucht.
         bis = bisect_left(tode, stay.left) if stay.left else len(tode)
         lauf.deaths += max(0, bis - bisect_left(tode, stay.entered))
-    for schluessel, (kills, sekunden) in zone_catalog.kills_by_map(stays, readings).items():
+    for schluessel, (kills, sekunden) in zone_catalog.kills_by_map(
+            stays, readings, same_player).items():
         if schluessel in laeufe:
             laeufe[schluessel].kills = kills
             laeufe[schluessel].kill_seconds = round(sekunden, 1)
@@ -118,13 +121,15 @@ def from_log(stays, readings, deaths=(),
 
 
 def refresh(account_name: str, stays, readings, deaths=(),
-            league_of: Callable[[datetime], str] | None = None) -> list[MapRun]:
+            league_of: Callable[[datetime], str] | None = None,
+            same_player: Callable[[datetime, datetime], bool] | None = None) -> list[MapRun]:
     """Alle Läufe, älteste zuerst: die aus der Client.txt samt der
     gespeicherten Erfahrung, dazu die, die nur noch gespeichert sind."""
     datei = path(account_name)
     gespeichert = load(datei)
     alle = {r.key: r for r in gespeichert or []}
-    for schluessel, neu in from_log(stays, readings, deaths, league_of).items():
+    for schluessel, neu in from_log(
+            stays, readings, deaths, league_of, same_player).items():
         alt = alle.get(schluessel)
         if alt is None:
             alle[schluessel] = neu

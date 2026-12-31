@@ -629,14 +629,62 @@ def test_the_same_map_twice_with_another_seed_is_two_maps() -> None:
     assert records["MapWorldsAtoll"].stats(UNKNOWN).kills == 0
 
 
-def test_readings_across_a_login_are_never_compared() -> None:
-    """Dazwischen kann ein anderer Charakter spielen — sein Zähler hat mit
-    dem vorigen nichts zu tun."""
-    stays = [_karte("MapWorldsAtoll", 0, 20, "222")]
+def _ueber_die_anmeldung(kills: int = 1600, same_player=lambda _von, _bis: True,
+                         stays=None) -> tuple[int, dict]:
+    """Die letzte Karte des Abends, abgelesen in der ersten des nächsten."""
+    stays = stays or [_karte("MapWorldsAtoll", 0, 10, "222"), _hideout(10, 40),
+                      _karte("MapWorldsCells", 40, 50, "333", level=68)]
+    ablesungen = [_ablesung(0, 1000, sekunde=10, session=1),
+                  _ablesung(40, kills, sekunde=10, session=2)]
     records = _katalog(stays)
-    zk.attribute_kills(records, stays, [_ablesung(1, 1000, session=1),
-                                        _ablesung(16, 1600, session=2)])
-    assert records["MapWorldsAtoll"].stats(UNKNOWN).kills == 0
+    zk.attribute_kills(records, stays, ablesungen, same_player=same_player)
+    kills_je_lauf = zk.kills_by_map(stays, ablesungen, same_player)
+    gezaehlt = sum(r.stats(UNKNOWN).kills + r.stats(UNKNOWN).run_kills for r in records.values())
+    assert gezaehlt == sum(k for k, _s in kills_je_lauf.values())    # beide Reiter gleich
+    return gezaehlt, kills_je_lauf
+
+
+def test_the_last_map_of_an_evening_counts_across_the_login() -> None:
+    """Peter, 2026-12-31: "da gibt es Maps ohne Kills ... sessionübergreifend,
+    das müsste aus der Client.txt doch eindeutig heraus sichtbar sein"."""
+    kills, je_lauf = _ueber_die_anmeldung()
+    assert kills == 600 and je_lauf == {("MapWorldsAtoll", 77, "222"): (600, 590.0)}
+
+
+@pytest.mark.parametrize("aenderung", [
+    {"same_player": None},
+    {"same_player": lambda _von, _bis: False},      # ein anderer spielte dazwischen
+    {"kills": 11000},                               # sein Zähler: über 1000 je Minute
+    {"kills": 1000},                                # nichts dazugekommen
+    {"stays": [_karte("MapWorldsAtoll", 0, 10, "222"), _karte("MapWorldsCells", 10, 15, "333"),
+               _karte("MapWorldsCells", 40, 50, "444")]},
+    # Eine Serie zählte innerhalb einer Anmeldung, hier nicht.
+    {"stays": [_karte(zk.AQUEDUCT_ID, 0, 10, "222"), _karte(zk.AQUEDUCT_ID, 10, 15, "333")]},
+    {"stays": [_karte("1_Labyrinth_OH_branch", 0, 10, "222"), _hideout(10, 40)]},
+])
+def test_across_a_login_only_the_clear_case_counts(aenderung) -> None:
+    assert _ueber_die_anmeldung(**aenderung) == (0, {})
+
+
+def test_an_older_catalog_gets_these_kills_once(monkeypatch) -> None:
+    """Was vor ``kills_until`` liegt, wird genau einmal nachgetragen, und
+    nur die Abschnitte über eine Anmeldung."""
+    stays = [_karte("MapWorldsAtoll", 0, 10, "222"), _hideout(10, 40),
+             _karte("MapWorldsCells", 40, 50, "333", level=68)]
+    ablesungen = [_ablesung(0, 1000, sekunde=10, session=1),
+                  _ablesung(40, 1600, sekunde=10, session=2), _ablesung(49, 1700, session=2)]
+
+    def auffrischen(same_player):
+        records = zk.refresh_from_log(None, "TestAccount#1234", None, [], stays, ablesungen,
+                                      same_player)
+        return [records[k].stats(UNKNOWN).kills for k in ("MapWorldsAtoll", "MapWorldsCells")]
+
+    assert auffrischen(None) == [0, 100]
+    # Eine XP-Buchung dazwischen darf das Nachtragen nicht als erledigt melden.
+    zk.add_experience("TestAccount#1234", UNKNOWN, "MapWorldsAtoll", "Atoll", 77, 1, 1)
+    assert auffrischen(lambda _von, _bis: True) == [600, 100]
+    zk.add_experience("TestAccount#1234", UNKNOWN, "MapWorldsAtoll", "Atoll", 77, 1, 1)
+    assert auffrischen(lambda _von, _bis: True) == [600, 100]
 
 
 def test_a_falling_counter_is_skipped() -> None:
@@ -684,7 +732,7 @@ def test_kills_survive_saving_and_loading(tmp_path) -> None:
     wieder = zk.load(pfad)
     stufe = wieder["MapWorldsAtoll"].stats(UNKNOWN).by_level[77]
     assert (stufe.kills, stufe.kill_seconds) == (600, 900)
-    assert zk._load_kills_until(pfad) == "2026-09-26T12:16:00"
+    assert zk._load_kills_state(pfad)[0] == "2026-09-26T12:16:00"
 
 
 def _kills_zeile(zeit: str, total: str) -> str:
@@ -732,7 +780,7 @@ def test_adding_experience_keeps_the_kills_marker(tmp_path) -> None:
     zk.merge_stays(records, stays)
     zk.save(pfad, records, "2026-09-26T12:16:00")
     zk.add_experience("TestAccount#1234", UNKNOWN, "MapWorldsAtoll", "Atoll", 68, 1, 1)
-    assert zk._load_kills_until(pfad) == "2026-09-26T12:16:00"
+    assert zk._load_kills_state(pfad)[0] == "2026-09-26T12:16:00"
 
 
 def test_experience_adds_up_over_all_leagues() -> None:

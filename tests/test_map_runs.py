@@ -390,6 +390,37 @@ def test_the_window_joins_log_mods_and_pool(qapp, tmp_path) -> None:
         win.worker.wait(5000)
 
 
+@pytest.mark.parametrize("wer, monster", [("WitchOfPeter", "600"), ("PeterM", "")])
+def test_the_last_map_before_quitting_gets_its_monsters(qapp, tmp_path, wer, monster) -> None:
+    """Abgelesen wird sie erst nach der nächsten Anmeldung. Nennt die
+    Client.txt dazwischen einen anderen Charakter, bleibt sie leer."""
+    from poe_view.ui.main_window import MainWindow
+
+    def zeile(minute, text):
+        return f"{uhr(minute).strftime('%Y/%m/%d %H:%M:%S')} 1 abc [INFO Client 1] {text}\n"
+    client = tmp_path / "Client.txt"
+    client.write_text(
+        _log_zeilen([(0, PORT, 81, "Port", "77")])
+        + zeile(0, ": You have killed 1.000 monsters.")
+        + zeile(1, ": WitchOfPeter (Chieftain) is now level 90")
+        + _log_zeilen([(8, "HideoutSlum", 60, "Backstreet Hideout", "1")])
+        + zeile(100, "Async connecting to fra.login.pathofexile.com:20488")
+        + zeile(101, f": {wer} (Chieftain) is now level 91")
+        + _log_zeilen([(102, PORT, 81, "Port", "78")])
+        + zeile(102.1, ": You have killed 1.600 monsters."), encoding="utf-8")
+    win = MainWindow()
+    try:
+        win._account_name, win._client_log_path = KONTO, client
+        records = {r.area_id: r for r in win._load_zone_records()}
+        tab = MapRunsTab()
+        tab.set_runs(win._runs_with_mods())
+        assert spalte(tab, "Monsters") == ["", monster]
+        assert records[PORT].stats(None).kills == int(monster or 0)
+    finally:
+        win.worker.stop()
+        win.worker.wait(5000)
+
+
 @pytest.mark.parametrize("zweiter_seed, erwartet", [("77", [("77", 5_000_000, 600)]), ("78", [])])
 def test_a_publication_credits_its_run(qapp, monkeypatch, zweiter_seed, erwartet) -> None:
     """Zwei Eintritte in einem Abschnitt: derselbe Durchgang bekommt alles,

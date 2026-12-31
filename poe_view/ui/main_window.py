@@ -7991,15 +7991,21 @@ class MainWindow(QMainWindow):
         pfad = self._client_log_path
         if pfad is None:
             return None
-        liga_von = self._league_lookup(pfad)
+        marken = self._player_marks(pfad)
+        liga_von = self._league_lookup(pfad, marken)
         konto = self._account_name or ""
+
+        def ein_charakter(von: datetime, bis: datetime) -> bool:
+            return league_log.same_character(von, bis, marken)
+
         aufenthalte, ablesungen = zone_stays(pfad, datetime.min), kill_readings(pfad)
         tode = [zeit for zeiten in deaths_since(pfad, datetime.min).values()
                 for zeit in zeiten]
         records = zone_catalog.refresh_from_log(pfad, konto, liga_von, tode,
-                                                aufenthalte, ablesungen)
+                                                aufenthalte, ablesungen, ein_charakter)
         try:
-            self._map_runs = map_runs.refresh(konto, aufenthalte, ablesungen, tode, liga_von)
+            self._map_runs = map_runs.refresh(konto, aufenthalte, ablesungen, tode,
+                                              liga_von, ein_charakter)
         except Exception:  # noqa: BLE001 — die Läufe dürfen die Tabelle nicht verhindern
             log.exception("Karten-Läufe nicht ermittelbar")
             self._map_runs = []
@@ -8076,7 +8082,12 @@ class MainWindow(QMainWindow):
         if dialog is not None and dialog.isVisible() and level:
             dialog.set_character_level(level)
 
-    def _league_lookup(self, log_path: Path):
+    @staticmethod
+    def _player_marks(log_path: Path) -> list[league_log.Mark]:
+        """Wer wann nachweislich gespielt hat, aufsteigend."""
+        return sorted(league_log.load_sessions() + league_log.marks_from_log(log_path))
+
+    def _league_lookup(self, log_path: Path, marken: list[league_log.Mark] | None = None):
         """Eine Funktion "Zeitpunkt → Liga" (§league_log).
 
         Zwei Quellen, in dieser Reihenfolge zusammengelegt: das live
@@ -8085,8 +8096,8 @@ class MainWindow(QMainWindow):
         der Zonen-Eintritte ab, aber interpoliert). Vor dem Beginn der
         laufenden Season ist beides wertlos — dort sind die Charaktere
         längst in die permanente Liga gewandert —, deshalb die Grenze."""
-        marken = sorted(league_log.load_sessions()
-                        + league_log.marks_from_log(log_path))
+        if marken is None:
+            marken = self._player_marks(log_path)
         ligen = {c.name: c.league for c in self._all_characters if c.league}
         seasons = season_log.load()
         grenze = max((s.start for s in seasons), default=None)

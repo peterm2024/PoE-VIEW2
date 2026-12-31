@@ -14,6 +14,11 @@ nach [SemVer](https://semver.org/lang/de/).
   die übrigen Mods zum Filtern. Dauer, Tode und Monster reichen so weit zurück
   wie die Client.txt, XP/h zählt ab jetzt.
 
+- **Monster auch für die letzte Karte vor dem Beenden** (Peter: "sessionübergreifend,
+  das müsste aus der Client.txt doch eindeutig heraus sichtbar sein"). Die
+  Ablesung in der ersten Karte der nächsten Sitzung zählt jetzt für sie, in
+  beiden Reitern und auch rückwirkend.
+
 - **Karten-Mods ohne Lesefehler** (Peter: "Der Mod-Fundus der Karten ist ja ein
   riesiger Pool"). Verlesene Zeilen rasten auf den echten Mod ein, auch die
   schon gespeicherten.
