@@ -180,6 +180,20 @@ average — the game writes nothing when you quit, so the last zone of an
 evening would otherwise run until the next start.
 The zone display next to it names the level of the zone you are in, and
 once the experience penalty bites, the share you still get there.</p>
+<p>The <b>Runs</b> tab lists every single map you ran, newest first, for the
+league chosen above. Coming back through a portal is the same run.</p>
+<ul>
+<li><b>Duration</b>, <b>Deaths</b> and <b>Monsters</b> come from
+<code>Client.txt</code> and reach back as far as that file does.</li>
+<li><b>XP/h</b> is recorded per run while PoE-VIEW2 is running.</li>
+<li><b>Quantity</b>, <b>Rarity</b>, <b>Pack size</b>, <b>Atlas drops</b> and
+<b>Mods</b> are filled where you clicked <b>GO &gt;&gt;</b> or pressed the map
+key with the overlay map open (<i>Settings → Zone Refresh</i>). A <code>?</code>
+stands for a number that could not be read.</li>
+<li>Type part of a mod into the filter below <b>Mods</b>, for example
+<code>exposure</code>, to see all runs with it; <code>&gt;0</code> below
+<b>Deaths</b> shows the runs you died in.</li>
+</ul>
 <p><b>Atlas</b> shows which maps of this season's atlas you still need:
 <code>done</code> for every map that gave you an atlas point (the game
 notes that in <code>Client.txt</code>), <code>open</code> for the rest.
@@ -366,7 +380,7 @@ goes back to the game until the next map. Pick another key or none on
 this tab. The key may be shared with the Delve ring and Kingsmarch — in maps
 it belongs to this, in the mine and in Kingsmarch to them. Pressed late in a
 map, the kills of the map before can no longer be told apart and are left out.
-The Zones window then lists them in the tooltip of that map. The picture
+The <b>Runs</b> tab of the Zones window then lists them for that run. The picture
 is read on your computer and not kept. English client only.</p>
 <p><b>Labyrinth and Delve speedruns:</b> in the Aspirants' Plaza and at
 the base of the Azurite Mine the reminder comes once, with a

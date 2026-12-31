@@ -11473,6 +11473,7 @@ class _FakeZoneWatcher:
 
     last_area_id = "MapWorldsChateau"
     last_area_level = 79
+    last_area_seed = "4711"
     last_instance_id = "77"
 
 
@@ -11493,6 +11494,7 @@ def test_a_new_stay_remembers_the_monster_level(qapp) -> None:
         stay = win._zone_stays[-1]
         assert stay.level == 79
         assert stay.area_id == "MapWorldsChateau"
+        assert stay.seed == "4711"          # §map_runs
     finally:
         win.worker.stop()
         win.worker.wait(5000)
@@ -13211,6 +13213,7 @@ def test_a_module_hears_of_every_zone_with_the_one_before(
             f"{vorhin} 1 c [INFO Client 1] : You have entered Aspirants' Plaza.\n", encoding="utf-8")
         win._zone_stays.clear()
         win._seed_running_stay(log)
+        assert win._zone_stays[-1].seed == "9"          # §map_runs
         _betritt_mit_seed(win, "Estate Path", "3_Labyrinth_OH_straight", 68, "a")
         _betritt_mit_seed(win, "Karui Shores", "2_11_endgame_town", 69, "1")
         assert [tuple(z) for z, in mithoerer.nur("zone_changed")] == [

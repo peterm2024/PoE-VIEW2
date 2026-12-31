@@ -123,6 +123,7 @@ PoE-VIEW2/
 │   │   ├── poe2_probe.py       # PoE2-Rohdaten-Abzug (§4.43)
 │   │   ├── zone_watcher.py     # liest die Client.txt mit (§4.19)
 │   │   ├── zone_catalog.py     # jede Zone mit Monsterlevel, Besuchen, Kills (§4.56)
+│   │   ├── map_runs.py         # jeder gelaufene Durchgang einer Karte (§4.97)
 │   │   ├── atlas.py            # Atlas der Season: fertige und fehlende Karten (§4.75)
 │   │   ├── league_log.py       # wer hat wann in welcher Liga gespielt (§4.56.4)
 │   │   ├── season_log.py       # welche Season lief wann (§4.56.3)
@@ -188,6 +189,8 @@ PoE-VIEW2/
 │       ├── leveling_view.py    # Leveling-Plan für die Anzeige (§4.60.14)
 │       ├── mod_album.py        # das Album (§4.52.3)
 │       ├── zone_table.py       # Zonen-Tabelle (§4.56.2)
+│       ├── map_runs_tab.py     # Reiter „Runs“ darin (§4.97)
+│       ├── zone_texts.py       # was beide Reiter gleich schreiben
 │       ├── kills_reminder.py   # Gong und Fenster für /kills (§4.59)
 │       ├── go_button.py        # GO-Knopf für /kills unter der Maus (§4.59.1)
 │       ├── map_note.py         # „✓ 10 map mods“ nach dem Lesen (§4.59.1)
@@ -8176,13 +8179,14 @@ Karten ohne Wert, 7 weitere mit unter der Hälfte gemessener Zeit.
 - *Zu wenig gemessen heißt leer.* Caldera zeigte 3,2 M: gemessen waren
   60 von 465 Sekunden, ausgerechnet das Einsammeln nach dem Boss. Die
   Tabelle zeigt XP/h nur noch, wenn mindestens die Hälfte der
-  Aufenthaltszeit gemessen ist (`zone_table._XP_MIN_COVERAGE`), je
+  Aufenthaltszeit gemessen ist (`zone_texts.MIN_COVERAGE`), je
   Zeile — Zusammenfassung und Stufe für sich. Sonst bleibt die Zelle
   leer, und der Tooltip nennt den gemessenen Anteil. Eine Karte ohne
   beendeten Aufenthalt (sie läuft noch) zeigt ihre Messung. Wirkt
   sofort, auch auf alte Werte; gespeichert wird weiter alles.
 
-**Bewusst NICHT gebaut: Map-Mods.** Peters Einwand, als ich die
+**Damals bewusst nicht gebaut: Map-Mods** (seit 2026-12-28 gibt es sie, §4.59.1
+und §4.97). Peters Einwand, als ich die
 Zuordnung verschwundener Karten-Items vorschlug: "die Maps [bekommen]
 ihre Mods erst oft im Map Device ... ohne Screen-Capture [würde] nichts
 klappen." Die Client.txt nennt keine Mods, die API zeigt das Map Device
@@ -8564,7 +8568,7 @@ Abschnitt nicht als zweite (`_KILL_GRACE_S`).
   kann ein anderer Charakter spielen. Dass die Zeile auch beim Wechsel
   über die Charakterauswahl kommt, ist angenommen, nicht gemessen; ein
   **fallender Zähler** wird zusätzlich übergangen.
-- **Ein Aufenthalt über `_MAX_DWELL_S`** (eine Stunde, wie bei der
+- **Ein Aufenthalt über `MAX_DWELL_S`** (eine Stunde, wie bei der
   Durchschnittszeit): Underground Sea stand sonst mit 11 Kills/min über
   2,8 Stunden da, Primordial Pool mit 14 — Pausen, kein Spiel. Ohne sie
   92 und 76 je Minute.
@@ -8605,7 +8609,7 @@ Der Beobachter beginnt am Dateiende und sah den Eintritt nie.
 `MainWindow._remind_kills_at_start` liest beim Aufsetzen des Beobachters
 den letzten Aufenthalt der Client.txt (dieselbe Quelle wie
 `_seed_running_stay`, FALLSTRICKE #92) und erinnert, wenn er noch offen
-ist, in einer Kampfzone liegt, höchstens `_MAX_DWELL_S` (eine Stunde)
+ist, in einer Kampfzone liegt, höchstens `MAX_DWELL_S` (eine Stunde)
 alt ist und **das Spielfenster existiert**. Die letzte Bedingung ist die
 wichtige: Ohne laufendes Spiel ist der letzte Eintrag nur der Stand vom
 letzten Spielen, und das Programm gongte beim Start nach jedem Abend in
@@ -8760,9 +8764,8 @@ Karten zwischen zwei Ablesungen; die Kills der vorigen fallen weg (§4.59.1).
 
 Aufgehoben wird je Durchgang (Gebiet und Seed) in `map-mods-<Konto>.json`,
 mit der Liga von jetzt: Nach der Season ließe sie sich nicht mehr
-bestimmen (§4.80). Gezeigt wird die jüngste Ablesung im Tooltip der
-Zonen-Tabelle, je Liga und Stufe, und in der CSV. Tests in
-`tests/test_map_mods.py`.
+bestimmen (§4.80). Gezeigt werden sie beim jeweiligen Lauf (§4.97). Tests
+in `tests/test_map_mods.py`.
 
 Bewusst in Kauf genommen (mit Peter besprochen): In einer neuen Map
 klickt man fast sofort zum Laufen, der erste Klick trifft dann „GO >>“
@@ -10960,8 +10963,7 @@ nicht für Ruthless; sonst zeigt „Tier“ ebenfalls die gespielte Stufe,
 damit sich die Spalte überall filtern lässt. Kindzeilen tragen nur
 „Played at“.
 
-Die CSV bekam "Atlas" ganz hinten, ebenso später "Played at" und "Last
-map mods", damit bestehende
+Die CSV bekam "Atlas" ganz hinten, ebenso später "Played at", damit bestehende
 Auswertungen ihre Spalten an derselben Stelle finden; Platzhalter haben
 keine Stufe und damit keine CSV-Zeile.
 
@@ -11683,6 +11685,64 @@ bis 18.405 Dust, mit dem Text sind es 17.040.
   Laden der Fächer, oft bevor die Mod-Daten da sind.
 - **Noch nicht am echten Text geprüft:** Werkbank-Mods, verstärkte Mods
   (Katalysatoren), magische Items.
+
+### 4.97 Der Reiter "Runs": jeder Lauf für sich (`services/map_runs.py`, `ui/map_runs_tab.py`)
+
+Peter, 2026-12-31, zu den Karten-Mods im Tooltip der Zonen-Tabelle: "die sind
+ja für jede gelaufene Map unterschiedlich". Eine Zone hat Dutzende Läufe, der
+Tooltip zeigte die Mods des letzten. Sie stehen jetzt je Lauf in einem zweiten
+Reiter, im Tooltip und in der CSV der Zonen nicht mehr.
+
+**Ein Lauf ist Gebiet, Level und Seed.** An Peters Log (2026-12-31): 1449
+Karten-Eintritte seit April, 521 Läufe, keiner ohne Seed. Ohne Seed gibt es
+keine Zeile, denn eine Rückkehr sähe aus wie eine neue Karte.
+
+| Spalte | Quelle | reicht zurück |
+|---|---|---|
+| Zeit, Dauer, Tode | Client.txt | ganze Datei |
+| Monsters | `/kills` in der Client.txt | 262 der 521 Läufe |
+| XP/h | live, `map_runs.add_experience` | ab der ersten Fassung mit dem Reiter |
+| Boni und Mods | `map-mods-<Konto>.json` (§4.59.1) | ab 2026-12-28 |
+
+- **Alles außer der XP wird jedes Mal neu gerechnet**, nichts dazugezählt.
+  Deshalb darf der laufende Lauf schon dastehen. Gespeichert wird trotzdem in
+  `map-runs-<Konto>.json`, falls jemand die Client.txt löscht. Hat ein Lauf
+  dort mehr Eintritte als im Log, beginnt das Log mitten in ihm, und der
+  gespeicherte gilt.
+- **Dieselben Kill-Abschnitte wie im Katalog** (`zone_catalog._kill_sections`,
+  §4.59.1), nicht noch einmal gerechnet.
+- **XP eines Abschnitts** geht nur an den Lauf, wenn dieselbe Karte darin
+  nicht mit zwei Seeds vorkommt (`_seed_of_section`).
+- **Monsters und XP/h** stehen da, wenn mindestens die Hälfte des Laufs
+  gemessen ist (`MIN_COVERAGE`, wie in §4.56). XP/h rechnet mit der heutigen
+  Strafe, damit die Zahl zum anderen Reiter passt.
+
+**Einrasten auf den Vorrat** (`map_mods.Pool`). Peter: "Der Mod-Fundus der
+Karten ist ja ein riesiger Pool ... Das sollte doch die Erkennung erleichtern."
+RePoE führt die Karten-Mods unter `domain: area`; das Mod-Wissen (§4.53) lädt
+sie ohnehin, ins Repo kommt davon nichts. Gemessen an 28 Karten mit 88
+verschiedenen Zeilen: 71 stehen wortgleich darin. Die verlesenen ("cursed wrrh
+enfeeble", "monster aitack speed") liegen bei 0,927 bis 0,986 Ähnlichkeit und
+mindestens 0,054 vor dem Zweitbesten; danach ist keine Zeile offen und keine
+falsch. Verlangt werden 0,92 und 0,03 Vorsprung, sonst bleibt die Zeile, wie
+sie gelesen wurde.
+
+- Die Zahl kommt nie aus dem Vorrat. Fehlt sie oder steckt ein Buchstabe
+  darin ("1O%"), steht "?" da.
+- Gegen die Spanne des Mods wird sie nicht geprüft: Atlas-Passives verstärken
+  Karten-Mods darüber hinaus.
+- "Area is Corrupted" steht zwischen den Mods, ist aber keiner; die Zeile
+  kommt von Hand dazu.
+- Eingerastet wird beim Anzeigen, gespeichert bleibt das Gelesene.
+
+**Bewusst nicht gebaut: "dieser Mod kostet dich 20 % XP".** In 135
+Covens-Karten kam jeder gefährliche Mod ein- bis fünfmal vor, das trägt keine
+Aussage. Der Filter unter Deaths zeigt, was in den tödlichen Karten stand. Ob
+ein Graph Pack size gegen XP/h lohnt, zeigt sich nach einigen Wochen.
+
+Tests in `tests/test_map_runs.py` und `tests/test_map_mods.py`; 49
+Gegenproben. Zwei hielten zuerst: Der Seed beim Programmstart mitten in einer
+Karte hat jetzt seinen Test, die Sortierung nach Zeit setzt Qt auch von selbst.
 
 ## 5. UI-Konzept (Hauptfenster)
 

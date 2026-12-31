@@ -35,7 +35,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -199,7 +199,7 @@ def is_series_start(area_id: str, level: int = 0) -> bool:
 # 7 Aufenthalte (0,6 %). Die Grenze trifft damit fast nur das, was sie
 # treffen soll; ein echter, sehr langer Lauf faellt zwar aus dem
 # Schnitt, bleibt aber als Besuch gezählt.
-_MAX_DWELL_S = 3600.0
+MAX_DWELL_S = 3600.0
 
 # Karten-Tier aus dem Gebietslevel: Tier 1 ist Level 68, Tier 16 ist 83.
 # Peter, 2026-09-26: "Hier zählt natürlich nur die niedrigmöglichste Tier
@@ -231,7 +231,7 @@ NO_LEVEL = 0
 # bei 13 Ruhezonen). Dort bleibt jeder Eintritt ein Besuch — eine
 # Rückkehr ins Hideout IST ein neuer Aufenthalt, kein Teil des alten.
 # Leer heißt: Die Client.txt nannte keinen.
-_FIXED_SEEDS = frozenset({"", "1"})
+FIXED_SEEDS = frozenset({"", "1"})
 
 
 @dataclass
@@ -273,7 +273,7 @@ class LevelStats:
     ein (§refresh_from_log), und eine Karte, die über zwei Stücke reicht,
     zählte sonst doppelt."""
 
-    visits: int = 0              # Karten (eine je Seed, §_FIXED_SEEDS)
+    visits: int = 0              # Karten (eine je Seed, §FIXED_SEEDS)
     deaths: int = 0
     seconds: float = 0.0
     timed_visits: int = 0        # Besuche, deren Dauer in ``seconds`` steckt
@@ -301,7 +301,7 @@ class LevelStats:
 
     @property
     def average_seconds(self) -> float:
-        """Nur über Aufenthalte mit brauchbarer Dauer (§_MAX_DWELL_S) —
+        """Nur über Aufenthalte mit brauchbarer Dauer (§MAX_DWELL_S) —
         sonst zöge ein einziger Feierabend den Schnitt einer Karte auf
         eine Stunde hoch."""
         return self.seconds / self.timed_visits if self.timed_visits else 0.0
@@ -436,8 +436,6 @@ class ZoneRecord:
     # für eine Atlas-Karte, die in der Liga nie betreten wurde.
     atlas: dict[str, str] = field(default_factory=dict)
     placeholder: bool = False
-    # Ebenso: Liga → abgelesene Karten-Mods, jüngste zuerst (§map_mods).
-    map_mods: dict[str, list] = field(default_factory=dict)
 
     def stats(self, league: str | None) -> LeagueStats:
         """Die Zahlen einer Liga, oder — mit ``None`` — aller zusammen.
@@ -546,11 +544,11 @@ def merge_stays(records: dict[str, ZoneRecord], stays,
         eintrag.name = stay.name or eintrag.name
         seed = getattr(stay, "seed", "")
         stufe.entries += 1
-        if seed in _FIXED_SEEDS or seed != stufe.last_seed:
+        if seed in FIXED_SEEDS or seed != stufe.last_seed:
             stufe.visits += 1
             stufe.last_seed_timed = False
         stufe.last_seed = seed
-        if 0 < stay.seconds <= _MAX_DWELL_S:
+        if 0 < stay.seconds <= MAX_DWELL_S:
             stufe.seconds += stay.seconds
             # Gezählt wird die KARTE mit messbarer Dauer, nicht jeder
             # Eintritt — sonst hieße "Avg. time" wieder Zeit pro Eintritt.
@@ -668,13 +666,15 @@ def _fingerabdruck(records: dict[str, ZoneRecord]) -> str:
 
 
 def refresh_from_log(log_path: Path, account_name: str,
-                     league_of=None, deaths=None) -> dict[str, ZoneRecord]:
+                     league_of=None, deaths=None, stays=None,
+                     readings=None) -> dict[str, ZoneRecord]:
     """Katalog laden, die Client.txt einarbeiten, speichern, zurückgeben.
 
     Die volle Datei wird gelesen, nicht nur der neue Rest: Der Katalog
     soll auch beim ersten Mal vollständig sein, und ``zone_stays``
     braucht für Peters 11-MB-Log unter einer Sekunde. Gespeichert wird
-    nur, wenn sich etwas geändert hat."""
+    nur, wenn sich etwas geändert hat. Wer Aufenthalte und Ablesungen schon
+    hat, gibt sie mit (§map_runs braucht dieselben)."""
     pfad = catalog_path(account_name)
     records = load(pfad)
     kills_bis = _load_kills_until(pfad) if records else ""
@@ -689,12 +689,13 @@ def refresh_from_log(log_path: Path, account_name: str,
     # wurde er nie nachgetragen. Wer die Tabelle mitten in einer Map
     # öffnete, verlor deren Dauer und Tode für immer.
     seit = _newest(records)
-    alle = zone_stays(log_path, datetime.min)
+    alle = zone_stays(log_path, datetime.min) if stays is None else stays
     merge_stays(records, [s for s in alle
                           if s.left is not None
                           and s.entered.isoformat(timespec="seconds") > seit],
                 league_of, deaths)
-    kills_neu = attribute_kills(records, alle, kill_readings(log_path),
+    kills_neu = attribute_kills(records, alle,
+                                kill_readings(log_path) if readings is None else readings,
                                 league_of, kills_bis)
     nachher = _fingerabdruck(records)
     if nachher != vorher or kills_neu != kills_bis:
@@ -723,6 +724,60 @@ def _load_kills_until(path: Path) -> str:
     return wert if isinstance(wert, str) else ""
 
 
+def _kill_sections(kampf: list, readings, since: str = ""):
+    """Je Paar aufeinanderfolgender Ablesungen, das zählen darf: die
+    Ablesung davor, die danach, die Karten dazwischen als
+    ``{(Kennung, Level, Seed): [Sekunden, Aufenthalt]}``, die Monster und
+    ob eine Pause darin liegt. ``kampf`` sind die Aufenthalte ohne
+    Ruhezonen, in Zeitfolge."""
+    beginne = [s.entered for s in kampf]
+    for vorher, nachher in zip(readings, readings[1:]):
+        if nachher.at.isoformat(timespec="seconds") <= since:
+            continue
+        unterschied = nachher.total - vorher.total
+        if vorher.session != nachher.session or unterschied < 0:
+            continue
+        anteile: dict[tuple, list] = {}
+        # Nur die Aufenthalte des Abschnitts: §map_runs geht jedes Mal alle
+        # Ablesungen durch, 1070 mal 4300 an Peters Log.
+        von = max(bisect_right(beginne, vorher.at) - 1, 0)
+        nahe = kampf[von:bisect_left(beginne, nachher.at)]
+        for stay in nahe:
+            bis = stay.left or nachher.at
+            beginn, schluss = max(stay.entered, vorher.at), min(bis, nachher.at)
+            dauer = (schluss - beginn).total_seconds()
+            if dauer <= 0:
+                continue
+            schluessel = (stay.area_id, stay.level, getattr(stay, "seed", ""))
+            anteile.setdefault(schluessel, [0.0, stay])[0] += dauer
+        karten = {k: v for k, v in anteile.items() if v[0] >= _KILL_GRACE_S}
+        # Ein Aufenthalt über ``MAX_DWELL_S`` ist eine Pause, kein Spiel —
+        # dieselbe Regel wie für die Durchschnittszeit. An Peters Log:
+        # Underground Sea mit 11 Kills/min über 2,8 Stunden.
+        pause = any(stay.seconds > MAX_DWELL_S for stay in nahe
+                    if stay.left is not None and stay.left > vorher.at
+                    and (stay.area_id, stay.level, getattr(stay, "seed", "")) in karten)
+        yield vorher, nachher, karten, unterschied, pause
+
+
+def _combat(stays) -> list:
+    return [s for s in stays if s.area_id and not is_rest_area(s.area_id, s.level)]
+
+
+def kills_by_map(stays, readings) -> dict[tuple, tuple[int, float]]:
+    """``(Kennung, Level, Seed)`` → gezählte Monster und die Zeit dazu, aus
+    denselben Abschnitten wie ``attribute_kills`` (§map_runs)."""
+    summen: dict[tuple, tuple[int, float]] = {}
+    for _vorher, _nachher, karten, unterschied, pause in _kill_sections(
+            _combat(stays), readings):
+        if len(karten) != 1 or pause:
+            continue
+        (schluessel, (sekunden, _stay)), = karten.items()
+        kills, bisher = summen.get(schluessel, (0, 0.0))
+        summen[schluessel] = kills + unterschied, bisher + sekunden
+    return summen
+
+
 def attribute_kills(records: dict[str, ZoneRecord], stays, readings,
                     league_of=None, since: str = "") -> str:
     """Die ``/kills``-Ablesungen den Karten zuordnen, zwischen denen sie
@@ -744,29 +799,8 @@ def attribute_kills(records: dict[str, ZoneRecord], stays, readings,
 
     ``since`` ist die zuletzt eingearbeitete Ablesung (ISO): Abschnitte,
     die davor endeten, sind schon gezählt."""
-    letzte = since
-    kampf = [s for s in stays if s.area_id and not is_rest_area(s.area_id, s.level)]
-    for vorher, nachher in zip(readings, readings[1:]):
-        ende = nachher.at.isoformat(timespec="seconds")
-        if ende <= since:
-            continue
-        letzte = max(letzte, ende)
-        if vorher.session != nachher.session:
-            continue
-        unterschied = nachher.total - vorher.total
-        if unterschied < 0:
-            continue
-        anteile: dict[tuple, list] = {}
-        for stay in kampf:
-            bis = stay.left or nachher.at
-            beginn, schluss = max(stay.entered, vorher.at), min(bis, nachher.at)
-            dauer = (schluss - beginn).total_seconds()
-            if dauer <= 0:
-                continue
-            schluessel = (stay.area_id, stay.level, getattr(stay, "seed", ""))
-            eintrag = anteile.setdefault(schluessel, [0.0, stay])
-            eintrag[0] += dauer
-        karten = {k: v for k, v in anteile.items() if v[0] >= _KILL_GRACE_S}
+    for vorher, nachher, karten, unterschied, pause in _kill_sections(
+            _combat(stays), readings, since):
         # Eine einzelne Lab-Kammer nach dem Verlassen der Plaza ist ein Run,
         # keine Karte für sich: "Die einzelnen Kammern ignorieren wir" gilt
         # auch, wenn nur eine im Abschnitt lag — Tod in der ersten Kammer
@@ -783,15 +817,7 @@ def attribute_kills(records: dict[str, ZoneRecord], stays, readings,
             _attribute_series(records, stays, vorher.at, nachher.at, karten,
                               unterschied, league_of)
             continue
-        if len(karten) != 1:
-            continue
-        # Ein Aufenthalt über ``_MAX_DWELL_S`` ist eine Pause, kein Spiel —
-        # dieselbe Regel wie für die Durchschnittszeit. An Peters Log:
-        # Underground Sea mit 11 Kills/min über 2,8 Stunden.
-        if any(stay.seconds > _MAX_DWELL_S for stay in kampf
-               if stay.left is not None and stay.entered < nachher.at
-               and stay.left > vorher.at
-               and (stay.area_id, stay.level, getattr(stay, "seed", "")) in karten):
+        if len(karten) != 1 or pause:
             continue
         (area_id, level, _seed), (sekunden, stay) = next(iter(karten.items()))
         eintrag = records.get(area_id)
@@ -801,7 +827,7 @@ def attribute_kills(records: dict[str, ZoneRecord], stays, readings,
         stufe = eintrag.leagues.setdefault(liga, LeagueStats()).at(level or NO_LEVEL)
         stufe.kills += unterschied
         stufe.kill_seconds += sekunden
-    return letzte
+    return max([since, *(r.at.isoformat(timespec="seconds") for r in readings[1:])])
 
 
 def _attribute_series(records: dict[str, ZoneRecord], stays, beginn: datetime,
@@ -824,7 +850,7 @@ def _attribute_series(records: dict[str, ZoneRecord], stays, beginn: datetime,
     arten = {series_of(area_id, level) for area_id, level, _seed in karten}
     if len(arten) != 1 or None in arten:
         return
-    if any(stay.seconds > _MAX_DWELL_S for stay in stays
+    if any(stay.seconds > MAX_DWELL_S for stay in stays
            if stay.left is not None and stay.entered < ende and stay.left > beginn
            and (stay.area_id, stay.level, getattr(stay, "seed", "")) in karten):
         return

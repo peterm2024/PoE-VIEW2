@@ -353,8 +353,13 @@ class Knowledge:
 
     def __init__(self, ladders: dict[tuple[str, str], list[TierStep]],
                  extra: dict[str, list[TierStep]] | None = None,
-                 affixes: Affixes | None = None) -> None:
+                 affixes: Affixes | None = None,
+                 map_mods: tuple[str, ...] = ()) -> None:
         self._ladders = ladders
+        # Alle Mods, die eine Karte haben kann, eine Zeile je Eintrag, mit
+        # Spannen statt Werten ("(20-50)% larger"): Daran rastet die
+        # Texterkennung ein (§map_mods.Pool).
+        self.map_mods = map_mods
         # Alle Affixe mit ihrer Mindeststufe (§4.83), hier mitgebaut, weil
         # dieselben 23 MB sonst zweimal gelesen würden.
         self.affixes = affixes
@@ -536,7 +541,11 @@ def build() -> Knowledge | None:
 
     return Knowledge({schluessel: _tidy(steps) for schluessel, steps in ladders.items()},
                      {identitaet: _tidy(steps) for identitaet, steps in extra.items()},
-                     Affixes(mods, base_items, _load_bench()))
+                     Affixes(mods, base_items, _load_bench()),
+                     tuple(sorted({zeile.strip() for mod in mods.values()
+                                   if mod.get("domain") == "area"
+                                   for zeile in strip_links(mod.get("text") or "").splitlines()
+                                   if zeile.strip()})))
 
 
 # Nur als Bezugswert (``Knowledge.best_value``), nie als Tier-Leiter:

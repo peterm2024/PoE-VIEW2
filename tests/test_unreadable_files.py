@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from poe_view.services import (
-    mod_collection, mod_knowledge, passive_tree, price_cache, tree_history, xp_history,
+    map_mods, map_runs, mod_collection, mod_knowledge, passive_tree, price_cache, tree_history, xp_history,
 )
 
 KAPUTT = {
@@ -26,6 +26,8 @@ def test_an_unreadable_file_reads_as_empty(tmp_path, inhalt) -> None:
     assert mod_collection.load(datei).counts_by_kind() == {}
     assert not mod_collection._count_in_file(datei)
     assert tree_history.load(datei) == {}
+    # ``None``: da, aber unlesbar — dann überschreibt sie niemand.
+    assert map_runs.load(datei) is None and map_mods.load(datei) is None
     assert xp_history.load(datei, span_s=60, **_UHR) == {}
     assert xp_history.load_outages(datei, span_s=60, **_UHR) == []
     assert xp_history.load_last_seen(datei, max_age_s=60, now_wall=0.0) == {}

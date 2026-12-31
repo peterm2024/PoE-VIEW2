@@ -24,7 +24,7 @@ import re
 from PySide6.QtCore import QEvent, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import (QCompleter, QFrame, QHBoxLayout, QHeaderView,
-                               QLabel, QLineEdit, QPushButton, QWidget)
+                               QLabel, QLineEdit, QPushButton, QTreeView, QWidget)
 
 from poe_view.ui.theme import FILTER_BAR_COLORS
 
@@ -352,3 +352,32 @@ class FilterHeader(QHeaderView):
             event.ignore()
             return
         super().mouseDoubleClickEvent(event)
+
+
+def table_state(kopf: FilterHeader, spalten: tuple[str, ...]) -> dict:
+    """Filter und Sortierung zum Merken. Spalten über ihren NAMEN, nicht die
+    Nummer: Kommt eine dazu, landete ein Filter sonst in der falschen."""
+    sortiert = kopf.sortIndicatorSection()
+    ab = kopf.sortIndicatorOrder() == Qt.SortOrder.DescendingOrder
+    return {
+        "filters": {name: text for c, name in enumerate(spalten)
+                    if (text := kopf.filter_text(c))},
+        "sort": ([spalten[sortiert], "desc" if ab else "asc"]
+                 if 0 <= sortiert < len(spalten) else None),
+    }
+
+
+def apply_table_state(ansicht: QTreeView, kopf: FilterHeader, spalten: tuple[str, ...],
+                      state: dict) -> None:
+    """Gegenstück zu ``table_state``; Unsinn aus der Einstellungsdatei fällt
+    auf die Voreinstellung zurück."""
+    filter_ = state.get("filters")
+    if isinstance(filter_, dict):
+        for name, text in filter_.items():
+            if name in spalten and isinstance(text, str):
+                kopf.set_filter_text(spalten.index(name), text)
+    sortierung = state.get("sort")
+    if isinstance(sortierung, list) and len(sortierung) == 2 and sortierung[0] in spalten:
+        ansicht.sortByColumn(spalten.index(sortierung[0]),
+                             Qt.SortOrder.DescendingOrder if sortierung[1] == "desc"
+                             else Qt.SortOrder.AscendingOrder)

@@ -6,6 +6,23 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Neu
+
+- **Zonen: Reiter "Runs"** (Peter: "die sind ja für jede gelaufene Map
+  unterschiedlich"). Eine Zeile je gelaufener Karte mit Dauer, Toden, Monstern
+  und XP/h, dazu Quantity, Rarity, Pack size und Atlas drops als Spalten und
+  die übrigen Mods zum Filtern. Dauer, Tode und Monster reichen so weit zurück
+  wie die Client.txt, XP/h zählt ab jetzt.
+
+- **Karten-Mods ohne Lesefehler** (Peter: "Der Mod-Fundus der Karten ist ja ein
+  riesiger Pool"). Verlesene Zeilen rasten auf den echten Mod ein, auch die
+  schon gespeicherten.
+
+### Geändert
+
+- Die Karten-Mods stehen nicht mehr im Tooltip und in der CSV der Zonen,
+  sondern im Reiter "Runs", der seine eigene CSV hat.
+
 ## [0.37.0] - 2026-12-31
 
 ### Neu

@@ -18,8 +18,9 @@ from poe_view.services.zone_catalog import (MAP, REST, SIDE_AREA, STORY,
                                             LeagueStats, LevelStats,
                                             ZoneRecord)
 from poe_view.ui.zone_table import (COLUMNS, NUMERIC_SORT_ROLE, ZoneFilterProxy,
-                                    ZoneTableDialog, ZoneTreeModel, _dauer_text,
+                                    ZoneTableDialog, ZoneTreeModel,
                                     _league_choices, export_zones)
+from poe_view.ui.zone_texts import duration_text
 
 # Über den Spaltennamen, nicht als feste Zahl: Mit der Atlas-Spalte
 # (2026-12-23) rückten alle dahinter um eins.
@@ -365,10 +366,12 @@ def test_a_zone_without_deaths_leaves_the_column_empty(qapp) -> None:
 
 
 def test_the_duration_text_switches_to_minutes() -> None:
-    assert _dauer_text(0) == ""
-    assert _dauer_text(42) == "42 s"
-    assert _dauer_text(60) == "1:00"
-    assert _dauer_text(430) == "7:10"
+    assert duration_text(0) == ""
+    assert duration_text(42) == "42 s"
+    assert duration_text(60) == "1:00"
+    assert duration_text(430) == "7:10"
+    assert duration_text(119.6) == "2:00"
+    assert duration_text(59.7) == "1:00"
 
 
 def test_side_areas_are_their_own_group_in_the_filter(qapp) -> None:

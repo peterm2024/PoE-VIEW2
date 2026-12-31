@@ -343,7 +343,7 @@ def test_the_csv_keeps_its_old_columns_in_place(tmp_path) -> None:
     export_zones(str(ziel), _tabelle(), league=COVENS)
     with open(ziel, encoding="utf-8-sig", newline="") as datei:
         zeilen = list(csv.reader(datei, delimiter=";"))
-    assert zeilen[0][-3:] == ["Atlas", "Played at", "Last map mods"]
-    stand = {z[2]: z[-3] for z in zeilen[1:]}
+    assert zeilen[0][-2:] == ["Atlas", "Played at"]
+    stand = {z[2]: z[-2] for z in zeilen[1:]}
     # Platzhalter haben keine Stufe und damit keine CSV-Zeile.
     assert stand == {"Academy": "done", "Colonnade": "open", "Backstreet Hideout": ""}

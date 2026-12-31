@@ -26,10 +26,11 @@ Nur der englische Client. Regeln fürs Bildschirmlesen: §text_recognition.
 
 from __future__ import annotations
 
+import difflib
+import functools
 import json
 import logging
 import re
-from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -39,9 +40,7 @@ from PySide6.QtGui import QImage
 
 from poe_view.services import account_files
 from poe_view.services.atomic_json import write_json
-from poe_view.services.league_log import UNKNOWN
 from poe_view.services.text_recognition import Recognizer, Word, recognize, scaled
-from poe_view.services.zone_catalog import ZoneRecord
 
 log = logging.getLogger(__name__)
 
@@ -183,23 +182,96 @@ def remember(datei: Path, neu: Reading) -> bool:
     return True
 
 
-def annotate(records: list[ZoneRecord], readings: list[Reading],
-             league_of: Callable[[datetime], str] | None = None) -> None:
-    """Jeder Zone ihre Ablesungen geben, je Liga, jüngste zuerst. War die
-    Liga beim Lesen unbekannt, weiß ``league_of`` sie inzwischen vielleicht."""
-    je_zone: dict[str, dict[str, list[Reading]]] = {}
-    for r in sorted(readings, key=lambda r: r.at, reverse=True):
-        liga = r.league
-        if liga in ("", UNKNOWN) and league_of is not None:
-            liga = league_of(datetime.fromisoformat(r.at)) or UNKNOWN
-        je_zone.setdefault(r.area_id, {}).setdefault(liga or UNKNOWN, []).append(r)
-    for record in records:
-        record.map_mods = je_zone.get(record.area_id, {})
+# --- Einrasten auf die Mods, die es gibt -------------------------------------- #
+
+# Peter, 2026-12-31: "Der Mod-Fundus der Karten ist ja ein riesiger Pool ...
+# Das sollte doch die Erkennung erleichtern." Von 88 verschiedenen Zeilen aus
+# 28 Karten standen 71 genau so im Vorrat (787 Zeilen aus RePoE). Die
+# verlesenen lagen bei 0,927 bis 0,986 Ähnlichkeit und mindestens 0,054 vor
+# dem Zweitbesten; zwei verschiedene Mods kommen sich bis 0,919 nah
+# (Solaris/Lunaris fanatics).
+_AEHNLICH = 0.92
+_VORSPRUNG = 0.03
+
+# Steht auf der Karte zwischen den Mods, ist aber keiner.
+_KEIN_MOD = ("Area is Corrupted",)
+
+_SPANNE = re.compile(r"\([-+]?[\d.]+[-–][-+]?[\d.]+\)|\d+(?:\.\d+)?")
+_ZAHL = re.compile(r"\d+(?:\.\d+)?")
+# Ein Wort mit Ziffern, das nicht nur eine Zahl ist ("1O%"): verlesen.
+_SAUBER = re.compile(r"[-+]?\d+(?:\.\d+)?%?,?")
 
 
-def latest(record: ZoneRecord, league: str | None, level: int | None = None) -> Reading | None:
-    """Die jüngste Ablesung dieser Zone — ``league=None``: aller Ligen,
-    ``level=None``: aller Stufen."""
-    passend = [r for liga, liste in record.map_mods.items() for r in liste
-               if league in (None, liga) and level in (None, r.level)]
-    return max(passend, key=lambda r: r.at, default=None)
+def _schluessel(zeile: str) -> str:
+    return " ".join(_SPANNE.sub("#", zeile).replace("+", "").lower().split())
+
+
+class Pool:
+    """Die Zeilen, die auf einer Karte stehen können. ``snap`` macht aus
+    "Players are cursed wrrh enfeeble" wieder den echten Mod; die Zahl bleibt
+    die gelesene, und eine nicht sicher gelesene wird "?". Was der Vorrat
+    nicht oder nicht eindeutig kennt, bleibt, wie es gelesen wurde."""
+
+    def __init__(self, texte: tuple[str, ...] = ()) -> None:
+        self._vorlagen = {_schluessel(t): _SPANNE.sub("#", t) for t in texte}
+        if self._vorlagen:
+            self._vorlagen |= {_schluessel(t): t for t in _KEIN_MOD}
+        self._fertig: dict[str, str] = {}
+
+    def snap(self, zeile: str) -> str:
+        if zeile not in self._fertig:
+            vorlage = self._vorlage(_schluessel(zeile))
+            self._fertig[zeile] = zeile if vorlage is None else _fill(vorlage, zeile)
+        return self._fertig[zeile]
+
+    def _vorlage(self, schluessel: str) -> str | None:
+        genau = self._vorlagen.get(schluessel)
+        if genau is not None:
+            return genau
+        nah = difflib.get_close_matches(schluessel, self._vorlagen, n=2, cutoff=_AEHNLICH)
+        if not nah:
+            return None
+        werte = [difflib.SequenceMatcher(None, k, schluessel).ratio() for k in nah]
+        if len(nah) > 1 and werte[0] - werte[1] < _VORSPRUNG:
+            return None
+        return self._vorlagen[nah[0]]
+
+
+@functools.lru_cache(maxsize=2)
+def pool(texte: tuple[str, ...]) -> Pool:
+    """Ein Vorrat je Stand des Mod-Wissens (§mod_knowledge.Knowledge)."""
+    return Pool(texte)
+
+
+def _fill(vorlage: str, zeile: str) -> str:
+    zahlen = _ZAHL.findall(zeile)
+    if (len(zahlen) != vorlage.count("#")
+            or any(not _SAUBER.fullmatch(w) for w in zeile.split() if re.search(r"\d", w))):
+        return vorlage.replace("#", "?")
+    werte = iter(zahlen)
+    return re.sub("#", lambda _m: next(werte), vorlage)
+
+
+# --- Was die Karte bringt ------------------------------------------------------- #
+
+BONUS = ("Quantity", "Rarity", "Pack size", "Atlas drops")
+_BONUS = tuple(re.compile(rf"(?:([\d.]+|\?)% )?increased {text}", re.IGNORECASE) for text in (
+    "quantity of items found in this area", "rarity of items found in this area",
+    "pack size", "atlas drops in this area"))
+
+
+def split(mods: list[str]) -> tuple[list[float | None], list[str]]:
+    """Die vier Boni in der Folge von ``BONUS`` (``None``: nicht dabei oder
+    ohne lesbare Zahl) und die übrigen Mods."""
+    boni: list[float | None] = [None] * len(_BONUS)
+    rest = []
+    for mod in mods:
+        for i, muster in enumerate(_BONUS):
+            treffer = muster.fullmatch(mod)
+            if treffer:
+                zahl = treffer.group(1)
+                boni[i] = float(zahl) if zahl and zahl != "?" else None
+                break
+        else:
+            rest.append(mod)
+    return boni, rest

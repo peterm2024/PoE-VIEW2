@@ -468,7 +468,7 @@ def test_fixed_or_missing_seeds_count_every_entry(seed) -> None:
 
 def test_a_map_counts_as_timed_once_even_if_only_a_later_entry_was_measurable() -> None:
     """Der erste Eintritt ist zu lang (Feierabend in der offenen Instanz,
-    §_MAX_DWELL_S), der zweite gemessen: eine Karte mit Dauer, nicht
+    §MAX_DWELL_S), der zweite gemessen: eine Karte mit Dauer, nicht
     null und nicht zwei."""
     records: dict[str, zk.ZoneRecord] = {}
     zk.merge_stays(records, [stay("MapWorldsPort", "Port", 70, 0, seed="9", minutes=120),

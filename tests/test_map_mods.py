@@ -7,22 +7,17 @@ Bild (2560×1440), gelesen mit der Texterkennung von Windows.
 
 from __future__ import annotations
 
-import csv
 import json
-from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import QRect, Qt
+from PySide6.QtCore import QRect
 from PySide6.QtGui import QImage
 
-from poe_view.services import map_mods, zone_catalog
-from poe_view.services.league_log import UNKNOWN
+from poe_view.services import map_mods, mod_knowledge, zone_catalog
 from poe_view.services.map_mods import Reading
 from poe_view.services.text_recognition import Word
-from poe_view.services.zone_catalog import MAP, LeagueStats, LevelStats, ZoneRecord
 from poe_view.ui import main_window
-from poe_view.ui.zone_table import ZoneTreeModel, export_zones
 
 BREITE = 1008
 COVENS = "Covens"
@@ -145,50 +140,64 @@ def test_one_broken_entry_costs_only_itself(tmp_path) -> None:
     assert [r.zone for r in map_mods.load(datei)] == ["Port"]
 
 
-# --- Zonen-Tabelle ---------------------------------------------------------------- #
+# --- Einrasten auf die echten Mods (§map_mods.Pool) ------------------------------- #
 
-def _port() -> ZoneRecord:
-    return ZoneRecord("MapWorldsPort", "Port", MAP, {
-        COVENS: LeagueStats(by_level={82: LevelStats(visits=1, seconds=60.0),
-                                      83: LevelStats(visits=1, seconds=60.0)}),
-        "Allflame": LeagueStats(by_level={70: LevelStats(visits=1, seconds=60.0)})})
-
-
-def test_the_tooltip_shows_the_latest_mods_per_league_and_level() -> None:
-    port = _port()
-    map_mods.annotate([port], [
-        _lesung(mods=("Monsters are hexproof",)),
-        _lesung(at="2026-12-27T10:00:00", seed="5", level=82, mods=("Monsters poison on hit",))])
-    model = ZoneTreeModel([port], league=COVENS)
-    eltern = model.index(0, 0)
-
-    def tipp(index) -> str:
-        return model.data(index, Qt.ItemDataRole.ToolTipRole) or ""
-
-    assert "Map mods on 2026-12-28 13:10, level 83:\n  Monsters are hexproof" in tipp(eltern)
-    assert "poison" not in tipp(eltern)
-    assert "Monsters poison on hit" in tipp(model.index(0, 0, eltern))      # Level 82
-    assert "hexproof" in tipp(model.index(1, 0, eltern))                    # Level 83
-    model.set_league("Allflame")
-    assert "Map mods" not in tipp(model.index(0, 0))
+ECHT = ("(20-30)% increased Pack size", "(10-20)% increased Rarity of Items found in this Area",
+        "Players are Cursed with Enfeeble", "Area is inhabited by Solaris fanatics",
+        "Area is inhabited by Lunaris fanatics", "+(20-30)% Monster Chaos Resistance",
+        "Monsters' skills Chain 2 additional times",
+        "Players have -(12-9)% to all maximum Resistances")
 
 
-def test_an_unknown_league_is_looked_up_again() -> None:
-    port = _port()
-    map_mods.annotate([port], [_lesung(liga=""), _lesung(seed="6", liga=UNKNOWN)],
-                      lambda zeit: COVENS if zeit == datetime(2026, 12, 28, 13, 10, 50) else "")
-    assert len(port.map_mods[COVENS]) == 2
+@pytest.mark.parametrize("gelesen, echt", [
+    ("Players are cursed wrrh enfeeble", "Players are Cursed with Enfeeble"),
+    ("Area ts corrupted", "Area is Corrupted"),
+    ("+25% monster chaos resistance", "+25% Monster Chaos Resistance"),
+    ("Monsters' skills chain 3 additional times", "Monsters' skills Chain 3 additional times"),
+    ("Players have -9% to all maximum resistances",
+     "Players have -9% to all maximum Resistances"),
+    ("Area ts inhabited by solaris fanatics", "Area is inhabited by Solaris fanatics"),
+    # Die Zahl fehlt oder ist verlesen: lieber "?" als eine falsche.
+    ("Increased pack size", "?% increased Pack size"),
+    ("1O% increased pack size", "?% increased Pack size"),
+    # Zu weit weg, oder zwischen zweien nicht zu entscheiden: wie gelesen.
+    ("Players are cursed with despair", "Players are cursed with despair"),
+    ("Area is inhabited by s8naris fanatics", "Area is inhabited by s8naris fanatics"),
+])
+def test_a_read_line_snaps_to_a_mod_that_exists(gelesen, echt) -> None:
+    """Peter, 2026-12-31: "Der Mod-Fundus der Karten ist ja ein riesiger
+    Pool ... Das sollte doch die Erkennung erleichtern."
+    """
+    assert map_mods.Pool(ECHT).snap(gelesen) == echt
 
 
-def test_the_csv_carries_the_mods_of_each_level(tmp_path) -> None:
-    port = _port()
-    map_mods.annotate([port], [_lesung()])
-    ziel = tmp_path / "zonen.csv"
-    export_zones(str(ziel), [port], COVENS)
-    with open(ziel, encoding="utf-8-sig", newline="") as datei:
-        zeilen = {z["Monster level"]: z["Last map mods"]
-                  for z in csv.DictReader(datei, delimiter=";")}
-    assert zeilen == {"82": "", "83": "A | B"}
+def test_close_mods_need_a_clear_lead() -> None:
+    vorrat = map_mods.Pool(("Area is inhabited by Goatmen 1", "Area is inhabited by Goatmen a"))
+    assert vorrat.snap("Area is inhabited by goatmen b") == "Area is inhabited by goatmen b"
+
+
+def test_without_mod_knowledge_the_lines_stay_as_read() -> None:
+    assert map_mods.Pool().snap("Area ts corrupted") == "Area ts corrupted"
+
+
+def test_the_pool_comes_with_the_mod_knowledge(monkeypatch) -> None:
+    """Nur Karten-Mods, eine Zeile je Eintrag, ohne Links."""
+    monkeypatch.setattr(mod_knowledge, "_load_raw", lambda: ({
+        "a": {"domain": "area", "text": "Monsters [Poison|Poison] on Hit\n(5-9)% more Life"},
+        "b": {"domain": "area", "text": None},
+        "c": {"domain": "item", "generation_type": "prefix", "text": "+(5-9) to Strength"},
+    }, [], {}))
+    assert mod_knowledge.build().map_mods == ("(5-9)% more Life", "Monsters Poison on Hit")
+
+
+def test_the_four_bonuses_are_split_from_the_rest() -> None:
+    boni, rest = map_mods.split([
+        "19% increased Pack size", "Area is Corrupted",
+        "22% increased Quantity of Items found in this Area",
+        "?% increased Atlas Drops in this Area", "30% increased Magic Monsters"])
+    assert dict(zip(map_mods.BONUS, boni)) == {
+        "Quantity": 22, "Rarity": None, "Pack size": 19, "Atlas drops": None}
+    assert rest == ["Area is Corrupted", "30% increased Magic Monsters"]
 
 
 # --- Der Klick --------------------------------------------------------------------- #

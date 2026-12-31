@@ -36,7 +36,6 @@ zeigt, was sie hat.
 from __future__ import annotations
 
 import csv
-import textwrap
 from collections.abc import Callable
 from pathlib import Path
 
@@ -44,37 +43,25 @@ from PySide6.QtCore import (QAbstractItemModel, QByteArray, QModelIndex,
                             QSortFilterProxyModel, Qt)
 from PySide6.QtGui import QBrush, QColor, QGuiApplication, QPalette
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFileDialog, QHBoxLayout,
-                               QHeaderView, QLabel, QLineEdit, QMenu,
-                               QMessageBox, QPushButton, QTreeView,
+                               QHeaderView, QLabel, QLineEdit, QMenu, QStackedWidget,
+                               QMessageBox, QPushButton, QTabWidget, QTreeView,
                                QVBoxLayout, QWidget)
 
-from poe_view.services import atlas, map_mods
+from poe_view.services import atlas
 from poe_view.services.csv_export import sanitize_filename
+from poe_view.services.map_runs import MapRun
 from poe_view.ui.column_filter import (PLACEHOLDER, FilterBar, FilterHeader,
-                                       expression_matches)
+                                       apply_table_state, expression_matches, table_state)
+from poe_view.ui.map_runs_tab import MapRunsTab
 from poe_view.services.experience import experience_multiplier
 from poe_view.services.league_log import UNKNOWN
 from poe_view.ui.taskbar import show_in_taskbar
 from poe_view.ui.theme import DASH_BAD, DASH_OK, DASH_WARN, blend
+from poe_view.ui.zone_texts import (MIN_COVERAGE, NUMERIC_SORT_ROLE, duration_text,
+                                    tooltip_text, xp_text)
 from poe_view.services.zone_catalog import (CATEGORIES, DELVE, LABYRINTH, NO_LEVEL, REST,
                                             TIER_CATEGORIES, ZoneRecord,
                                             map_tier_from_level)
-
-
-# Zeichen je Tooltip-Zeile: Reinen Text bricht Qt nicht selbst um, und die
-# Einzellevel der Azurite Mine ergäben eine Zeile von rund 140 Zeichen.
-_TOOLTIP_BREITE = 90
-
-
-def _dauer_text(sekunden: float) -> str:
-    """"7:12" oder "42 s" — Minuten:Sekunden, solange es Minuten gibt.
-    Leer bei 0: Eine Zone, die nur einmal betreten und nie verlassen
-    wurde, hat keine gemessene Dauer, und "0:00" wäre eine Behauptung."""
-    if sekunden <= 0:
-        return ""
-    if sekunden < 60:
-        return f"{round(sekunden)} s"
-    return f"{int(sekunden // 60)}:{round(sekunden % 60):02d}"
 
 
 def _league_choices(records: list[ZoneRecord]) -> list[str]:
@@ -191,20 +178,13 @@ def _xp_now(by_level: dict, character_level: int) -> tuple[float, float]:
     return (xp * 3600 / sekunden if sekunden else 0.0), sekunden
 
 
-# Unter diesem Anteil gemessener Zeit bleibt XP/h leer (Peter, 2026-12-23,
-# "ja bitte"). Anlass Caldera in Covens: 60 von 465 Sekunden gemessen —
-# ausgerechnet das Einsammeln nach dem Boss —, angezeigt 3,2 M statt rund
-# 90. Am 2026-12-23 lagen 7 von 57 Covens-Karten mit Messung darunter.
-_XP_MIN_COVERAGE = 0.5
-
-
 def _xp_shown(by_level: dict, character_level: int,
               aufenthalt: float) -> tuple[float, float]:
     """Wie ``_xp_now``, aber (0, 0), solange weniger als die Hälfte der
     Aufenthaltszeit gemessen ist. Ohne beendeten Aufenthalt (die Karte
     läuft noch, ``aufenthalt`` 0) gilt die Messung."""
     rate, sekunden = _xp_now(by_level, character_level)
-    if aufenthalt > 0 and sekunden < _XP_MIN_COVERAGE * aufenthalt:
+    if aufenthalt > 0 and sekunden < MIN_COVERAGE * aufenthalt:
         return 0.0, 0.0
     return rate, sekunden
 
@@ -212,17 +192,11 @@ def _xp_shown(by_level: dict, character_level: int,
 def xp_per_hour_text(zahlen, character_level: int) -> str:
     """"12.3 M" wie in der Spalte XP/h — für Tooltips anderswo (Atlas,
     §4.80); leer, solange zu wenig gemessen ist."""
-    return _xp_text(*_xp_shown(zahlen.by_level, character_level, zahlen.seconds))
+    return xp_text(*_xp_shown(zahlen.by_level, character_level, zahlen.seconds))
 
 
 def _share_text(anteil: float | None) -> str:
     return "" if anteil is None else "100%" if anteil >= 0.9995 else f"{anteil:.1%}"
-
-
-def _xp_text(rate: float, sekunden: float) -> str:
-    if not sekunden:
-        return ""
-    return f"{rate / 1e6:.1f} M" if rate >= 1e5 else f"{rate / 1e3:.0f} k"
 
 
 def _monster_text(zahlen) -> str:
@@ -250,15 +224,10 @@ def _monster_tooltip(zahlen, category: str = "") -> str | None:
                      "counted with one /kills before and one after.")
     if zahlen.kill_seconds:
         teile.append(f"{zahlen.kills_per_minute:.1f} kills per minute, measured over "
-                     f"{_dauer_text(zahlen.kill_seconds) or '0 s'} ({zahlen.kills} kills)."
+                     f"{duration_text(zahlen.kill_seconds) or '0 s'} ({zahlen.kills} kills)."
                      + ("" if zahlen.runs else
                         "\nPer visit = this pace × the average time per visit."))
     return "\n".join(teile) or None
-
-# Sortierrolle wie in der Item-Tabelle: "70–77" ist als Text sinnlos
-# sortierbar, als Zahl (höchster gesehener Level) nicht.
-NUMERIC_SORT_ROLE = Qt.ItemDataRole.UserRole + 1
-
 
 # Die gedimmten Atlas-Zeilen: Schrift zu 40 % Richtung Grund gemischt.
 # Nicht ``theme.dimmed_text`` (50 %): Nativ gemessen (2026-12-23, dunkles
@@ -452,9 +421,9 @@ class ZoneTreeModel(QAbstractItemModel):
                     str(zahlen.visits), str(zahlen.entries),
                     str(zahlen.deaths) if zahlen.deaths else "",
                     _monster_text(zahlen),
-                    _xp_text(*_xp_shown(zahlen.by_level, self._character_level,
+                    xp_text(*_xp_shown(zahlen.by_level, self._character_level,
                                         zahlen.seconds)),
-                    _dauer_text(zahlen.average_seconds),
+                    duration_text(zahlen.average_seconds),
                     zahlen.last_seen.replace("T", " "),
                     record.area_id)[col]
         if role == NUMERIC_SORT_ROLE:
@@ -527,16 +496,8 @@ class ZoneTreeModel(QAbstractItemModel):
             return self._atlas_tooltip(record)
         return None
 
-    def _mods_tooltip(self, record: ZoneRecord, level: int | None) -> str | None:
-        """Die Mods des letzten abgelesenen Durchgangs (§map_mods)."""
-        letzte = map_mods.latest(record, self._league, level)
-        if letzte is None:
-            return None
-        return (f"Map mods on {letzte.at[:16].replace('T', ' ')}, level {letzte.level}:\n"
-                + "\n".join(f"  {mod}" for mod in letzte.mods))
-
     def _row_tooltip(self, record: ZoneRecord, zahlen, by_level: dict,
-                     level_teil: str | None, level: int | None = None) -> str | None:
+                     level_teil: str | None) -> str | None:
         """Derselbe Tooltip über jeder Spalte: Level, XP, Monster und Zeit,
         je ein Absatz, Unbekanntes fehlt. Anfangs hatte jede dieser Spalten
         ihren eigenen, die übrigen keinen — Peter wusste gar nicht, dass es
@@ -545,12 +506,9 @@ class ZoneTreeModel(QAbstractItemModel):
                  self._xp_tooltip(by_level, zahlen.seconds),
                  _monster_tooltip(zahlen, record.category),
                  (f"{zahlen.visits} visits ({zahlen.entries} entries), "
-                  f"{_dauer_text(zahlen.seconds) or '0 s'} in total"
-                  if zahlen.seconds else None),
-                 self._mods_tooltip(record, level)]
-        zeilen = "\n\n".join(t for t in teile if t).split("\n")
-        return "\n".join(textwrap.fill(z, _TOOLTIP_BREITE, subsequent_indent="    ")
-                         for z in zeilen) or None
+                  f"{duration_text(zahlen.seconds) or '0 s'} in total"
+                  if zahlen.seconds else None)]
+        return tooltip_text(teile)
 
     def _best_level(self, record: ZoneRecord) -> int:
         """Die Stufe einer zugeklappten Zone, auf der am meisten ankommt —
@@ -585,14 +543,14 @@ class ZoneTreeModel(QAbstractItemModel):
             return None
         if not _xp_shown(by_level, self._character_level, aufenthalt)[1]:
             return (f"XP measured over only {sekunden / aufenthalt:.0%} of the time here "
-                    f"({_dauer_text(sekunden) or '0 s'} of {_dauer_text(aufenthalt)}) — "
+                    f"({duration_text(sekunden) or '0 s'} of {duration_text(aufenthalt)}) — "
                     f"too little for a rate, so XP/h stays empty.")
         basis = sum(w.xp_base for lv, w in by_level.items() if lv != NO_LEVEL) * 3600 / sekunden
         wer = (f"at character level {self._character_level}"
                if self._character_level else "without a character level, so no penalty")
         return (f"{rate / 1e6:.2f} M XP per hour {wer}.\n"
                 f"Measured before the penalty: {basis / 1e6:.2f} M per hour "
-                f"over {_dauer_text(sekunden) or '0 s'}.")
+                f"over {duration_text(sekunden) or '0 s'}.")
 
     def _child_data(self, record: ZoneRecord, level: int, col: int, role):
         """Eine Kindzeile: dieselben Spalten, aber nur die Zahlen DIESER
@@ -611,9 +569,9 @@ class ZoneTreeModel(QAbstractItemModel):
                     str(zahlen.visits), str(zahlen.entries),
                     str(zahlen.deaths) if zahlen.deaths else "",
                     _monster_text(zahlen),
-                    _xp_text(*_xp_shown({level: zahlen}, self._character_level,
+                    xp_text(*_xp_shown({level: zahlen}, self._character_level,
                                         zahlen.seconds)),
-                    _dauer_text(zahlen.average_seconds),
+                    duration_text(zahlen.average_seconds),
                     zahlen.last_seen.replace("T", " "), "")[col]
         if role == NUMERIC_SORT_ROLE:
             if col == _TIER_COL:
@@ -642,7 +600,7 @@ class ZoneTreeModel(QAbstractItemModel):
             return level
         if role == Qt.ItemDataRole.ToolTipRole:
             return self._row_tooltip(record, zahlen, {level: zahlen},
-                                     self._yield_text(record, level), level)
+                                     self._yield_text(record, level))
         if role == Qt.ItemDataRole.BackgroundRole and col == _LEVEL_COL:
             return self._shade(record, level)
         return None
@@ -825,7 +783,7 @@ def export_zones(path: str, records: list[ZoneRecord],
                             "XP seconds", "Runs counted", "Kills per run",
                             # Hinten angehängt, damit bestehende Auswertungen
                             # ihre Spalten an derselben Stelle finden.
-                            "Atlas", "Played at", "Last map mods"])
+                            "Atlas", "Played at"])
         for record in records:
             namen = [league] if league is not None else sorted(record.leagues)
             for name in namen:
@@ -835,7 +793,6 @@ def export_zones(path: str, records: list[ZoneRecord],
                                 if record.category in TIER_CATEGORIES else None)
                     tier = (atlas.tier_of(record.name, name)
                             if name in record.atlas else None) or gespielt
-                    mods = map_mods.latest(record, name, level)
                     schreiber.writerow([
                         name, record.category, record.name, record.area_id,
                         tier or "", level if level != NO_LEVEL else "",
@@ -852,7 +809,6 @@ def export_zones(path: str, records: list[ZoneRecord],
                         w.runs or "",
                         round(w.run_kills / w.runs) if w.runs else "",
                         record.atlas.get(name, ""), gespielt or "",
-                        " | ".join(mods.mods) if mods else "",
                     ])
 
 
@@ -860,7 +816,8 @@ class ZoneTableDialog(QDialog):
     def __init__(self, records: list[ZoneRecord], parent: QWidget | None = None,
                  character_level: int = 0, account_name: str = "",
                  league: str | None = None,
-                 reload: Callable[[], list[ZoneRecord] | None] | None = None) -> None:
+                 reload: Callable[[], list[ZoneRecord] | None] | None = None,
+                 runs: Callable[[], list[tuple[MapRun, list[str]]]] | None = None) -> None:
         """``league`` ist die Vorauswahl — die zuletzt gespielte Liga,
         denn wer die Tabelle öffnet, meint den Atlas, auf dem er gerade
         steht (Peter, 2026-09-26: "die Zonen hier [hängen] auch von der
@@ -871,7 +828,10 @@ class ZoneTableDialog(QDialog):
         2026-10-01: "wir brauchen einen aktualisieren Button in der
         Anzeige für die Zonen oder eine automatische aktualisierung") —
         beides hängt daran: der Knopf und das MainWindow, das bei jedem
-        Zonenwechsel ``refresh`` ruft, solange die Tabelle offen ist."""
+        Zonenwechsel ``refresh`` ruft, solange die Tabelle offen ist.
+
+        ``runs`` liefert die Läufe für den zweiten Reiter mit ihren Mods,
+        gefragt nach jedem ``reload``."""
         super().__init__(parent)
         self.setWindowTitle("Zones")
         # Das Fenster liegt beim Spielen daneben und ist dann nie aktiv —
@@ -886,6 +846,9 @@ class ZoneTableDialog(QDialog):
         show_in_taskbar(self)   # minimiert sonst unerreichbar (§taskbar)
         self._account_name = account_name
         self._reload = reload
+        self._runs = runs or (lambda: [])
+        self.runs_tab = MapRunsTab(account_name)
+        self.runs_tab.set_character_level(character_level)
 
         self._model = ZoneTreeModel(records, character_level, league)
         self._proxy = ZoneFilterProxy()
@@ -926,12 +889,19 @@ class ZoneTableDialog(QDialog):
         self._refresh_button.clicked.connect(self.refresh)
         self._refresh_button.setVisible(reload is not None)
 
+        # Sonst drückte Enter im Suchfeld einen davon.
+        for knopf in (self._export_button, self._refresh_button):
+            knopf.setAutoDefault(False)
+
+        # Oben, was für beide Reiter gilt; der Rest steht im Reiter selbst.
+        oben = QHBoxLayout()
+        oben.addWidget(self._league_combo)
+        oben.addStretch(1)
+        oben.addWidget(self._refresh_button)
         kopf = QHBoxLayout()
-        kopf.addWidget(self._league_combo)
         kopf.addWidget(self._group_combo)
         kopf.addWidget(self._search, 1)
         kopf.addWidget(self._count_label)
-        kopf.addWidget(self._refresh_button)
         kopf.addWidget(self._export_button)
 
         self._view = QTreeView()
@@ -963,8 +933,9 @@ class ZoneTableDialog(QDialog):
         # sie sich jeden freien Pixel — an seinem Bildschirm stand
         # "Zone" 280 Pixel breit über Namen von 120. Jetzt bestimmen die
         # Spalten das Fenster (§_fit_to_columns), und wird es größer
-        # gezogen, nimmt die letzte Spalte den Rest
-        # (``stretchLastSection``, die Voreinstellung des Baums).
+        # gezogen, nimmt die letzte Spalte den Rest. Ausdrücklich gesetzt:
+        # Voreinstellung ist das nur beim eigenen Kopf des Baums.
+        kopfzeile.setStretchLastSection(True)
         # Die Breiten werden EINMAL nach dem Inhalt bemessen und stehen
         # dann still (Interactive, von Hand ziehbar). Mit
         # ResizeToContents passten sie sich bei jedem Filter neu an — und
@@ -977,7 +948,8 @@ class ZoneTableDialog(QDialog):
             self._view.resizeColumnToContents(spalte)
         self._update_suggestions()
 
-        aufbau = QVBoxLayout(self)
+        self._zones_page = QWidget()
+        aufbau = QVBoxLayout(self._zones_page)
         aufbau.addLayout(kopf)
         # Dieselbe Leiste wie über der Item-Liste (Peter, 2026-12-17: "Den
         # Filter habe ich mal wieder übersehen"): Filter werden hier
@@ -987,6 +959,15 @@ class ZoneTableDialog(QDialog):
         self._filters_kept = False
         aufbau.addWidget(self._filter_bar)
         aufbau.addWidget(self._view, 1)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._zones_page, "Zones")
+        self.tabs.addTab(self.runs_tab, "Runs")
+        self.tabs.setTabToolTip(1, "Every single map you ran, with its mods")
+        ganz = QVBoxLayout(self)
+        ganz.addLayout(oben)
+        ganz.addWidget(self.tabs, 1)
+        self.runs_tab.set_league(self._model.league())
+        self.runs_tab.set_runs(self._runs())
         self._update_count()
         self._fit_to_columns()
 
@@ -997,8 +978,16 @@ class ZoneTableDialog(QDialog):
         bildschirm = (self.parentWidget().screen() if self.parentWidget()
                       else QGuiApplication.primaryScreen())
         frei = bildschirm.availableGeometry() if bildschirm else None
-        rand = self.layout().contentsMargins()
+        # Alles um die Tabelle herum: Rand des Fensters, der Reiter (samt
+        # Leiste) und seiner Seite, dazu die Zeilen darüber.
+        seite = self._zones_page.layout()
+        raender = [self.layout().contentsMargins(), seite.contentsMargins()]
         rahmen = 2 * self._view.frameWidth()
+        reiter = self.tabs.sizeHint() - self.tabs.findChild(QStackedWidget).sizeHint()
+        breit = reiter.width() + sum(r.left() + r.right() for r in raender)
+        hoch = reiter.height() + sum(r.top() + r.bottom() for r in raender) + sum(
+            zeile.sizeHint().height() + self.layout().spacing()
+            for zeile in (self.layout().itemAt(0), seite.itemAt(0)))
         rollbalken = self._view.verticalScrollBar().sizeHint().width()
         kopf = self._filter_header
         # Aus dem Inhalt gerechnet statt aus ``sectionSize``: Die letzte
@@ -1007,13 +996,10 @@ class ZoneTableDialog(QDialog):
         # noch dasselbe, danach nicht mehr.
         spalten = sum(max(self._view.sizeHintForColumn(c), kopf.sectionSizeHint(c))
                       for c in range(kopf.count()) if not kopf.isSectionHidden(c))
-        breite = max(spalten + rahmen + rollbalken + rand.left() + rand.right(),
-                     self.layout().itemAt(0).sizeHint().width()
-                     + rand.left() + rand.right())
+        breite = max(spalten + rahmen + rollbalken,
+                     seite.itemAt(0).sizeHint().width()) + breit
         zeile = max(self._view.sizeHintForRow(0), 1) if self._proxy.rowCount() else 20
-        hoehe = (rand.top() + rand.bottom() + self.layout().spacing()
-                 + self.layout().itemAt(0).sizeHint().height()
-                 + kopf.sizeHint().height() + rahmen
+        hoehe = (hoch + kopf.sizeHint().height() + rahmen
                  + zeile * max(self._proxy.rowCount(), 8)
                  + self._view.horizontalScrollBar().sizeHint().height())
         if frei is not None:
@@ -1059,25 +1045,20 @@ class ZoneTableDialog(QDialog):
 
     def view_state(self) -> dict:
         """Was beim nächsten Öffnen wieder so stehen soll: Gruppe, Suche,
-        Spaltenfilter, Sortierung, aufgeklappte Gebiete, Fenster.
+        Spaltenfilter, Sortierung, aufgeklappte Gebiete, Fenster, der
+        Reiter und dessen Filter.
 
         Peter, 2026-10-02: "bei Zones: welche filter ausgewählt, gruppe".
         Die Liga bewusst NICHT: Sie richtet sich beim Öffnen nach der
         zuletzt gespielten (§__init__) — eine gemerkte stünde nach dem
         Start einer neuen Liga auf der alten, und genau dann schaut man
-        nach. Spalten über ihren NAMEN, nicht die Nummer: Kommt eine
-        Spalte dazu, landete ein Filter sonst in der falschen."""
-        kopf = self._filter_header
-        sortiert = kopf.sortIndicatorSection()
+        nach."""
         return {
             "group": self._group_combo.currentData() or "",
             "search": self._search.text(),
-            "filters": {COLUMNS[c]: kopf.filter_text(c)
-                        for c in range(len(COLUMNS)) if kopf.filter_text(c)},
-            "sort": ([COLUMNS[sortiert],
-                      "desc" if kopf.sortIndicatorOrder() == Qt.SortOrder.DescendingOrder
-                      else "asc"]
-                     if 0 <= sortiert < len(COLUMNS) else None),
+            **table_state(self._filter_header, COLUMNS),
+            "runs": self.runs_tab.view_state(),
+            "tab": self.tabs.tabText(self.tabs.currentIndex()),
             "expanded": sorted(self._expanded_area_ids()),
             "geometry": bytes(self.saveGeometry().toBase64()).decode("ascii"),
         }
@@ -1095,20 +1076,12 @@ class ZoneTableDialog(QDialog):
         suche = state.get("search")
         if isinstance(suche, str):
             self._search.setText(suche)
-        filter_ = state.get("filters")
-        if isinstance(filter_, dict):
-            for name, text in filter_.items():
-                if name in COLUMNS and isinstance(text, str):
-                    self._filter_header.set_filter_text(COLUMNS.index(name), text)
-            self._filters_kept = bool(self._proxy.filtered_columns())
-            self._update_count()
-        sortierung = state.get("sort")
-        if (isinstance(sortierung, list) and len(sortierung) == 2
-                and sortierung[0] in COLUMNS):
-            self._view.sortByColumn(
-                COLUMNS.index(sortierung[0]),
-                Qt.SortOrder.DescendingOrder if sortierung[1] == "desc"
-                else Qt.SortOrder.AscendingOrder)
+        apply_table_state(self._view, self._filter_header, COLUMNS, state)
+        self._filters_kept = bool(self._proxy.filtered_columns())
+        self._update_count()
+        self.runs_tab.apply_view_state(state.get("runs"))
+        if state.get("tab") == self.tabs.tabText(1):
+            self.tabs.setCurrentIndex(1)
         offen = state.get("expanded")
         if isinstance(offen, list):
             self._restore_expanded({a for a in offen if isinstance(a, str)})
@@ -1125,6 +1098,7 @@ class ZoneTableDialog(QDialog):
     def set_character_level(self, level: int) -> None:
         """Der Charakter ist aufgestiegen (oder ein anderer spielt)."""
         self._model.set_character_level(level)
+        self.runs_tab.set_character_level(level)
         self._update_suggestions()
         self._update_count()
 
@@ -1137,6 +1111,7 @@ class ZoneTableDialog(QDialog):
         records = self._reload()
         if records is not None:
             self.set_records(records)
+            self.runs_tab.set_runs(self._runs())
 
     def set_records(self, records: list[ZoneRecord]) -> None:
         """Den neuen Stand einsetzen, OHNE dass sich die Ansicht unter dem
@@ -1159,6 +1134,7 @@ class ZoneTableDialog(QDialog):
         # der Katalog vergisst nichts), zeigt die Box jetzt etwas anderes
         # als das Modell. Die Box gewinnt.
         self._model.set_league(self._league_combo.currentData())
+        self.runs_tab.set_league(self._league_combo.currentData())
         self._resort()
         self._restore_expanded(aufgeklappt)
         self._select_area_id(auswahl)
@@ -1235,6 +1211,7 @@ class ZoneTableDialog(QDialog):
         # wechselten zwar (das Modell war schon umgestellt), Sortierung
         # und Zähler blieben aber auf dem alten Stand.
         self._model.set_league(self._league_combo.currentData())
+        self.runs_tab.set_league(self._league_combo.currentData())
         self._resort()
         self._update_suggestions()
         self._update_count()

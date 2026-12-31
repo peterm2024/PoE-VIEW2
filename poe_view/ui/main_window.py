@@ -45,10 +45,10 @@ from poe_view.services.experience import (death_loss, experience_multiplier, pen
 from poe_view.services.instance_lock import InstanceLock
 from poe_view.services import (find_wishes, good_finds, item_compare, pob_import,
                                priority_score, slot_priorities)
-from poe_view.services import (extra_updates, kills_log, map_mods, passive_tree, text_recognition,
-                               tree_history, update_check, zone_loot_log)
+from poe_view.services import (extra_updates, kills_log, map_mods, map_runs, passive_tree,
+                               text_recognition, tree_history, update_check, zone_loot_log)
 from poe_view.services.zone_watcher import (ZoneWatcher, atlas_points, deaths_since,
-                                              is_rest_area,
+                                              is_rest_area, kill_readings,
                                               resolve_client_log_path, zone_stays)
 from poe_view.services.api_worker import (ApiWorker, BootstrapJob,
                                           BulkProgress, CheckUpdateJob,
@@ -223,6 +223,7 @@ class _ZoneStay:
     # (§zone_loot_log) — der Beobachter steht dann längst in der
     # nächsten Zone und kennt deren Level, nicht mehr diesen.
     level: int = 0
+    seed: str = ""      # welcher Durchgang der Karte (§map_runs)
 
     @property
     def resting(self) -> bool:
@@ -827,6 +828,7 @@ class MainWindow(QMainWindow):
         self._go_button = None
         self._map_key = MapKey(self._on_map_key, self._map_key_wanted, self._on_status, self)
         self._map_note = None               # §_keep_map_mods
+        self._map_runs: list[map_runs.MapRun] = []      # §_runs_with_mods
         self._zone_table_timer = QTimer(self)       # §_zone_table_due
         self._zone_table_timer.setSingleShot(True)
         self._zone_table_timer.setInterval(300)
@@ -5544,8 +5546,23 @@ class MainWindow(QMainWindow):
         try:
             zone_catalog.add_experience(self._account_name or "", liga, area_id,
                                         zone, level, gewinn / anteil, sekunden)
+            if zone_catalog.categorise(area_id) == zone_catalog.MAP:
+                seed = self._seed_of_section(name, area_id, level, point.at)
+                if seed:
+                    map_runs.add_experience(self._account_name or "", liga, area_id, zone,
+                                            level, seed, gewinn / anteil, sekunden)
         except Exception:  # noqa: BLE001 — siehe Docstring
             log.exception("Zonen-XP nicht gespeichert (%s, Stufe %d)", area_id, level)
+
+    def _seed_of_section(self, name: str, area_id: str, level: int, bis: float) -> str:
+        """Der Durchgang, in dem ein XP-Abschnitt entstand — leer, wenn
+        dieselbe Karte darin zweimal vorkam: Dann ließe er sich nicht teilen."""
+        watch = self._xp_watch.get(name)
+        if watch is None or watch.previous_change_at is None:
+            return ""
+        seeds = {s.seed for s in self._stays_since(watch.previous_change_at, bis)
+                 if (s.area_id, s.level) == (area_id, level)}
+        return seeds.pop() if len(seeds) == 1 else ""
 
     @staticmethod
     def _record_xp_point(watch: "_XpWatch", now: float) -> None:
@@ -5591,7 +5608,8 @@ class MainWindow(QMainWindow):
             at=now, until=None, name=zone_name,
             area_id=self._zone_watcher.last_area_id if self._zone_watcher else "",
             instance=self._last_zone_instance,
-            level=self._zone_watcher.last_area_level if self._zone_watcher else 0))
+            level=self._zone_watcher.last_area_level if self._zone_watcher else 0,
+            seed=self._zone_watcher.last_area_seed if self._zone_watcher else ""))
         cutoff = now - GRAPH_SPAN_S
         while len(self._zone_stays) > 1 and (self._zone_stays[0].until or now) <= cutoff:
             self._zone_stays.pop(0)
@@ -5661,7 +5679,7 @@ class MainWindow(QMainWindow):
         self._zone_stays.append(_ZoneStay(
             at=time.monotonic() - alter, until=None, name=letzter.name,
             area_id=letzter.area_id, instance=letzter.instance,
-            level=letzter.level))
+            level=letzter.level, seed=letzter.seed))
         log.info("Zonen-Verlauf: beim Start bereits in %s (%s, Stufe %d) seit "
                  "%.0f s.", letzter.name, letzter.area_id or "?", letzter.level, alter)
 
@@ -7163,13 +7181,13 @@ class MainWindow(QMainWindow):
 
         "Schon in einer Map" heißt: Der letzte Aufenthalt der Client.txt
         ist noch offen, liegt in einer Kampfzone, ist höchstens eine Stunde
-        alt (länger gilt auch sonst als Pause, §zone_catalog._MAX_DWELL_S)
+        alt (länger gilt auch sonst als Pause, §zone_catalog.MAX_DWELL_S)
         und das Spiel läuft — ohne Spielfenster ist der letzte Eintrag nur
         der Stand vom letzten Spielen. Der Seed wird vorgemerkt wie bei
         einem echten Zonenwechsel: Ein Portal zurück in dieselbe Map gongt
         nicht noch einmal, und ein späterer Wechsel der Einstellungen (der
         den Beobachter neu aufsetzt) auch nicht."""
-        grenze = datetime.now() - timedelta(seconds=zone_catalog._MAX_DWELL_S)
+        grenze = datetime.now() - timedelta(seconds=zone_catalog.MAX_DWELL_S)
         aufenthalte = zone_stays(log_path, grenze)
         if not aufenthalte:
             return
@@ -7952,7 +7970,7 @@ class MainWindow(QMainWindow):
             account_name=konto,
             league=self._current_league_of_play(
                 {r.area_id: r for r in records}),
-            reload=self._load_zone_records)
+            reload=self._load_zone_records, runs=self._runs_with_mods)
         dialog = self._zone_table_dialog
         self._restore_zone_table_state(dialog)
         dialog.finished.connect(lambda _result, d=dialog: self._save_zone_table_state(d))
@@ -7974,10 +7992,17 @@ class MainWindow(QMainWindow):
         if pfad is None:
             return None
         liga_von = self._league_lookup(pfad)
-        records = zone_catalog.refresh_from_log(
-            pfad, self._account_name or "", liga_von,
-            [zeit for zeiten in deaths_since(pfad, datetime.min).values()
-             for zeit in zeiten])
+        konto = self._account_name or ""
+        aufenthalte, ablesungen = zone_stays(pfad, datetime.min), kill_readings(pfad)
+        tode = [zeit for zeiten in deaths_since(pfad, datetime.min).values()
+                for zeit in zeiten]
+        records = zone_catalog.refresh_from_log(pfad, konto, liga_von, tode,
+                                                aufenthalte, ablesungen)
+        try:
+            self._map_runs = map_runs.refresh(konto, aufenthalte, ablesungen, tode, liga_von)
+        except Exception:  # noqa: BLE001 — die Läufe dürfen die Tabelle nicht verhindern
+            log.exception("Karten-Läufe nicht ermittelbar")
+            self._map_runs = []
         liste = sorted(records.values(), key=lambda r: (r.category, r.name))
         try:
             beginn = max((s.start for s in season_log.load()), default=None)
@@ -7988,9 +8013,18 @@ class MainWindow(QMainWindow):
                 lambda zeit: liga_je.get(zeit) or liga_von(zeit))
         except Exception:  # noqa: BLE001 — der Atlas darf die Tabelle nicht verhindern
             log.exception("Atlas-Stand nicht ermittelbar")
-        map_mods.annotate(liste, map_mods.load(map_mods.path(self._account_name or "")) or [],
-                          liga_von)
         return liste
+
+    def _runs_with_mods(self) -> list[tuple[map_runs.MapRun, list[str]]]:
+        """Die Läufe des letzten ``_load_zone_records``, jeder mit seinen
+        abgelesenen Mods, an den echten Mods eingerastet (§map_mods.Pool).
+        Ohne Mod-Wissen (noch nicht geladen) stehen sie da wie gelesen."""
+        wissen = self._mod_knowledge
+        vorrat = map_mods.pool(wissen.map_mods if wissen is not None else ())
+        gelesen = {(r.area_id, r.level, r.seed): r.mods
+                   for r in map_mods.load(map_mods.path(self._account_name or "")) or []}
+        return [(lauf, [vorrat.snap(mod) for mod in gelesen.get(lauf.key, ())])
+                for lauf in self._map_runs]
 
     def _atlas_points(self, liga_von=None) -> list[atlas.AtlasPoint]:
         """Alle Atlas-Punkte mit Liga, gespeicherte und frische aus der

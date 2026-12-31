@@ -104,7 +104,7 @@ _INSTANCE_LINE = re.compile(r"Client-Safe Instance ID = (\d+)")
 # Rückkehrten aus dem Hideout, im längsten Fall über 140 Minuten. Die
 # Instanz-ID darüber taugt dafür NICHT: Sie wechselte innerhalb
 # derselben Karte 407-mal (483 IDs für dieselben 360 Karten). Hideout
-# und Städte haben immer Seed 1 (§zone_catalog._FIXED_SEEDS), das
+# und Städte haben immer Seed 1 (§zone_catalog.FIXED_SEEDS), das
 # Bergwerk bei jedem Laden einen neuen.
 _AREA_LINE = re.compile(r'Generating level (\d+) area "([^"]+)" with seed (\d+)')
 
