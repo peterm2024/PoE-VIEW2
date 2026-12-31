@@ -3377,3 +3377,19 @@ Pixel zu tief, und der Maßstab stimmte auch nicht (1112 statt 1080 Zeilen).
 
 **Wie vermeiden:** Wer Stellen im Bild eines fremden Fensters sucht, braucht den
 Inhalt, nie das Fenster. Beides an einem Fenster mit Rahmen prüfen.
+
+## 145. Aus 310 wurde 10: die blasse erste Ziffer
+
+**Symptom:** Beim Umbau der Ziffernerkennung auf kleinere Auflösungen (2026-12-31)
+las sie statt 310 eine 10, und mehrere Schwellen waren sich darin einig.
+
+**Ursache:** In kleiner Schrift ist eine Ziffer am Rand blasser als ihre Nachbarn.
+Strenge Schwellen sehen sie gar nicht, und dann fehlt sie bei allen gleich:
+Übereinstimmung beweist nichts, wenn alle denselben Fehler machen.
+
+**Behoben:** `digits.agreed` lässt eine Schwelle nur gelten, wenn sie links noch
+alles Ziffernhohe sieht, was die weichste dort gesehen hat.
+
+**Wie vermeiden:** Beim Lesen von Zahlen auch prüfen, ob etwas übersehen wurde,
+nicht nur, ob das Gelesene einer Ziffer gleicht. Mit gezeichneten Zufallszahlen
+gegenprüfen, eigene Bilder enthalten zu wenige Fälle.

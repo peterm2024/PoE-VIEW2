@@ -28,7 +28,7 @@ from poe_view.services.account_files import path as account_file
 from poe_view.services.atlas import AtlasPoint
 from poe_view.services.atlas import tier_of as atlas_tier
 from poe_view.services.atomic_json import write_json
-from poe_view.services.digits import blobs, digit, mask, read_number
+from poe_view.services.digits import agreed, blobs, digit, mask, read_blob, read_number
 from poe_view.services.duration_text import format_duration
 from poe_view.services.dust import Dust, dust_for
 from poe_view.services.dust import explain as explain_dust
@@ -94,7 +94,7 @@ __all__ = [
     "game_screen", "game_to_screen", "grab_game_window", "hide_from_capture", "key_label",
     "key_wanted", "play_gong", "send_kills", "virtual_key",
     # Ziffern und Wörter auf einem Bild
-    "Recognizer", "Word", "blobs", "can_read_text", "digit", "mask", "read_number", "recognize",
+    "Recognizer", "Word", "agreed", "blobs", "can_read_text", "digit", "mask", "read_blob", "read_number", "recognize",
     "scaled", "with_margin",
     # Zeilen der Client.txt
     "AREA_LINE", "DEATH_LINE", "LOGIN_MARK", "ZONE_LINE", "ZoneStay", "is_izaro_death_line",
