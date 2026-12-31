@@ -146,7 +146,7 @@ Off until you switch them on:
   `%LOCALAPPDATA%\PoE-VIEW2`. The `cache` folder in there can be deleted while
   the program is closed, everything else is yours and does not come back.
 - It never reads the game's memory, and of its files only `Client.txt`. The Gold
-  extra also looks up your inventory key in the game's settings file.
+  extra also looks up two of your keys in the game's settings file.
   Features that take a picture of the game or read the clipboard are off by
   default and do it once per key press or click. The pictures never leave your
   computer.
