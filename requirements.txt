@@ -10,5 +10,5 @@ certifi>=2026.10.18
 anyio>=4.14.2
 pydantic>=2.7
 keyring>=25
-python-dotenv>=1.0
+python-dotenv>=1.2.5
 pytest>=8.2
