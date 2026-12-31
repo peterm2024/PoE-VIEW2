@@ -3362,3 +3362,18 @@ sie geben kann.
 
 **Wie vermeiden:** Mod-Texte aus RePoE und aus der API nie direkt vergleichen,
 immer beide mit `read_line` lesen.
+
+## 144. Im Fenstermodus las kein Modul etwas
+
+**Symptom:** Kein Fehler, nur nichts gelesen. Aufgefallen ist es beim Umbau der
+Gold-Erkennung für 1920×1080: Peters Bilder zeigten das Spiel mit Titelleiste.
+
+**Ursache:** `GetWindowRect` umfasst Titelleiste und Rahmen. Bei Windowed
+Fullscreen, wie Peter spielt, gibt es beides nicht, im Fenstermodus saß alles 31
+Pixel zu tief, und der Maßstab stimmte auch nicht (1112 statt 1080 Zeilen).
+
+**Behoben (2026-12-31):** `kills_reminder.content_rect` nimmt den Inhalt
+(`GetClientRect`, `ClientToScreen`).
+
+**Wie vermeiden:** Wer Stellen im Bild eines fremden Fensters sucht, braucht den
+Inhalt, nie das Fenster. Beides an einem Fenster mit Rahmen prüfen.

@@ -23,6 +23,12 @@ nach [SemVer](https://semver.org/lang/de/).
   riesiger Pool"). Verlesene Zeilen rasten auf den echten Mod ein, auch die
   schon gespeicherten.
 
+### Behoben
+
+- **Das Spiel im Fenster mit Titelleiste** (Peters Bilder in 1920×1080): Das Bild
+  fürs Lesen enthielt Titelleiste und Rahmen, und die Module fanden darin
+  nichts. Jetzt zählt nur der Inhalt des Fensters.
+
 ### Geändert
 
 - Die Karten-Mods stehen nicht mehr im Tooltip und in der CSV der Zonen,

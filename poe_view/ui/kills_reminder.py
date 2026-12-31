@@ -137,8 +137,23 @@ def play_gong() -> None:
         QApplication.beep()
 
 
+def content_rect(hwnd) -> QRect | None:
+    """Der Inhalt eines Fensters ohne Titelleiste und Rahmen, in echten Pixeln."""
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    rect, ecke = wintypes.RECT(), wintypes.POINT(0, 0)
+    fenster = wintypes.HWND(hwnd)
+    if not (user32.GetClientRect(fenster, ctypes.byref(rect))
+            and user32.ClientToScreen(fenster, ctypes.byref(ecke))):
+        return None
+    return QRect(ecke.x, ecke.y, rect.right, rect.bottom)
+
+
 def game_window_rect() -> QRect | None:
     """Wo das Spielfenster liegt — oder ``None``, wenn keins offen ist.
+    Gemeint ist das Bild des Spiels: Im Fenstermodus kämen sonst Titelleiste
+    und Rahmen dazu, und alles, was darin gelesen wird, säße 31 Pixel zu tief.
 
     Peter, 2026-10-03: "Gong ist gekommen und passt. Das Fenster sehe ich
     nicht." Es stand unten rechts auf dem Hauptmonitor; PoE lief auf dem
@@ -149,15 +164,11 @@ def game_window_rect() -> QRect | None:
         return None
     try:
         import ctypes
-        from ctypes import wintypes
         user32 = ctypes.windll.user32
         hwnd = user32.FindWindowW("POEWindowClass", None)
         if not hwnd or not user32.IsWindowVisible(hwnd):
             return None
-        rect = wintypes.RECT()
-        if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
-            return None
-        return QRect(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
+        return content_rect(hwnd)
     except Exception:  # noqa: BLE001 — dann eben der Ausweich-Bildschirm
         log.exception("Kill-Erinnerung: Spielfenster nicht gefunden")
         return None
