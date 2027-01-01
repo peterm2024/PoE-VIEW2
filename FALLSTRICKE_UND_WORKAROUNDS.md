@@ -3387,7 +3387,7 @@ las sie statt 310 eine 10, und mehrere Schwellen waren sich darin einig.
 Strenge Schwellen sehen sie gar nicht, und dann fehlt sie bei allen gleich:
 Übereinstimmung beweist nichts, wenn alle denselben Fehler machen.
 
-**Behoben:** `digits.agreed` lässt eine Schwelle nur gelten, wenn sie links noch
+**Behoben:** `agreed` (Extras-Repo, `shared/number_reading`) lässt eine Schwelle nur gelten, wenn sie links noch
 alles Ziffernhohe sieht, was die weichste dort gesehen hat.
 
 **Wie vermeiden:** Beim Lesen von Zahlen auch prüfen, ob etwas übersehen wurde,

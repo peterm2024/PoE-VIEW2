@@ -11430,6 +11430,10 @@ selbst: §4.88.
 - **Was Programm und Modul beide brauchen, liegt im Programm:** die
   Dust-Berechnung (`services/dust.py`, für die Spalte der Item-Liste),
   `services/duration_text.py`, `game_capture.hide_from_capture`.
+- **Was nur die Module brauchen, liegt bei ihnen** (Extras-Repo, §4.106), auch wenn es
+  mehrere sind. Sonst kostet jeder solche Baustein eine neue .exe (Peter, 2027-01-01: "so
+  wenig wie möglich neue PV2 zu veröffentlichen"). `api.py` wächst nur, wenn ein Modul
+  etwas braucht, das allein das Programm weiß.
 
 Dass ein Modul nur die Schnittstelle benutzt, prüft das Extras-Repo am
 Quelltext (`tests/test_modules.py`), auch bei Importen in Funktionen.
@@ -11762,21 +11766,6 @@ ein Graph Pack size gegen XP/h lohnt, zeigt sich nach einigen Wochen.
 Tests in `tests/test_map_runs.py` und `tests/test_map_mods.py`; 49
 Gegenproben. Zwei hielten zuerst: Der Seed beim Programmstart mitten in einer
 Karte hat jetzt seinen Test, die Sortierung nach Zeit setzt Qt auch von selbst.
-
-### 4.98 Was mehrere Module brauchen (`services/league_file.py`, `ui/league_choice.py`)
-
-Mit der Bucket list (2027-01-01) brauchte ein zweites Modul die Ablage aus Kingsmarch
-und ein drittes dieselbe Liga-Auswahl wie Kingsmarch und Delve. Beides liegt jetzt hier,
-die Module benutzen es über `api.py` (Schnittstelle 1.2, noch unveröffentlicht).
-
-- **`league_file`:** eine Datei je Konto, darin je Liga ein Satz Einträge. `put` ersetzt
-  nur die genannten. Ist die Datei nicht lesbar, wird nie darübergeschrieben, und
-  `leagues` sagt `None` statt "keine".
-- **`LeagueChoice`:** oben die Liga, in der gespielt wird, darunter die übrigen. Wer oben
-  stehen lässt, geht beim Ligawechsel mit; eine selbst gewählte bleibt. Mit nur einer ist
-  die Auswahl samt Beschriftung weg.
-
-Atlas und Gold wählen Seasons, nicht Ligen, und behalten ihre eigene Auswahl.
 
 ## 5. UI-Konzept (Hauptfenster)
 

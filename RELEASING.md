@@ -84,8 +84,8 @@ from game" und die Zeile "Ring key" zu sehen sein.
 (`tools/build.py`), in den Extras-Ordner der fertigen .exe legen und jedes
 einmal öffnen: PyInstaller sieht die Module nicht, eine fehlende
 Bibliothek fällt erst dort auf. Deren Ablauf steht in der `CLAUDE.md` des
-Extras-Repos. Brauchen neue Module diese PoE-VIEW2-Fassung, erscheint
-PoE-VIEW2 zuerst.
+Extras-Repos. Brauchen neue Module ausnahmsweise diese PoE-VIEW2-Fassung,
+erscheint PoE-VIEW2 zuerst.
 
 Die Gem-XP-Mitschrift (`services/gem_xp_log`, ein Messwerkzeug für die
 Entwicklung) ist überall aus und muss nicht angefasst werden

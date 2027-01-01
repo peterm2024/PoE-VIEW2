@@ -8,7 +8,7 @@ Ohne eigene Importe, damit auch ``PoE-VIEW2.spec`` die Datei lesen kann.
 # Kommt etwas dazu, steigt die zweite Zahl, und alte Module laufen weiter.
 # Fällt etwas weg oder ändert sich, steigt die erste: Dann muss jedes Modul
 # nachziehen.
-API_VERSION = (1, 2)
+API_VERSION = (1, 1)
 
 # PyInstaller packt nur ein, was das Programm selbst importiert. Ein Modul
 # von außen sieht es nicht; was hier fehlt, fiele erst beim Nutzer auf.
