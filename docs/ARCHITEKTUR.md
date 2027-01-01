@@ -11763,6 +11763,21 @@ Tests in `tests/test_map_runs.py` und `tests/test_map_mods.py`; 49
 Gegenproben. Zwei hielten zuerst: Der Seed beim Programmstart mitten in einer
 Karte hat jetzt seinen Test, die Sortierung nach Zeit setzt Qt auch von selbst.
 
+### 4.98 Was mehrere Module brauchen (`services/league_file.py`, `ui/league_choice.py`)
+
+Mit der Bucket list (2027-01-01) brauchte ein zweites Modul die Ablage aus Kingsmarch
+und ein drittes dieselbe Liga-Auswahl wie Kingsmarch und Delve. Beides liegt jetzt hier,
+die Module benutzen es über `api.py` (Schnittstelle 1.2, noch unveröffentlicht).
+
+- **`league_file`:** eine Datei je Konto, darin je Liga ein Satz Einträge. `put` ersetzt
+  nur die genannten. Ist die Datei nicht lesbar, wird nie darübergeschrieben, und
+  `leagues` sagt `None` statt "keine".
+- **`LeagueChoice`:** oben die Liga, in der gespielt wird, darunter die übrigen. Wer oben
+  stehen lässt, geht beim Ligawechsel mit; eine selbst gewählte bleibt. Mit nur einer ist
+  die Auswahl samt Beschriftung weg.
+
+Atlas und Gold wählen Seasons, nicht Ligen, und behalten ihre eigene Auswahl.
+
 ## 5. UI-Konzept (Hauptfenster)
 
 Ein Hauptfenster: Navigation links (Charaktere + Stash getrennt), Items

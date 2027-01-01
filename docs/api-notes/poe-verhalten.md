@@ -716,6 +716,22 @@ catalogue, two resolve completely once the leagues are separated —
 Colonnade was tier 5 in the normal league and tier 6 in Ruthless,
 Laboratory the other way round.
 
+### A boss kill has no line of its own
+
+Searched in 168,254 lines (2027-01-01): nothing says "you killed <boss>".
+Three things come close:
+
+| What | Line | Says |
+|---|---|---|
+| map boss | `: You have received an Atlas Skill Point.` | the map's bonus objective, once per map and season |
+| The Maven's Crucible (`MavenHub`) | the same point and `: You have received 2 Atlas Passive Respec Points.`, in the same second as her first words after the fight ("Win!", "Champion!", "Predator?") | the fight was won; seen in 4 of 5 visits, the fifth had no fight |
+| Izaro | his dying words | every kill |
+
+Her words vary and she also talks during the fight, so the point is the
+reliable part. Whether winning the same invitation again leaves any trace is
+not measured. No arena of the Shaper, the Elder, their guardians or the
+conquerors appears in this log, so nothing is known about them.
+
 ### The atlas is rebuilt every season, and the log shows it
 
 The same map zone carries a different level in each season. Measured

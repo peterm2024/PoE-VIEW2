@@ -33,7 +33,8 @@ nach [SemVer](https://semver.org/lang/de/).
 
 - **Zahlen im Spielbild** für die Module: Ziffern, die sich berühren, werden getrennt, die
   Schwellen richten sich nach der Schrift, und der Vergleich ist achtmal so schnell
-  (Schnittstelle 1.2).
+  (Schnittstelle 1.2). Dazu kommen die Ablage je Liga und die Liga-Auswahl, die bisher
+  jedes Modul selbst mitbrachte.
 - Die Karten-Mods stehen nicht mehr im Tooltip und in der CSV der Zonen,
   sondern im Reiter "Runs", der seine eigene CSV hat.
 
