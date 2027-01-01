@@ -95,6 +95,7 @@ These are separate files, so PoE-VIEW2 itself stays simple. Get them from
 | Extra | |
 |---|---|
 | Atlas | your atlas as a picture |
+| Bucket list | what you want to do in this league, to tick off |
 | Client log | the game's log as a searchable table |
 | Delve | your trips node by node, the best depth for your level, a map of your mine |
 | Gold | your gold over the season as a graph |
