@@ -3393,3 +3393,38 @@ alles Ziffernhohe sieht, was die weichste dort gesehen hat.
 **Wie vermeiden:** Beim Lesen von Zahlen auch prüfen, ob etwas übersehen wurde,
 nicht nur, ob das Gelesene einer Ziffer gleicht. Mit gezeichneten Zufallszahlen
 gegenprüfen, eigene Bilder enthalten zu wenige Fälle.
+
+## 146. 15 MB je Ring-Druck: was im Kreis hängt, friert ein
+
+**Symptom:** Nach einer Stunde Delve belegte PoE-VIEW2 1,7 GB statt rund 850 MB
+(2027-01-02).
+
+**Ursache:** Zwei Dinge zusammen. Im Delve-Modul hielten sich der Tastendruck und sein
+Bild gegenseitig fest; so etwas räumt Python erst bei einer vollen Bereinigung weg. Und
+`MainWindow._freeze_heap` nimmt bei jedem Abruf alles, was gerade lebt, aus der
+Bereinigung heraus, damit die Oberfläche nicht ruckelt. Was in dem Moment im Kreis
+hängt, bleibt bis zum Programmende liegen. Gemessen: 14 MB je Druck, danach 0.
+
+**Behoben:** Das Bild kennt seinen Druck nicht mehr, der Druck wird mitgereicht
+(Extras-Repo, `pvx_delve/window`).
+
+**Wie vermeiden:** Große Dinge (Bilder, Item-Listen) nie in einen Kreis aus Objekten
+hängen. Prüfen mit `weakref` und abgeschalteter Bereinigung (`gc.disable()`): Das
+Objekt muss sofort weg sein.
+
+## 147. `monkeypatch.undo()` nahm den Schutz des Datenordners mit
+
+**Symptom:** Im echten Datenordner lag `bucket-list-TestAccount#1234.json`
+(2027-01-02), und Lage und Größe des Bucket-list-Fensters waren die aus dem Test.
+
+**Ursache:** `monkeypatch` ist je Test EIN Objekt, auch für die Autouse-Fixture, die
+`APP_DATA_DIR` umbiegt. Ein `undo()` im Test nimmt deren Änderungen mit zurück, und der
+Rest des Tests schreibt in den echten Ordner.
+
+**Behoben:** `with monkeypatch.context() as …` im Test. Im Extras-Repo setzt
+`tests/conftest.py` außerdem `LOCALAPPDATA` auf einen Wegwerf-Ordner, bevor PoE-VIEW2
+geladen wird.
+
+**Wie vermeiden:** In einem Test nie `monkeypatch.undo()`, wenn danach noch etwas
+läuft. Gegenprobe: die Suite mit `LOCALAPPDATA` auf einen leeren Ordner starten, er
+muss leer bleiben.
