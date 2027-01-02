@@ -541,3 +541,23 @@ def test_a_property_with_link_and_placeholder() -> None:
         {"name": "[AtlasDropScaling|Atlas Drops]: {0}", "values": [["+30%", 0]]},
         {"name": "[Thread|Threads]", "values": [["3", 0]]}]})
     assert [p.display_text for p in item.properties] == ["Atlas Drops: +30%", "Threads: 3"]
+
+
+def test_items_share_what_pydantic_remembers_about_their_fields() -> None:
+    """176 MB bei 62.000 Items (Peter, 2027-01-02: 1,7 GB Arbeitsspeicher)."""
+    roh = {"typeLine": "Chaos Orb", "frameType": 5, "w": 1,
+           "properties": [{"name": "Stack Size", "values": []}],
+           "sockets": [{"group": 0}]}
+    a, b = Item.model_validate(roh), Item.model_validate({**roh, "typeLine": "Exalted Orb"})
+    felder = "__pydantic_fields_set__"
+    for x, y in ((a, b), (a.properties[0], b.properties[0]), (a.sockets[0], b.sockets[0])):
+        assert getattr(x, felder) is getattr(y, felder)
+    assert a.model_fields_set == set(roh)
+    # Ein gesetztes Feld zählt nur bei dem, der es setzt — auch in Kopien.
+    a.ilvl = 84
+    kopie = b.model_copy(update={"corrupted": True})
+    assert a.model_fields_set == {*roh, "ilvl"}
+    assert kopie.model_fields_set == {*roh, "corrupted"}
+    assert b.model_fields_set == set(roh) == Item.model_validate(roh).model_fields_set
+    assert Item.model_validate(roh) == Item.model_validate(roh) != a
+    assert b.model_dump(exclude_unset=True) == {**roh, "typeLine": "Exalted Orb"}

@@ -4457,7 +4457,14 @@ Fächern: **600–730 ms**. Drei Ursachen, alle gemessen:
   Lebende wandert in eine Generation, die die Bereinigung nicht mehr
   durchsucht. Freigegeben wird trotzdem per Referenzzählung; nur Kreise
   unter Eingefrorenen räumt niemand mehr auf (vertretbar: Items bilden
-  keine Kreise).
+  keine Kreise; Bilder schon, FALLSTRICKE #146).
+
+**Was die Items an Speicher kosten** (Peter, 2027-01-02: "untersuche dann den
+Speicherverbrauch"). 62.000 Items belegten 590 MB, davon 176 MB die Sets, in denen
+Pydantic je Objekt die gelieferten Felder festhält: 270.000 Stück, nur 127
+verschiedene. `models._Sparsam` lässt gleiche ein Set teilen; nach dem Start und dem
+ersten Speichern 655 statt 843 MB, die Datei bleibt zeichengenau dieselbe. Gleiche
+Texte zusätzlich zu teilen brachte nur 4 MB und blieb weg.
 
 **Zwei Fallen beim Einfrieren**, beide nur im laufenden Programm
 sichtbar, in der Einzelprobe nicht: Ein volles `gc.collect()` davor und

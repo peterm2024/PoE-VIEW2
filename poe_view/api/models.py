@@ -127,7 +127,32 @@ def markup_segments(text: str) -> list[tuple[str | None, str]]:
     return [(tag, strip_display_markup(content)) for tag, content in segments if content]
 
 
-class ItemProperty(BaseModel):
+# Je Satz vorhandener Felder EIN Set für alle (§_Sparsam).
+_FELDSAETZE: dict[frozenset[str], set[str]] = {}
+
+
+class _Sparsam(BaseModel):
+    """Basis der Klassen, von denen es Hunderttausende gibt.
+
+    Pydantic merkt sich je Objekt in einem eigenen Set, welche Felder in der
+    Antwort standen. Bei Peters 62.000 Items waren das 270.000 Sets mit 176 MB,
+    aber nur 127 verschiedene (gemessen 2027-01-02). Gleiche teilen sich
+    jetzt eins: 426 statt 615 MB, und das Laden dauert nicht länger.
+
+    Wer ein Feld setzt, bekommt vorher sein eigenes Set zurück, sonst änderte
+    er es bei allen anderen mit. ``model_copy`` kopiert es von selbst."""
+
+    def model_post_init(self, _context) -> None:
+        felder = self.__pydantic_fields_set__
+        object.__setattr__(self, "__pydantic_fields_set__",
+                           _FELDSAETZE.setdefault(frozenset(felder), felder))
+
+    def __setattr__(self, name: str, wert) -> None:
+        object.__setattr__(self, "__pydantic_fields_set__", set(self.__pydantic_fields_set__))
+        super().__setattr__(name, wert)
+
+
+class ItemProperty(_Sparsam):
     """Ein Eintrag im properties-Array. values ist extrem verschachtelt:
     ``values[0][0]`` ist der Anzeigewert (z. B. "20 (Max)" oder "+20%")."""
 
@@ -181,7 +206,7 @@ class ItemProperty(BaseModel):
         return f"{name}: {value}" if value else name
 
 
-class Socket(BaseModel):
+class Socket(_Sparsam):
     """Ein Socket-Eintrag. Items mit gleichem ``group`` sind miteinander
     verlinkt — die Link-Zahl eines Items ist die Größe seiner größten
     Gruppe (siehe ``Item.max_links``)."""
@@ -193,7 +218,7 @@ class Socket(BaseModel):
     sColour: str = ""
 
 
-class Item(BaseModel):
+class Item(_Sparsam):
     model_config = ConfigDict(extra="allow")
 
     id: str | None = None

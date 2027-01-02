@@ -31,6 +31,9 @@ nach [SemVer](https://semver.org/lang/de/).
 
 ### Geändert
 
+- **Weniger Arbeitsspeicher:** 655 statt 843 MB bei 62.000 Items (Peter: "untersuche
+  dann den Speicherverbrauch").
+
 - **Zahlen im Spielbild** für die Module: Der Ziffernvergleich ist achtmal so schnell.
 - Die Karten-Mods stehen nicht mehr im Tooltip und in der CSV der Zonen,
   sondern im Reiter "Runs", der seine eigene CSV hat.
